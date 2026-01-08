@@ -1,0 +1,97 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+**/build/
+pubspec.lock
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio
+/android/app/debug
+/android/app/profile
+/android/app/release
+*.jks
+*.keystore
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.drift.dart
+*.mocks.dart
+
+# Melos
+.melos_tool/
+
+# Test configuration with secrets
+test_config.env
+.test_config.env
+test_config.dart
+.env
+.env.*
+
+# Platform specific
+/packages/app/android/.gradle/
+/packages/app/android/local.properties
+/packages/app/ios/Pods/
+/packages/app/ios/.symlinks/
+/packages/app/macos/Pods/
+/packages/app/macos/.symlinks/
+/packages/app/windows/flutter/ephemeral/
+/packages/app/linux/flutter/ephemeral/
+
+# Coverage
+coverage/
+*.lcov
+
+# Database files (for local development)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite-journal
+
+# Crash logs
+crash_log*.txt
+*.crash
+
+# Temporary files
+*.tmp
+*.temp
+*~
+
+# Claude/AI tools
+.claude/
+
+# Credentials and tokens
+**/tokens.json
+**/credentials.json
+**/client_secret*.json

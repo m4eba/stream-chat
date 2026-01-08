@@ -1,0 +1,24 @@
+name: stream_chat_kick
+description: Kick chat provider for Stream Chat application
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  stream_chat_core:
+    path: ../../core
+  web_socket_channel: ^3.0.1
+  rhttp_plus:
+    git:
+      url: https://github.com/tachibana-shin/rhttp_plus.git
+      path: rhttp_plus
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter

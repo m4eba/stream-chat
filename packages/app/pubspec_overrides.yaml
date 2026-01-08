@@ -1,0 +1,14 @@
+# melos_managed_dependency_overrides: stream_chat_core,stream_chat_database,stream_chat_emotes,stream_chat_kick,stream_chat_twitch,stream_chat_youtube
+dependency_overrides:
+  stream_chat_core:
+    path: ../core
+  stream_chat_database:
+    path: ../database
+  stream_chat_emotes:
+    path: ../emotes
+  stream_chat_kick:
+    path: ../providers/kick
+  stream_chat_twitch:
+    path: ../providers/twitch
+  stream_chat_youtube:
+    path: ../providers/youtube

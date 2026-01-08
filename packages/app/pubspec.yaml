@@ -1,0 +1,72 @@
+name: stream_chat_app
+description: Multi-platform chat application for Twitch, Kick, and YouTube
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.6.1
+
+  # Routing
+  go_router: ^14.6.2
+
+  # Local packages
+  stream_chat_core:
+    path: ../core
+  stream_chat_database:
+    path: ../database
+  stream_chat_twitch:
+    path: ../providers/twitch
+  stream_chat_kick:
+    path: ../providers/kick
+  stream_chat_youtube:
+    path: ../providers/youtube
+  stream_chat_emotes:
+    path: ../emotes
+
+  # Networking
+  dio: ^5.7.0
+
+  # Image loading
+  cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.1
+  flutter_svg: ^2.0.10+1
+
+  # Desktop multi-window
+  desktop_multi_window: ^0.2.0
+  window_manager: ^0.4.3
+
+  # Storage
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.3
+
+  # UI utilities
+  flutter_hooks: ^0.20.5
+  hooks_riverpod: ^2.6.1
+  collection: ^1.18.0
+
+  # Platform utilities
+  url_launcher: ^6.3.1
+  path_provider: ^2.1.5
+  file_picker: ^10.3.8
+  intl: ^0.20.2
+  path: ^1.9.1
+  flex_color_picker: ^3.8.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
