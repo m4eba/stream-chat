@@ -27,6 +27,7 @@ private slots:
     void onTabOpened(int index);
     void onTabClosed(int index);
     void onTabMoved(int from, int to);
+    void onTabUpdated(int index);
     void onActiveTabChanged(int index);
 
     void onMessageReceived(int tabIndex, const ChatMessage& message);

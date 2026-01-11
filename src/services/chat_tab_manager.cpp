@@ -286,27 +286,22 @@ void ChatTabManager::sendMessage(int index, const QString& message)
     if (t && t->provider) {
         t->provider->sendMessage(message);
 
-        // Display sent message locally (Twitch doesn't echo back)
-        if (t->accountId > 0) {
+        // Display sent message locally for Twitch (IRC doesn't echo back)
+        if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
             AccountDao accountDao;
             AccountRecord account = accountDao.getAccountById(t->accountId);
             if (!account.userId.isEmpty()) {
                 ChatUser user;
-
-                // Use cached user info if available (has correct badges and color)
                 if (t->hasCachedSelfUser) {
                     user = t->cachedSelfUser;
                 } else {
-                    // Fallback: create basic user without badges
                     user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
-                    user.setColor(QColor("#9147ff")); // Default purple
+                    user.setColor(QColor("#9147ff"));
                 }
 
                 QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
                 ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
                 chatMsg.setTimestamp(QDateTime::currentDateTime());
-
-                // Parse message for emotes
                 parseMessageEmotes(chatMsg, t->channel.id());
 
                 t->messages.append(chatMsg);
@@ -322,28 +317,23 @@ void ChatTabManager::sendReply(int index, const QString& message, const QString&
     if (t && t->provider) {
         t->provider->sendReply(message, replyToId);
 
-        // Display sent message locally (Twitch doesn't echo back)
-        if (t->accountId > 0) {
+        // Display sent message locally for Twitch (IRC doesn't echo back)
+        if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
             AccountDao accountDao;
             AccountRecord account = accountDao.getAccountById(t->accountId);
             if (!account.userId.isEmpty()) {
                 ChatUser user;
-
-                // Use cached user info if available (has correct badges and color)
                 if (t->hasCachedSelfUser) {
                     user = t->cachedSelfUser;
                 } else {
-                    // Fallback: create basic user without badges
                     user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
-                    user.setColor(QColor("#9147ff")); // Default purple
+                    user.setColor(QColor("#9147ff"));
                 }
 
                 QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
                 ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
                 chatMsg.setTimestamp(QDateTime::currentDateTime());
-                chatMsg.setReplyTo(replyToId, ""); // We don't have the username easily available
-
-                // Parse message for emotes
+                chatMsg.setReplyTo(replyToId, "");
                 parseMessageEmotes(chatMsg, t->channel.id());
 
                 t->messages.append(chatMsg);

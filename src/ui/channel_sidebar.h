@@ -44,6 +44,7 @@ public:
     void refreshAccounts();
     void setChannelFavorite(int tabIndex, bool favorite);
     void updateAccountColor(int accountId, const QColor& color);
+    void updateChannelAccountColor(int tabIndex, const QColor& color);
     void saveSplitterState();
 
 signals:

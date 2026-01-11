@@ -178,15 +178,16 @@ void KickChatProvider::sendMessage(const QString& message)
 
     qDebug() << "[Kick] Sending message to broadcaster:" << m_broadcasterUserId;
 
-    // Use the API proxy to send the message
-    QUrl url(PROXY_URL + "/kick/chat/message");
+    // Send directly to Kick API
+    QUrl url("https://api.kick.com/public/v1/chat");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("Authorization", QString("Bearer %1").arg(accessToken).toUtf8());
 
     QJsonObject body;
-    body["access_token"] = accessToken;
-    body["broadcaster_user_id"] = m_broadcasterUserId;
+    body["broadcaster_user_id"] = m_broadcasterUserId.toInt();
     body["content"] = message;
+    body["type"] = "user";
 
     QByteArray postData = QJsonDocument(body).toJson();
 

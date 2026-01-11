@@ -680,6 +680,13 @@ void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
     refreshAccounts();
 }
 
+void ChannelSidebar::updateChannelAccountColor(int tabIndex, const QColor& color)
+{
+    if (m_channelTiles.contains(tabIndex)) {
+        m_channelTiles[tabIndex]->setAccountColor(color);
+    }
+}
+
 void ChannelSidebar::onFilterChanged(ChannelFilter filter)
 {
     m_currentFilter = filter;

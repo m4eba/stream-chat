@@ -102,6 +102,7 @@ void MainWindow::setupConnections()
     connect(manager, &ChatTabManager::tabOpened, this, &MainWindow::onTabOpened);
     connect(manager, &ChatTabManager::tabClosed, this, &MainWindow::onTabClosed);
     connect(manager, &ChatTabManager::tabMoved, this, &MainWindow::onTabMoved);
+    connect(manager, &ChatTabManager::tabUpdated, this, &MainWindow::onTabUpdated);
     connect(manager, &ChatTabManager::activeTabChanged, this, &MainWindow::onActiveTabChanged);
     connect(manager, &ChatTabManager::messageReceived, this, &MainWindow::onMessageReceived);
     connect(manager, &ChatTabManager::eventReceived, this, &MainWindow::onEventReceived);
@@ -594,6 +595,22 @@ void MainWindow::onTabMoved(int from, int to)
 
     // Also update sidebar order
     m_sidebar->moveChannel(from, to);
+}
+
+void MainWindow::onTabUpdated(int index)
+{
+    ChatTabManager* manager = ChatTabManager::instance();
+    const ChatTab* tab = manager->tab(index);
+    if (!tab) return;
+
+    // Update account color in tab bar and sidebar
+    m_tabBar->setTabAccountColor(index, tab->accountColor);
+    m_sidebar->updateChannelAccountColor(index, tab->accountColor);
+
+    // Update anonymous state in chat widget
+    if (m_chatWidgets.contains(index)) {
+        m_chatWidgets[index]->setAnonymous(tab->accountId == 0);
+    }
 }
 
 void MainWindow::onActiveTabChanged(int index)
