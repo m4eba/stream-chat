@@ -4,6 +4,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QPalette>
 #include <QMouseEvent>
 #include <QStyle>
 #include <QApplication>
@@ -131,23 +132,25 @@ void PlayerCellWidget::setupUi()
 
     // Main mute button in upper right - clicking unmutes this and mutes all others
     m_muteButton = new QPushButton("M");
-    m_muteButton->setObjectName("muteButton");
     m_muteButton->setToolTip("Unmute (will mute all other streams)");
     m_muteButton->setFixedSize(28, 28);
-    m_muteButton->setStyleSheet(
-        "#muteButton { background-color: #cc0000; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; }"
-        "#muteButton:hover { background-color: #ff0000; }"
-    );
+    m_muteButton->setAutoFillBackground(true);
+    QPalette mutePal = m_muteButton->palette();
+    mutePal.setColor(QPalette::Button, QColor(204, 0, 0));
+    mutePal.setColor(QPalette::ButtonText, Qt::white);
+    m_muteButton->setPalette(mutePal);
+    m_muteButton->setFlat(false);
     topLayout->addWidget(m_muteButton);
 
     m_closeButton = new QPushButton("X");
-    m_closeButton->setObjectName("closeButton");
     m_closeButton->setToolTip("Close stream");
     m_closeButton->setFixedSize(24, 24);
-    m_closeButton->setStyleSheet(
-        "#closeButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; }"
-        "#closeButton:hover { background-color: #cc0000; }"
-    );
+    m_closeButton->setAutoFillBackground(true);
+    QPalette closePal = m_closeButton->palette();
+    closePal.setColor(QPalette::Button, QColor(100, 100, 100));
+    closePal.setColor(QPalette::ButtonText, Qt::white);
+    m_closeButton->setPalette(closePal);
+    m_closeButton->setFlat(false);
     topLayout->addWidget(m_closeButton);
 
     overlayLayout->addWidget(m_topBar);
@@ -180,28 +183,28 @@ void PlayerCellWidget::setupUi()
 
     // Small volume mute button - individual mute without affecting auto-mute group
     m_volumeMuteButton = new QPushButton("V");
-    m_volumeMuteButton->setObjectName("volumeMuteButton");
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
     m_volumeMuteButton->setFixedSize(24, 24);
-    m_volumeMuteButton->setStyleSheet(
-        "#volumeMuteButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; }"
-        "#volumeMuteButton:hover { background-color: rgba(150,150,150,220); }"
-    );
+    m_volumeMuteButton->setAutoFillBackground(true);
+    QPalette volPal = m_volumeMuteButton->palette();
+    volPal.setColor(QPalette::Button, QColor(100, 100, 100));
+    volPal.setColor(QPalette::ButtonText, Qt::white);
+    m_volumeMuteButton->setPalette(volPal);
+    m_volumeMuteButton->setFlat(false);
     bottomLayout->addWidget(m_volumeMuteButton);
 
     // Auto-mute toggle (small) - removes this cell from auto-mute group
     m_autoMuteButton = new QPushButton("AM");
-    m_autoMuteButton->setObjectName("autoMuteButton");
     m_autoMuteButton->setToolTip("Toggle auto-mute participation (currently: ON)");
     m_autoMuteButton->setFixedSize(28, 20);
     m_autoMuteButton->setCheckable(true);
     m_autoMuteButton->setChecked(true);
-    m_autoMuteButton->setStyleSheet(
-        "#autoMuteButton { background-color: #9147ff; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 10px; }"
-        "#autoMuteButton:hover { background-color: #a970ff; }"
-        "#autoMuteButton:checked { background-color: #9147ff; }"
-        "#autoMuteButton:!checked { background-color: rgba(100,100,100,200); }"
-    );
+    m_autoMuteButton->setAutoFillBackground(true);
+    QPalette amPal = m_autoMuteButton->palette();
+    amPal.setColor(QPalette::Button, QColor(145, 71, 255));
+    amPal.setColor(QPalette::ButtonText, Qt::white);
+    m_autoMuteButton->setPalette(amPal);
+    m_autoMuteButton->setFlat(false);
     bottomLayout->addWidget(m_autoMuteButton);
 
     // Volume slider
@@ -228,24 +231,16 @@ void PlayerCellWidget::setupUi()
 
     // Persistent mute indicator - always visible in upper right when muted
     m_persistentMuteIndicator = new QPushButton(this);
-    m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
     m_persistentMuteIndicator->setText("M");
     m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
     m_persistentMuteIndicator->setFixedSize(36, 36);
     m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
-    m_persistentMuteIndicator->setStyleSheet(R"(
-        QPushButton#persistentMuteIndicator {
-            background: rgba(255, 0, 0, 0.7);
-            border: none;
-            border-radius: 18px;
-            color: white;
-            font-size: 16px;
-            font-weight: bold;
-        }
-        QPushButton#persistentMuteIndicator:hover {
-            background: rgba(145, 71, 255, 0.9);
-        }
-    )");
+    m_persistentMuteIndicator->setAutoFillBackground(true);
+    QPalette persistPal = m_persistentMuteIndicator->palette();
+    persistPal.setColor(QPalette::Button, QColor(204, 0, 0));
+    persistPal.setColor(QPalette::ButtonText, Qt::white);
+    m_persistentMuteIndicator->setPalette(persistPal);
+    m_persistentMuteIndicator->setFlat(false);
     m_persistentMuteIndicator->show(); // Visible by default (starts muted)
     m_persistentMuteIndicator->raise(); // Ensure it's on top of video widget
     qDebug() << "[Player] Persistent mute indicator created, visible:" << m_persistentMuteIndicator->isVisible()
@@ -542,15 +537,17 @@ void PlayerCellWidget::setMuted(bool muted)
     m_audioOutput->setMuted(muted);
     // Update main mute button in top-right (M=muted, shows red when muted)
     m_muteButton->setText("M");
-    m_muteButton->setStyleSheet(muted
-        ? "#muteButton { background-color: #cc0000; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; } #muteButton:hover { background-color: #ff0000; }"
-        : "#muteButton { background-color: #00aa00; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; } #muteButton:hover { background-color: #00cc00; }");
+    QPalette mutePal = m_muteButton->palette();
+    mutePal.setColor(QPalette::Button, muted ? QColor(204, 0, 0) : QColor(0, 170, 0));
+    mutePal.setColor(QPalette::ButtonText, Qt::white);
+    m_muteButton->setPalette(mutePal);
     m_muteButton->setToolTip(muted ? "Unmute and mute all other streams" : "Mute");
     // Update small volume mute button in bottom bar
     m_volumeMuteButton->setText("V");
-    m_volumeMuteButton->setStyleSheet(muted
-        ? "#volumeMuteButton { background-color: #aa4444; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; } #volumeMuteButton:hover { background-color: #cc6666; }"
-        : "#volumeMuteButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; } #volumeMuteButton:hover { background-color: rgba(150,150,150,220); }");
+    QPalette volPal = m_volumeMuteButton->palette();
+    volPal.setColor(QPalette::Button, muted ? QColor(170, 68, 68) : QColor(100, 100, 100));
+    volPal.setColor(QPalette::ButtonText, Qt::white);
+    m_volumeMuteButton->setPalette(volPal);
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);
 }
