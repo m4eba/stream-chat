@@ -6,6 +6,9 @@
 #include <QPainter>
 #include <QMouseEvent>
 #include <QStyle>
+#include <QApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 
 const int PlayerCellWidget::CONTROLS_HIDE_DELAY;
 
@@ -48,6 +51,7 @@ void PlayerCellWidget::setupUi()
     setMinimumSize(160, 90);
     setAttribute(Qt::WA_Hover);
     setMouseTracking(true);
+    setAcceptDrops(true); // Accept drops and forward to parent window
 
     // Main layout
     QVBoxLayout* layout = new QVBoxLayout(this);
@@ -455,6 +459,70 @@ void PlayerCellWidget::paintEvent(QPaintEvent* event)
     Q_UNUSED(event)
     QPainter painter(this);
     painter.fillRect(rect(), Qt::black);
+}
+
+void PlayerCellWidget::dragEnterEvent(QDragEnterEvent* event)
+{
+    // Forward to parent window
+    if (m_parentWindow) {
+        // Map position to parent coordinates
+        QDragEnterEvent parentEvent(
+            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
+            event->dropAction(),
+            event->mimeData(),
+            event->buttons(),
+            event->modifiers()
+        );
+        QApplication::sendEvent(m_parentWindow, &parentEvent);
+        if (parentEvent.isAccepted()) {
+            event->acceptProposedAction();
+        }
+    }
+}
+
+void PlayerCellWidget::dragMoveEvent(QDragMoveEvent* event)
+{
+    // Forward to parent window
+    if (m_parentWindow) {
+        QDragMoveEvent parentEvent(
+            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
+            event->dropAction(),
+            event->mimeData(),
+            event->buttons(),
+            event->modifiers()
+        );
+        QApplication::sendEvent(m_parentWindow, &parentEvent);
+        if (parentEvent.isAccepted()) {
+            event->acceptProposedAction();
+        }
+    }
+}
+
+void PlayerCellWidget::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    // Forward to parent window
+    if (m_parentWindow) {
+        QApplication::sendEvent(m_parentWindow, event);
+    }
+}
+
+void PlayerCellWidget::dropEvent(QDropEvent* event)
+{
+    qDebug() << "[Player] PlayerCellWidget::dropEvent - forwarding to parent";
+    // Forward to parent window
+    if (m_parentWindow) {
+        QDropEvent parentEvent(
+            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
+            event->dropAction(),
+            event->mimeData(),
+            event->buttons(),
+            event->modifiers()
+        );
+        QApplication::sendEvent(m_parentWindow, &parentEvent);
+        if (parentEvent.isAccepted()) {
+            event->acceptProposedAction();
+        }
+    }
 }
 
 bool PlayerCellWidget::isMuted() const
