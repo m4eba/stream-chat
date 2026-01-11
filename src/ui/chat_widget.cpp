@@ -37,15 +37,15 @@ ChatWidget::ChatWidget(int tabIndex, QWidget* parent)
     });
 
     // Chat input area with border
-    QWidget* inputContainer = new QWidget(this);
-    inputContainer->setStyleSheet(
+    m_inputContainer = new QWidget(this);
+    m_inputContainer->setStyleSheet(
         "background-color: #0e0e10; "
         "border-top: 1px solid #26262c;"
     );
-    QVBoxLayout* inputLayout = new QVBoxLayout(inputContainer);
+    QVBoxLayout* inputLayout = new QVBoxLayout(m_inputContainer);
     inputLayout->setContentsMargins(12, 12, 12, 12);
     inputLayout->addWidget(m_chatInput);
-    m_layout->addWidget(inputContainer);
+    m_layout->addWidget(m_inputContainer);
 
     setLayout(m_layout);
 
@@ -93,7 +93,10 @@ void ChatWidget::updateConnectionStatus()
     switch (m_connectionState) {
         case ConnectionState::Connected:
             m_connectionLabel->hide();
-            m_chatInput->setEnabled(true);
+            // Only enable input if not anonymous
+            if (!m_isAnonymous) {
+                m_chatInput->setEnabled(true);
+            }
             break;
         case ConnectionState::Connecting:
             m_connectionLabel->setText("Connecting to chat...");
@@ -142,4 +145,10 @@ void ChatWidget::onMessageSubmitted(const QString& message)
 void ChatWidget::onReplySubmitted(const QString& message, const QString& replyToId)
 {
     emit replySent(message, replyToId);
+}
+
+void ChatWidget::setAnonymous(bool anonymous)
+{
+    m_isAnonymous = anonymous;
+    m_chatInput->setAnonymous(anonymous);
 }

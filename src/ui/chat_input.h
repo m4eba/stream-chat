@@ -14,6 +14,7 @@ public:
     explicit ChatInput(QWidget* parent = nullptr);
 
     void setEnabled(bool enabled);
+    void setAnonymous(bool anonymous);
     void setReplyTo(const QString& messageId, const QString& username);
     void clearReply();
 

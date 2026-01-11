@@ -22,6 +22,7 @@ public:
     void setConnectionState(ConnectionState state);
     void setChannelName(const QString& channelName);
     void refreshMessages(const QList<ChatMessage>& messages);
+    void setAnonymous(bool anonymous);
 
     int tabIndex() const { return m_tabIndex; }
 
@@ -40,9 +41,11 @@ private:
     QVBoxLayout* m_layout;
     ChatPaintView* m_chatView;
     ChatInput* m_chatInput;
+    QWidget* m_inputContainer;
     QLabel* m_connectionLabel;
 
     ConnectionState m_connectionState = ConnectionState::Disconnected;
+    bool m_isAnonymous = false;
 };
 
 #endif // CHAT_WIDGET_H

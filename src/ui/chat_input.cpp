@@ -132,7 +132,19 @@ void ChatInput::setEnabled(bool enabled)
     if (!enabled) {
         m_input->setPlaceholderText("Connect to chat to send messages");
     } else {
-        m_input->setPlaceholderText("Send a message...");
+        m_input->setPlaceholderText("Send a message");
+    }
+}
+
+void ChatInput::setAnonymous(bool anonymous)
+{
+    m_input->setEnabled(!anonymous);
+    m_sendButton->setEnabled(!anonymous);
+
+    if (anonymous) {
+        m_input->setPlaceholderText("Anonymous connection - log in to chat");
+    } else {
+        m_input->setPlaceholderText("Send a message");
     }
 }
 

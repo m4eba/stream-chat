@@ -523,6 +523,9 @@ void MainWindow::createChatWidget(int index)
         // Set channel name for badge lookups
         widget->setChannelName(tab->channel.name());
 
+        // Hide input for anonymous (not logged in) channels
+        widget->setAnonymous(tab->accountId == 0);
+
         for (const ChatMessage& msg : tab->messages) {
             widget->addMessage(msg);
         }
