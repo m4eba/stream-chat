@@ -82,21 +82,6 @@ void PlayerCellWidget::setupUi()
             color: white;
             font-weight: bold;
         }
-        QPushButton {
-            background: transparent;
-            border: none;
-            color: white;
-            padding: 4px 8px;
-            font-size: 14px;
-        }
-        QPushButton:hover {
-            background: rgba(255,255,255,30);
-            border-radius: 4px;
-        }
-        QPushButton#autoMuteButton {
-            font-size: 10px;
-            padding: 2px 4px;
-        }
         QComboBox {
             background: rgba(0,0,0,100);
             color: white;
@@ -145,20 +130,22 @@ void PlayerCellWidget::setupUi()
 
     // Main mute button in upper right - clicking unmutes this and mutes all others
     m_muteButton = new QPushButton("M");
+    m_muteButton->setObjectName("muteButton");
     m_muteButton->setToolTip("Unmute (will mute all other streams)");
     m_muteButton->setFixedSize(28, 28);
     m_muteButton->setStyleSheet(
-        "QPushButton { background: rgba(255,0,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; }"
-        "QPushButton:hover { background: rgba(255,0,0,0.8); }"
+        "#muteButton { background-color: #cc0000; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; }"
+        "#muteButton:hover { background-color: #ff0000; }"
     );
     topLayout->addWidget(m_muteButton);
 
     m_closeButton = new QPushButton("X");
+    m_closeButton->setObjectName("closeButton");
     m_closeButton->setToolTip("Close stream");
     m_closeButton->setFixedSize(24, 24);
     m_closeButton->setStyleSheet(
-        "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; }"
-        "QPushButton:hover { background: rgba(255,0,0,0.8); }"
+        "#closeButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; }"
+        "#closeButton:hover { background-color: #cc0000; }"
     );
     topLayout->addWidget(m_closeButton);
 
@@ -196,8 +183,8 @@ void PlayerCellWidget::setupUi()
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
     m_volumeMuteButton->setFixedSize(24, 24);
     m_volumeMuteButton->setStyleSheet(
-        "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; }"
-        "QPushButton:hover { background: rgba(255,255,255,0.4); }"
+        "#volumeMuteButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; }"
+        "#volumeMuteButton:hover { background-color: rgba(150,150,150,220); }"
     );
     bottomLayout->addWidget(m_volumeMuteButton);
 
@@ -205,9 +192,15 @@ void PlayerCellWidget::setupUi()
     m_autoMuteButton = new QPushButton("AM");
     m_autoMuteButton->setObjectName("autoMuteButton");
     m_autoMuteButton->setToolTip("Toggle auto-mute participation (currently: ON)");
-    m_autoMuteButton->setFixedSize(24, 20);
+    m_autoMuteButton->setFixedSize(28, 20);
     m_autoMuteButton->setCheckable(true);
     m_autoMuteButton->setChecked(true);
+    m_autoMuteButton->setStyleSheet(
+        "#autoMuteButton { background-color: #9147ff; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 10px; }"
+        "#autoMuteButton:hover { background-color: #a970ff; }"
+        "#autoMuteButton:checked { background-color: #9147ff; }"
+        "#autoMuteButton:!checked { background-color: rgba(100,100,100,200); }"
+    );
     bottomLayout->addWidget(m_autoMuteButton);
 
     // Volume slider
@@ -536,14 +529,14 @@ void PlayerCellWidget::setMuted(bool muted)
     // Update main mute button in top-right (M=muted, shows red when muted)
     m_muteButton->setText("M");
     m_muteButton->setStyleSheet(muted
-        ? "QPushButton { background: rgba(255,0,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,0,0,0.8); }"
-        : "QPushButton { background: rgba(0,200,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(0,200,0,0.8); }");
+        ? "#muteButton { background-color: #cc0000; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; } #muteButton:hover { background-color: #ff0000; }"
+        : "#muteButton { background-color: #00aa00; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 14px; } #muteButton:hover { background-color: #00cc00; }");
     m_muteButton->setToolTip(muted ? "Unmute and mute all other streams" : "Mute");
     // Update small volume mute button in bottom bar
     m_volumeMuteButton->setText("V");
     m_volumeMuteButton->setStyleSheet(muted
-        ? "QPushButton { background: rgba(255,100,100,0.4); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,255,255,0.4); }"
-        : "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,255,255,0.4); }");
+        ? "#volumeMuteButton { background-color: #aa4444; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; } #volumeMuteButton:hover { background-color: #cc6666; }"
+        : "#volumeMuteButton { background-color: rgba(100,100,100,200); border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; } #volumeMuteButton:hover { background-color: rgba(150,150,150,220); }");
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);
 }
