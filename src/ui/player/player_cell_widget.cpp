@@ -140,14 +140,22 @@ void PlayerCellWidget::setupUi()
     topLayout->addStretch();
 
     // Main mute button in upper right - clicking unmutes this and mutes all others
-    m_muteButton = new QPushButton(QStringLiteral("\U0001F507")); // Muted speaker
+    m_muteButton = new QPushButton("M");
     m_muteButton->setToolTip("Unmute (will mute all other streams)");
     m_muteButton->setFixedSize(28, 28);
+    m_muteButton->setStyleSheet(
+        "QPushButton { background: rgba(255,0,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; }"
+        "QPushButton:hover { background: rgba(255,0,0,0.8); }"
+    );
     topLayout->addWidget(m_muteButton);
 
-    m_closeButton = new QPushButton(QStringLiteral("\u2715")); // X symbol
+    m_closeButton = new QPushButton("X");
     m_closeButton->setToolTip("Close stream");
     m_closeButton->setFixedSize(24, 24);
+    m_closeButton->setStyleSheet(
+        "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; }"
+        "QPushButton:hover { background: rgba(255,0,0,0.8); }"
+    );
     topLayout->addWidget(m_closeButton);
 
     overlayLayout->addWidget(m_topBar);
@@ -179,10 +187,14 @@ void PlayerCellWidget::setupUi()
     bottomLayout->setContentsMargins(8, 4, 8, 8);
 
     // Small volume mute button - individual mute without affecting auto-mute group
-    m_volumeMuteButton = new QPushButton(QStringLiteral("\U0001F508")); // Low speaker
+    m_volumeMuteButton = new QPushButton("V");
     m_volumeMuteButton->setObjectName("volumeMuteButton");
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
     m_volumeMuteButton->setFixedSize(24, 24);
+    m_volumeMuteButton->setStyleSheet(
+        "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; }"
+        "QPushButton:hover { background: rgba(255,255,255,0.4); }"
+    );
     bottomLayout->addWidget(m_volumeMuteButton);
 
     // Auto-mute toggle (small) - removes this cell from auto-mute group
@@ -216,17 +228,18 @@ void PlayerCellWidget::setupUi()
     // Persistent mute indicator - always visible in upper right when muted
     m_persistentMuteIndicator = new QPushButton(this);
     m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
-    m_persistentMuteIndicator->setText(QStringLiteral("\U0001F507")); // Muted speaker
+    m_persistentMuteIndicator->setText("M");
     m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
     m_persistentMuteIndicator->setFixedSize(36, 36);
     m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
     m_persistentMuteIndicator->setStyleSheet(R"(
         QPushButton#persistentMuteIndicator {
-            background: rgba(0, 0, 0, 0.7);
+            background: rgba(255, 0, 0, 0.7);
             border: none;
             border-radius: 18px;
             color: white;
-            font-size: 18px;
+            font-size: 16px;
+            font-weight: bold;
         }
         QPushButton#persistentMuteIndicator:hover {
             background: rgba(145, 71, 255, 0.9);
@@ -452,11 +465,17 @@ bool PlayerCellWidget::isMuted() const
 void PlayerCellWidget::setMuted(bool muted)
 {
     m_audioOutput->setMuted(muted);
-    // Update main mute button in top-right
-    m_muteButton->setText(muted ? QStringLiteral("\U0001F507") : QStringLiteral("\U0001F50A"));
+    // Update main mute button in top-right (M=muted, shows red when muted)
+    m_muteButton->setText("M");
+    m_muteButton->setStyleSheet(muted
+        ? "QPushButton { background: rgba(255,0,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,0,0,0.8); }"
+        : "QPushButton { background: rgba(0,200,0,0.6); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(0,200,0,0.8); }");
     m_muteButton->setToolTip(muted ? "Unmute and mute all other streams" : "Mute");
     // Update small volume mute button in bottom bar
-    m_volumeMuteButton->setText(muted ? QStringLiteral("\U0001F507") : QStringLiteral("\U0001F508"));
+    m_volumeMuteButton->setText("V");
+    m_volumeMuteButton->setStyleSheet(muted
+        ? "QPushButton { background: rgba(255,100,100,0.4); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,255,255,0.4); }"
+        : "QPushButton { background: rgba(255,255,255,0.2); border: none; border-radius: 4px; color: white; font-weight: bold; } QPushButton:hover { background: rgba(255,255,255,0.4); }");
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);
 }

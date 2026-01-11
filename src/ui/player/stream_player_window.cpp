@@ -427,6 +427,7 @@ void StreamPlayerWindow::mousePressEvent(QMouseEvent* event)
         if (m_resizeEdge) {
             m_isResizing = true;
             m_resizeStartPos = event->globalPosition().toPoint();
+            m_resizeStartWindowPos = pos();
             m_resizeStartSize = size();
         } else {
             m_isDragging = true;
@@ -440,21 +441,27 @@ void StreamPlayerWindow::mouseMoveEvent(QMouseEvent* event)
     if (m_isResizing) {
         QPoint delta = event->globalPosition().toPoint() - m_resizeStartPos;
         QSize newSize = m_resizeStartSize;
-        QPoint newPos = pos();
+        QPoint newPos = m_resizeStartWindowPos;
 
         if (m_resizeEdge & 2) { // Right
             newSize.setWidth(m_resizeStartSize.width() + delta.x());
         }
         if (m_resizeEdge & 1) { // Left
-            newSize.setWidth(m_resizeStartSize.width() - delta.x());
-            newPos.setX(pos().x() + delta.x());
+            int newWidth = m_resizeStartSize.width() - delta.x();
+            if (newWidth >= m_cols * MIN_CELL_SIZE) {
+                newSize.setWidth(newWidth);
+                newPos.setX(m_resizeStartWindowPos.x() + delta.x());
+            }
         }
         if (m_resizeEdge & 8) { // Bottom
             newSize.setHeight(m_resizeStartSize.height() + delta.y());
         }
         if (m_resizeEdge & 4) { // Top
-            newSize.setHeight(m_resizeStartSize.height() - delta.y());
-            newPos.setY(pos().y() + delta.y());
+            int newHeight = m_resizeStartSize.height() - delta.y();
+            if (newHeight >= m_rows * MIN_CELL_SIZE) {
+                newSize.setHeight(newHeight);
+                newPos.setY(m_resizeStartWindowPos.y() + delta.y());
+            }
         }
 
         // Apply minimum size

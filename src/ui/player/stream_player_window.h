@@ -120,6 +120,7 @@ private:
     bool m_isDragging = false;
     bool m_isResizing = false;
     QPoint m_resizeStartPos;
+    QPoint m_resizeStartWindowPos;
     QSize m_resizeStartSize;
     int m_resizeEdge = 0; // Bitfield: 1=left, 2=right, 4=top, 8=bottom
 

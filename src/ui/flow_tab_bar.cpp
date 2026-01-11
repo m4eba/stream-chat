@@ -142,23 +142,9 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     }
     buttonAreaLayout->addWidget(tab.colorIndicator);
 
-    // Player button (only for Twitch channels)
+    // Player button - hidden but kept for signal compatibility
     tab.playerButton = new QPushButton(tab.container);
-    tab.playerButton->setFixedSize(20, 20);
-    tab.playerButton->setCursor(Qt::PointingHandCursor);
-    tab.playerButton->setToolTip("Open in video player (Ctrl+P)");
-    tab.playerButton->setText(QString::fromUtf8("\u25B6")); // Play symbol
-    tab.playerButton->setStyleSheet(
-        "QPushButton { background: rgba(145, 71, 255, 0.3); border: 1px solid #9147ff; border-radius: 3px; color: #9147ff; font-size: 11px; padding: 0; }"
-        "QPushButton:hover { background: #9147ff; color: white; }"
-    );
-    qDebug() << "[Player] Tab" << m_tabs.size() << "channel:" << channel.name() << "platform:" << static_cast<int>(channel.platform()) << "(0=Twitch)";
-    if (channel.platform() != PlatformType::Twitch) {
-        tab.playerButton->hide();
-        qDebug() << "[Player] Hiding player button for non-Twitch channel:" << channel.name();
-    } else {
-        qDebug() << "[Player] Showing player button for Twitch channel:" << channel.name();
-    }
+    tab.playerButton->hide();
 
     // Close button with X icon (always sized, visibility controlled by opacity)
     tab.closeButton = new QPushButton(tab.container);
@@ -168,7 +154,6 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     tab.closeButton->setText(QString::fromUtf8("\u2715")); // X Unicode cross
 
     containerLayout->addWidget(buttonArea);
-    containerLayout->addWidget(tab.playerButton);
     containerLayout->addWidget(tab.closeButton);
     containerLayout->addSpacing(4);
     tab.container->setLayout(containerLayout);
