@@ -59,6 +59,7 @@ void PlayerCellWidget::setupUi()
     layout->setSpacing(0);
 
     // Video widget fills the cell
+    m_videoWidget->setAttribute(Qt::WA_TransparentForMouseEvents); // Let mouse events pass through to parent
     layout->addWidget(m_videoWidget);
     m_mediaPlayer->setVideoOutput(m_videoWidget);
     m_mediaPlayer->setAudioOutput(m_audioOutput);
@@ -73,19 +74,19 @@ void PlayerCellWidget::setupUi()
             background: transparent;
         }
         #topBar {
-            background: qlineargradient(y1:0, y2:1, stop:0 rgba(0,0,0,180), stop:1 rgba(0,0,0,0));
+            background-color: rgba(0, 0, 0, 180);
         }
         #bottomBar {
-            background: qlineargradient(y1:1, y2:0, stop:0 rgba(0,0,0,180), stop:1 rgba(0,0,0,0));
+            background-color: rgba(0, 0, 0, 180);
         }
         QLabel {
             color: white;
             font-weight: bold;
         }
         QComboBox {
-            background: rgba(0,0,0,100);
+            background: rgba(0,0,0,200);
             color: white;
-            border: 1px solid rgba(255,255,255,50);
+            border: 1px solid rgba(255,255,255,100);
             border-radius: 4px;
             padding: 2px 6px;
             min-width: 60px;
@@ -97,7 +98,7 @@ void PlayerCellWidget::setupUi()
             image: none;
         }
         QSlider::groove:horizontal {
-            background: rgba(255,255,255,50);
+            background: rgba(255,255,255,100);
             height: 4px;
             border-radius: 2px;
         }
@@ -219,8 +220,10 @@ void PlayerCellWidget::setupUi()
 
     overlayLayout->addWidget(bottomBar);
 
-    // Initially hide controls but ensure it's on top when shown
+    // Stack video widget at bottom, overlay on top
+    m_videoWidget->lower();
     m_controlsOverlay->raise();
+    // Initially hide controls
     m_controlsOverlay->hide();
 
     // Persistent mute indicator - always visible in upper right when muted
