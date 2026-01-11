@@ -1,0 +1,133 @@
+#ifndef STREAM_PLAYER_WINDOW_H
+#define STREAM_PLAYER_WINDOW_H
+
+#include <QWidget>
+#include <QGridLayout>
+#include <QPoint>
+#include <QList>
+#include <QMenu>
+#include "core/models/channel.h"
+#include "core/models/platform_type.h"
+
+class PlayerCellWidget;
+class QResizeEvent;
+class QMouseEvent;
+
+// Manager for all open player windows
+class StreamPlayerManager : public QObject {
+    Q_OBJECT
+
+public:
+    static StreamPlayerManager* instance();
+
+    // Open a new player window with the given stream
+    void openPlayer(const Channel& channel, PlatformType platform);
+
+    // Get all open player windows
+    QList<class StreamPlayerWindow*> windows() const { return m_windows; }
+
+    // Mute all streams except the given cell
+    void muteAllExcept(PlayerCellWidget* cell);
+
+    // Register/unregister cells for auto-mute
+    void registerAutoMuteCell(PlayerCellWidget* cell);
+    void unregisterAutoMuteCell(PlayerCellWidget* cell);
+
+signals:
+    void windowOpened(StreamPlayerWindow* window);
+    void windowClosed(StreamPlayerWindow* window);
+
+private:
+    explicit StreamPlayerManager(QObject* parent = nullptr);
+    void removeWindow(StreamPlayerWindow* window);
+
+    static StreamPlayerManager* s_instance;
+    QList<StreamPlayerWindow*> m_windows;
+    QList<PlayerCellWidget*> m_autoMuteCells;
+
+    friend class StreamPlayerWindow;
+};
+
+// Borderless, movable picture-in-picture style window
+class StreamPlayerWindow : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit StreamPlayerWindow(QWidget* parent = nullptr);
+    ~StreamPlayerWindow() override;
+
+    // Add a stream to the grid
+    void addStream(const Channel& channel, PlatformType platform, int row = -1, int col = -1);
+
+    // Replace stream at position
+    void replaceStream(int row, int col, const Channel& channel, PlatformType platform);
+
+    // Expand grid to the right
+    void expandRight(const Channel& channel, PlatformType platform);
+
+    // Expand grid to the bottom
+    void expandBottom(const Channel& channel, PlatformType platform);
+
+    // Remove a cell
+    void removeCell(int row, int col);
+
+    // Check if a row/column is empty
+    bool isRowEmpty(int row) const;
+    bool isColumnEmpty(int col) const;
+
+    // Remove empty row/column
+    void removeRow(int row);
+    void removeColumn(int col);
+
+    // Grid dimensions
+    int rows() const { return m_rows; }
+    int columns() const { return m_cols; }
+
+    // Get cell at position
+    PlayerCellWidget* cellAt(int row, int col) const;
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+
+private:
+    void setupUi();
+    void updateLayout();
+    void showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform);
+    QPair<int, int> findDropPosition(const QPoint& pos) const;
+    void updateRemoveRowColumnButtons();
+
+    QGridLayout* m_gridLayout;
+    QWidget* m_gridWidget;
+    QList<QList<PlayerCellWidget*>> m_cells; // row x col
+
+    int m_rows = 0;
+    int m_cols = 0;
+
+    // Drag tracking
+    QPoint m_dragStartPos;
+    bool m_isDragging = false;
+    bool m_isResizing = false;
+    QPoint m_resizeStartPos;
+    QSize m_resizeStartSize;
+    int m_resizeEdge = 0; // Bitfield: 1=left, 2=right, 4=top, 8=bottom
+
+    // Drop overlay
+    bool m_showDropOverlay = false;
+    QRect m_dropTargetRect;
+    int m_dropRow = -1;
+    int m_dropCol = -1;
+
+    static const int RESIZE_MARGIN = 8;
+    static const int MIN_CELL_SIZE = 160;
+};
+
+#endif // STREAM_PLAYER_WINDOW_H

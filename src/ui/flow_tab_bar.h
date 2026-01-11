@@ -33,12 +33,14 @@ public:
     void moveTab(int from, int to);
     void setHoveredTab(int index);
     void setDragging(bool dragging);
+    Channel channelAt(int index) const;
 
 signals:
     void currentChanged(int index);
     void tabCloseRequested(int index);
     void favoriteToggled(int index, bool favorite);
     void tabMoved(int from, int to);
+    void openInPlayerRequested(int index);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -56,6 +58,7 @@ private:
         DraggableTabWidget* container;
         QWidget* colorIndicator;
         QPushButton* button;
+        QPushButton* playerButton;
         QPushButton* closeButton;
         Channel channel;
         ConnectionState connectionState = ConnectionState::Disconnected;

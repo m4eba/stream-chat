@@ -6,11 +6,16 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QDrag>
+#include <QMimeData>
+#include <QApplication>
 
 const QString ChannelSidebar::PROXY_URL = "http://localhost:8688";
 
@@ -263,6 +268,10 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
     ChannelTileWidget* tile = new ChannelTileWidget(tabIndex, channel, accountColor, m_channelContainer);
     connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
     connect(tile, &ChannelTileWidget::favoriteClicked, this, &ChannelSidebar::favoriteToggled);
+    connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](int tabIndex) {
+        qDebug() << "[Player] ChannelSidebar received openPlayerClicked for tab" << tabIndex;
+        emit openPlayerRequested(tabIndex);
+    });
 
     // Insert before the stretch
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
@@ -848,6 +857,28 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
 
     layout->addWidget(infoWidget, 1);
 
+    // Player button (open stream in player window)
+    m_playerButton = new QPushButton(QStringLiteral("\u25B6"), this);  // Play symbol
+    m_playerButton->setFixedSize(28, 28);
+    m_playerButton->setCursor(Qt::PointingHandCursor);
+    m_playerButton->setToolTip("Open in video player");
+    m_playerButton->setStyleSheet(
+        "QPushButton { background: rgba(145, 71, 255, 0.2); border: 1px solid #9147ff; color: #9147ff; font-size: 14px; border-radius: 4px; }"
+        "QPushButton:hover { background: #9147ff; color: white; }"
+    );
+    connect(m_playerButton, &QPushButton::clicked, this, [this]() {
+        qDebug() << "[Player] Player button clicked for tab" << m_tabIndex << "channel:" << m_channel.name();
+        emit openPlayerClicked(m_tabIndex);
+    });
+    connect(m_playerButton, &QPushButton::pressed, this, [this]() {
+        qDebug() << "[Player] Player button PRESSED for tab" << m_tabIndex;
+    });
+    m_playerButton->setFocusPolicy(Qt::NoFocus);  // Don't take focus from main app
+    m_playerButton->setAttribute(Qt::WA_TransparentForMouseEvents, false);  // Ensure it receives mouse events
+    layout->addWidget(m_playerButton);
+
+    qDebug() << "[Player] Created play button for channel:" << channel.name() << "tab:" << tabIndex;
+
     // Favorite button (bigger icon)
     m_favoriteButton = new QPushButton(this);
     m_favoriteButton->setFixedSize(28, 28);
@@ -856,10 +887,10 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
         "QPushButton { background: transparent; border: none; color: #52525b; font-size: 18px; }"
         "QPushButton:hover { color: #fbbf24; }"
     );
-    m_favoriteButton->setText("☆");
+    m_favoriteButton->setText(QStringLiteral("\u2606")); // Empty star
     connect(m_favoriteButton, &QPushButton::clicked, this, [this]() {
         m_isFavorite = !m_isFavorite;
-        m_favoriteButton->setText(m_isFavorite ? "★" : "☆");
+        m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
         m_favoriteButton->setStyleSheet(
             m_isFavorite
                 ? "QPushButton { background: transparent; border: none; color: #fbbf24; font-size: 18px; }"
@@ -906,7 +937,7 @@ void ChannelTileWidget::setConnectionState(ConnectionState state)
 void ChannelTileWidget::setFavorite(bool favorite)
 {
     m_isFavorite = favorite;
-    m_favoriteButton->setText(favorite ? "★" : "☆");
+    m_favoriteButton->setText(favorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
     m_favoriteButton->setStyleSheet(
         favorite
             ? "QPushButton { background: transparent; border: none; color: #fbbf24; font-size: 18px; }"
@@ -1012,9 +1043,60 @@ void ChannelTileWidget::paintEvent(QPaintEvent* event)
 void ChannelTileWidget::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
-        emit clicked(m_tabIndex);
+        m_dragStartPos = event->pos();
+
+        // Check if click was on a child widget (like the player button or favorite button)
+        QWidget* child = childAt(event->pos());
+        if (child && (child == m_playerButton || child == m_favoriteButton)) {
+            // Let the button handle it - don't emit tile clicked
+            qDebug() << "[Player] Click on button, not emitting tile click";
+        } else {
+            emit clicked(m_tabIndex);
+        }
     }
     QWidget::mousePressEvent(event);
+}
+
+void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!(event->buttons() & Qt::LeftButton)) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
+    if ((event->pos() - m_dragStartPos).manhattanLength() < QApplication::startDragDistance()) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
+    // Start drag operation
+    QDrag* drag = new QDrag(this);
+    QMimeData* mimeData = new QMimeData();
+
+    // Serialize channel data
+    QByteArray data;
+    QDataStream stream(&data, QIODevice::WriteOnly);
+    stream << m_channel.name() << m_channel.displayName() << static_cast<int>(m_channel.platform());
+
+    mimeData->setData("application/x-streamchat-channel", data);
+    drag->setMimeData(mimeData);
+
+    // Create drag pixmap
+    QPixmap pixmap(size());
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.fillRect(rect(), QColor(63, 63, 70, 200));
+    painter.setPen(QColor(145, 71, 255));
+    painter.drawRect(rect().adjusted(0, 0, -1, -1));
+    painter.setPen(Qt::white);
+    painter.drawText(rect(), Qt::AlignCenter, m_channel.displayName());
+    painter.end();
+
+    drag->setPixmap(pixmap);
+    drag->setHotSpot(event->pos());
+
+    drag->exec(Qt::CopyAction);
 }
 
 void ChannelTileWidget::enterEvent(QEnterEvent* event)
@@ -1029,6 +1111,29 @@ void ChannelTileWidget::leaveEvent(QEvent* event)
     m_isHovered = false;
     update();
     QWidget::leaveEvent(event);
+}
+
+void ChannelTileWidget::contextMenuEvent(QContextMenuEvent* event)
+{
+    QMenu menu(this);
+
+    QAction* openPlayerAction = menu.addAction("Open in Video Player");
+    openPlayerAction->setIcon(QIcon::fromTheme("media-playback-start"));
+
+    menu.addSeparator();
+
+    QAction* favoriteAction = menu.addAction(m_isFavorite ? "Remove from Favorites" : "Add to Favorites");
+
+    QAction* selected = menu.exec(event->globalPos());
+
+    if (selected == openPlayerAction) {
+        qDebug() << "[Player] Context menu: Open in Video Player for" << m_channel.name();
+        emit openPlayerClicked(m_tabIndex);
+    } else if (selected == favoriteAction) {
+        m_isFavorite = !m_isFavorite;
+        m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+        emit favoriteClicked(m_tabIndex, m_isFavorite);
+    }
 }
 
 // AccountTileWidget implementation

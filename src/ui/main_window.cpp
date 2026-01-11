@@ -2,6 +2,9 @@
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
 #include "settings_dialog.h"
+#ifdef HAVE_MULTIMEDIA
+#include "player/stream_player_window.h"
+#endif
 #include "services/chat_tab_manager.h"
 #include "services/settings_manager.h"
 #include "database/database.h"
@@ -9,6 +12,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QLabel>
+#include <QMessageBox>
+#include <QShortcut>
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -122,12 +127,67 @@ void MainWindow::setupConnections()
     });
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
+#ifdef HAVE_MULTIMEDIA
+    connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](int tabIndex) {
+        qDebug() << "[Player] openPlayerRequested received for tab" << tabIndex;
+        ChatTabManager* manager = ChatTabManager::instance();
+        const ChatTab* tab = manager->tab(tabIndex);
+        if (tab) {
+            qDebug() << "[Player] Opening player for channel:" << tab->channel.name();
+            StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
+        } else {
+            qDebug() << "[Player] Tab not found!";
+        }
+    });
+    qDebug() << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
+#else
+    qDebug() << "[Player] Player NOT enabled (HAVE_MULTIMEDIA not defined)";
+#endif
 
     // Tab bar signals
     connect(m_tabBar, &FlowTabBar::tabCloseRequested, this, &MainWindow::onTabCloseRequested);
     connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
+#ifdef HAVE_MULTIMEDIA
+    connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int tabIndex) {
+        qDebug() << "[Player] openInPlayerRequested from tab bar for tab" << tabIndex;
+        ChatTabManager* manager = ChatTabManager::instance();
+        const ChatTab* tab = manager->tab(tabIndex);
+        if (!tab) {
+            qDebug() << "[Player] Tab not found!";
+            return;
+        }
+        if (tab->channel.platform() != PlatformType::Twitch) {
+            qDebug() << "[Player] Not a Twitch channel, showing message";
+            QMessageBox::information(this, "Video Player",
+                "Video player is currently only supported for Twitch channels.");
+            return;
+        }
+        qDebug() << "[Player] Opening player for:" << tab->channel.name();
+        StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
+    });
+
+    // Keyboard shortcut Ctrl+P to open current tab in video player
+    QShortcut* playerShortcut = new QShortcut(QKeySequence("Ctrl+P"), this);
+    connect(playerShortcut, &QShortcut::activated, this, [this]() {
+        int currentIndex = m_tabBar->currentIndex();
+        if (currentIndex < 0) return;
+
+        ChatTabManager* manager = ChatTabManager::instance();
+        const ChatTab* tab = manager->tab(currentIndex);
+        if (!tab) return;
+
+        if (tab->channel.platform() != PlatformType::Twitch) {
+            QMessageBox::information(this, "Video Player",
+                "Video player is currently only supported for Twitch channels.");
+            return;
+        }
+
+        qDebug() << "[Player] Keyboard shortcut opening player for:" << tab->channel.name();
+        StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
+    });
+#endif
 
     // Settings changes
     connect(SettingsManager::instance(), &SettingsManager::darkModeChanged, this, [this](bool) {

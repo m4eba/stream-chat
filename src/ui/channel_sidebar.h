@@ -54,6 +54,7 @@ signals:
     void settingsClicked();
     void favoriteToggled(int tabIndex, bool favorite);
     void defaultAccountChanged(int accountId);
+    void openPlayerRequested(int tabIndex);
 
 private slots:
     void onChannelClicked(int tabIndex);
@@ -140,12 +141,15 @@ public:
 signals:
     void clicked(int tabIndex);
     void favoriteClicked(int tabIndex, bool favorite);
+    void openPlayerClicked(int tabIndex);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
     void updateDisplay();
@@ -167,7 +171,9 @@ private:
     QLabel* m_statusLabel;
     QLabel* m_favoriteLabel;
     QPushButton* m_favoriteButton;
+    QPushButton* m_playerButton;
     QWidget* m_accountColorIndicator;
+    QPoint m_dragStartPos;
 };
 
 // Default account checkbox widget

@@ -66,6 +66,7 @@ private:
     // Account settings
     QLineEdit* m_clientIdEdit;
     QLineEdit* m_clientSecretEdit;
+    QLineEdit* m_videoTokenEdit;
     QListWidget* m_accountList;
     QPushButton* m_addAccountButton;
     QPushButton* m_removeAccountButton;

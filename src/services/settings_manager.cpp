@@ -177,6 +177,17 @@ void SettingsManager::setTwitchClientSecret(const QString& secret)
     emit settingsChanged();
 }
 
+QString SettingsManager::twitchVideoToken() const
+{
+    return m_settings.value("twitch/videoToken", QString()).toString();
+}
+
+void SettingsManager::setTwitchVideoToken(const QString& token)
+{
+    m_settings.setValue("twitch/videoToken", token);
+    emit settingsChanged();
+}
+
 QByteArray SettingsManager::windowGeometry() const
 {
     return m_settings.value("window/geometry").toByteArray();

@@ -46,6 +46,17 @@ find_package(Qt6 REQUIRED COMPONENTS
     Svg
 )
 
+# Find optional multimedia packages for video player
+find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets QUIET)
+if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND)
+    set(HAVE_MULTIMEDIA TRUE)
+    message(STATUS "Qt6 Multimedia found - video player enabled")
+else()
+    set(HAVE_MULTIMEDIA FALSE)
+    message(STATUS "Qt6 Multimedia not found - video player disabled")
+    message(STATUS "To enable video player, install: qt6-multimedia-dev")
+endif()
+
 # Source files
 set(SOURCES
     src/main.cpp
@@ -73,6 +84,7 @@ set(SOURCES
     src/providers/twitch/twitch_chat_provider.cpp
     src/providers/twitch/twitch_auth_provider.cpp
     src/providers/twitch/twitch_api.cpp
+    src/providers/twitch/twitch_video_api.cpp
     src/providers/kick/kick_chat_provider.cpp
     src/providers/kick/kick_auth_provider.cpp
 
@@ -113,6 +125,7 @@ set(SOURCES
     src/ui/chat/message_layout_element.cpp
     src/ui/chat/message_layout.cpp
     src/ui/chat/chat_paint_view.cpp
+
 )
 
 set(HEADERS
@@ -142,6 +155,7 @@ set(HEADERS
     src/providers/twitch/twitch_chat_provider.h
     src/providers/twitch/twitch_auth_provider.h
     src/providers/twitch/twitch_api.h
+    src/providers/twitch/twitch_video_api.h
     src/providers/kick/kick_chat_provider.h
     src/providers/kick/kick_auth_provider.h
 
@@ -182,6 +196,7 @@ set(HEADERS
     src/ui/chat/message_layout_element.h
     src/ui/chat/message_layout.h
     src/ui/chat/chat_paint_view.h
+
 )
 
 # Resources
@@ -204,6 +219,23 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Svg
     curl-impersonate-lib
 )
+
+# Add video player sources and link multimedia if available
+if(HAVE_MULTIMEDIA)
+    target_sources(${PROJECT_NAME} PRIVATE
+        src/providers/twitch/twitch_video_api.cpp
+        src/providers/twitch/twitch_video_api.h
+        src/ui/player/stream_player_window.cpp
+        src/ui/player/stream_player_window.h
+        src/ui/player/player_cell_widget.cpp
+        src/ui/player/player_cell_widget.h
+    )
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        Qt6::Multimedia
+        Qt6::MultimediaWidgets
+    )
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+endif()
 
 # Ensure curl-impersonate is built before StreamChat
 add_dependencies(${PROJECT_NAME} curl-impersonate)

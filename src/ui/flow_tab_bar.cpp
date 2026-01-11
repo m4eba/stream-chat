@@ -4,6 +4,7 @@
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
+#include <QDataStream>
 #include <QApplication>
 #include <QPainter>
 
@@ -44,6 +45,16 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
 
     int index = m_tabBar->indexOfWidget(this);
     mimeData->setData("application/x-flowtab-index", QByteArray::number(index));
+
+    // Also add channel data for player window drops
+    Channel ch = m_tabBar->channelAt(index);
+    if (!ch.name().isEmpty()) {
+        QByteArray channelData;
+        QDataStream stream(&channelData, QIODevice::WriteOnly);
+        stream << ch.name() << ch.displayName() << static_cast<int>(ch.platform());
+        mimeData->setData("application/x-streamchat-channel", channelData);
+    }
+
     drag->setMimeData(mimeData);
 
     // Create a pixmap of the tab for the drag visual
@@ -52,7 +63,7 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     drag->setHotSpot(event->pos());
 
     m_tabBar->setDragging(true);
-    drag->exec(Qt::MoveAction);
+    drag->exec(Qt::MoveAction | Qt::CopyAction);
     m_tabBar->setDragging(false);
     m_dragging = false;
 }
@@ -131,6 +142,24 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     }
     buttonAreaLayout->addWidget(tab.colorIndicator);
 
+    // Player button (only for Twitch channels)
+    tab.playerButton = new QPushButton(tab.container);
+    tab.playerButton->setFixedSize(20, 20);
+    tab.playerButton->setCursor(Qt::PointingHandCursor);
+    tab.playerButton->setToolTip("Open in video player (Ctrl+P)");
+    tab.playerButton->setText(QString::fromUtf8("\u25B6")); // Play symbol
+    tab.playerButton->setStyleSheet(
+        "QPushButton { background: rgba(145, 71, 255, 0.3); border: 1px solid #9147ff; border-radius: 3px; color: #9147ff; font-size: 11px; padding: 0; }"
+        "QPushButton:hover { background: #9147ff; color: white; }"
+    );
+    qDebug() << "[Player] Tab" << m_tabs.size() << "channel:" << channel.name() << "platform:" << static_cast<int>(channel.platform()) << "(0=Twitch)";
+    if (channel.platform() != PlatformType::Twitch) {
+        tab.playerButton->hide();
+        qDebug() << "[Player] Hiding player button for non-Twitch channel:" << channel.name();
+    } else {
+        qDebug() << "[Player] Showing player button for Twitch channel:" << channel.name();
+    }
+
     // Close button with X icon (always sized, visibility controlled by opacity)
     tab.closeButton = new QPushButton(tab.container);
     tab.closeButton->setFixedSize(18, 18);
@@ -139,6 +168,7 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     tab.closeButton->setText(QString::fromUtf8("\u2715")); // X Unicode cross
 
     containerLayout->addWidget(buttonArea);
+    containerLayout->addWidget(tab.playerButton);
     containerLayout->addWidget(tab.closeButton);
     containerLayout->addSpacing(4);
     tab.container->setLayout(containerLayout);
@@ -148,6 +178,16 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
 
     updateTabStyle(index);
     m_layout->addWidget(tab.container);
+
+    // Connect player button
+    connect(tab.playerButton, &QPushButton::clicked, this, [this]() {
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (m_tabs[i].playerButton == sender()) {
+                emit openInPlayerRequested(i);
+                break;
+            }
+        }
+    });
 
     // Connect close button
     connect(tab.closeButton, &QPushButton::clicked, this, [this]() {
@@ -174,6 +214,13 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
         if (actualIndex < 0) return;
 
         QMenu menu(this);
+
+        // Open in Video Player option
+        QAction* openPlayerAction = menu.addAction("Open in Video Player");
+        connect(openPlayerAction, &QAction::triggered, this, [this, actualIndex]() {
+            emit openInPlayerRequested(actualIndex);
+        });
+        menu.addSeparator();
 
         bool isFavorite = m_tabs[actualIndex].isFavorite;
         QAction* favoriteAction = menu.addAction(isFavorite ? "Remove from Favorites" : "Add to Favorites");
@@ -649,4 +696,12 @@ QString FlowTabBar::getTabText(int index) const
     }
 
     return text;
+}
+
+Channel FlowTabBar::channelAt(int index) const
+{
+    if (index < 0 || index >= m_tabs.size()) {
+        return Channel();
+    }
+    return m_tabs[index].channel;
 }

@@ -177,6 +177,27 @@ QWidget* SettingsDialog::createAccountsTab()
 
     layout->addWidget(twitchGroup);
 
+    // Video Player Settings
+    QGroupBox* videoGroup = new QGroupBox("Video Player", widget);
+    QFormLayout* videoLayout = new QFormLayout(videoGroup);
+
+    m_videoTokenEdit = new QLineEdit(videoGroup);
+    m_videoTokenEdit->setPlaceholderText("Optional: auth-token from browser cookies");
+    m_videoTokenEdit->setEchoMode(QLineEdit::Password);
+    videoLayout->addRow("Video Token:", m_videoTokenEdit);
+
+    QLabel* videoHelpLabel = new QLabel(
+        "<small>Optional OAuth token for ad-free video playback.<br>"
+        "To obtain: Open Chrome DevTools → Application → Cookies → twitch.tv → copy 'auth-token' value.<br>"
+        "Only works if you have Twitch Turbo or are subscribed to the channel.</small>",
+        videoGroup
+    );
+    videoHelpLabel->setWordWrap(true);
+    videoHelpLabel->setStyleSheet("color: #888888;");
+    videoLayout->addRow("", videoHelpLabel);
+
+    layout->addWidget(videoGroup);
+
     // Accounts Management
     QGroupBox* accountsGroup = new QGroupBox("Linked Accounts", widget);
     QVBoxLayout* accountsLayout = new QVBoxLayout(accountsGroup);
@@ -546,6 +567,7 @@ void SettingsDialog::loadSettings()
     // Accounts
     m_clientIdEdit->setText(settings->twitchClientId());
     m_clientSecretEdit->setText(settings->twitchClientSecret());
+    m_videoTokenEdit->setText(settings->twitchVideoToken());
 }
 
 void SettingsDialog::saveSettings()
@@ -571,6 +593,7 @@ void SettingsDialog::saveSettings()
     // Accounts
     settings->setTwitchClientId(m_clientIdEdit->text());
     settings->setTwitchClientSecret(m_clientSecretEdit->text());
+    settings->setTwitchVideoToken(m_videoTokenEdit->text());
 }
 
 void SettingsDialog::onApply()

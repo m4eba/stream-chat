@@ -67,6 +67,11 @@ public:
     QString twitchClientSecret() const;
     void setTwitchClientSecret(const QString& secret);
 
+    // Twitch video settings (OAuth token for ad-free viewing)
+    // To obtain: Open browser DevTools -> Application -> Cookies -> twitch.tv -> auth-token
+    QString twitchVideoToken() const;
+    void setTwitchVideoToken(const QString& token);
+
     // Window state
     QByteArray windowGeometry() const;
     void setWindowGeometry(const QByteArray& geometry);
