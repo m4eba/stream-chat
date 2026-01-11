@@ -1,0 +1,69 @@
+#ifndef EMOTE_CACHE_H
+#define EMOTE_CACHE_H
+
+#include <QObject>
+#include <QHash>
+#include <QMutex>
+#include "core/models/emote.h"
+#include "betterttv_provider.h"
+#include "seventv_provider.h"
+#include "ffz_provider.h"
+
+class EmoteCache : public QObject {
+    Q_OBJECT
+
+public:
+    explicit EmoteCache(QObject* parent = nullptr);
+
+    // Load emotes for a channel
+    void loadGlobalEmotes();
+    void loadChannelEmotes(const QString& channelId);
+    void unloadChannelEmotes(const QString& channelId);
+
+    // Lookup emotes
+    Emote findEmote(const QString& code, const QString& channelId = QString()) const;
+    QList<Emote> findEmotes(const QString& text, const QString& channelId = QString()) const;
+
+    // Get all emotes for autocomplete
+    QList<Emote> getAllEmotes(const QString& channelId = QString()) const;
+    QList<Emote> searchEmotes(const QString& query, const QString& channelId = QString(), int limit = 50) const;
+
+    bool isLoaded() const { return m_globalLoaded; }
+    bool isChannelLoaded(const QString& channelId) const;
+
+signals:
+    void globalEmotesLoaded();
+    void channelEmotesLoaded(const QString& channelId);
+    void emoteAdded(const QString& channelId, const Emote& emote);
+    void emoteRemoved(const QString& channelId, const QString& emoteId);
+
+private slots:
+    void onGlobalEmotesLoaded(const QList<Emote>& emotes);
+    void onChannelEmotesLoaded(const QString& channelId, const QList<Emote>& emotes);
+    void on7TVEmoteAdded(const QString& channelId, const Emote& emote);
+    void on7TVEmoteRemoved(const QString& channelId, const QString& emoteId);
+
+private:
+    void addEmotes(const QList<Emote>& emotes, const QString& channelId = QString());
+    void removeEmote(const QString& emoteId, const QString& channelId);
+
+    // Global emotes (keyed by code)
+    QHash<QString, Emote> m_globalEmotes;
+
+    // Channel-specific emotes (keyed by channelId, then by code)
+    QHash<QString, QHash<QString, Emote>> m_channelEmotes;
+
+    // Providers
+    BetterTTVProvider* m_bttvProvider;
+    SevenTVProvider* m_7tvProvider;
+    FFZProvider* m_ffzProvider;
+
+    // Loading state
+    bool m_globalLoaded = false;
+    int m_globalLoadPending = 0;
+    QHash<QString, int> m_channelLoadPending;
+
+    mutable QMutex m_mutex;
+};
+
+#endif // EMOTE_CACHE_H

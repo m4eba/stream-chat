@@ -1,0 +1,117 @@
+#ifndef MESSAGE_LAYOUT_H
+#define MESSAGE_LAYOUT_H
+
+#include <QList>
+#include <QString>
+#include <QFont>
+#include <QPainter>
+#include "core/models/chat_message.h"
+
+class MessageLayoutElement;
+class ImageCache;
+
+// Layout for a single chat message
+// Contains pre-calculated positions for all elements
+class MessageLayout {
+public:
+    explicit MessageLayout(const ChatMessage& message);
+    ~MessageLayout();
+
+    // Disallow copy (owns elements)
+    MessageLayout(const MessageLayout&) = delete;
+    MessageLayout& operator=(const MessageLayout&) = delete;
+
+    // Calculate layout for given width
+    void layout(int width, int emoteSize, bool showTimestamp, bool showBadges);
+
+    // Re-layout if width changed
+    void relayoutIfNeeded(int width);
+
+    // Paint the message at given Y offset
+    void paint(QPainter& painter, int y, int selectionStart, int selectionEnd);
+
+    // Get total height
+    int height() const { return m_height; }
+
+    // Get layout width (for detecting resize)
+    int layoutWidth() const { return m_layoutWidth; }
+
+    // Get message ID
+    QString messageId() const { return m_message.id(); }
+
+    // Get the underlying message
+    const ChatMessage& message() const { return m_message; }
+
+    // Selection support
+    int totalSelectionCount() const { return m_totalSelectionCount; }
+    QString getSelectedText(int startIndex, int endIndex) const;
+
+    // Hit testing
+    MessageLayoutElement* elementAt(int x, int y) const;
+    int getSelectionIndex(int x, int y) const;
+
+    // Get all emote elements (for animation tracking)
+    QList<MessageLayoutElement*> emoteElements() const;
+
+    // Get all badge elements (for image loading)
+    QList<MessageLayoutElement*> badgeElements() const;
+
+    // Get all elements
+    const QList<MessageLayoutElement*>& elements() const { return m_elements; }
+
+    // Check if message should have highlight background
+    bool isHighlighted() const;
+    bool isSubscription() const;
+    bool isRaid() const;
+
+    // Mark as deleted
+    void setDeleted(bool deleted);
+    bool isDeleted() const { return m_isDeleted; }
+
+private:
+    void clearElements();
+    void addTimestamp();
+    void addBadges();
+    void addUsername();
+    void addMessageContent();
+
+    // Helper to add element and advance position
+    void addElement(MessageLayoutElement* element);
+
+    // Start a new line
+    void newLine();
+
+    // Finalize current line (set line heights for vertical centering)
+    void finalizeLine();
+
+    // Get appropriate font
+    QFont getFont(bool bold = false) const;
+
+    ChatMessage m_message;
+    QList<MessageLayoutElement*> m_elements;
+
+    int m_layoutWidth = 0;
+    int m_height = 0;
+    int m_emoteSize = 28;
+    bool m_showTimestamp = true;
+    bool m_showBadges = true;
+    bool m_isDeleted = false;
+
+    // Layout state during calculation
+    int m_currentX = 0;
+    int m_currentY = 0;
+    int m_lineHeight = 0;
+    int m_selectionIndex = 0;
+    int m_totalSelectionCount = 0;
+    int m_lineStartIndex = 0;  // Index of first element on current line
+
+    // Margins
+    static constexpr int MARGIN_LEFT = 8;
+    static constexpr int MARGIN_RIGHT = 8;
+    static constexpr int MARGIN_TOP = 3;
+    static constexpr int MARGIN_BOTTOM = 3;
+    static constexpr int ELEMENT_SPACING = 0;  // Text already has spaces built in
+    static constexpr int LINE_SPACING = 2;
+};
+
+#endif // MESSAGE_LAYOUT_H

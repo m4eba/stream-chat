@@ -1,0 +1,506 @@
+#include "message_layout.h"
+#include "message_layout_element.h"
+#include "services/image_cache.h"
+#include "services/settings_manager.h"
+#include <QFontMetrics>
+#include <QApplication>
+
+MessageLayout::MessageLayout(const ChatMessage& message)
+    : m_message(message)
+    , m_isDeleted(message.isDeleted())
+{
+}
+
+MessageLayout::~MessageLayout()
+{
+    clearElements();
+}
+
+void MessageLayout::clearElements()
+{
+    qDeleteAll(m_elements);
+    m_elements.clear();
+}
+
+QFont MessageLayout::getFont(bool bold) const
+{
+    QFont font = QApplication::font();
+    font.setPointSize(10);
+    if (bold) {
+        font.setWeight(QFont::DemiBold);
+    }
+    return font;
+}
+
+void MessageLayout::layout(int width, int emoteSize, bool showTimestamp, bool showBadges)
+{
+    clearElements();
+
+    // Ensure minimum width to prevent infinite loops
+    m_layoutWidth = qMax(width, 100);
+    m_emoteSize = emoteSize;
+    m_showTimestamp = showTimestamp;
+    m_showBadges = showBadges;
+
+    // Reset layout state
+    m_currentX = MARGIN_LEFT;
+    m_currentY = MARGIN_TOP;
+    m_lineHeight = 0;
+    m_selectionIndex = 0;
+    m_totalSelectionCount = 0;
+    m_lineStartIndex = 0;
+
+    QFont font = getFont();
+    QFontMetrics fm(font);
+    m_lineHeight = qMax(fm.height(), emoteSize);
+
+    // Build layout
+    if (showTimestamp) {
+        addTimestamp();
+    }
+
+    if (showBadges) {
+        addBadges();
+    }
+
+    addUsername();
+    addMessageContent();
+
+    // Finalize the last line
+    finalizeLine();
+
+    // Finalize height
+    m_height = m_currentY + m_lineHeight + MARGIN_BOTTOM;
+    m_totalSelectionCount = m_selectionIndex;
+}
+
+void MessageLayout::relayoutIfNeeded(int width)
+{
+    if (width != m_layoutWidth) {
+        layout(width, m_emoteSize, m_showTimestamp, m_showBadges);
+    }
+}
+
+void MessageLayout::addElement(MessageLayoutElement* element)
+{
+    int elementWidth = element->rect().width();
+    int maxX = m_layoutWidth - MARGIN_RIGHT;
+
+    // Check if we need to wrap to next line
+    if (m_currentX + elementWidth > maxX && m_currentX > MARGIN_LEFT) {
+        finalizeLine();
+        m_currentX = MARGIN_LEFT;
+        m_currentY += m_lineHeight + LINE_SPACING;
+        m_lineHeight = QFontMetrics(getFont()).height();
+        m_lineStartIndex = m_elements.size();
+    }
+
+    // Set element position
+    element->setPos(m_currentX, m_currentY);
+    element->setSelectionStart(m_selectionIndex);
+
+    m_elements.append(element);
+
+    // Update position
+    m_currentX += elementWidth + ELEMENT_SPACING;
+    m_selectionIndex += element->selectionCount();
+
+    // Track max line height
+    m_lineHeight = qMax(m_lineHeight, element->rect().height());
+}
+
+void MessageLayout::finalizeLine()
+{
+    // Set line height on all elements in the current line for vertical centering
+    for (int i = m_lineStartIndex; i < m_elements.size(); i++) {
+        m_elements[i]->setLineHeight(m_lineHeight);
+    }
+}
+
+void MessageLayout::newLine()
+{
+    finalizeLine();
+    m_currentX = MARGIN_LEFT;
+    m_currentY += m_lineHeight + LINE_SPACING;
+    m_lineHeight = QFontMetrics(getFont()).height();
+    m_lineStartIndex = m_elements.size();
+}
+
+void MessageLayout::addTimestamp()
+{
+    SettingsManager* settings = SettingsManager::instance();
+    QDateTime timestamp = m_message.timestamp();
+    QString text;
+
+    switch (settings->timestampFormat()) {
+        case TimestampFormat::Time12h:
+            text = timestamp.toString("h:mm AP");
+            break;
+        case TimestampFormat::Time24h:
+            text = timestamp.toString("HH:mm");
+            break;
+        case TimestampFormat::Relative: {
+            qint64 secs = timestamp.secsTo(QDateTime::currentDateTime());
+            if (secs < 60) text = QString("%1s").arg(secs);
+            else if (secs < 3600) text = QString("%1m").arg(secs / 60);
+            else if (secs < 86400) text = QString("%1h").arg(secs / 3600);
+            else text = QString("%1d").arg(secs / 86400);
+            break;
+        }
+        default:
+            return;
+    }
+
+    if (text.isEmpty()) return;
+
+    QFont font = getFont();
+    QFontMetrics fm(font);
+
+    auto* element = new TimestampLayoutElement(text, font);
+    int width = element->calculateWidth(fm);
+    element->setRect(QRect(0, 0, width, fm.height()));
+    addElement(element);
+}
+
+void MessageLayout::addBadges()
+{
+    const QList<UserBadge>& badges = m_message.user().badges();
+    int badgeSize = 18;
+    bool hasBadges = false;
+
+    for (const UserBadge& badge : badges) {
+        if (!badge.isValid()) continue;
+
+        auto* element = new BadgeLayoutElement(badge.id, badge.name, badge.imageUrl, badgeSize);
+
+        // Try to load badge image if we have a valid URL
+        if (!badge.imageUrl.isEmpty()) {
+            QPixmap pixmap = ImageCache::instance()->getImage(badge.imageUrl);
+            if (!pixmap.isNull()) {
+                element->setPixmap(pixmap);
+            }
+        }
+
+        addElement(element);
+        m_currentX += 1;  // 1 pixel gap between badges
+        hasBadges = true;
+    }
+
+    // Add small gap after badges before username
+    if (hasBadges) {
+        m_currentX += 3;  // Additional gap before username (total 4px from last badge)
+    }
+}
+
+void MessageLayout::addUsername()
+{
+    const ChatUser& user = m_message.user();
+
+    QString displayName = user.displayName();
+    if (displayName.isEmpty()) {
+        displayName = user.username();
+    }
+
+    QColor color = user.color();
+    if (!color.isValid()) {
+        color = QColor("#9147ff");
+    }
+    // Brighten dark colors
+    if (color.lightness() < 50) {
+        color = color.lighter(150);
+    }
+
+    bool withColon = (m_message.messageType() != MessageType::Action);
+    QFont font = getFont(true);  // Bold
+    QFontMetrics fm(font);
+
+    auto* element = new UsernameLayoutElement(
+        user.username(), displayName, color, font, withColon);
+    int width = element->calculateWidth(fm);
+    element->setRect(QRect(0, 0, width, fm.height()));
+    addElement(element);
+}
+
+void MessageLayout::addMessageContent()
+{
+    const ChatUser& user = m_message.user();
+    QColor textColor;
+
+    if (m_message.messageType() == MessageType::Action) {
+        textColor = user.color();
+        if (!textColor.isValid()) {
+            textColor = QColor("#9147ff");
+        }
+        if (textColor.lightness() < 50) {
+            textColor = textColor.lighter(150);
+        }
+    } else {
+        textColor = m_isDeleted ? QColor("#53535f") : QColor("#efeff1");
+    }
+
+    QFont font = getFont();
+    QFontMetrics fm(font);
+    int maxX = m_layoutWidth - MARGIN_RIGHT;
+
+    for (const MessageFragment& fragment : m_message.fragments()) {
+        switch (fragment.type) {
+            case FragmentType::Text: {
+                // Split text into words for wrapping
+                QStringList words = fragment.text.split(' ', Qt::SkipEmptyParts);
+                bool endsWithSpace = fragment.text.endsWith(' ');
+                for (int i = 0; i < words.size(); i++) {
+                    QString word = words[i];
+                    if (i < words.size() - 1 || endsWithSpace) {
+                        word += " ";  // Add space back, including for last word if original had trailing space
+                    }
+
+                    int wordWidth = fm.horizontalAdvance(word);
+
+                    // Check if word fits on current line
+                    if (m_currentX + wordWidth > maxX && m_currentX > MARGIN_LEFT) {
+                        // Word doesn't fit, check if it's too long for any line
+                        if (wordWidth > maxX - MARGIN_LEFT) {
+                            // Break the word
+                            QString remaining = word;
+                            int safetyCounter = 0;
+                            while (!remaining.isEmpty() && safetyCounter < 1000) {
+                                safetyCounter++;
+                                int fitChars = 0;
+                                int availableWidth = maxX - m_currentX;
+
+                                // Ensure at least 1 character fits
+                                if (availableWidth < fm.horizontalAdvance(remaining.left(1))) {
+                                    newLine();
+                                    availableWidth = maxX - m_currentX;
+                                }
+
+                                for (int j = 1; j <= remaining.length(); j++) {
+                                    if (fm.horizontalAdvance(remaining.left(j)) <= availableWidth) {
+                                        fitChars = j;
+                                    } else {
+                                        break;
+                                    }
+                                }
+
+                                // Always fit at least 1 character to make progress
+                                if (fitChars == 0) {
+                                    fitChars = 1;
+                                }
+
+                                QString part = remaining.left(fitChars);
+                                remaining = remaining.mid(fitChars);
+
+                                auto* element = new TextLayoutElement(part, textColor, font, m_isDeleted);
+                                element->setRect(QRect(0, 0, fm.horizontalAdvance(part), fm.height()));
+                                addElement(element);
+
+                                if (!remaining.isEmpty()) {
+                                    newLine();
+                                }
+                            }
+                        } else {
+                            newLine();
+                            auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
+                            element->setRect(QRect(0, 0, wordWidth, fm.height()));
+                            addElement(element);
+                        }
+                    } else {
+                        auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
+                        element->setRect(QRect(0, 0, wordWidth, fm.height()));
+                        addElement(element);
+                    }
+                }
+                break;
+            }
+
+            case FragmentType::Emote: {
+                QUrl emoteUrl = fragment.emote.bestUrl(m_emoteSize);
+
+                // Debug 7TV emotes
+                if (fragment.emote.provider() == EmoteProvider::SevenTV) {
+                    qDebug() << "[7TV:15] Creating emote element:" << fragment.emote.code() << "url:" << emoteUrl.toString().left(60);
+                }
+
+                auto* element = new EmoteLayoutElement(
+                    fragment.emote.code(),
+                    emoteUrl,
+                    m_emoteSize,
+                    fragment.emote.isAnimated());
+
+                // Try to load emote image
+                QPixmap pixmap = ImageCache::instance()->getImage(emoteUrl);
+                if (!pixmap.isNull()) {
+                    if (fragment.emote.provider() == EmoteProvider::SevenTV) {
+                        qDebug() << "[7TV:16] Got cached pixmap for:" << fragment.emote.code();
+                    }
+                    element->setPixmap(pixmap);
+                } else {
+                    if (fragment.emote.provider() == EmoteProvider::SevenTV) {
+                        qDebug() << "[7TV:16] No cached pixmap, will load async:" << fragment.emote.code();
+                    }
+                }
+
+                addElement(element);
+
+                // Add space after emote
+                auto* space = new TextLayoutElement(" ", textColor, font, false);
+                space->setRect(QRect(0, 0, fm.horizontalAdvance(" "), fm.height()));
+                addElement(space);
+                break;
+            }
+
+            case FragmentType::Mention: {
+                auto* element = new MentionLayoutElement(fragment.text, font);
+                int width = element->calculateWidth(fm);
+                element->setRect(QRect(0, 0, width, fm.height()));
+                addElement(element);
+
+                // Add space after mention
+                auto* space = new TextLayoutElement(" ", textColor, font, false);
+                space->setRect(QRect(0, 0, fm.horizontalAdvance(" "), fm.height()));
+                addElement(space);
+                break;
+            }
+
+            case FragmentType::Link: {
+                auto* element = new LinkLayoutElement(fragment.url, font);
+                int width = element->calculateWidth(fm);
+
+                // Check if link fits
+                if (m_currentX + width > maxX && m_currentX > MARGIN_LEFT) {
+                    newLine();
+                }
+
+                element->setRect(QRect(0, 0, width, fm.height()));
+                addElement(element);
+
+                // Add space after link
+                auto* space = new TextLayoutElement(" ", textColor, font, false);
+                space->setRect(QRect(0, 0, fm.horizontalAdvance(" "), fm.height()));
+                addElement(space);
+                break;
+            }
+        }
+    }
+}
+
+void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int selectionEnd)
+{
+    // Draw background for special messages
+    if (isHighlighted()) {
+        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 20));
+        painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
+    } else if (isSubscription()) {
+        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 15));
+        painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
+    } else if (isRaid()) {
+        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(255, 107, 107, 15));
+        painter.fillRect(0, y, 3, m_height, QColor("#ff6b6b"));
+    }
+
+    // Paint all elements
+    for (MessageLayoutElement* element : m_elements) {
+        element->paint(painter, y, selectionStart, selectionEnd);
+    }
+}
+
+QString MessageLayout::getSelectedText(int startIndex, int endIndex) const
+{
+    QString result;
+
+    for (MessageLayoutElement* element : m_elements) {
+        int elemStart = element->selectionStart();
+        int elemEnd = elemStart + element->selectionCount();
+
+        // Check if element overlaps with selection
+        if (elemEnd > startIndex && elemStart < endIndex) {
+            result += element->getCopyText();
+        }
+    }
+
+    return result;
+}
+
+MessageLayoutElement* MessageLayout::elementAt(int x, int y) const
+{
+    for (MessageLayoutElement* element : m_elements) {
+        QRect rect = element->rect();
+        rect.moveTop(rect.top());  // Relative to message
+        if (rect.contains(x, y)) {
+            return element;
+        }
+    }
+    return nullptr;
+}
+
+int MessageLayout::getSelectionIndex(int x, int y) const
+{
+    // Find the element at this position
+    for (MessageLayoutElement* element : m_elements) {
+        QRect rect = element->rect();
+        if (y >= rect.top() && y < rect.bottom()) {
+            if (x < rect.left()) {
+                return element->selectionStart();
+            }
+            if (x < rect.right()) {
+                return element->getMouseIndex(x);
+            }
+        }
+    }
+
+    // If past all elements, return end
+    if (!m_elements.isEmpty()) {
+        auto* last = m_elements.last();
+        return last->selectionStart() + last->selectionCount();
+    }
+
+    return 0;
+}
+
+QList<MessageLayoutElement*> MessageLayout::emoteElements() const
+{
+    QList<MessageLayoutElement*> result;
+    for (MessageLayoutElement* element : m_elements) {
+        auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
+        if (emote) {
+            result.append(emote);
+        }
+    }
+    return result;
+}
+
+QList<MessageLayoutElement*> MessageLayout::badgeElements() const
+{
+    QList<MessageLayoutElement*> result;
+    for (MessageLayoutElement* element : m_elements) {
+        auto* badge = dynamic_cast<BadgeLayoutElement*>(element);
+        if (badge) {
+            result.append(badge);
+        }
+    }
+    return result;
+}
+
+bool MessageLayout::isHighlighted() const
+{
+    return m_message.isHighlighted();
+}
+
+bool MessageLayout::isSubscription() const
+{
+    return m_message.messageType() == MessageType::Subscription;
+}
+
+bool MessageLayout::isRaid() const
+{
+    return m_message.messageType() == MessageType::Raid;
+}
+
+void MessageLayout::setDeleted(bool deleted)
+{
+    if (m_isDeleted != deleted) {
+        m_isDeleted = deleted;
+        // Re-layout to update text colors
+        layout(m_layoutWidth, m_emoteSize, m_showTimestamp, m_showBadges);
+    }
+}

@@ -1,92 +1,71 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.buildlog/
-.history
-.svn/
-migrate_working_dir/
+# Build directories
+build/
+cmake-build-*/
+out/
 
-# IntelliJ related
+# Qt Creator files
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.autosave
+
+# CMake
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# Compiled objects
+*.o
+*.obj
+*.pdb
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+
+# Qt resource compilation
+*.qrc.depends
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 *.iml
 *.ipr
 *.iws
-.idea/
 
-# VS Code
-.vscode/
+# macOS
+.DS_Store
+*.dSYM/
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-**/build/
-pubspec.lock
+# Windows
+Thumbs.db
+*.lnk
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio
-/android/app/debug
-/android/app/profile
-/android/app/release
-*.jks
-*.keystore
-
-# Generated files
-*.g.dart
-*.freezed.dart
-*.drift.dart
-*.mocks.dart
-
-# Melos
-.melos_tool/
-
-# Test configuration with secrets
-test_config.env
-.test_config.env
-test_config.dart
-.env
-.env.*
-
-# Platform specific
-/packages/app/android/.gradle/
-/packages/app/android/local.properties
-/packages/app/ios/Pods/
-/packages/app/ios/.symlinks/
-/packages/app/macos/Pods/
-/packages/app/macos/.symlinks/
-/packages/app/windows/flutter/ephemeral/
-/packages/app/linux/flutter/ephemeral/
-
-# Coverage
-coverage/
-*.lcov
-
-# Database files (for local development)
+# Application data (local)
 *.db
 *.db-journal
 *.sqlite
 *.sqlite-journal
 
-# Crash logs
-crash_log*.txt
-*.crash
+# User-specific settings
+.env
+.env.*
 
-# Temporary files
-*.tmp
-*.temp
-*~
+# Logs
+*.log
 
 # Claude/AI tools
 .claude/
@@ -95,3 +74,6 @@ crash_log*.txt
 **/tokens.json
 **/credentials.json
 **/client_secret*.json
+
+# Node.js
+node_modules/

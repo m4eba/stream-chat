@@ -1,0 +1,63 @@
+#ifndef ACCOUNT_MANAGER_H
+#define ACCOUNT_MANAGER_H
+
+#include <QObject>
+#include <QHash>
+#include "core/models/auth_state.h"
+#include "core/models/platform_type.h"
+#include "database/account_dao.h"
+#include "providers/auth_provider.h"
+#include "providers/twitch/twitch_auth_provider.h"
+#include "providers/kick/kick_auth_provider.h"
+
+class AccountManager : public QObject {
+    Q_OBJECT
+
+public:
+    static AccountManager* instance();
+
+    // Account management
+    QList<AccountRecord> getAllAccounts();
+    QList<AccountRecord> getAccountsForPlatform(PlatformType platform);
+    AccountRecord getActiveAccount(PlatformType platform);
+
+    bool saveAccount(const AccountRecord& account);
+    bool deleteAccount(int accountId);
+    bool setActiveAccount(PlatformType platform, int accountId);
+
+    // Auth state
+    AuthStatePtr getAuthState(PlatformType platform);
+    bool hasActiveAccount(PlatformType platform);
+
+    // Auth providers
+    AuthProvider* getAuthProvider(PlatformType platform);
+
+    // Refresh tokens if needed
+    void refreshTokenIfNeeded(PlatformType platform);
+
+signals:
+    void accountsChanged();
+    void activeAccountChanged(PlatformType platform);
+    void authStateChanged(PlatformType platform);
+
+private slots:
+    void onTokenRefreshed(const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt);
+    void onTokenValidated(bool valid, const QString& userId, const QString& username);
+
+private:
+    explicit AccountManager(QObject* parent = nullptr);
+    void loadAccounts();
+    void refreshAllExpiredTokens();
+
+    static AccountManager* s_instance;
+    AccountDao* m_accountDao;
+
+    TwitchAuthProvider* m_twitchAuth;
+    KickAuthProvider* m_kickAuth;
+
+    QHash<PlatformType, AuthStatePtr> m_authStates;
+    QHash<PlatformType, int> m_pendingRefresh;
+    QHash<int, AccountRecord> m_pendingAccountRefresh;
+};
+
+#endif // ACCOUNT_MANAGER_H

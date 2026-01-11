@@ -1,0 +1,105 @@
+#include "ffz_provider.h"
+#include "services/curl_multi_handler.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+
+const QString FFZProvider::API_BASE_URL = "https://api.frankerfacez.com/v1";
+
+FFZProvider::FFZProvider(QObject* parent)
+    : EmoteProviderInterface(parent)
+{
+}
+
+void FFZProvider::fetchGlobalEmotes()
+{
+    QString url = API_BASE_URL + "/set/global";
+    qDebug() << "FFZ: Fetching global emotes from" << url;
+
+    CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
+        if (result != CURLE_OK) {
+            QString error = QString::fromStdString(curl_easy_strerror(result));
+            emit errorOccurred("FFZ global emotes: " + error);
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonObject obj = doc.object();
+
+        QList<Emote> emotes;
+
+        // FFZ returns emotes in "sets" object
+        QJsonObject sets = obj["sets"].toObject();
+        for (const QString& setId : sets.keys()) {
+            QJsonObject set = sets[setId].toObject();
+            QJsonArray emotesArray = set["emoticons"].toArray();
+
+            for (const QJsonValue& val : emotesArray) {
+                emotes.append(parseEmote(val.toObject()));
+            }
+        }
+
+        qDebug() << "FFZ: Loaded" << emotes.size() << "global emotes";
+        emit globalEmotesLoaded(emotes);
+    });
+}
+
+void FFZProvider::fetchChannelEmotes(const QString& channelId)
+{
+    QString url = API_BASE_URL + "/room/id/" + channelId;
+
+    CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
+        if (result != CURLE_OK) {
+            emit channelEmotesLoaded(channelId, QList<Emote>());
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonObject obj = doc.object();
+
+        QList<Emote> emotes;
+
+        QJsonObject sets = obj["sets"].toObject();
+        for (const QString& setId : sets.keys()) {
+            QJsonObject set = sets[setId].toObject();
+            QJsonArray emotesArray = set["emoticons"].toArray();
+
+            for (const QJsonValue& val : emotesArray) {
+                emotes.append(parseEmote(val.toObject()));
+            }
+        }
+
+        emit channelEmotesLoaded(channelId, emotes);
+    });
+}
+
+Emote FFZProvider::parseEmote(const QJsonObject& obj)
+{
+    QString id = QString::number(obj["id"].toInt());
+    QString name = obj["name"].toString();
+
+    QJsonObject urls = obj["urls"].toObject();
+
+    QUrl url1x, url2x, url4x;
+
+    if (urls.contains("1")) {
+        QString urlStr = urls["1"].toString();
+        url1x = QUrl(urlStr.startsWith("http") ? urlStr : "https:" + urlStr);
+    }
+    if (urls.contains("2")) {
+        QString urlStr = urls["2"].toString();
+        url2x = QUrl(urlStr.startsWith("http") ? urlStr : "https:" + urlStr);
+    }
+    if (urls.contains("4")) {
+        QString urlStr = urls["4"].toString();
+        url4x = QUrl(urlStr.startsWith("http") ? urlStr : "https:" + urlStr);
+    }
+
+    // Check for animated emotes (FFZ supports them via animated property)
+    bool animated = obj["animated"].toObject().contains("1");
+
+    // FFZ modifier/zero-width emotes have the "modifier" flag
+    bool zeroWidth = obj["modifier"].toBool();
+
+    return Emote(id, name, EmoteProvider::FrankerFaceZ, url1x, url2x, url4x, animated, zeroWidth);
+}

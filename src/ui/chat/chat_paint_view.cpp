@@ -1,0 +1,898 @@
+#include "chat_paint_view.h"
+#include "message_layout.h"
+#include "message_layout_element.h"
+#include "services/image_cache.h"
+#include "services/badge_cache.h"
+#include "services/settings_manager.h"
+#include <QPainter>
+#include <QWheelEvent>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QClipboard>
+#include <QApplication>
+#include <QDesktopServices>
+#include <QMovie>
+#include <QScrollBar>
+#include <QHBoxLayout>
+
+ChatPaintView::ChatPaintView(QWidget* parent)
+    : QWidget(parent)
+    , m_scrollBar(new QScrollBar(Qt::Vertical, this))
+    , m_animationTimer(new QTimer(this))
+{
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+
+    // Setup scroll bar
+    m_scrollBar->setVisible(false);
+    connect(m_scrollBar, &QScrollBar::valueChanged,
+            this, &ChatPaintView::onScrollValueChanged);
+
+    // Animation timer for animated emotes (60 FPS)
+    m_animationTimer->setInterval(16);
+    connect(m_animationTimer, &QTimer::timeout,
+            this, &ChatPaintView::onAnimationFrame);
+
+    // Connect to image cache for async image loading
+    connect(ImageCache::instance(), &ImageCache::imageLoaded,
+            this, &ChatPaintView::onImageLoaded);
+    connect(ImageCache::instance(), &ImageCache::animationLoaded,
+            this, &ChatPaintView::onAnimationLoaded);
+
+    // Connect to badge cache for when badges load after messages arrive
+    connect(BadgeCache::instance(), &BadgeCache::globalBadgesLoaded,
+            this, &ChatPaintView::onBadgesLoaded);
+    connect(BadgeCache::instance(), &BadgeCache::channelBadgesLoaded,
+            this, &ChatPaintView::onBadgesLoaded);
+
+    // Load settings
+    SettingsManager* settings = SettingsManager::instance();
+    m_emoteSize = settings->emoteSizePixels();
+    m_showTimestamps = (settings->timestampFormat() != TimestampFormat::None);
+    m_showBadges = settings->showBadges();
+    m_messageLimit = settings->messageHistoryLimit();
+}
+
+ChatPaintView::~ChatPaintView()
+{
+    clearMessages();
+}
+
+void ChatPaintView::addMessage(const ChatMessage& message)
+{
+    // Create and layout the message
+    auto* layout = new MessageLayout(message);
+    layout->layout(width() - m_scrollBar->width(), m_emoteSize,
+                   m_showTimestamps, m_showBadges);
+
+    m_messages.append(layout);
+    m_messageMap.insert(message.id(), layout);
+
+    m_totalHeight += layout->height();
+
+    enforceMessageLimit();
+    updateScrollBar();
+
+    if (m_autoScroll) {
+        scrollToBottom();
+    }
+
+    // Check for animated emotes and start tracking
+    updateAnimations();
+
+    update();
+}
+
+void ChatPaintView::deleteMessage(const QString& messageId)
+{
+    if (m_messageMap.contains(messageId)) {
+        MessageLayout* layout = m_messageMap.value(messageId);
+        layout->setDeleted(true);
+        update();
+    }
+}
+
+void ChatPaintView::clearMessages()
+{
+    m_selection.clear();
+    m_messageMap.clear();
+    qDeleteAll(m_messages);
+    m_messages.clear();
+    m_totalHeight = 0;
+    m_scrollOffset = 0;
+    m_activeAnimations.clear();
+    updateScrollBar();
+    update();
+}
+
+void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
+{
+    qDebug() << "[7TV:14] ChatPaintView::refreshMessages called with" << messages.size() << "messages";
+
+    // Remember scroll state
+    bool wasAtBottom = m_autoScroll;
+
+    // Clear existing messages
+    m_messageMap.clear();
+    qDeleteAll(m_messages);
+    m_messages.clear();
+    m_totalHeight = 0;
+    m_activeAnimations.clear();
+
+    // Re-add all messages with updated emotes
+    int contentWidth = width() - m_scrollBar->width();
+    for (const ChatMessage& message : messages) {
+        auto* layout = new MessageLayout(message);
+        layout->layout(contentWidth, m_emoteSize, m_showTimestamps, m_showBadges);
+
+        m_messages.append(layout);
+        m_messageMap.insert(message.id(), layout);
+        m_totalHeight += layout->height();
+    }
+
+    updateScrollBar();
+
+    if (wasAtBottom) {
+        scrollToBottom();
+    }
+
+    update();
+}
+
+void ChatPaintView::handleEvent(const ChatEvent& event)
+{
+    switch (event.type()) {
+        case ChatEventType::MessageDeleted: {
+            const auto* deleteEvent = dynamic_cast<const MessageDeletedEvent*>(&event);
+            if (deleteEvent) {
+                deleteMessage(deleteEvent->messageId());
+            }
+            break;
+        }
+        case ChatEventType::ChatCleared:
+            clearMessages();
+            break;
+        default:
+            break;
+    }
+}
+
+void ChatPaintView::setMessageLimit(int limit)
+{
+    m_messageLimit = limit;
+    enforceMessageLimit();
+}
+
+void ChatPaintView::setEmoteSize(int size)
+{
+    if (m_emoteSize != size) {
+        m_emoteSize = size;
+        relayoutAllMessages();
+    }
+}
+
+void ChatPaintView::setShowTimestamps(bool show)
+{
+    if (m_showTimestamps != show) {
+        m_showTimestamps = show;
+        relayoutAllMessages();
+    }
+}
+
+void ChatPaintView::setShowBadges(bool show)
+{
+    if (m_showBadges != show) {
+        m_showBadges = show;
+        relayoutAllMessages();
+    }
+}
+
+void ChatPaintView::scrollToBottom()
+{
+    m_scrollOffset = qMax(0, m_totalHeight - height());
+    m_scrollBar->setValue(m_scrollOffset);
+    m_autoScroll = true;
+    update();
+}
+
+bool ChatPaintView::isAtBottom() const
+{
+    return m_scrollOffset >= m_totalHeight - height() - 50;
+}
+
+void ChatPaintView::paintEvent(QPaintEvent* event)
+{
+    Q_UNUSED(event)
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    // Background
+    painter.fillRect(rect(), QColor("#18181b"));
+
+    int contentWidth = width() - (m_scrollBar->isVisible() ? m_scrollBar->width() : 0);
+
+    // Virtual scrolling - only paint visible messages
+    int y = -m_scrollOffset;
+    int viewHeight = height();
+
+    for (int i = 0; i < m_messages.size(); i++) {
+        MessageLayout* layout = m_messages[i];
+
+        // Skip messages above viewport
+        if (y + layout->height() < 0) {
+            y += layout->height();
+            continue;
+        }
+
+        // Stop if past viewport
+        if (y > viewHeight) {
+            break;
+        }
+
+        // Calculate selection for this message
+        int selStart = 0;
+        int selEnd = 0;
+
+        if (m_selection.isValid()) {
+            int startIdx = findMessageIndex(m_selection.messageStartId);
+            int endIdx = findMessageIndex(m_selection.messageEndId);
+
+            if (startIdx >= 0 && endIdx >= 0 && i >= startIdx && i <= endIdx) {
+                if (i == startIdx && i == endIdx) {
+                    // Selection within single message
+                    selStart = qMin(m_selection.charStartIndex, m_selection.charEndIndex);
+                    selEnd = qMax(m_selection.charStartIndex, m_selection.charEndIndex);
+                } else if (i == startIdx) {
+                    // Start message
+                    selStart = m_selection.charStartIndex;
+                    selEnd = layout->totalSelectionCount();
+                } else if (i == endIdx) {
+                    // End message
+                    selStart = 0;
+                    selEnd = m_selection.charEndIndex;
+                } else {
+                    // Middle message - fully selected
+                    selStart = 0;
+                    selEnd = layout->totalSelectionCount();
+                }
+            }
+        }
+
+        layout->paint(painter, y, selStart, selEnd);
+        y += layout->height();
+    }
+
+    // Draw scroll bar area background if visible
+    if (m_scrollBar->isVisible()) {
+        painter.fillRect(contentWidth, 0, m_scrollBar->width(), height(), QColor("#0e0e10"));
+    }
+}
+
+void ChatPaintView::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+
+    // Position scroll bar
+    m_scrollBar->setGeometry(width() - 12, 0, 12, height());
+
+    // Re-layout all messages for new width
+    relayoutAllMessages();
+}
+
+void ChatPaintView::wheelEvent(QWheelEvent* event)
+{
+    int delta = -event->angleDelta().y() / 2;
+    m_scrollOffset = qBound(0, m_scrollOffset + delta, qMax(0, m_totalHeight - height()));
+    m_scrollBar->setValue(m_scrollOffset);
+
+    // Check if user scrolled away from bottom
+    m_autoScroll = isAtBottom();
+
+    update();
+}
+
+void ChatPaintView::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        m_isSelecting = true;
+        m_selectionStartPoint = event->pos();
+
+        auto [msgIndex, localY] = hitTest(event->pos());
+        if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+            MessageLayout* layout = m_messages[msgIndex];
+            int charIndex = layout->getSelectionIndex(event->pos().x(), localY);
+
+            m_selectionAnchorMessageId = layout->messageId();
+            m_selectionAnchorChar = charIndex;
+
+            m_selection.messageStartId = layout->messageId();
+            m_selection.messageEndId = layout->messageId();
+            m_selection.charStartIndex = charIndex;
+            m_selection.charEndIndex = charIndex;
+        } else {
+            m_selection.clear();
+        }
+
+        update();
+    }
+
+    QWidget::mousePressEvent(event);
+}
+
+void ChatPaintView::mouseMoveEvent(QMouseEvent* event)
+{
+    // Update hover state
+    auto [msgIndex, localY] = hitTest(event->pos());
+    bool needsUpdate = false;
+
+    if (msgIndex != m_hoverMessageIndex) {
+        m_hoverMessageIndex = msgIndex;
+        m_hoverElement = nullptr;
+        needsUpdate = true;
+    }
+
+    if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+        MessageLayout* layout = m_messages[msgIndex];
+        MessageLayoutElement* element = layout->elementAt(event->pos().x(), localY);
+
+        if (element != m_hoverElement) {
+            m_hoverElement = element;
+            needsUpdate = true;
+
+            // Update cursor
+            if (element && element->hasLink()) {
+                setCursor(Qt::PointingHandCursor);
+            } else if (auto* username = dynamic_cast<UsernameLayoutElement*>(element)) {
+                Q_UNUSED(username)
+                setCursor(Qt::PointingHandCursor);
+            } else {
+                setCursor(Qt::IBeamCursor);
+            }
+
+            // Update tooltip
+            if (element) {
+                setToolTip(element->getTooltip());
+            } else {
+                setToolTip(QString());
+            }
+        }
+    }
+
+    // Handle selection drag
+    if (m_isSelecting && (event->buttons() & Qt::LeftButton)) {
+        updateSelection(event->pos());
+        needsUpdate = true;
+    }
+
+    if (needsUpdate) {
+        update();
+    }
+}
+
+void ChatPaintView::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        if (m_isSelecting) {
+            updateSelection(event->pos());
+            m_isSelecting = false;
+
+            // Check if this was a click (no drag)
+            if ((event->pos() - m_selectionStartPoint).manhattanLength() < 5) {
+                // Handle click on element
+                auto [msgIndex, localY] = hitTest(event->pos());
+                if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+                    MessageLayout* layout = m_messages[msgIndex];
+                    MessageLayoutElement* element = layout->elementAt(event->pos().x(), localY);
+
+                    if (element) {
+                        if (element->hasLink()) {
+                            QDesktopServices::openUrl(QUrl(element->getLink()));
+                        } else if (auto* username = dynamic_cast<UsernameLayoutElement*>(element)) {
+                            emit usernameClicked(username->username());
+                        }
+                    }
+                }
+
+                m_selection.clear();
+            }
+
+            update();
+        }
+    }
+
+    QWidget::mouseReleaseEvent(event);
+}
+
+void ChatPaintView::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // Double-click selects word
+    auto [msgIndex, localY] = hitTest(event->pos());
+    if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+        MessageLayout* layout = m_messages[msgIndex];
+        MessageLayoutElement* element = layout->elementAt(event->pos().x(), localY);
+
+        if (element && element->isSelectable()) {
+            m_selection.messageStartId = layout->messageId();
+            m_selection.messageEndId = layout->messageId();
+            m_selection.charStartIndex = element->selectionStart();
+            m_selection.charEndIndex = element->selectionStart() + element->selectionCount();
+            update();
+        }
+    }
+}
+
+void ChatPaintView::keyPressEvent(QKeyEvent* event)
+{
+    if (event->matches(QKeySequence::Copy)) {
+        copySelection();
+        return;
+    }
+
+    if (event->matches(QKeySequence::SelectAll)) {
+        if (!m_messages.isEmpty()) {
+            m_selection.messageStartId = m_messages.first()->messageId();
+            m_selection.messageEndId = m_messages.last()->messageId();
+            m_selection.charStartIndex = 0;
+            m_selection.charEndIndex = m_messages.last()->totalSelectionCount();
+            update();
+        }
+        return;
+    }
+
+    // Page up/down
+    if (event->key() == Qt::Key_PageUp) {
+        m_scrollOffset = qMax(0, m_scrollOffset - height());
+        m_scrollBar->setValue(m_scrollOffset);
+        m_autoScroll = isAtBottom();
+        update();
+        return;
+    }
+
+    if (event->key() == Qt::Key_PageDown) {
+        m_scrollOffset = qMin(qMax(0, m_totalHeight - height()), m_scrollOffset + height());
+        m_scrollBar->setValue(m_scrollOffset);
+        m_autoScroll = isAtBottom();
+        update();
+        return;
+    }
+
+    // Home/End
+    if (event->key() == Qt::Key_Home) {
+        m_scrollOffset = 0;
+        m_scrollBar->setValue(0);
+        m_autoScroll = false;
+        update();
+        return;
+    }
+
+    if (event->key() == Qt::Key_End) {
+        scrollToBottom();
+        return;
+    }
+
+    QWidget::keyPressEvent(event);
+}
+
+void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
+{
+    QMenu menu(this);
+
+    // Get message at position
+    auto [msgIndex, localY] = hitTest(event->pos());
+    MessageLayout* layout = nullptr;
+    if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+        layout = m_messages[msgIndex];
+    }
+
+    // Copy selection
+    if (m_selection.isValid()) {
+        QAction* copyAction = menu.addAction("Copy Selection");
+        connect(copyAction, &QAction::triggered, this, &ChatPaintView::copySelection);
+    }
+
+    // Copy message
+    if (layout) {
+        QAction* copyMsgAction = menu.addAction("Copy Message");
+        connect(copyMsgAction, &QAction::triggered, this, [layout]() {
+            QString text = layout->message().rawContent();
+            QApplication::clipboard()->setText(text);
+        });
+
+        // Reply
+        QAction* replyAction = menu.addAction("Reply");
+        connect(replyAction, &QAction::triggered, this, [this, layout]() {
+            emit replyClicked(layout->messageId(), layout->message().user().username());
+        });
+
+        menu.addSeparator();
+
+        // Copy username
+        QAction* copyUserAction = menu.addAction("Copy Username");
+        connect(copyUserAction, &QAction::triggered, this, [layout]() {
+            QApplication::clipboard()->setText(layout->message().user().username());
+        });
+    }
+
+    menu.exec(event->globalPos());
+}
+
+void ChatPaintView::leaveEvent(QEvent* event)
+{
+    m_hoverMessageIndex = -1;
+    m_hoverElement = nullptr;
+    setCursor(Qt::ArrowCursor);
+    setToolTip(QString());
+    QWidget::leaveEvent(event);
+}
+
+void ChatPaintView::onScrollValueChanged(int value)
+{
+    m_scrollOffset = value;
+    m_autoScroll = isAtBottom();
+    update();
+}
+
+void ChatPaintView::onAnimationFrame()
+{
+    // Trigger repaint for animated emotes
+    if (!m_activeAnimations.isEmpty()) {
+        update();
+    }
+}
+
+void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
+{
+    // An image was loaded - update all messages that use it
+    bool needsUpdate = false;
+
+    if (url.toString().contains("7tv")) {
+        qDebug() << "[7TV:19] ChatPaintView::onImageLoaded received for:" << url.toString().left(60);
+    }
+
+    int matchCount = 0;
+    for (MessageLayout* layout : m_messages) {
+        // Check emotes
+        for (MessageLayoutElement* element : layout->emoteElements()) {
+            auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
+            if (emote && emote->url() == url) {
+                if (url.toString().contains("7tv")) {
+                    matchCount++;
+                }
+                emote->setPixmap(pixmap);
+                needsUpdate = true;
+            }
+        }
+
+        // Check badges
+        for (MessageLayoutElement* element : layout->badgeElements()) {
+            auto* badge = dynamic_cast<BadgeLayoutElement*>(element);
+            if (badge && badge->url() == url) {
+                badge->setPixmap(pixmap);
+                needsUpdate = true;
+            }
+        }
+    }
+
+    if (url.toString().contains("7tv")) {
+        qDebug() << "[7TV:20] Matched" << matchCount << "emote elements, needsUpdate:" << needsUpdate;
+    }
+
+    if (needsUpdate) {
+        update();
+    }
+}
+
+void ChatPaintView::onAnimationLoaded(const QUrl& url, QMovie* movie)
+{
+    // An animation was loaded (auto-detected GIF) - update all messages that use it
+    bool needsUpdate = false;
+    int matchCount = 0;
+    int totalEmotes = 0;
+
+    qDebug() << "[ImageCache] onAnimationLoaded received for:" << url.toString();
+
+    for (MessageLayout* layout : m_messages) {
+        // Check emotes
+        for (MessageLayoutElement* element : layout->emoteElements()) {
+            auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
+            if (emote) {
+                totalEmotes++;
+                if (emote->url() == url) {
+                    matchCount++;
+                    // Mark as animated and set the movie
+                    emote->setAnimated(true);
+                    emote->setMovie(movie);
+                    trackAnimation(movie);
+                    needsUpdate = true;
+                    qDebug() << "[ImageCache] Matched emote:" << emote->getCopyText() << "movie valid:" << (movie != nullptr) << "movie frameCount:" << (movie ? movie->frameCount() : -1);
+                }
+            }
+        }
+    }
+
+    qDebug() << "[ImageCache] onAnimationLoaded matched" << matchCount << "of" << totalEmotes << "emotes";
+
+    if (needsUpdate) {
+        update();
+    }
+}
+
+void ChatPaintView::onBadgesLoaded()
+{
+    // Badge cache has loaded - update badge URLs for badges that had empty URLs
+    BadgeCache* badgeCache = BadgeCache::instance();
+    ImageCache* imageCache = ImageCache::instance();
+
+    for (MessageLayout* layout : m_messages) {
+        for (MessageLayoutElement* element : layout->badgeElements()) {
+            auto* badge = dynamic_cast<BadgeLayoutElement*>(element);
+            if (badge && !badge->hasPixmap()) {
+                // Try to get URL from cache using the badge ID
+                QUrl url = badgeCache->getBadgeUrl(badge->badgeId(), m_channelName);
+                if (!url.isEmpty()) {
+                    badge->setUrl(url);
+                    // Request the image
+                    QPixmap pixmap = imageCache->getImage(url);
+                    if (!pixmap.isNull()) {
+                        badge->setPixmap(pixmap);
+                    }
+                }
+            }
+        }
+    }
+
+    update();
+}
+
+void ChatPaintView::relayoutAllMessages()
+{
+    int contentWidth = width() - 12;  // Account for scroll bar
+    m_totalHeight = 0;
+
+    for (MessageLayout* layout : m_messages) {
+        layout->relayoutIfNeeded(contentWidth);
+        m_totalHeight += layout->height();
+    }
+
+    updateScrollBar();
+
+    if (m_autoScroll) {
+        scrollToBottom();
+    }
+
+    update();
+}
+
+void ChatPaintView::updateScrollBar()
+{
+    int viewportHeight = height();
+
+    if (m_totalHeight <= viewportHeight) {
+        m_scrollBar->setVisible(false);
+        m_scrollOffset = 0;
+    } else {
+        m_scrollBar->setVisible(true);
+        m_scrollBar->setRange(0, m_totalHeight - viewportHeight);
+        m_scrollBar->setPageStep(viewportHeight);
+        m_scrollBar->setValue(m_scrollOffset);
+    }
+}
+
+void ChatPaintView::enforceMessageLimit()
+{
+    while (m_messages.size() > m_messageLimit) {
+        MessageLayout* oldest = m_messages.takeFirst();
+        m_totalHeight -= oldest->height();
+        QString removedId = oldest->messageId();
+        m_messageMap.remove(removedId);
+
+        // Clear selection if the removed message was part of it
+        if (m_selection.messageStartId == removedId) {
+            m_selection.clear();
+        }
+
+        // Clear anchor if it was the removed message
+        if (m_selectionAnchorMessageId == removedId) {
+            m_selectionAnchorMessageId.clear();
+        }
+
+        delete oldest;
+    }
+}
+
+void ChatPaintView::updateSelection(const QPoint& pos)
+{
+    auto [msgIndex, localY] = hitTest(pos);
+
+    if (msgIndex < 0) {
+        // Above all messages
+        msgIndex = 0;
+        localY = 0;
+    } else if (msgIndex >= m_messages.size()) {
+        // Below all messages
+        msgIndex = m_messages.size() - 1;
+        if (msgIndex >= 0) {
+            localY = m_messages[msgIndex]->height();
+        }
+    }
+
+    if (msgIndex >= 0 && msgIndex < m_messages.size()) {
+        MessageLayout* layout = m_messages[msgIndex];
+        int charIndex = layout->getSelectionIndex(pos.x(), localY);
+
+        int anchorIdx = findMessageIndex(m_selectionAnchorMessageId);
+        if (anchorIdx < 0) {
+            // Anchor message was removed, reset selection
+            m_selection.clear();
+            return;
+        }
+
+        // Update selection based on anchor and current position
+        if (msgIndex < anchorIdx ||
+            (msgIndex == anchorIdx && charIndex < m_selectionAnchorChar)) {
+            // Selecting backwards
+            m_selection.messageStartId = layout->messageId();
+            m_selection.charStartIndex = charIndex;
+            m_selection.messageEndId = m_selectionAnchorMessageId;
+            m_selection.charEndIndex = m_selectionAnchorChar;
+        } else {
+            // Selecting forwards
+            m_selection.messageStartId = m_selectionAnchorMessageId;
+            m_selection.charStartIndex = m_selectionAnchorChar;
+            m_selection.messageEndId = layout->messageId();
+            m_selection.charEndIndex = charIndex;
+        }
+    }
+}
+
+void ChatPaintView::copySelection()
+{
+    QString text = getSelectedText();
+    if (!text.isEmpty()) {
+        QApplication::clipboard()->setText(text);
+    }
+}
+
+QString ChatPaintView::getSelectedText() const
+{
+    if (!m_selection.isValid()) {
+        return QString();
+    }
+
+    int startIdx = findMessageIndex(m_selection.messageStartId);
+    int endIdx = findMessageIndex(m_selection.messageEndId);
+
+    if (startIdx < 0 || endIdx < 0) {
+        return QString();
+    }
+
+    QString result;
+
+    for (int i = startIdx; i <= endIdx; i++) {
+        if (i < 0 || i >= m_messages.size()) continue;
+
+        MessageLayout* layout = m_messages[i];
+        int selStart, selEnd;
+
+        if (i == startIdx && i == endIdx) {
+            selStart = qMin(m_selection.charStartIndex, m_selection.charEndIndex);
+            selEnd = qMax(m_selection.charStartIndex, m_selection.charEndIndex);
+        } else if (i == startIdx) {
+            selStart = m_selection.charStartIndex;
+            selEnd = layout->totalSelectionCount();
+        } else if (i == endIdx) {
+            selStart = 0;
+            selEnd = m_selection.charEndIndex;
+        } else {
+            selStart = 0;
+            selEnd = layout->totalSelectionCount();
+        }
+
+        QString msgText = layout->getSelectedText(selStart, selEnd);
+        if (!msgText.isEmpty()) {
+            if (!result.isEmpty()) {
+                result += "\n";
+            }
+            result += msgText;
+        }
+    }
+
+    return result;
+}
+
+QPair<int, int> ChatPaintView::hitTest(const QPoint& pos) const
+{
+    int y = -m_scrollOffset;
+
+    for (int i = 0; i < m_messages.size(); i++) {
+        MessageLayout* layout = m_messages[i];
+        int msgBottom = y + layout->height();
+
+        if (pos.y() >= y && pos.y() < msgBottom) {
+            return {i, pos.y() - y};
+        }
+
+        y = msgBottom;
+    }
+
+    // If click is below all messages, return last message
+    if (pos.y() >= y && !m_messages.isEmpty()) {
+        return {m_messages.size() - 1, m_messages.last()->height()};
+    }
+
+    // If click is above all messages
+    if (pos.y() < -m_scrollOffset) {
+        return {0, 0};
+    }
+
+    return {-1, 0};
+}
+
+int ChatPaintView::findMessageIndex(const QString& messageId) const
+{
+    if (messageId.isEmpty()) return -1;
+    for (int i = 0; i < m_messages.size(); i++) {
+        if (m_messages[i]->messageId() == messageId) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void ChatPaintView::updateAnimations()
+{
+    // Find all animated emotes in visible messages
+    QSet<QMovie*> newAnimations;
+
+    int y = -m_scrollOffset;
+    for (MessageLayout* layout : m_messages) {
+        if (y + layout->height() >= 0 && y <= height()) {
+            for (MessageLayoutElement* element : layout->emoteElements()) {
+                auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
+                if (emote && emote->isAnimated()) {
+                    QMovie* movie = emote->movie();
+                    if (movie) {
+                        newAnimations.insert(movie);
+                    } else {
+                        // Try to get animation from cache
+                        movie = ImageCache::instance()->getAnimation(emote->url(), nullptr);
+                        if (movie) {
+                            emote->setMovie(movie);
+                            newAnimations.insert(movie);
+                            movie->start();
+                        }
+                    }
+                }
+            }
+        }
+        y += layout->height();
+    }
+
+    m_activeAnimations = newAnimations;
+
+    // Start/stop animation timer based on whether we have animations
+    if (!m_activeAnimations.isEmpty() && !m_animationTimer->isActive()) {
+        m_animationTimer->start();
+    } else if (m_activeAnimations.isEmpty() && m_animationTimer->isActive()) {
+        m_animationTimer->stop();
+    }
+}
+
+void ChatPaintView::trackAnimation(QMovie* movie)
+{
+    if (movie && !m_activeAnimations.contains(movie)) {
+        m_activeAnimations.insert(movie);
+        // Start the movie if not already running
+        if (movie->state() != QMovie::Running) {
+            movie->start();
+        }
+        if (!m_animationTimer->isActive()) {
+            m_animationTimer->start();
+        }
+    }
+}

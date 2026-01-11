@@ -1,0 +1,46 @@
+#ifndef CHAT_PROVIDER_H
+#define CHAT_PROVIDER_H
+
+#include <QObject>
+#include <memory>
+#include "core/models/platform_type.h"
+#include "core/models/connection_state.h"
+#include "core/models/chat_message.h"
+#include "core/models/chat_event.h"
+#include "core/models/auth_state.h"
+
+class ChatProvider : public QObject {
+    Q_OBJECT
+
+public:
+    explicit ChatProvider(QObject* parent = nullptr) : QObject(parent) {}
+    virtual ~ChatProvider() = default;
+
+    virtual PlatformType platform() const = 0;
+    virtual ConnectionState connectionState() const = 0;
+
+    virtual void setAuthState(AuthStatePtr authState) = 0;
+    virtual AuthStatePtr authState() const = 0;
+
+    virtual void connectToChannel(const QString& channelId, const QString& channelName) = 0;
+    virtual void disconnectFromChannel() = 0;
+    virtual void reconnectToChannel() = 0;
+
+    virtual void sendMessage(const QString& message) = 0;
+    virtual void sendReply(const QString& message, const QString& replyToId) = 0;
+
+    virtual QString currentChannelId() const = 0;
+    virtual QString currentChannelName() const = 0;
+
+signals:
+    void connectionStateChanged(ConnectionState state);
+    void messageReceived(const ChatMessage& message);
+    void eventReceived(ChatEventPtr event);
+    void errorOccurred(const QString& error);
+    void selfUserUpdated(const ChatUser& user);  // Emitted when we receive info about our own user (badges, color)
+    void channelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);  // Emitted when channel info is available
+};
+
+using ChatProviderPtr = std::shared_ptr<ChatProvider>;
+
+#endif // CHAT_PROVIDER_H

@@ -1,0 +1,218 @@
+#include "settings_manager.h"
+#include <QApplication>
+
+SettingsManager* SettingsManager::s_instance = nullptr;
+
+SettingsManager* SettingsManager::instance()
+{
+    if (!s_instance) {
+        s_instance = new SettingsManager();
+    }
+    return s_instance;
+}
+
+SettingsManager::SettingsManager(QObject* parent)
+    : QObject(parent)
+    , m_settings("StreamChat", "StreamChat")
+{
+}
+
+bool SettingsManager::isDarkMode() const
+{
+    return m_settings.value("appearance/darkMode", true).toBool();
+}
+
+void SettingsManager::setDarkMode(bool dark)
+{
+    m_settings.setValue("appearance/darkMode", dark);
+    emit darkModeChanged(dark);
+    emit settingsChanged();
+}
+
+TimestampFormat SettingsManager::timestampFormat() const
+{
+    return static_cast<TimestampFormat>(m_settings.value("appearance/timestampFormat",
+        static_cast<int>(TimestampFormat::Time24h)).toInt());
+}
+
+void SettingsManager::setTimestampFormat(TimestampFormat format)
+{
+    m_settings.setValue("appearance/timestampFormat", static_cast<int>(format));
+    emit timestampFormatChanged(format);
+    emit settingsChanged();
+}
+
+EmoteSize SettingsManager::emoteSize() const
+{
+    return static_cast<EmoteSize>(m_settings.value("appearance/emoteSize",
+        static_cast<int>(EmoteSize::Medium)).toInt());
+}
+
+void SettingsManager::setEmoteSize(EmoteSize size)
+{
+    m_settings.setValue("appearance/emoteSize", static_cast<int>(size));
+    emit emoteSizeChanged(size);
+    emit settingsChanged();
+}
+
+int SettingsManager::emoteSizePixels() const
+{
+    switch (emoteSize()) {
+        case EmoteSize::Small: return 18;
+        case EmoteSize::Medium: return 28;
+        case EmoteSize::Large: return 48;
+    }
+    return 28;
+}
+
+bool SettingsManager::showBadges() const
+{
+    return m_settings.value("appearance/showBadges", true).toBool();
+}
+
+void SettingsManager::setShowBadges(bool show)
+{
+    m_settings.setValue("appearance/showBadges", show);
+    emit settingsChanged();
+}
+
+bool SettingsManager::showDeletedMessages() const
+{
+    return m_settings.value("appearance/showDeletedMessages", true).toBool();
+}
+
+void SettingsManager::setShowDeletedMessages(bool show)
+{
+    m_settings.setValue("appearance/showDeletedMessages", show);
+    emit settingsChanged();
+}
+
+bool SettingsManager::compactMode() const
+{
+    return m_settings.value("appearance/compactMode", false).toBool();
+}
+
+void SettingsManager::setCompactMode(bool compact)
+{
+    m_settings.setValue("appearance/compactMode", compact);
+    emit settingsChanged();
+}
+
+QFont SettingsManager::chatFont() const
+{
+    QFont defaultFont = QApplication::font();
+    defaultFont.setPointSize(10);
+    return m_settings.value("appearance/chatFont", defaultFont).value<QFont>();
+}
+
+void SettingsManager::setChatFont(const QFont& font)
+{
+    m_settings.setValue("appearance/chatFont", font);
+    emit settingsChanged();
+}
+
+bool SettingsManager::scrollOnNewMessage() const
+{
+    return m_settings.value("chat/scrollOnNewMessage", true).toBool();
+}
+
+void SettingsManager::setScrollOnNewMessage(bool scroll)
+{
+    m_settings.setValue("chat/scrollOnNewMessage", scroll);
+    emit settingsChanged();
+}
+
+int SettingsManager::messageHistoryLimit() const
+{
+    return m_settings.value("chat/messageHistoryLimit", 500).toInt();
+}
+
+void SettingsManager::setMessageHistoryLimit(int limit)
+{
+    m_settings.setValue("chat/messageHistoryLimit", limit);
+    emit settingsChanged();
+}
+
+bool SettingsManager::enableChatLogging() const
+{
+    return m_settings.value("chat/enableLogging", false).toBool();
+}
+
+void SettingsManager::setEnableChatLogging(bool enable)
+{
+    m_settings.setValue("chat/enableLogging", enable);
+    emit settingsChanged();
+}
+
+QString SettingsManager::chatLogPath() const
+{
+    return m_settings.value("chat/logPath", QString()).toString();
+}
+
+void SettingsManager::setChatLogPath(const QString& path)
+{
+    m_settings.setValue("chat/logPath", path);
+    emit settingsChanged();
+}
+
+QString SettingsManager::twitchClientId() const
+{
+    return m_settings.value("twitch/clientId", QString()).toString();
+}
+
+void SettingsManager::setTwitchClientId(const QString& clientId)
+{
+    m_settings.setValue("twitch/clientId", clientId);
+    emit settingsChanged();
+}
+
+QString SettingsManager::twitchClientSecret() const
+{
+    return m_settings.value("twitch/clientSecret", QString()).toString();
+}
+
+void SettingsManager::setTwitchClientSecret(const QString& secret)
+{
+    m_settings.setValue("twitch/clientSecret", secret);
+    emit settingsChanged();
+}
+
+QByteArray SettingsManager::windowGeometry() const
+{
+    return m_settings.value("window/geometry").toByteArray();
+}
+
+void SettingsManager::setWindowGeometry(const QByteArray& geometry)
+{
+    m_settings.setValue("window/geometry", geometry);
+}
+
+QByteArray SettingsManager::windowState() const
+{
+    return m_settings.value("window/state").toByteArray();
+}
+
+void SettingsManager::setWindowState(const QByteArray& state)
+{
+    m_settings.setValue("window/state", state);
+}
+
+QByteArray SettingsManager::mainSplitterState() const
+{
+    return m_settings.value("window/mainSplitter").toByteArray();
+}
+
+void SettingsManager::setMainSplitterState(const QByteArray& state)
+{
+    m_settings.setValue("window/mainSplitter", state);
+}
+
+QByteArray SettingsManager::sidebarSplitterState() const
+{
+    return m_settings.value("window/sidebarSplitter").toByteArray();
+}
+
+void SettingsManager::setSidebarSplitterState(const QByteArray& state)
+{
+    m_settings.setValue("window/sidebarSplitter", state);
+}

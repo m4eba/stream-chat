@@ -1,0 +1,279 @@
+#include "emote_cache.h"
+#include <QMutexLocker>
+#include <algorithm>
+#include <QDebug>
+#include <QDateTime>
+
+EmoteCache::EmoteCache(QObject* parent)
+    : QObject(parent)
+    , m_bttvProvider(new BetterTTVProvider(this))
+    , m_7tvProvider(new SevenTVProvider(this))
+    , m_ffzProvider(new FFZProvider(this))
+{
+    // Connect BTTV signals
+    connect(m_bttvProvider, &BetterTTVProvider::globalEmotesLoaded,
+            this, &EmoteCache::onGlobalEmotesLoaded);
+    connect(m_bttvProvider, &BetterTTVProvider::channelEmotesLoaded,
+            this, &EmoteCache::onChannelEmotesLoaded);
+
+    // Connect 7TV signals
+    connect(m_7tvProvider, &SevenTVProvider::globalEmotesLoaded,
+            this, &EmoteCache::onGlobalEmotesLoaded);
+    connect(m_7tvProvider, &SevenTVProvider::channelEmotesLoaded,
+            this, &EmoteCache::onChannelEmotesLoaded);
+    connect(m_7tvProvider, &SevenTVProvider::emoteAdded,
+            this, &EmoteCache::on7TVEmoteAdded);
+    connect(m_7tvProvider, &SevenTVProvider::emoteRemoved,
+            this, &EmoteCache::on7TVEmoteRemoved);
+
+    // Connect FFZ signals
+    connect(m_ffzProvider, &FFZProvider::globalEmotesLoaded,
+            this, &EmoteCache::onGlobalEmotesLoaded);
+    connect(m_ffzProvider, &FFZProvider::channelEmotesLoaded,
+            this, &EmoteCache::onChannelEmotesLoaded);
+}
+
+void EmoteCache::loadGlobalEmotes()
+{
+    if (m_globalLoaded || m_globalLoadPending > 0) {
+        qDebug() << "[EmoteCache] loadGlobalEmotes: already loaded or pending";
+        return;
+    }
+
+    qDebug() << "[EmoteCache] loadGlobalEmotes: starting fetch from BTTV, 7TV, FFZ";
+    m_globalLoadPending = 3; // BTTV, 7TV, FFZ
+
+    m_bttvProvider->fetchGlobalEmotes();
+    m_7tvProvider->fetchGlobalEmotes();
+    m_ffzProvider->fetchGlobalEmotes();
+}
+
+void EmoteCache::loadChannelEmotes(const QString& channelId)
+{
+    if (isChannelLoaded(channelId) || m_channelLoadPending.value(channelId, 0) > 0) {
+        qDebug() << "[EmoteCache] loadChannelEmotes: already loaded or pending for" << channelId;
+        return;
+    }
+
+    qDebug() << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId;
+    m_channelLoadPending[channelId] = 3; // BTTV, 7TV, FFZ
+
+    m_bttvProvider->fetchChannelEmotes(channelId);
+    m_7tvProvider->fetchChannelEmotes(channelId);
+    m_ffzProvider->fetchChannelEmotes(channelId);
+
+    // Subscribe to 7TV real-time updates
+    m_7tvProvider->subscribeToChannel(channelId);
+}
+
+void EmoteCache::unloadChannelEmotes(const QString& channelId)
+{
+    QMutexLocker locker(&m_mutex);
+    m_channelEmotes.remove(channelId);
+    m_channelLoadPending.remove(channelId);
+
+    m_7tvProvider->unsubscribeFromChannel(channelId);
+}
+
+Emote EmoteCache::findEmote(const QString& code, const QString& channelId) const
+{
+    QMutexLocker locker(&m_mutex);
+
+    // Check channel-specific emotes first
+    if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
+        const auto& channelMap = m_channelEmotes[channelId];
+        if (channelMap.contains(code)) {
+            Emote e = channelMap[code];
+            if (e.provider() == EmoteProvider::SevenTV) {
+                qDebug() << "[7TV:13] findEmote FOUND:" << code << "url:" << e.url1x().toString().left(50);
+            }
+            return e;
+        }
+    }
+
+    // Check global emotes
+    if (m_globalEmotes.contains(code)) {
+        return m_globalEmotes[code];
+    }
+
+    return Emote();
+}
+
+QList<Emote> EmoteCache::findEmotes(const QString& text, const QString& channelId) const
+{
+    QList<Emote> found;
+    QStringList words = text.split(' ', Qt::SkipEmptyParts);
+
+    for (const QString& word : words) {
+        Emote emote = findEmote(word, channelId);
+        if (emote.isValid()) {
+            found.append(emote);
+        }
+    }
+
+    return found;
+}
+
+QList<Emote> EmoteCache::getAllEmotes(const QString& channelId) const
+{
+    QMutexLocker locker(&m_mutex);
+
+    QList<Emote> emotes = m_globalEmotes.values();
+
+    if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
+        emotes.append(m_channelEmotes[channelId].values());
+    }
+
+    return emotes;
+}
+
+QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& channelId, int limit) const
+{
+    QMutexLocker locker(&m_mutex);
+
+    QList<Emote> results;
+    QString lowerQuery = query.toLower();
+
+    // Search channel emotes first
+    if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
+        for (const Emote& emote : m_channelEmotes[channelId]) {
+            if (emote.code().toLower().contains(lowerQuery)) {
+                results.append(emote);
+                if (results.size() >= limit) {
+                    return results;
+                }
+            }
+        }
+    }
+
+    // Search global emotes
+    for (const Emote& emote : m_globalEmotes) {
+        if (emote.code().toLower().contains(lowerQuery)) {
+            results.append(emote);
+            if (results.size() >= limit) {
+                return results;
+            }
+        }
+    }
+
+    return results;
+}
+
+bool EmoteCache::isChannelLoaded(const QString& channelId) const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_channelEmotes.contains(channelId) && m_channelLoadPending.value(channelId, 0) == 0;
+}
+
+void EmoteCache::onGlobalEmotesLoaded(const QList<Emote>& emotes)
+{
+    qDebug() << "[EmoteCache] onGlobalEmotesLoaded: received" << emotes.size() << "emotes, pending:" << m_globalLoadPending;
+    addEmotes(emotes);
+
+    m_globalLoadPending--;
+    if (m_globalLoadPending <= 0) {
+        m_globalLoaded = true;
+        qDebug() << "[EmoteCache] All global emotes loaded, total:" << m_globalEmotes.size();
+        emit globalEmotesLoaded();
+    }
+}
+
+void EmoteCache::onChannelEmotesLoaded(const QString& channelId, const QList<Emote>& emotes)
+{
+    qDebug() << "[7TV:5] EmoteCache::onChannelEmotesLoaded received" << emotes.size() << "emotes for channelId:" << channelId;
+    addEmotes(emotes, channelId);
+
+    int pending = m_channelLoadPending.value(channelId, 0) - 1;
+    m_channelLoadPending[channelId] = pending;
+
+    qDebug() << "[7TV:6] Pending providers left:" << pending << "for channelId:" << channelId;
+
+    if (pending <= 0) {
+        qDebug() << "[7TV:7] All providers done, total emotes for channelId" << channelId << ":" << m_channelEmotes[channelId].size();
+        qDebug() << "[7TV:8] Emitting channelEmotesLoaded signal";
+        emit channelEmotesLoaded(channelId);
+    }
+}
+
+void EmoteCache::on7TVEmoteAdded(const QString& channelId, const Emote& emote)
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        if (channelId.isEmpty()) {
+            m_globalEmotes.insert(emote.code(), emote);
+        } else {
+            m_channelEmotes[channelId].insert(emote.code(), emote);
+        }
+    }
+
+    emit emoteAdded(channelId, emote);
+}
+
+void EmoteCache::on7TVEmoteRemoved(const QString& channelId, const QString& emoteId)
+{
+    QString code;
+    {
+        QMutexLocker locker(&m_mutex);
+
+        // Find the emote code by ID
+        if (channelId.isEmpty()) {
+            for (auto it = m_globalEmotes.begin(); it != m_globalEmotes.end(); ++it) {
+                if (it.value().id() == emoteId) {
+                    code = it.key();
+                    m_globalEmotes.erase(it);
+                    break;
+                }
+            }
+        } else if (m_channelEmotes.contains(channelId)) {
+            auto& channelMap = m_channelEmotes[channelId];
+            for (auto it = channelMap.begin(); it != channelMap.end(); ++it) {
+                if (it.value().id() == emoteId) {
+                    code = it.key();
+                    channelMap.erase(it);
+                    break;
+                }
+            }
+        }
+    }
+
+    if (!code.isEmpty()) {
+        emit emoteRemoved(channelId, emoteId);
+    }
+}
+
+void EmoteCache::addEmotes(const QList<Emote>& emotes, const QString& channelId)
+{
+    QMutexLocker locker(&m_mutex);
+
+    if (channelId.isEmpty()) {
+        for (const Emote& emote : emotes) {
+            m_globalEmotes.insert(emote.code(), emote);
+        }
+    } else {
+        for (const Emote& emote : emotes) {
+            m_channelEmotes[channelId].insert(emote.code(), emote);
+        }
+    }
+}
+
+void EmoteCache::removeEmote(const QString& emoteId, const QString& channelId)
+{
+    QMutexLocker locker(&m_mutex);
+
+    if (channelId.isEmpty()) {
+        for (auto it = m_globalEmotes.begin(); it != m_globalEmotes.end(); ++it) {
+            if (it.value().id() == emoteId) {
+                m_globalEmotes.erase(it);
+                return;
+            }
+        }
+    } else if (m_channelEmotes.contains(channelId)) {
+        auto& channelMap = m_channelEmotes[channelId];
+        for (auto it = channelMap.begin(); it != channelMap.end(); ++it) {
+            if (it.value().id() == emoteId) {
+                channelMap.erase(it);
+                return;
+            }
+        }
+    }
+}
