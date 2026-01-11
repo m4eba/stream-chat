@@ -219,7 +219,8 @@ void PlayerCellWidget::setupUi()
 
     overlayLayout->addWidget(bottomBar);
 
-    // Initially hide controls
+    // Initially hide controls but ensure it's on top when shown
+    m_controlsOverlay->raise();
     m_controlsOverlay->hide();
 
     // Persistent mute indicator - always visible in upper right when muted
@@ -243,6 +244,9 @@ void PlayerCellWidget::setupUi()
         }
     )");
     m_persistentMuteIndicator->show(); // Visible by default (starts muted)
+    m_persistentMuteIndicator->raise(); // Ensure it's on top of video widget
+    qDebug() << "[Player] Persistent mute indicator created, visible:" << m_persistentMuteIndicator->isVisible()
+             << "geometry:" << m_persistentMuteIndicator->geometry();
 
     m_hideControlsTimer->setSingleShot(true);
 }
@@ -425,7 +429,10 @@ void PlayerCellWidget::enterEvent(QEnterEvent* event)
     Q_UNUSED(event)
     m_controlsVisible = true;
     m_controlsOverlay->show();
+    m_controlsOverlay->raise(); // Ensure overlay is on top of video
+    m_persistentMuteIndicator->raise(); // Keep mute indicator on top
     m_hideControlsTimer->stop();
+    qDebug() << "[Player] enterEvent - showing controls overlay";
 }
 
 void PlayerCellWidget::leaveEvent(QEvent* event)
@@ -438,13 +445,17 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     m_controlsOverlay->setGeometry(rect());
+    m_controlsOverlay->raise(); // Ensure overlay stays on top
 
     // Position persistent mute indicator in upper right corner
     int margin = 8;
-    m_persistentMuteIndicator->move(
-        width() - m_persistentMuteIndicator->width() - margin,
-        margin
-    );
+    int x = width() - m_persistentMuteIndicator->width() - margin;
+    int y = margin;
+    m_persistentMuteIndicator->move(x, y);
+    m_persistentMuteIndicator->raise(); // Ensure it's on top
+    qDebug() << "[Player] resizeEvent - widget size:" << size()
+             << "mute indicator pos:" << x << y
+             << "visible:" << m_persistentMuteIndicator->isVisible();
 }
 
 void PlayerCellWidget::paintEvent(QPaintEvent* event)
