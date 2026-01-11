@@ -12,6 +12,7 @@
 #include <QDropEvent>
 #include <QDataStream>
 #include <QMimeData>
+#include <QIcon>
 
 const int PlayerCellWidget::CONTROLS_HIDE_DELAY;
 const int PlayerCellWidget::DROP_ZONE_SIZE;
@@ -133,13 +134,15 @@ void PlayerCellWidget::setupUi()
     topLayout->addWidget(m_channelLabel);
     topLayout->addStretch();
 
-    m_closeButton = new QPushButton(QString::fromUtf8("\u2715")); // X mark
+    m_closeButton = new QPushButton();
     m_closeButton->setObjectName("closeButton");
     m_closeButton->setToolTip("Close stream");
     m_closeButton->setFixedSize(28, 28);
+    m_closeButton->setIcon(QIcon(":/icons/close.svg"));
+    m_closeButton->setIconSize(QSize(16, 16));
     m_closeButton->setAutoFillBackground(true);
     m_closeButton->setStyleSheet(
-        "QPushButton { background-color: rgba(100, 100, 100, 0.6); border: none; border-radius: 4px; color: white; font-size: 16px; }"
+        "QPushButton { background-color: rgba(100, 100, 100, 0.6); border: none; border-radius: 4px; }"
         "QPushButton:hover { background-color: rgba(204, 0, 0, 0.8); }"
     );
     topLayout->addWidget(m_closeButton);
@@ -176,41 +179,49 @@ void PlayerCellWidget::setupUi()
     bottomLayout->setSpacing(8);
 
     // Play/Pause button
-    m_playPauseButton = new QPushButton(QString::fromUtf8("\u23F8")); // Pause icon (initially playing)
+    m_playPauseButton = new QPushButton(); 
     m_playPauseButton->setObjectName("playPauseButton");
     m_playPauseButton->setToolTip("Pause");
     m_playPauseButton->setFixedSize(32, 32);
+    m_playPauseButton->setIcon(QIcon(":/icons/pause.svg"));
+    m_playPauseButton->setIconSize(QSize(20, 20));
     m_playPauseButton->setStyleSheet(
-        "QPushButton { background-color: transparent; border: none; color: white; font-size: 20px; }"
-        "QPushButton:hover { color: #9147ff; transform: scale(1.1); }"
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
     bottomLayout->addWidget(m_playPauseButton);
 
     // Small volume mute button - individual mute without affecting auto-mute group
-    m_volumeMuteButton = new QPushButton(QString::fromUtf8("\u1F507")); // Muted speaker
+    m_volumeMuteButton = new QPushButton();
     m_volumeMuteButton->setObjectName("volumeMuteButton");
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
     m_volumeMuteButton->setFixedSize(28, 28);
+    // Determine initial icon based on auto-mute state which defaults to unmuted for new cell usually
+    // But constructor sets volume 0.5f and unmuted.
+    m_volumeMuteButton->setIcon(QIcon(":/icons/volume-high.svg"));
+    m_volumeMuteButton->setIconSize(QSize(18, 18));
     m_volumeMuteButton->setAutoFillBackground(true);
     m_volumeMuteButton->setStyleSheet(
-        "QPushButton { background-color: transparent; border: none; color: white; font-size: 16px; }"
-        "QPushButton:hover { color: #cccccc; }"
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
     bottomLayout->addWidget(m_volumeMuteButton);
 
     // Auto-mute toggle (small) - removes this cell from auto-mute group
-    m_autoMuteButton = new QPushButton(QString::fromUtf8("\u1F517")); // Link symbol
+    m_autoMuteButton = new QPushButton();
     m_autoMuteButton->setObjectName("autoMuteButton");
     m_autoMuteButton->setToolTip("Toggle auto-mute participation (Linked)");
     m_autoMuteButton->setFixedSize(28, 28);
     m_autoMuteButton->setCheckable(true);
     m_autoMuteButton->setChecked(true);
+    m_autoMuteButton->setIcon(QIcon(":/icons/link.svg"));
+    m_autoMuteButton->setIconSize(QSize(16, 16));
     m_autoMuteButton->setAutoFillBackground(true);
     m_autoMuteButton->setStyleSheet(
-        "QPushButton { background-color: transparent; border: none; color: #9147ff; font-size: 16px; }"
-        "QPushButton:hover { color: #a970ff; }"
-        "QPushButton:checked { color: #9147ff; }"
-        "QPushButton:!checked { color: #666666; }"
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:checked { background-color: rgba(145, 71, 255, 0.3); border-radius: 4px; }"
+        "QPushButton:!checked { background-color: transparent; border-radius: 4px; opacity: 0.5; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
     );
     bottomLayout->addWidget(m_autoMuteButton);
 
@@ -238,12 +249,14 @@ void PlayerCellWidget::setupUi()
     // Persistent mute indicator - child widget, always visible when muted
     m_persistentMuteIndicator = new QPushButton(this);
     m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
-    m_persistentMuteIndicator->setText(QString::fromUtf8("\u1F507")); // Muted speaker
+    m_persistentMuteIndicator->setText(""); 
+    m_persistentMuteIndicator->setIcon(QIcon(":/icons/volume-mute.svg"));
+    m_persistentMuteIndicator->setIconSize(QSize(20, 20));
     m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
     m_persistentMuteIndicator->setFixedSize(36, 36);
     m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
     m_persistentMuteIndicator->setStyleSheet(
-        "QPushButton { background-color: rgba(204, 0, 0, 0.8); border: none; border-radius: 18px; color: white; font-size: 20px; }"
+        "QPushButton { background-color: rgba(204, 0, 0, 0.8); border: none; border-radius: 18px; }"
         "QPushButton:hover { background-color: #9147ff; }"
     );
     m_persistentMuteIndicator->hide(); // Hidden by default (starts unmuted)
@@ -440,10 +453,10 @@ void PlayerCellWidget::onPlayPauseClicked()
 void PlayerCellWidget::updatePlayPauseButton()
 {
     if (isPlaying()) {
-        m_playPauseButton->setText(QString::fromUtf8("\u23F8")); // Pause
+        m_playPauseButton->setIcon(QIcon(":/icons/pause.svg"));
         m_playPauseButton->setToolTip("Pause");
     } else {
-        m_playPauseButton->setText(QString::fromUtf8("\u25B6")); // Play
+        m_playPauseButton->setIcon(QIcon(":/icons/play.svg"));
         m_playPauseButton->setToolTip("Play");
     }
 }
@@ -714,10 +727,10 @@ void PlayerCellWidget::setMuted(bool muted)
     m_audioOutput->setMuted(muted);
     
     // Update small volume mute button in bottom bar
-    m_volumeMuteButton->setText(muted ? QString::fromUtf8("\u1F507") : QString::fromUtf8("\u1F50A"));
+    m_volumeMuteButton->setIcon(muted ? QIcon(":/icons/volume-mute.svg") : QIcon(":/icons/volume-high.svg"));
     m_volumeMuteButton->setStyleSheet(muted
-        ? "QPushButton { background-color: transparent; border: none; color: #ff6b6b; font-size: 16px; } QPushButton:hover { color: #ff8888; }"
-        : "QPushButton { background-color: transparent; border: none; color: white; font-size: 16px; } QPushButton:hover { color: #cccccc; }");
+        ? "QPushButton { background-color: transparent; border: none; } QPushButton:hover { background-color: rgba(255, 0, 0, 0.2); border-radius: 4px; }"
+        : "QPushButton { background-color: transparent; border: none; } QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }");
     
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);

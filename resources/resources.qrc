@@ -1,7 +1,14 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/">
-        <!-- Add icons and other resources here -->
-        <!-- <file>icons/app.png</file> -->
+        <!-- Icons -->
+        <file>icons/play.svg</file>
+        <file>icons/pause.svg</file>
+        <file>icons/volume-mute.svg</file>
+        <file>icons/volume-high.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/link.svg</file>
+        <file>icons/star-filled.svg</file>
+        <file>icons/star-outline.svg</file>
     </qresource>
 </RCC>

@@ -16,6 +16,7 @@
 #include <QDrag>
 #include <QMimeData>
 #include <QApplication>
+#include <QIcon>
 
 const QString ChannelSidebar::PROXY_URL = "http://localhost:8688";
 
@@ -858,13 +859,15 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     layout->addWidget(infoWidget, 1);
 
     // Player button (open stream in player window)
-    m_playerButton = new QPushButton(QStringLiteral("\u25B6"), this);  // Play symbol
+    m_playerButton = new QPushButton(this);
+    m_playerButton->setIcon(QIcon(":/icons/play.svg"));
+    m_playerButton->setIconSize(QSize(12, 12));
     m_playerButton->setFixedSize(28, 28);
     m_playerButton->setCursor(Qt::PointingHandCursor);
     m_playerButton->setToolTip("Open in video player");
     m_playerButton->setStyleSheet(
-        "QPushButton { background: rgba(145, 71, 255, 0.2); border: 1px solid #9147ff; color: #9147ff; font-size: 14px; border-radius: 4px; }"
-        "QPushButton:hover { background: #9147ff; color: white; }"
+        "QPushButton { background: rgba(145, 71, 255, 0.2); border: 1px solid #9147ff; border-radius: 4px; }"
+        "QPushButton:hover { background: #9147ff; }"
     );
     connect(m_playerButton, &QPushButton::clicked, this, [this]() {
         qDebug() << "[Player] Player button clicked for tab" << m_tabIndex << "channel:" << m_channel.name();
@@ -883,19 +886,21 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     m_favoriteButton = new QPushButton(this);
     m_favoriteButton->setFixedSize(28, 28);
     m_favoriteButton->setCursor(Qt::PointingHandCursor);
+    m_favoriteButton->setIcon(QIcon(":/icons/star-outline.svg"));
+    m_favoriteButton->setIconSize(QSize(18, 18));
     m_favoriteButton->setStyleSheet(
-        "QPushButton { background: transparent; border: none; color: #52525b; font-size: 18px; }"
-        "QPushButton:hover { color: #fbbf24; }"
+        "QPushButton { background: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
-    m_favoriteButton->setText(QStringLiteral("\u2606")); // Empty star
     connect(m_favoriteButton, &QPushButton::clicked, this, [this]() {
         m_isFavorite = !m_isFavorite;
-        m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+        // m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+        m_favoriteButton->setIcon(m_isFavorite ? QIcon(":/icons/star-filled.svg") : QIcon(":/icons/star-outline.svg"));
         m_favoriteButton->setStyleSheet(
             m_isFavorite
-                ? "QPushButton { background: transparent; border: none; color: #fbbf24; font-size: 18px; }"
-                : "QPushButton { background: transparent; border: none; color: #52525b; font-size: 18px; }"
-                  "QPushButton:hover { color: #fbbf24; }"
+                ? "QPushButton { background: transparent; border: none; }"
+                : "QPushButton { background: transparent; border: none; }"
+                  "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
         );
         emit favoriteClicked(m_tabIndex, m_isFavorite);
     });
@@ -937,12 +942,13 @@ void ChannelTileWidget::setConnectionState(ConnectionState state)
 void ChannelTileWidget::setFavorite(bool favorite)
 {
     m_isFavorite = favorite;
-    m_favoriteButton->setText(favorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+    // m_favoriteButton->setText(favorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
+    m_favoriteButton->setIcon(favorite ? QIcon(":/icons/star-filled.svg") : QIcon(":/icons/star-outline.svg"));
     m_favoriteButton->setStyleSheet(
         favorite
-            ? "QPushButton { background: transparent; border: none; color: #fbbf24; font-size: 18px; }"
-            : "QPushButton { background: transparent; border: none; color: #52525b; font-size: 18px; }"
-              "QPushButton:hover { color: #fbbf24; }"
+            ? "QPushButton { background: transparent; border: none; }"
+            : "QPushButton { background: transparent; border: none; }"
+              "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
 }
 
