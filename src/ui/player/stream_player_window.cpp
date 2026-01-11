@@ -346,11 +346,68 @@ void StreamPlayerWindow::updateLayout()
     for (int c = 0; c < m_cols; ++c) {
         m_gridLayout->setColumnStretch(c, 1);
     }
+
+    // Update remove row/column buttons for empty rows/columns
+    updateRemoveRowColumnButtons();
 }
 
 void StreamPlayerWindow::updateRemoveRowColumnButtons()
 {
-    // TODO: Add remove row/column buttons for empty rows/columns
+    // Clear existing buttons
+    for (QPushButton* btn : m_removeRowButtons) {
+        m_gridLayout->removeWidget(btn);
+        btn->deleteLater();
+    }
+    m_removeRowButtons.clear();
+
+    for (QPushButton* btn : m_removeColButtons) {
+        m_gridLayout->removeWidget(btn);
+        btn->deleteLater();
+    }
+    m_removeColButtons.clear();
+
+    // Only show remove buttons if we have more than 1 row/col
+    if (m_rows <= 1 && m_cols <= 1) {
+        return;
+    }
+
+    // Check each row for emptiness and add remove button if empty
+    for (int r = 0; r < m_rows; ++r) {
+        if (isRowEmpty(r) && m_rows > 1) {
+            QPushButton* btn = new QPushButton(QString::fromUtf8("\u2716 Remove Row"), m_gridWidget);
+            btn->setStyleSheet(
+                "QPushButton { background: rgba(255,100,100,0.8); color: white; border: none; "
+                "border-radius: 4px; padding: 8px 16px; font-size: 12px; }"
+                "QPushButton:hover { background: rgba(255,50,50,0.9); }"
+            );
+            btn->setCursor(Qt::PointingHandCursor);
+            connect(btn, &QPushButton::clicked, this, [this, r]() {
+                removeRow(r);
+            });
+            // Place button spanning all columns in this row
+            m_gridLayout->addWidget(btn, r, 0, 1, m_cols, Qt::AlignCenter);
+            m_removeRowButtons.append(btn);
+        }
+    }
+
+    // Check each column for emptiness and add remove button if empty
+    for (int c = 0; c < m_cols; ++c) {
+        if (isColumnEmpty(c) && m_cols > 1) {
+            QPushButton* btn = new QPushButton(QString::fromUtf8("\u2716 Remove Column"), m_gridWidget);
+            btn->setStyleSheet(
+                "QPushButton { background: rgba(255,100,100,0.8); color: white; border: none; "
+                "border-radius: 4px; padding: 8px 16px; font-size: 12px; }"
+                "QPushButton:hover { background: rgba(255,50,50,0.9); }"
+            );
+            btn->setCursor(Qt::PointingHandCursor);
+            connect(btn, &QPushButton::clicked, this, [this, c]() {
+                removeColumn(c);
+            });
+            // Place button spanning all rows in this column
+            m_gridLayout->addWidget(btn, 0, c, m_rows, 1, Qt::AlignCenter);
+            m_removeColButtons.append(btn);
+        }
+    }
 }
 
 void StreamPlayerWindow::mousePressEvent(QMouseEvent* event)

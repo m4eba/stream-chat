@@ -6,6 +6,7 @@
 #include <QPoint>
 #include <QList>
 #include <QMenu>
+#include <QPushButton>
 #include "core/models/channel.h"
 #include "core/models/platform_type.h"
 
@@ -108,6 +109,8 @@ private:
     QGridLayout* m_gridLayout;
     QWidget* m_gridWidget;
     QList<QList<PlayerCellWidget*>> m_cells; // row x col
+    QList<QPushButton*> m_removeRowButtons;
+    QList<QPushButton*> m_removeColButtons;
 
     int m_rows = 0;
     int m_cols = 0;
