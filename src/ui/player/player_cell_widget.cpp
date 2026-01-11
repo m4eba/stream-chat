@@ -213,6 +213,27 @@ void PlayerCellWidget::setupUi()
     // Initially hide controls
     m_controlsOverlay->hide();
 
+    // Persistent mute indicator - always visible in upper right when muted
+    m_persistentMuteIndicator = new QPushButton(this);
+    m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
+    m_persistentMuteIndicator->setText(QStringLiteral("\U0001F507")); // Muted speaker
+    m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
+    m_persistentMuteIndicator->setFixedSize(36, 36);
+    m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
+    m_persistentMuteIndicator->setStyleSheet(R"(
+        QPushButton#persistentMuteIndicator {
+            background: rgba(0, 0, 0, 0.7);
+            border: none;
+            border-radius: 18px;
+            color: white;
+            font-size: 18px;
+        }
+        QPushButton#persistentMuteIndicator:hover {
+            background: rgba(145, 71, 255, 0.9);
+        }
+    )");
+    m_persistentMuteIndicator->show(); // Visible by default (starts muted)
+
     m_hideControlsTimer->setSingleShot(true);
 }
 
@@ -243,6 +264,10 @@ void PlayerCellWidget::setupConnections()
 
     connect(m_hideControlsTimer, &QTimer::timeout,
             this, &PlayerCellWidget::hideControls);
+
+    // Connect persistent mute indicator to unmute action (same as main mute button)
+    connect(m_persistentMuteIndicator, &QPushButton::clicked,
+            this, &PlayerCellWidget::onMuteClicked);
 }
 
 void PlayerCellWidget::fetchStream()
@@ -403,6 +428,13 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     m_controlsOverlay->setGeometry(rect());
+
+    // Position persistent mute indicator in upper right corner
+    int margin = 8;
+    m_persistentMuteIndicator->move(
+        width() - m_persistentMuteIndicator->width() - margin,
+        margin
+    );
 }
 
 void PlayerCellWidget::paintEvent(QPaintEvent* event)
@@ -425,6 +457,8 @@ void PlayerCellWidget::setMuted(bool muted)
     m_muteButton->setToolTip(muted ? "Unmute and mute all other streams" : "Mute");
     // Update small volume mute button in bottom bar
     m_volumeMuteButton->setText(muted ? QStringLiteral("\U0001F507") : QStringLiteral("\U0001F508"));
+    // Show/hide persistent mute indicator
+    m_persistentMuteIndicator->setVisible(muted);
 }
 
 float PlayerCellWidget::volume() const

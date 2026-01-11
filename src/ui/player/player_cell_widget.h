@@ -99,6 +99,9 @@ private:
     QPushButton* m_muteButton;       // Main mute in top-right (triggers auto-mute for others)
     QPushButton* m_volumeMuteButton; // Small mute in bottom bar (individual mute only)
     QPushButton* m_autoMuteButton;   // Toggle auto-mute participation
+
+    // Always-visible mute indicator (shown when muted, even without hover)
+    QPushButton* m_persistentMuteIndicator;
     QSlider* m_volumeSlider;
     QComboBox* m_qualityCombo;
     QLabel* m_errorLabel;
