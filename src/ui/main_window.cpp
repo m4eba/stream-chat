@@ -158,10 +158,10 @@ void MainWindow::setupConnections()
             qDebug() << "[Player] Tab not found!";
             return;
         }
-        if (tab->channel.platform() != PlatformType::Twitch) {
-            qDebug() << "[Player] Not a Twitch channel, showing message";
+        if (tab->channel.platform() != PlatformType::Twitch && tab->channel.platform() != PlatformType::Kick) {
+            qDebug() << "[Player] Not a Twitch or Kick channel, showing message";
             QMessageBox::information(this, "Video Player",
-                "Video player is currently only supported for Twitch channels.");
+                "Video player is currently only supported for Twitch and Kick channels.");
             return;
         }
         qDebug() << "[Player] Opening player for:" << tab->channel.name();
@@ -178,9 +178,9 @@ void MainWindow::setupConnections()
         const ChatTab* tab = manager->tab(currentIndex);
         if (!tab) return;
 
-        if (tab->channel.platform() != PlatformType::Twitch) {
+        if (tab->channel.platform() != PlatformType::Twitch && tab->channel.platform() != PlatformType::Kick) {
             QMessageBox::information(this, "Video Player",
-                "Video player is currently only supported for Twitch channels.");
+                "Video player is currently only supported for Twitch and Kick channels.");
             return;
         }
 
@@ -836,5 +836,9 @@ void MainWindow::onReplySent(const QString& message, const QString& replyToId)
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     saveWindowState();
+#ifdef HAVE_MULTIMEDIA
+    // Close all player windows when the main window closes
+    StreamPlayerManager::instance()->closeAllWindows();
+#endif
     event->accept();
 }

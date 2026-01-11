@@ -47,14 +47,14 @@ find_package(Qt6 REQUIRED COMPONENTS
 )
 
 # Find optional multimedia packages for video player
-find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets QUIET)
-if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND)
+find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
+if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND AND Qt6OpenGLWidgets_FOUND)
     set(HAVE_MULTIMEDIA TRUE)
     message(STATUS "Qt6 Multimedia found - video player enabled")
 else()
     set(HAVE_MULTIMEDIA FALSE)
-    message(STATUS "Qt6 Multimedia not found - video player disabled")
-    message(STATUS "To enable video player, install: qt6-multimedia-dev")
+    message(STATUS "Qt6 Multimedia or OpenGLWidgets not found - video player disabled")
+    message(STATUS "To enable video player, install: qt6-multimedia-dev libqt6opengl6-dev")
 endif()
 
 # Source files
@@ -87,6 +87,7 @@ set(SOURCES
     src/providers/twitch/twitch_video_api.cpp
     src/providers/kick/kick_chat_provider.cpp
     src/providers/kick/kick_auth_provider.cpp
+    src/providers/kick/kick_video_api.cpp
 
     # Emotes
     src/emotes/emote_provider.cpp
@@ -158,6 +159,7 @@ set(HEADERS
     src/providers/twitch/twitch_video_api.h
     src/providers/kick/kick_chat_provider.h
     src/providers/kick/kick_auth_provider.h
+    src/providers/kick/kick_video_api.h
 
     # Emotes
     src/emotes/emote_provider.h
@@ -229,10 +231,15 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/stream_player_window.h
         src/ui/player/player_cell_widget.cpp
         src/ui/player/player_cell_widget.h
+        src/ui/player/empty_cell_widget.cpp
+        src/ui/player/empty_cell_widget.h
+        src/ui/player/opengl_video_widget.cpp
+        src/ui/player/opengl_video_widget.h
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE
         Qt6::Multimedia
         Qt6::MultimediaWidgets
+        Qt6::OpenGLWidgets
     )
     target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
 endif()

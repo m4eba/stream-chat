@@ -1,17 +1,20 @@
 #include "player_cell_widget.h"
 #include "stream_player_window.h"
+#include "opengl_video_widget.h"
 #include "services/settings_manager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
-#include <QPalette>
 #include <QMouseEvent>
 #include <QStyle>
 #include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QDataStream>
+#include <QMimeData>
 
 const int PlayerCellWidget::CONTROLS_HIDE_DELAY;
+const int PlayerCellWidget::DROP_ZONE_SIZE;
 
 PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform,
                                      StreamPlayerWindow* parentWindow, QWidget* parent)
@@ -21,8 +24,9 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
     , m_platform(platform)
     , m_mediaPlayer(new QMediaPlayer(this))
     , m_audioOutput(new QAudioOutput(this))
-    , m_videoWidget(new QVideoWidget(this))
+    , m_videoWidget(new OpenGLVideoWidget(this))
     , m_videoApi(new TwitchVideoApi(this))
+    , m_kickVideoApi(new KickVideoApi(this))
     , m_hideControlsTimer(new QTimer(this))
 {
     setupUi();
@@ -59,15 +63,14 @@ void PlayerCellWidget::setupUi()
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    // Video widget fills the cell
-    m_videoWidget->setAttribute(Qt::WA_TransparentForMouseEvents); // Let mouse events pass through to parent
+    // Video widget fills the cell - using custom OpenGL widget
     layout->addWidget(m_videoWidget);
-    m_mediaPlayer->setVideoOutput(m_videoWidget);
+    m_mediaPlayer->setVideoSink(m_videoWidget->videoSink());
     m_mediaPlayer->setAudioOutput(m_audioOutput);
     m_audioOutput->setVolume(0.5f);
-    m_audioOutput->setMuted(true); // Start muted
+    m_audioOutput->setMuted(false); // Start unmuted
 
-    // Controls overlay
+    // Controls overlay - child widget positioned over video
     m_controlsOverlay = new QWidget(this);
     m_controlsOverlay->setObjectName("controlsOverlay");
     m_controlsOverlay->setStyleSheet(R"(
@@ -130,45 +133,35 @@ void PlayerCellWidget::setupUi()
     topLayout->addWidget(m_channelLabel);
     topLayout->addStretch();
 
-    // Main mute button in upper right - clicking unmutes this and mutes all others
-    m_muteButton = new QPushButton("M");
-    m_muteButton->setToolTip("Unmute (will mute all other streams)");
-    m_muteButton->setFixedSize(28, 28);
-    m_muteButton->setAutoFillBackground(true);
-    QPalette mutePal = m_muteButton->palette();
-    mutePal.setColor(QPalette::Button, QColor(204, 0, 0));
-    mutePal.setColor(QPalette::ButtonText, Qt::white);
-    m_muteButton->setPalette(mutePal);
-    m_muteButton->setFlat(false);
-    topLayout->addWidget(m_muteButton);
-
-    m_closeButton = new QPushButton("X");
+    m_closeButton = new QPushButton(QString::fromUtf8("\u2715")); // X mark
+    m_closeButton->setObjectName("closeButton");
     m_closeButton->setToolTip("Close stream");
-    m_closeButton->setFixedSize(24, 24);
+    m_closeButton->setFixedSize(28, 28);
     m_closeButton->setAutoFillBackground(true);
-    QPalette closePal = m_closeButton->palette();
-    closePal.setColor(QPalette::Button, QColor(100, 100, 100));
-    closePal.setColor(QPalette::ButtonText, Qt::white);
-    m_closeButton->setPalette(closePal);
-    m_closeButton->setFlat(false);
+    m_closeButton->setStyleSheet(
+        "QPushButton { background-color: rgba(100, 100, 100, 0.6); border: none; border-radius: 4px; color: white; font-size: 16px; }"
+        "QPushButton:hover { background-color: rgba(204, 0, 0, 0.8); }"
+    );
     topLayout->addWidget(m_closeButton);
 
     overlayLayout->addWidget(m_topBar);
 
-    // Center area (loading/error)
+    // Center area (loading/error) - transparent so video shows through
     QWidget* centerWidget = new QWidget();
+    centerWidget->setAttribute(Qt::WA_TranslucentBackground);
+    centerWidget->setStyleSheet("background: transparent;");
     QVBoxLayout* centerLayout = new QVBoxLayout(centerWidget);
     centerLayout->setAlignment(Qt::AlignCenter);
 
     m_loadingLabel = new QLabel("Loading...");
     m_loadingLabel->setAlignment(Qt::AlignCenter);
-    m_loadingLabel->setStyleSheet("font-size: 16px;");
+    m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent; text-shadow: 1px 1px 2px black;");
     centerLayout->addWidget(m_loadingLabel);
 
     m_errorLabel = new QLabel();
     m_errorLabel->setAlignment(Qt::AlignCenter);
     m_errorLabel->setWordWrap(true);
-    m_errorLabel->setStyleSheet("color: #ff6b6b;");
+    m_errorLabel->setStyleSheet("color: #ff6b6b; background: transparent; text-shadow: 1px 1px 2px black;");
     m_errorLabel->hide();
     centerLayout->addWidget(m_errorLabel);
 
@@ -180,31 +173,45 @@ void PlayerCellWidget::setupUi()
     bottomBar->setFixedHeight(50);
     QHBoxLayout* bottomLayout = new QHBoxLayout(bottomBar);
     bottomLayout->setContentsMargins(8, 4, 8, 8);
+    bottomLayout->setSpacing(8);
+
+    // Play/Pause button
+    m_playPauseButton = new QPushButton(QString::fromUtf8("\u23F8")); // Pause icon (initially playing)
+    m_playPauseButton->setObjectName("playPauseButton");
+    m_playPauseButton->setToolTip("Pause");
+    m_playPauseButton->setFixedSize(32, 32);
+    m_playPauseButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; color: white; font-size: 20px; }"
+        "QPushButton:hover { color: #9147ff; transform: scale(1.1); }"
+    );
+    bottomLayout->addWidget(m_playPauseButton);
 
     // Small volume mute button - individual mute without affecting auto-mute group
-    m_volumeMuteButton = new QPushButton("V");
+    m_volumeMuteButton = new QPushButton(QString::fromUtf8("\u1F507")); // Muted speaker
+    m_volumeMuteButton->setObjectName("volumeMuteButton");
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
-    m_volumeMuteButton->setFixedSize(24, 24);
+    m_volumeMuteButton->setFixedSize(28, 28);
     m_volumeMuteButton->setAutoFillBackground(true);
-    QPalette volPal = m_volumeMuteButton->palette();
-    volPal.setColor(QPalette::Button, QColor(100, 100, 100));
-    volPal.setColor(QPalette::ButtonText, Qt::white);
-    m_volumeMuteButton->setPalette(volPal);
-    m_volumeMuteButton->setFlat(false);
+    m_volumeMuteButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; color: white; font-size: 16px; }"
+        "QPushButton:hover { color: #cccccc; }"
+    );
     bottomLayout->addWidget(m_volumeMuteButton);
 
     // Auto-mute toggle (small) - removes this cell from auto-mute group
-    m_autoMuteButton = new QPushButton("AM");
-    m_autoMuteButton->setToolTip("Toggle auto-mute participation (currently: ON)");
-    m_autoMuteButton->setFixedSize(28, 20);
+    m_autoMuteButton = new QPushButton(QString::fromUtf8("\u1F517")); // Link symbol
+    m_autoMuteButton->setObjectName("autoMuteButton");
+    m_autoMuteButton->setToolTip("Toggle auto-mute participation (Linked)");
+    m_autoMuteButton->setFixedSize(28, 28);
     m_autoMuteButton->setCheckable(true);
     m_autoMuteButton->setChecked(true);
     m_autoMuteButton->setAutoFillBackground(true);
-    QPalette amPal = m_autoMuteButton->palette();
-    amPal.setColor(QPalette::Button, QColor(145, 71, 255));
-    amPal.setColor(QPalette::ButtonText, Qt::white);
-    m_autoMuteButton->setPalette(amPal);
-    m_autoMuteButton->setFlat(false);
+    m_autoMuteButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; color: #9147ff; font-size: 16px; }"
+        "QPushButton:hover { color: #a970ff; }"
+        "QPushButton:checked { color: #9147ff; }"
+        "QPushButton:!checked { color: #666666; }"
+    );
     bottomLayout->addWidget(m_autoMuteButton);
 
     // Volume slider
@@ -224,29 +231,62 @@ void PlayerCellWidget::setupUi()
     overlayLayout->addWidget(bottomBar);
 
     // Stack video widget at bottom, overlay on top
-    m_videoWidget->lower();
-    m_controlsOverlay->raise();
+    m_videoWidget->stackUnder(m_controlsOverlay);
     // Initially hide controls
     m_controlsOverlay->hide();
 
-    // Persistent mute indicator - always visible in upper right when muted
+    // Persistent mute indicator - child widget, always visible when muted
     m_persistentMuteIndicator = new QPushButton(this);
-    m_persistentMuteIndicator->setText("M");
+    m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
+    m_persistentMuteIndicator->setText(QString::fromUtf8("\u1F507")); // Muted speaker
     m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
     m_persistentMuteIndicator->setFixedSize(36, 36);
     m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
-    m_persistentMuteIndicator->setAutoFillBackground(true);
-    QPalette persistPal = m_persistentMuteIndicator->palette();
-    persistPal.setColor(QPalette::Button, QColor(204, 0, 0));
-    persistPal.setColor(QPalette::ButtonText, Qt::white);
-    m_persistentMuteIndicator->setPalette(persistPal);
-    m_persistentMuteIndicator->setFlat(false);
-    m_persistentMuteIndicator->show(); // Visible by default (starts muted)
-    m_persistentMuteIndicator->raise(); // Ensure it's on top of video widget
-    qDebug() << "[Player] Persistent mute indicator created, visible:" << m_persistentMuteIndicator->isVisible()
-             << "geometry:" << m_persistentMuteIndicator->geometry();
+    m_persistentMuteIndicator->setStyleSheet(
+        "QPushButton { background-color: rgba(204, 0, 0, 0.8); border: none; border-radius: 18px; color: white; font-size: 20px; }"
+        "QPushButton:hover { background-color: #9147ff; }"
+    );
+    m_persistentMuteIndicator->hide(); // Hidden by default (starts unmuted)
+    m_persistentMuteIndicator->raise();
 
     m_hideControlsTimer->setSingleShot(true);
+
+    // Create drop zone overlay (hidden by default)
+    m_dropZoneOverlay = new QWidget(this);
+    m_dropZoneOverlay->setObjectName("dropZoneOverlay");
+    m_dropZoneOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_dropZoneOverlay->hide();
+
+    // Semi-transparent background
+    m_dropZoneOverlay->setStyleSheet("background-color: rgba(0, 0, 0, 100);");
+
+    auto createDropZone = [this](const QString& text) -> QWidget* {
+        QWidget* zone = new QWidget(m_dropZoneOverlay);
+        zone->setAttribute(Qt::WA_TransparentForMouseEvents);
+        QVBoxLayout* layout = new QVBoxLayout(zone);
+        layout->setContentsMargins(4, 4, 4, 4);
+        QLabel* label = new QLabel(text);
+        label->setAlignment(Qt::AlignCenter);
+        label->setStyleSheet("color: white; font-weight: bold; font-size: 11px; background: transparent; border: none;");
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        layout->addWidget(label);
+        return zone;
+    };
+
+    // Replace zone (center)
+    m_dropZoneReplace = createDropZone("Replace");
+
+    // Right zone
+    m_dropZoneRight = createDropZone("→");
+
+    // Bottom zone
+    m_dropZoneBottom = createDropZone("↓");
+
+    // Left zone
+    m_dropZoneLeft = createDropZone("←");
+
+    // Top zone
+    m_dropZoneTop = createDropZone("↑");
 }
 
 void PlayerCellWidget::setupConnections()
@@ -256,15 +296,23 @@ void PlayerCellWidget::setupConnections()
     connect(m_videoApi, &TwitchVideoApi::errorOccurred,
             this, &PlayerCellWidget::onPlaylistError);
 
+    connect(m_kickVideoApi, &KickVideoApi::streamPlaylistReceived,
+            this, &PlayerCellWidget::onStreamPlaylistReceived);
+    connect(m_kickVideoApi, &KickVideoApi::errorOccurred,
+            this, &PlayerCellWidget::onPlaylistError);
+
     connect(m_mediaPlayer, &QMediaPlayer::mediaStatusChanged,
             this, &PlayerCellWidget::onMediaStatusChanged);
+    connect(m_mediaPlayer, &QMediaPlayer::playbackStateChanged,
+            this, [this](QMediaPlayer::PlaybackState){ updatePlayPauseButton(); });
     connect(m_mediaPlayer, &QMediaPlayer::errorOccurred,
             this, &PlayerCellWidget::onMediaErrorOccurred);
 
+
     connect(m_closeButton, &QPushButton::clicked,
             this, &PlayerCellWidget::onCloseClicked);
-    connect(m_muteButton, &QPushButton::clicked,
-            this, &PlayerCellWidget::onMuteClicked);
+    connect(m_playPauseButton, &QPushButton::clicked,
+            this, &PlayerCellWidget::onPlayPauseClicked);
     connect(m_volumeMuteButton, &QPushButton::clicked,
             this, &PlayerCellWidget::onVolumeMuteClicked);
     connect(m_autoMuteButton, &QPushButton::clicked,
@@ -292,9 +340,12 @@ void PlayerCellWidget::fetchStream()
     if (m_platform == PlatformType::Twitch) {
         qDebug() << "[Player] Calling getStreamPlaylist for:" << m_channel.name();
         m_videoApi->getStreamPlaylist(m_channel.name());
+    } else if (m_platform == PlatformType::Kick) {
+        qDebug() << "[Player] Calling getStreamPlaylist (Kick) for:" << m_channel.name();
+        m_kickVideoApi->getStreamPlaylist(m_channel.name());
     } else {
-        qDebug() << "[Player] Non-Twitch platform, showing error";
-        showError("Only Twitch streams are currently supported");
+        qDebug() << "[Player] Non-supported platform, showing error";
+        showError("Only Twitch and Kick streams are currently supported");
     }
 }
 
@@ -376,6 +427,27 @@ void PlayerCellWidget::onMuteClicked()
     }
 }
 
+void PlayerCellWidget::onPlayPauseClicked()
+{
+    if (isPlaying()) {
+        m_mediaPlayer->pause();
+    } else {
+        play();
+    }
+    updatePlayPauseButton();
+}
+
+void PlayerCellWidget::updatePlayPauseButton()
+{
+    if (isPlaying()) {
+        m_playPauseButton->setText(QString::fromUtf8("\u23F8")); // Pause
+        m_playPauseButton->setToolTip("Pause");
+    } else {
+        m_playPauseButton->setText(QString::fromUtf8("\u25B6")); // Play
+        m_playPauseButton->setToolTip("Play");
+    }
+}
+
 void PlayerCellWidget::onVolumeMuteClicked()
 {
     // Toggle mute without affecting other streams (individual mute)
@@ -426,11 +498,11 @@ void PlayerCellWidget::enterEvent(QEnterEvent* event)
 {
     Q_UNUSED(event)
     m_controlsVisible = true;
+    m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->show();
-    m_controlsOverlay->raise(); // Ensure overlay is on top of video
-    m_persistentMuteIndicator->raise(); // Keep mute indicator on top
+    m_controlsOverlay->raise();
+    m_persistentMuteIndicator->raise();
     m_hideControlsTimer->stop();
-    qDebug() << "[Player] enterEvent - showing controls overlay";
 }
 
 void PlayerCellWidget::leaveEvent(QEvent* event)
@@ -442,18 +514,16 @@ void PlayerCellWidget::leaveEvent(QEvent* event)
 void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+
     m_controlsOverlay->setGeometry(rect());
-    m_controlsOverlay->raise(); // Ensure overlay stays on top
+    m_controlsOverlay->raise();
 
     // Position persistent mute indicator in upper right corner
     int margin = 8;
     int x = width() - m_persistentMuteIndicator->width() - margin;
     int y = margin;
     m_persistentMuteIndicator->move(x, y);
-    m_persistentMuteIndicator->raise(); // Ensure it's on top
-    qDebug() << "[Player] resizeEvent - widget size:" << size()
-             << "mute indicator pos:" << x << y
-             << "visible:" << m_persistentMuteIndicator->isVisible();
+    m_persistentMuteIndicator->raise();
 }
 
 void PlayerCellWidget::paintEvent(QPaintEvent* event)
@@ -465,66 +535,173 @@ void PlayerCellWidget::paintEvent(QPaintEvent* event)
 
 void PlayerCellWidget::dragEnterEvent(QDragEnterEvent* event)
 {
-    // Forward to parent window
-    if (m_parentWindow) {
-        // Map position to parent coordinates
-        QDragEnterEvent parentEvent(
-            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
-            event->dropAction(),
-            event->mimeData(),
-            event->buttons(),
-            event->modifiers()
-        );
-        QApplication::sendEvent(m_parentWindow, &parentEvent);
-        if (parentEvent.isAccepted()) {
-            event->acceptProposedAction();
-        }
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        event->acceptProposedAction();
+        updateDropZoneOverlay(event->position().toPoint());
     }
 }
 
 void PlayerCellWidget::dragMoveEvent(QDragMoveEvent* event)
 {
-    // Forward to parent window
-    if (m_parentWindow) {
-        QDragMoveEvent parentEvent(
-            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
-            event->dropAction(),
-            event->mimeData(),
-            event->buttons(),
-            event->modifiers()
-        );
-        QApplication::sendEvent(m_parentWindow, &parentEvent);
-        if (parentEvent.isAccepted()) {
-            event->acceptProposedAction();
-        }
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        event->acceptProposedAction();
+        updateDropZoneOverlay(event->position().toPoint());
     }
 }
 
 void PlayerCellWidget::dragLeaveEvent(QDragLeaveEvent* event)
 {
-    // Forward to parent window
-    if (m_parentWindow) {
-        QApplication::sendEvent(m_parentWindow, event);
-    }
+    Q_UNUSED(event)
+    hideDropZoneOverlay();
 }
 
 void PlayerCellWidget::dropEvent(QDropEvent* event)
 {
-    qDebug() << "[Player] PlayerCellWidget::dropEvent - forwarding to parent";
-    // Forward to parent window
-    if (m_parentWindow) {
-        QDropEvent parentEvent(
-            m_parentWindow->mapFromGlobal(mapToGlobal(event->position().toPoint())),
-            event->dropAction(),
-            event->mimeData(),
-            event->buttons(),
-            event->modifiers()
-        );
-        QApplication::sendEvent(m_parentWindow, &parentEvent);
-        if (parentEvent.isAccepted()) {
-            event->acceptProposedAction();
+    hideDropZoneOverlay();
+
+    if (!m_parentWindow || !event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        return;
+    }
+
+    QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
+    QDataStream stream(&data, QIODevice::ReadOnly);
+    QString channelName, displayName;
+    int platformInt;
+    stream >> channelName >> displayName >> platformInt;
+
+    PlatformType platform = static_cast<PlatformType>(platformInt);
+    Channel channel(channelName, channelName, displayName, platform);
+
+    DropZone zone = dropZoneAt(event->position().toPoint());
+    qDebug() << "[Player] Drop zone:" << static_cast<int>(zone) << "for" << channelName;
+
+    switch (zone) {
+        case DropZone::Right:
+            m_parentWindow->expandRight(channel, platform);
+            break;
+        case DropZone::Bottom:
+            m_parentWindow->expandBottom(channel, platform);
+            break;
+        case DropZone::Left:
+            m_parentWindow->expandLeft(channel, platform);
+            break;
+        case DropZone::Top:
+            m_parentWindow->expandTop(channel, platform);
+            break;
+        case DropZone::Replace:
+        default:
+            m_parentWindow->replaceStream(m_gridRow, m_gridCol, channel, platform);
+            break;
+    }
+
+    event->acceptProposedAction();
+}
+
+PlayerCellWidget::DropZone PlayerCellWidget::dropZoneAt(const QPoint& pos) const
+{
+    const int w = width();
+    const int h = height();
+    const int zoneSize = DROP_ZONE_SIZE;
+    const int margin = 10;
+
+    // Left zone: left edge (only if on left grid edge)
+    if (m_gridCol == 0) {
+        QRect leftZone(margin, (h - zoneSize) / 2, zoneSize, zoneSize);
+        if (leftZone.contains(pos)) {
+            return DropZone::Left;
         }
     }
+
+    // Right zone: right edge (only if on right grid edge)
+    if (m_gridCol == m_gridCols - 1) {
+        QRect rightZone(w - zoneSize - margin, (h - zoneSize) / 2, zoneSize, zoneSize);
+        if (rightZone.contains(pos)) {
+            return DropZone::Right;
+        }
+    }
+
+    // Top zone: top edge (only if on top grid edge)
+    if (m_gridRow == 0) {
+        QRect topZone((w - zoneSize) / 2, margin, zoneSize, zoneSize);
+        if (topZone.contains(pos)) {
+            return DropZone::Top;
+        }
+    }
+
+    // Bottom zone: bottom edge (only if on bottom grid edge)
+    if (m_gridRow == m_gridRows - 1) {
+        QRect bottomZone((w - zoneSize) / 2, h - zoneSize - margin, zoneSize, zoneSize);
+        if (bottomZone.contains(pos)) {
+            return DropZone::Bottom;
+        }
+    }
+
+    // Center zone (replace): center area
+    QRect centerZone((w - zoneSize) / 2, (h - zoneSize) / 2, zoneSize, zoneSize);
+    if (centerZone.contains(pos)) {
+        return DropZone::Replace;
+    }
+
+    // Default to replace if not in any specific zone
+    return DropZone::Replace;
+}
+
+void PlayerCellWidget::updateDropZoneOverlay(const QPoint& pos)
+{
+    const int w = width();
+    const int h = height();
+    const int zoneSize = DROP_ZONE_SIZE;
+    const int margin = 10;
+
+    // Position the overlay to cover the widget
+    m_dropZoneOverlay->setGeometry(rect());
+
+    // Position drop zones and determine visibility
+    m_dropZoneReplace->setGeometry((w - zoneSize) / 2, (h - zoneSize) / 2, zoneSize, zoneSize);
+    m_dropZoneReplace->show();
+
+    m_dropZoneRight->setGeometry(w - zoneSize - margin, (h - zoneSize) / 2, zoneSize, zoneSize);
+    m_dropZoneRight->setVisible(m_gridCol == m_gridCols - 1);
+
+    m_dropZoneBottom->setGeometry((w - zoneSize) / 2, h - zoneSize - margin, zoneSize, zoneSize);
+    m_dropZoneBottom->setVisible(m_gridRow == m_gridRows - 1);
+
+    m_dropZoneLeft->setGeometry(margin, (h - zoneSize) / 2, zoneSize, zoneSize);
+    m_dropZoneLeft->setVisible(m_gridCol == 0);
+
+    m_dropZoneTop->setGeometry((w - zoneSize) / 2, margin, zoneSize, zoneSize);
+    m_dropZoneTop->setVisible(m_gridRow == 0);
+
+    // Highlight the active zone
+    DropZone zone = dropZoneAt(pos);
+    m_currentDropZone = zone;
+
+    // Reset styles
+    QString normalReplace = "background-color: rgba(145, 71, 255, 80); border: 2px dashed rgba(145, 71, 255, 150); border-radius: 8px;";
+    QString activeReplace = "background-color: rgba(145, 71, 255, 180); border: 3px solid rgba(145, 71, 255, 255); border-radius: 8px;";
+    QString normalRight = "background-color: rgba(0, 150, 255, 80); border: 2px dashed rgba(0, 150, 255, 150); border-radius: 8px;";
+    QString activeRight = "background-color: rgba(0, 150, 255, 180); border: 3px solid rgba(0, 150, 255, 255); border-radius: 8px;";
+    QString normalBottom = "background-color: rgba(0, 200, 100, 80); border: 2px dashed rgba(0, 200, 100, 150); border-radius: 8px;";
+    QString activeBottom = "background-color: rgba(0, 200, 100, 180); border: 3px solid rgba(0, 200, 100, 255); border-radius: 8px;";
+    QString normalLeft = "background-color: rgba(255, 150, 0, 80); border: 2px dashed rgba(255, 150, 0, 150); border-radius: 8px;";
+    QString activeLeft = "background-color: rgba(255, 150, 0, 180); border: 3px solid rgba(255, 150, 0, 255); border-radius: 8px;";
+    QString normalTop = "background-color: rgba(255, 100, 150, 80); border: 2px dashed rgba(255, 100, 150, 150); border-radius: 8px;";
+    QString activeTop = "background-color: rgba(255, 100, 150, 180); border: 3px solid rgba(255, 100, 150, 255); border-radius: 8px;";
+
+    m_dropZoneReplace->setStyleSheet(zone == DropZone::Replace ? activeReplace : normalReplace);
+    m_dropZoneRight->setStyleSheet(zone == DropZone::Right ? activeRight : normalRight);
+    m_dropZoneBottom->setStyleSheet(zone == DropZone::Bottom ? activeBottom : normalBottom);
+    m_dropZoneLeft->setStyleSheet(zone == DropZone::Left ? activeLeft : normalLeft);
+    m_dropZoneTop->setStyleSheet(zone == DropZone::Top ? activeTop : normalTop);
+
+    m_dropZoneOverlay->show();
+    m_dropZoneOverlay->raise();
+}
+
+void PlayerCellWidget::hideDropZoneOverlay()
+{
+    m_dropZoneOverlay->hide();
+    m_currentDropZone = DropZone::None;
 }
 
 bool PlayerCellWidget::isMuted() const
@@ -535,19 +712,13 @@ bool PlayerCellWidget::isMuted() const
 void PlayerCellWidget::setMuted(bool muted)
 {
     m_audioOutput->setMuted(muted);
-    // Update main mute button in top-right (M=muted, shows red when muted)
-    m_muteButton->setText("M");
-    QPalette mutePal = m_muteButton->palette();
-    mutePal.setColor(QPalette::Button, muted ? QColor(204, 0, 0) : QColor(0, 170, 0));
-    mutePal.setColor(QPalette::ButtonText, Qt::white);
-    m_muteButton->setPalette(mutePal);
-    m_muteButton->setToolTip(muted ? "Unmute and mute all other streams" : "Mute");
+    
     // Update small volume mute button in bottom bar
-    m_volumeMuteButton->setText("V");
-    QPalette volPal = m_volumeMuteButton->palette();
-    volPal.setColor(QPalette::Button, muted ? QColor(170, 68, 68) : QColor(100, 100, 100));
-    volPal.setColor(QPalette::ButtonText, Qt::white);
-    m_volumeMuteButton->setPalette(volPal);
+    m_volumeMuteButton->setText(muted ? QString::fromUtf8("\u1F507") : QString::fromUtf8("\u1F50A"));
+    m_volumeMuteButton->setStyleSheet(muted
+        ? "QPushButton { background-color: transparent; border: none; color: #ff6b6b; font-size: 16px; } QPushButton:hover { color: #ff8888; }"
+        : "QPushButton { background-color: transparent; border: none; color: white; font-size: 16px; } QPushButton:hover { color: #cccccc; }");
+    
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);
 }
@@ -579,10 +750,12 @@ void PlayerCellWidget::setInAutoMuteGroup(bool inGroup)
     }
 }
 
-void PlayerCellWidget::setGridPosition(int row, int col)
+void PlayerCellWidget::setGridPosition(int row, int col, int totalRows, int totalCols)
 {
     m_gridRow = row;
     m_gridCol = col;
+    if (totalRows != -1) m_gridRows = totalRows;
+    if (totalCols != -1) m_gridCols = totalCols;
 }
 
 void PlayerCellWidget::play()

@@ -3,7 +3,6 @@
 
 #include <QWidget>
 #include <QMediaPlayer>
-#include <QVideoWidget>
 #include <QAudioOutput>
 #include <QPushButton>
 #include <QLabel>
@@ -13,6 +12,7 @@
 #include "core/models/channel.h"
 #include "core/models/platform_type.h"
 #include "providers/twitch/twitch_video_api.h"
+#include "providers/kick/kick_video_api.h"
 
 class StreamPlayerWindow;
 
@@ -40,7 +40,7 @@ public:
     // Grid position
     int gridRow() const { return m_gridRow; }
     int gridCol() const { return m_gridCol; }
-    void setGridPosition(int row, int col);
+    void setGridPosition(int row, int col, int totalRows = -1, int totalCols = -1);
 
     // Playback control
     void play();
@@ -61,12 +61,19 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
+    // Drop zone detection
+    enum class DropZone { None, Replace, Right, Bottom, Left, Top };
+    DropZone dropZoneAt(const QPoint& pos) const;
+    void updateDropZoneOverlay(const QPoint& pos);
+    void hideDropZoneOverlay();
+
 private slots:
     void onStreamPlaylistReceived(const QString& channelName, const QList<StreamQuality>& qualities);
     void onPlaylistError(const QString& error);
     void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
     void onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message);
     void onMuteClicked();
+    void onPlayPauseClicked();
     void onVolumeMuteClicked();
     void onAutoMuteClicked();
     void onCloseClicked();
@@ -80,18 +87,22 @@ private:
     void fetchStream();
     void updateControlsVisibility();
     void showError(const QString& message);
+    void updatePlayPauseButton();
 
     StreamPlayerWindow* m_parentWindow;
     Channel m_channel;
     PlatformType m_platform;
     int m_gridRow = 0;
     int m_gridCol = 0;
+    int m_gridRows = 0;
+    int m_gridCols = 0;
 
     // Video playback
     QMediaPlayer* m_mediaPlayer;
     QAudioOutput* m_audioOutput;
-    QVideoWidget* m_videoWidget;
+    class OpenGLVideoWidget* m_videoWidget;
     TwitchVideoApi* m_videoApi;
+    KickVideoApi* m_kickVideoApi;
     QList<StreamQuality> m_qualities;
     int m_currentQualityIndex = 0;
 
@@ -100,7 +111,7 @@ private:
     QWidget* m_topBar;
     QLabel* m_channelLabel;
     QPushButton* m_closeButton;
-    QPushButton* m_muteButton;       // Main mute in top-right (triggers auto-mute for others)
+    QPushButton* m_playPauseButton;
     QPushButton* m_volumeMuteButton; // Small mute in bottom bar (individual mute only)
     QPushButton* m_autoMuteButton;   // Toggle auto-mute participation
 
@@ -115,7 +126,17 @@ private:
     bool m_controlsVisible = false;
     bool m_inAutoMuteGroup = true;
 
+    // Drop zone overlay
+    QWidget* m_dropZoneOverlay = nullptr;
+    QWidget* m_dropZoneRight = nullptr;
+    QWidget* m_dropZoneBottom = nullptr;
+    QWidget* m_dropZoneLeft = nullptr;
+    QWidget* m_dropZoneTop = nullptr;
+    QWidget* m_dropZoneReplace = nullptr;
+    DropZone m_currentDropZone = DropZone::None;
+
     static const int CONTROLS_HIDE_DELAY = 2000;
+    static const int DROP_ZONE_SIZE = 60;
 };
 
 #endif // PLAYER_CELL_WIDGET_H
