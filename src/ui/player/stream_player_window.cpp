@@ -534,7 +534,9 @@ void StreamPlayerWindow::paintEvent(QPaintEvent* event)
 
 void StreamPlayerWindow::dragEnterEvent(QDragEnterEvent* event)
 {
+    qDebug() << "[Player] dragEnterEvent, formats:" << event->mimeData()->formats();
     if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        qDebug() << "[Player] Accepting drag with channel data";
         event->acceptProposedAction();
         m_showDropOverlay = true;
         update();
@@ -574,6 +576,7 @@ void StreamPlayerWindow::dragLeaveEvent(QDragLeaveEvent* event)
 
 void StreamPlayerWindow::dropEvent(QDropEvent* event)
 {
+    qDebug() << "[Player] dropEvent received";
     m_showDropOverlay = false;
     m_dropTargetRect = QRect();
     update();
@@ -586,12 +589,16 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
         int platformInt;
         stream >> channelName >> displayName >> platformInt;
 
+        qDebug() << "[Player] Drop received - channel:" << channelName << "display:" << displayName << "platform:" << platformInt;
+
         PlatformType platform = static_cast<PlatformType>(platformInt);
         Channel channel(channelName, channelName, displayName, platform);
 
         // Show drop menu with options
         showDropMenu(event->position().toPoint(), channel, platform);
         event->acceptProposedAction();
+    } else {
+        qDebug() << "[Player] Drop event did not have channel data, formats:" << event->mimeData()->formats();
     }
 }
 
