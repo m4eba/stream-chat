@@ -1,4 +1,5 @@
 #include "twitch_auth_provider.h"
+#include "core/logging.h"
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QUrlQuery>
@@ -97,7 +98,7 @@ void TwitchAuthProvider::exchangeCodeForTokens(const QString& code)
 
 void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
 {
-    qDebug() << "[TwitchAuth] Refreshing access token via proxy...";
+    qCDebug(lcAuth) << "[TwitchAuth] Refreshing access token via proxy...";
 
     // Use proxy server for token refresh (it has the client credentials)
     QUrl url("http://localhost:8688/twitch/auth/refresh");
@@ -116,8 +117,8 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
         QByteArray responseData = reply->readAll();
 
         if (reply->error() != QNetworkReply::NoError) {
-            qDebug() << "[TwitchAuth] Refresh failed:" << reply->errorString();
-            qDebug() << "[TwitchAuth] Response:" << responseData;
+            qCDebug(lcAuth) << "[TwitchAuth] Refresh failed:" << reply->errorString();
+            qCDebug(lcAuth) << "[TwitchAuth] Response:" << responseData;
             emit errorOccurred(reply->errorString());
             return;
         }
@@ -126,7 +127,7 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
         QJsonObject obj = doc.object();
 
         if (obj.contains("error")) {
-            qDebug() << "[TwitchAuth] Refresh error:" << obj["error"].toString();
+            qCDebug(lcAuth) << "[TwitchAuth] Refresh error:" << obj["error"].toString();
             emit errorOccurred(obj["error"].toString());
             return;
         }
@@ -137,7 +138,7 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
 
         QDateTime expiresAt = QDateTime::currentDateTime().addSecs(expiresIn);
 
-        qDebug() << "[TwitchAuth] Token refreshed successfully, expires in" << expiresIn << "seconds";
+        qCDebug(lcAuth) << "[TwitchAuth] Token refreshed successfully, expires in" << expiresIn << "seconds";
         emit tokenRefreshed(accessToken, newRefreshToken, expiresAt);
     });
 }

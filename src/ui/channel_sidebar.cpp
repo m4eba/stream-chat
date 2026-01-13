@@ -1,4 +1,5 @@
 #include "channel_sidebar.h"
+#include "core/logging.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
 #include "services/settings_manager.h"
@@ -270,7 +271,7 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
     connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
     connect(tile, &ChannelTileWidget::favoriteClicked, this, &ChannelSidebar::favoriteToggled);
     connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](int tabIndex) {
-        qDebug() << "[Player] ChannelSidebar received openPlayerClicked for tab" << tabIndex;
+        qCDebug(lcUI) << "[Player] ChannelSidebar received openPlayerClicked for tab" << tabIndex;
         emit openPlayerRequested(tabIndex);
     });
 
@@ -870,17 +871,17 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
         "QPushButton:hover { background: #9147ff; }"
     );
     connect(m_playerButton, &QPushButton::clicked, this, [this]() {
-        qDebug() << "[Player] Player button clicked for tab" << m_tabIndex << "channel:" << m_channel.name();
+        qCDebug(lcUI) << "[Player] Player button clicked for tab" << m_tabIndex << "channel:" << m_channel.name();
         emit openPlayerClicked(m_tabIndex);
     });
     connect(m_playerButton, &QPushButton::pressed, this, [this]() {
-        qDebug() << "[Player] Player button PRESSED for tab" << m_tabIndex;
+        qCDebug(lcUI) << "[Player] Player button PRESSED for tab" << m_tabIndex;
     });
     m_playerButton->setFocusPolicy(Qt::NoFocus);  // Don't take focus from main app
     m_playerButton->setAttribute(Qt::WA_TransparentForMouseEvents, false);  // Ensure it receives mouse events
     layout->addWidget(m_playerButton);
 
-    qDebug() << "[Player] Created play button for channel:" << channel.name() << "tab:" << tabIndex;
+    qCDebug(lcUI) << "[Player] Created play button for channel:" << channel.name() << "tab:" << tabIndex;
 
     // Favorite button (bigger icon)
     m_favoriteButton = new QPushButton(this);
@@ -1055,7 +1056,7 @@ void ChannelTileWidget::mousePressEvent(QMouseEvent* event)
         QWidget* child = childAt(event->pos());
         if (child && (child == m_playerButton || child == m_favoriteButton)) {
             // Let the button handle it - don't emit tile clicked
-            qDebug() << "[Player] Click on button, not emitting tile click";
+            qCDebug(lcUI) << "[Player] Click on button, not emitting tile click";
         } else {
             emit clicked(m_tabIndex);
         }
@@ -1133,7 +1134,7 @@ void ChannelTileWidget::contextMenuEvent(QContextMenuEvent* event)
     QAction* selected = menu.exec(event->globalPos());
 
     if (selected == openPlayerAction) {
-        qDebug() << "[Player] Context menu: Open in Video Player for" << m_channel.name();
+        qCDebug(lcUI) << "[Player] Context menu: Open in Video Player for" << m_channel.name();
         emit openPlayerClicked(m_tabIndex);
     } else if (selected == favoriteAction) {
         m_isFavorite = !m_isFavorite;

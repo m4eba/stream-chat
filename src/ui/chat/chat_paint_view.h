@@ -97,6 +97,10 @@ private:
     void updateAnimations();
     void trackAnimation(QMovie* movie);
 
+    // Batching support
+    void processPendingMessages();
+    void scheduleUpdate();
+
     // Message storage
     QList<MessageLayout*> m_messages;
     QHash<QString, MessageLayout*> m_messageMap;
@@ -128,6 +132,13 @@ private:
     // Animation support
     QTimer* m_animationTimer;
     QSet<QMovie*> m_activeAnimations;
+    QHash<QMovie*, int> m_lastFrameNumbers;  // Track frame changes to avoid unnecessary repaints
+
+    // Batching support
+    QList<ChatMessage> m_pendingMessages;
+    QTimer* m_batchTimer;
+    bool m_updatePending = false;
+    static const int BATCH_INTERVAL_MS = 50;  // Process messages every 50ms
 };
 
 #endif // CHAT_PAINT_VIEW_H

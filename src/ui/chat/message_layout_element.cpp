@@ -118,50 +118,27 @@ void EmoteLayoutElement::paint(QPainter& painter, int offsetY, int selStart, int
 
     QPixmap pixmap;
     if (m_animated && m_movie) {
-        pixmap = m_movie->currentPixmap();
-        if (m_url.toString().contains("kick.com")) {
-            static int kickDrawCount = 0;
-            if (kickDrawCount < 10) {
-                qDebug() << "[Kick] Animated emote:" << m_code
-                         << "movie state:" << m_movie->state()
-                         << "frameCount:" << m_movie->frameCount()
-                         << "currentPixmap valid:" << !pixmap.isNull()
-                         << "size:" << pixmap.size();
-                kickDrawCount++;
+        // Use cached scaled frame if frame number hasn't changed
+        int currentFrame = m_movie->currentFrameNumber();
+        if (currentFrame == m_lastFrameNumber && !m_scaledFrame.isNull()) {
+            pixmap = m_scaledFrame;
+        } else {
+            pixmap = m_movie->currentPixmap();
+            if (!pixmap.isNull() && pixmap.height() != m_size) {
+                pixmap = pixmap.scaledToHeight(m_size, Qt::FastTransformation);
             }
+            m_scaledFrame = pixmap;
+            m_lastFrameNumber = currentFrame;
         }
     } else {
+        // Static pixmap is pre-scaled in setPixmap()
         pixmap = m_pixmap;
-        if (m_url.toString().contains("kick.com") && m_animated) {
-            static int kickNoMovieCount = 0;
-            if (kickNoMovieCount < 5) {
-                qDebug() << "[Kick] Animated but no movie:" << m_code << "m_movie:" << (m_movie != nullptr);
-                kickNoMovieCount++;
-            }
-        }
     }
 
     if (!pixmap.isNull()) {
-        if (m_url.toString().contains("7tv")) {
-            static int drawCount = 0;
-            if (drawCount < 5) {
-                qDebug() << "[7TV:21] Drawing emote:" << m_code << "size:" << pixmap.size();
-                drawCount++;
-            }
-        }
-        // Scale to fit height while preserving aspect ratio
-        QPixmap scaled = pixmap.scaledToHeight(m_size, Qt::SmoothTransformation);
-        int drawX = m_rect.x() + (m_rect.width() - scaled.width()) / 2;
-        int drawY = y + (m_rect.height() - scaled.height()) / 2;
-        painter.drawPixmap(drawX, drawY, scaled);
-    } else {
-        if (m_url.toString().contains("7tv")) {
-            static int noPixmapCount = 0;
-            if (noPixmapCount < 5) {
-                qDebug() << "[7TV:21] NO PIXMAP for emote:" << m_code << "url:" << m_url.toString().left(50);
-                noPixmapCount++;
-            }
-        }
+        int drawX = m_rect.x() + (m_rect.width() - pixmap.width()) / 2;
+        int drawY = y + (m_rect.height() - pixmap.height()) / 2;
+        painter.drawPixmap(drawX, drawY, pixmap);
     }
 }
 
@@ -184,14 +161,20 @@ int EmoteLayoutElement::getXFromIndex(int index) const
 
 bool EmoteLayoutElement::setPixmap(const QPixmap& pixmap)
 {
-    m_pixmap = pixmap;
     if (!pixmap.isNull()) {
-        // Update width based on aspect ratio
-        int newWidth = (pixmap.width() * m_size) / pixmap.height();
-        if (newWidth != m_rect.width()) {
-            m_rect.setWidth(newWidth);
+        // Pre-scale to target size to avoid scaling during paint
+        if (pixmap.height() != m_size) {
+            m_pixmap = pixmap.scaledToHeight(m_size, Qt::SmoothTransformation);
+        } else {
+            m_pixmap = pixmap;
+        }
+        // Update width based on scaled pixmap
+        if (m_pixmap.width() != m_rect.width()) {
+            m_rect.setWidth(m_pixmap.width());
             return true;  // Width changed, needs relayout
         }
+    } else {
+        m_pixmap = pixmap;
     }
     return false;
 }

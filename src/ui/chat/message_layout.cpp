@@ -316,28 +316,16 @@ void MessageLayout::addMessageContent()
             case FragmentType::Emote: {
                 QUrl emoteUrl = fragment.emote.bestUrl(m_emoteSize);
 
-                // Debug 7TV emotes
-                if (fragment.emote.provider() == EmoteProvider::SevenTV) {
-                    qDebug() << "[7TV:15] Creating emote element:" << fragment.emote.code() << "url:" << emoteUrl.toString().left(60);
-                }
-
                 auto* element = new EmoteLayoutElement(
                     fragment.emote.code(),
                     emoteUrl,
                     m_emoteSize,
                     fragment.emote.isAnimated());
 
-                // Try to load emote image
+                // Try to load emote image from cache
                 QPixmap pixmap = ImageCache::instance()->getImage(emoteUrl);
                 if (!pixmap.isNull()) {
-                    if (fragment.emote.provider() == EmoteProvider::SevenTV) {
-                        qDebug() << "[7TV:16] Got cached pixmap for:" << fragment.emote.code();
-                    }
                     element->setPixmap(pixmap);
-                } else {
-                    if (fragment.emote.provider() == EmoteProvider::SevenTV) {
-                        qDebug() << "[7TV:16] No cached pixmap, will load async:" << fragment.emote.code();
-                    }
                 }
 
                 addElement(element);

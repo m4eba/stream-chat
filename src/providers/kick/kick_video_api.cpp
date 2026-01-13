@@ -1,10 +1,10 @@
 #include "kick_video_api.h"
+#include "core/logging.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QRegularExpression>
-#include <QDebug>
 
 KickVideoApi::KickVideoApi(QObject* parent)
     : QObject(parent)
@@ -13,7 +13,7 @@ KickVideoApi::KickVideoApi(QObject* parent)
 
 void KickVideoApi::getStreamPlaylist(const QString& channelName)
 {
-    qDebug() << "[KickVideoApi] getStreamPlaylist called for:" << channelName;
+    qCDebug(lcPlayer) << "[KickVideoApi] getStreamPlaylist called for:" << channelName;
 
     // Use impersonated curl to bypass Cloudflare
     // Kick API to get channel info including playback_url
@@ -22,7 +22,7 @@ void KickVideoApi::getStreamPlaylist(const QString& channelName)
     CurlMultiHandler::instance()->getImpersonated(url, [this, channelName](CURLcode code, const std::string& response) {
         if (code != CURLE_OK) {
             QString error = QString("Failed to fetch channel info. Curl error: %1").arg(code);
-            qDebug() << "[KickVideoApi]" << error;
+            qCDebug(lcPlayer) << "[KickVideoApi]" << error;
             emit errorOccurred(error);
             return;
         }
@@ -38,32 +38,32 @@ void KickVideoApi::onChannelInfoReceived(const QString& channelName, const QStri
     QJsonObject root = doc.object();
 
     if (root.isEmpty()) {
-        qDebug() << "[KickVideoApi] Empty or invalid JSON response";
+        qCDebug(lcPlayer) << "[KickVideoApi] Empty or invalid JSON response";
         emit errorOccurred("Invalid API response");
         return;
     }
 
     if (!root.contains("playback_url")) {
-         qDebug() << "[KickVideoApi] 'playback_url' not found in response. Stream might be offline.";
+         qCDebug(lcPlayer) << "[KickVideoApi] 'playback_url' not found in response. Stream might be offline.";
          emit errorOccurred("Stream not found or offline");
          return;
     }
 
     QString playbackUrl = root["playback_url"].toString();
     if (playbackUrl.isEmpty()) {
-        qDebug() << "[KickVideoApi] 'playback_url' is empty.";
+        qCDebug(lcPlayer) << "[KickVideoApi] 'playback_url' is empty.";
         emit errorOccurred("Stream is offline");
         return;
     }
 
-    qDebug() << "[KickVideoApi] Got playback URL:" << playbackUrl;
+    qCDebug(lcPlayer) << "[KickVideoApi] Got playback URL:" << playbackUrl;
 
     // Now fetch the master playlist to get qualities
     // Note: Kick (IVS) master playlist is usually standard m3u8
     CurlMultiHandler::instance()->getImpersonated(playbackUrl, [this, channelName](CURLcode code, const std::string& response) {
         if (code != CURLE_OK) {
              QString error = QString("Failed to fetch playlist. Curl error: %1").arg(code);
-             qDebug() << "[KickVideoApi]" << error;
+             qCDebug(lcPlayer) << "[KickVideoApi]" << error;
              emit errorOccurred(error);
              return;
         }
@@ -78,7 +78,7 @@ void KickVideoApi::onMasterPlaylistReceived(const QString& channelName, const QS
     QList<StreamQuality> qualities = parseM3u8Playlist(playlistContent);
     
     if (qualities.isEmpty()) {
-        qDebug() << "[KickVideoApi] No qualities found in playlist";
+        qCDebug(lcPlayer) << "[KickVideoApi] No qualities found in playlist";
         // It might be a media playlist directly (only one quality)
         // Check if it has #EXTINF
         if (playlistContent.contains("#EXTINF")) {
@@ -105,7 +105,7 @@ void KickVideoApi::onMasterPlaylistReceived(const QString& channelName, const QS
         return;
     }
 
-    qDebug() << "[KickVideoApi] Parsed" << qualities.size() << "quality options";
+    qCDebug(lcPlayer) << "[KickVideoApi] Parsed" << qualities.size() << "quality options";
     emit streamPlaylistReceived(channelName, qualities);
 }
 

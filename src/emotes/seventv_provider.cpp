@@ -1,4 +1,5 @@
 #include "seventv_provider.h"
+#include "core/logging.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -21,14 +22,14 @@ SevenTVProvider::SevenTVProvider(QObject* parent)
 void SevenTVProvider::fetchGlobalEmotes()
 {
     QString url = API_BASE_URL + "/emote-sets/global";
-    qDebug() << "7TV: Fetching global emotes from" << url;
+    qCDebug(lcEmotes7TV) << "7TV: Fetching global emotes from" << url;
 
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
-        qDebug() << "7TV: Global emotes response received, result:" << result;
+        qCDebug(lcEmotes7TV) << "7TV: Global emotes response received, result:" << result;
 
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
-            qDebug() << "7TV: Global emotes ERROR:" << error;
+            qCDebug(lcEmotes7TV) << "7TV: Global emotes ERROR:" << error;
             emit errorOccurred("7TV global emotes: " + error);
             return;
         }
@@ -42,9 +43,9 @@ void SevenTVProvider::fetchGlobalEmotes()
             emotes.append(parseEmote(val.toObject()));
         }
 
-        qDebug() << "7TV: Loaded" << emotes.size() << "global emotes";
+        qCDebug(lcEmotes7TV) << "7TV: Loaded" << emotes.size() << "global emotes";
         if (!emotes.isEmpty()) {
-            qDebug() << "7TV: First emote:" << emotes.first().code() << "URL:" << emotes.first().url1x();
+            qCDebug(lcEmotes7TV) << "7TV: First emote:" << emotes.first().code() << "URL:" << emotes.first().url1x();
         }
 
         emit globalEmotesLoaded(emotes);
@@ -54,14 +55,14 @@ void SevenTVProvider::fetchGlobalEmotes()
 void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
 {
     QString url = API_BASE_URL + "/users/twitch/" + channelId;
-    qDebug() << "[7TV] Fetching channel emotes for" << channelId << "from" << url;
+    qCDebug(lcEmotes7TV) << "[7TV] Fetching channel emotes for" << channelId << "from" << url;
 
     CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
-        qDebug() << "[7TV] Channel emotes response for" << channelId << "result:" << result;
+        qCDebug(lcEmotes7TV) << "[7TV] Channel emotes response for" << channelId << "result:" << result;
 
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
-            qDebug() << "[7TV] Channel emotes ERROR:" << error;
+            qCDebug(lcEmotes7TV) << "[7TV] Channel emotes ERROR:" << error;
             // Don't emit error for 404 (channel has no 7TV emotes)
             if (result != CURLE_HTTP_RETURNED_ERROR) {
                 emit errorOccurred("7TV channel emotes: " + error);
@@ -80,9 +81,9 @@ void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
             emotes.append(parseEmote(val.toObject()));
         }
 
-        qDebug() << "[7TV] Loaded" << emotes.size() << "channel emotes for" << channelId;
+        qCDebug(lcEmotes7TV) << "[7TV] Loaded" << emotes.size() << "channel emotes for" << channelId;
         if (!emotes.isEmpty()) {
-            qDebug() << "[7TV] Sample emotes:" << emotes.first().code() << emotes.last().code();
+            qCDebug(lcEmotes7TV) << "[7TV] Sample emotes:" << emotes.first().code() << emotes.last().code();
         }
 
         emit channelEmotesLoaded(channelId, emotes);

@@ -1,4 +1,5 @@
 #include "twitch_chat_provider.h"
+#include "core/logging.h"
 #include "services/badge_cache.h"
 #include <QRegularExpression>
 #include <QRandomGenerator>
@@ -535,7 +536,7 @@ void TwitchChatProvider::handleRoomState(const QHash<QString, QString>& tags)
 void TwitchChatProvider::onUsersReceived(const QJsonArray& users)
 {
     if (users.isEmpty()) {
-        qDebug() << "[Twitch] No user info received for" << m_channelName;
+        qCDebug(lcTwitch) << "[Twitch] No user info received for" << m_channelName;
         return;
     }
 
@@ -550,7 +551,7 @@ void TwitchChatProvider::onUsersReceived(const QJsonArray& users)
     m_profileImageUrl = QUrl(user["profile_image_url"].toString());
     QString broadcasterId = user["id"].toString();
 
-    qDebug() << "[Twitch] Profile pic for" << m_channelName << ":" << m_profileImageUrl.toString().left(60);
+    qCDebug(lcTwitch) << "[Twitch] Profile pic for" << m_channelName << ":" << m_profileImageUrl.toString().left(60);
 
     // Now fetch stream status
     if (m_pendingStreamFetch && !broadcasterId.isEmpty()) {
@@ -579,7 +580,7 @@ void TwitchChatProvider::onStreamsReceived(const QJsonArray& streams)
         }
     }
 
-    qDebug() << "[Twitch] Channel" << m_channelName << "is live:" << isLive << "viewers:" << viewerCount;
+    qCDebug(lcTwitch) << "[Twitch] Channel" << m_channelName << "is live:" << isLive << "viewers:" << viewerCount;
 
     // Emit the channel info signal
     emit channelInfoUpdated(m_profileImageUrl, isLive, viewerCount);

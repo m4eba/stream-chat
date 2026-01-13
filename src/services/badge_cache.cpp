@@ -1,4 +1,5 @@
 #include "badge_cache.h"
+#include "core/logging.h"
 #include "curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -58,14 +59,14 @@ void BadgeCache::loadGlobalBadges()
     {
         QMutexLocker locker(&m_mutex);
         if (m_globalBadgesLoading || !m_globalBadges.isEmpty()) {
-            qDebug() << "[BadgeCache] loadGlobalBadges: already loading or loaded";
+            qCDebug(lcImage) << "[BadgeCache] loadGlobalBadges: already loading or loaded";
             return;
         }
         m_globalBadgesLoading = true;
     }
 
     QString url = PROXY_URL + "/twitch/badges/global";
-    qDebug() << "[BadgeCache] loadGlobalBadges: fetching from proxy";
+    qCDebug(lcImage) << "[BadgeCache] loadGlobalBadges: fetching from proxy";
 
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
         {
@@ -90,7 +91,7 @@ void BadgeCache::loadGlobalBadges()
             }
         }
 
-        qDebug() << "Loaded" << badges.size() << "global badges from proxy";
+        qCDebug(lcImage) << "Loaded" << badges.size() << "global badges from proxy";
         emit globalBadgesLoaded();
     });
 }
@@ -100,14 +101,14 @@ void BadgeCache::loadChannelBadges(const QString& channelId)
     {
         QMutexLocker locker(&m_mutex);
         if (m_channelBadgesLoading.contains(channelId) || m_channelBadges.contains(channelId)) {
-            qDebug() << "[BadgeCache] loadChannelBadges: already loading or loaded for" << channelId;
+            qCDebug(lcImage) << "[BadgeCache] loadChannelBadges: already loading or loaded for" << channelId;
             return;
         }
         m_channelBadgesLoading.insert(channelId);
     }
 
     QString url = PROXY_URL + "/twitch/badges/channel/" + channelId;
-    qDebug() << "[BadgeCache] loadChannelBadges: fetching for channel" << channelId;
+    qCDebug(lcImage) << "[BadgeCache] loadChannelBadges: fetching for channel" << channelId;
 
     CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
         {
@@ -134,7 +135,7 @@ void BadgeCache::loadChannelBadges(const QString& channelId)
             m_channelBadges[channelId] = channelMap;
         }
 
-        qDebug() << "Loaded" << badges.size() << "channel badges for" << channelId << "from proxy";
+        qCDebug(lcImage) << "Loaded" << badges.size() << "channel badges for" << channelId << "from proxy";
         emit channelBadgesLoaded(channelId);
     });
 }

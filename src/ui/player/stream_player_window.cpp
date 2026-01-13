@@ -1,4 +1,5 @@
 #include "stream_player_window.h"
+#include "core/logging.h"
 #include "player_cell_widget.h"
 #include "empty_cell_widget.h"
 #include <QVBoxLayout>
@@ -32,11 +33,11 @@ StreamPlayerManager::StreamPlayerManager(QObject* parent)
 
 void StreamPlayerManager::openPlayer(const Channel& channel, PlatformType platform)
 {
-    qDebug() << "[Player] StreamPlayerManager::openPlayer called for:" << channel.name() << "platform:" << static_cast<int>(platform);
+    qCDebug(lcPlayer) << "[Player] StreamPlayerManager::openPlayer called for:" << channel.name() << "platform:" << static_cast<int>(platform);
     StreamPlayerWindow* window = new StreamPlayerWindow();
-    qDebug() << "[Player] StreamPlayerWindow created";
+    qCDebug(lcPlayer) << "[Player] StreamPlayerWindow created";
     window->addStream(channel, platform);
-    qDebug() << "[Player] Stream added to window";
+    qCDebug(lcPlayer) << "[Player] Stream added to window";
     m_windows.append(window);
 
     connect(window, &QObject::destroyed, this, [this, window]() {
@@ -44,11 +45,11 @@ void StreamPlayerManager::openPlayer(const Channel& channel, PlatformType platfo
     });
 
     emit windowOpened(window);
-    qDebug() << "[Player] About to show window, geometry:" << window->geometry();
+    qCDebug(lcPlayer) << "[Player] About to show window, geometry:" << window->geometry();
     window->show();
     window->raise();
     window->activateWindow();
-    qDebug() << "[Player] Window shown and raised";
+    qCDebug(lcPlayer) << "[Player] Window shown and raised";
 }
 
 void StreamPlayerManager::removeWindow(StreamPlayerWindow* window)
@@ -117,7 +118,7 @@ StreamPlayerWindow::StreamPlayerWindow(QWidget* parent)
         int x = screenRect.x() + (screenRect.width() - width()) / 2;
         int y = screenRect.y() + (screenRect.height() - height()) / 2;
         move(x, y);
-        qDebug() << "[Player] Window centered at:" << x << y << "on screen:" << screenRect;
+        qCDebug(lcPlayer) << "[Player] Window centered at:" << x << y << "on screen:" << screenRect;
     }
 }
 
@@ -728,9 +729,9 @@ void StreamPlayerWindow::paintEvent(QPaintEvent* event)
 
 void StreamPlayerWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    qDebug() << "[Player] dragEnterEvent, formats:" << event->mimeData()->formats();
+    qCDebug(lcPlayer) << "[Player] dragEnterEvent, formats:" << event->mimeData()->formats();
     if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        qDebug() << "[Player] Accepting drag with channel data";
+        qCDebug(lcPlayer) << "[Player] Accepting drag with channel data";
         event->acceptProposedAction();
         m_showDropOverlay = true;
         update();
@@ -774,7 +775,7 @@ void StreamPlayerWindow::dragLeaveEvent(QDragLeaveEvent* event)
 
 void StreamPlayerWindow::dropEvent(QDropEvent* event)
 {
-    qDebug() << "[Player] dropEvent received";
+    qCDebug(lcPlayer) << "[Player] dropEvent received";
     m_showDropOverlay = false;
     m_dropTargetRect = QRect();
     update();
@@ -787,7 +788,7 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
         int platformInt;
         stream >> channelName >> displayName >> platformInt;
 
-        qDebug() << "[Player] Drop received - channel:" << channelName << "display:" << displayName << "platform:" << platformInt;
+        qCDebug(lcPlayer) << "[Player] Drop received - channel:" << channelName << "display:" << displayName << "platform:" << platformInt;
 
         PlatformType platform = static_cast<PlatformType>(platformInt);
         Channel channel(channelName, channelName, displayName, platform);
@@ -796,7 +797,7 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
         showDropMenu(event->position().toPoint(), channel, platform);
         event->acceptProposedAction();
     } else {
-        qDebug() << "[Player] Drop event did not have channel data, formats:" << event->mimeData()->formats();
+        qCDebug(lcPlayer) << "[Player] Drop event did not have channel data, formats:" << event->mimeData()->formats();
     }
 }
 

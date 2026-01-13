@@ -1,4 +1,5 @@
 #include "main_window.h"
+#include "core/logging.h"
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
 #include "settings_dialog.h"
@@ -129,19 +130,19 @@ void MainWindow::setupConnections()
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](int tabIndex) {
-        qDebug() << "[Player] openPlayerRequested received for tab" << tabIndex;
+        qCDebug(lcUI) << "[Player] openPlayerRequested received for tab" << tabIndex;
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(tabIndex);
         if (tab) {
-            qDebug() << "[Player] Opening player for channel:" << tab->channel.name();
+            qCDebug(lcUI) << "[Player] Opening player for channel:" << tab->channel.name();
             StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
         } else {
-            qDebug() << "[Player] Tab not found!";
+            qCDebug(lcUI) << "[Player] Tab not found!";
         }
     });
-    qDebug() << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
+    qCDebug(lcUI) << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
 #else
-    qDebug() << "[Player] Player NOT enabled (HAVE_MULTIMEDIA not defined)";
+    qCDebug(lcUI) << "[Player] Player NOT enabled (HAVE_MULTIMEDIA not defined)";
 #endif
 
     // Tab bar signals
@@ -151,20 +152,20 @@ void MainWindow::setupConnections()
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
 #ifdef HAVE_MULTIMEDIA
     connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int tabIndex) {
-        qDebug() << "[Player] openInPlayerRequested from tab bar for tab" << tabIndex;
+        qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << tabIndex;
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(tabIndex);
         if (!tab) {
-            qDebug() << "[Player] Tab not found!";
+            qCDebug(lcUI) << "[Player] Tab not found!";
             return;
         }
         if (tab->channel.platform() != PlatformType::Twitch && tab->channel.platform() != PlatformType::Kick) {
-            qDebug() << "[Player] Not a Twitch or Kick channel, showing message";
+            qCDebug(lcUI) << "[Player] Not a Twitch or Kick channel, showing message";
             QMessageBox::information(this, "Video Player",
                 "Video player is currently only supported for Twitch and Kick channels.");
             return;
         }
-        qDebug() << "[Player] Opening player for:" << tab->channel.name();
+        qCDebug(lcUI) << "[Player] Opening player for:" << tab->channel.name();
         StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
     });
 
@@ -184,7 +185,7 @@ void MainWindow::setupConnections()
             return;
         }
 
-        qDebug() << "[Player] Keyboard shortcut opening player for:" << tab->channel.name();
+        qCDebug(lcUI) << "[Player] Keyboard shortcut opening player for:" << tab->channel.name();
         StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
     });
 #endif
@@ -764,7 +765,7 @@ void MainWindow::lookupTwitchUserAndOpenTab(const QString& channelName, Platform
             QJsonObject user = doc.object();
             if (user.contains("id")) {
                 channelId = user["id"].toString();
-                qDebug() << "Resolved" << channelName << "to Twitch ID:" << channelId;
+                qCDebug(lcUI) << "Resolved" << channelName << "to Twitch ID:" << channelId;
             }
             if (user.contains("profile_image_url")) {
                 profileImageUrl = QUrl(user["profile_image_url"].toString());

@@ -21,6 +21,7 @@ ChatPaintView::ChatPaintView(QWidget* parent)
     : QWidget(parent)
     , m_scrollBar(new QScrollBar(Qt::Vertical, this))
     , m_animationTimer(new QTimer(this))
+    , m_batchTimer(new QTimer(this))
 {
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -31,10 +32,16 @@ ChatPaintView::ChatPaintView(QWidget* parent)
     connect(m_scrollBar, &QScrollBar::valueChanged,
             this, &ChatPaintView::onScrollValueChanged);
 
-    // Animation timer for animated emotes (60 FPS)
-    m_animationTimer->setInterval(16);
+    // Animation timer for animated emotes (20 FPS - sufficient for most GIFs)
+    m_animationTimer->setInterval(50);
     connect(m_animationTimer, &QTimer::timeout,
             this, &ChatPaintView::onAnimationFrame);
+
+    // Batch timer for coalescing message additions
+    m_batchTimer->setInterval(BATCH_INTERVAL_MS);
+    m_batchTimer->setSingleShot(true);
+    connect(m_batchTimer, &QTimer::timeout,
+            this, &ChatPaintView::processPendingMessages);
 
     // Connect to image cache for async image loading
     connect(ImageCache::instance(), &ImageCache::imageLoaded,
@@ -63,15 +70,34 @@ ChatPaintView::~ChatPaintView()
 
 void ChatPaintView::addMessage(const ChatMessage& message)
 {
-    // Create and layout the message
-    auto* layout = new MessageLayout(message);
-    layout->layout(width() - m_scrollBar->width(), m_emoteSize,
-                   m_showTimestamps, m_showBadges);
+    // Queue the message for batched processing
+    m_pendingMessages.append(message);
 
-    m_messages.append(layout);
-    m_messageMap.insert(message.id(), layout);
+    // Start batch timer if not already running
+    if (!m_batchTimer->isActive()) {
+        m_batchTimer->start();
+    }
+}
 
-    m_totalHeight += layout->height();
+void ChatPaintView::processPendingMessages()
+{
+    if (m_pendingMessages.isEmpty()) {
+        return;
+    }
+
+    int contentWidth = width() - m_scrollBar->width();
+
+    // Process all pending messages in one batch
+    for (const ChatMessage& message : m_pendingMessages) {
+        auto* layout = new MessageLayout(message);
+        layout->layout(contentWidth, m_emoteSize, m_showTimestamps, m_showBadges);
+
+        m_messages.append(layout);
+        m_messageMap.insert(message.id(), layout);
+        m_totalHeight += layout->height();
+    }
+
+    m_pendingMessages.clear();
 
     enforceMessageLimit();
     updateScrollBar();
@@ -80,10 +106,21 @@ void ChatPaintView::addMessage(const ChatMessage& message)
         scrollToBottom();
     }
 
-    // Check for animated emotes and start tracking
+    // Update animations once for all new messages
     updateAnimations();
 
-    update();
+    scheduleUpdate();
+}
+
+void ChatPaintView::scheduleUpdate()
+{
+    if (!m_updatePending) {
+        m_updatePending = true;
+        QMetaObject::invokeMethod(this, [this]() {
+            m_updatePending = false;
+            update();
+        }, Qt::QueuedConnection);
+    }
 }
 
 void ChatPaintView::deleteMessage(const QString& messageId)
@@ -103,24 +140,44 @@ void ChatPaintView::clearMessages()
     m_messages.clear();
     m_totalHeight = 0;
     m_scrollOffset = 0;
+
+    // Stop all active movie animations
+    for (QMovie* movie : m_activeAnimations) {
+        if (movie && movie->state() == QMovie::Running) {
+            movie->stop();
+        }
+    }
     m_activeAnimations.clear();
+    m_lastFrameNumbers.clear();
+
+    // Stop animation timer
+    if (m_animationTimer->isActive()) {
+        m_animationTimer->stop();
+    }
+
     updateScrollBar();
     update();
 }
 
 void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
 {
-    qDebug() << "[7TV:14] ChatPaintView::refreshMessages called with" << messages.size() << "messages";
-
     // Remember scroll state
     bool wasAtBottom = m_autoScroll;
+
+    // Stop all active movie animations before clearing
+    for (QMovie* movie : m_activeAnimations) {
+        if (movie && movie->state() == QMovie::Running) {
+            movie->stop();
+        }
+    }
+    m_activeAnimations.clear();
+    m_lastFrameNumbers.clear();
 
     // Clear existing messages
     m_messageMap.clear();
     qDeleteAll(m_messages);
     m_messages.clear();
     m_totalHeight = 0;
-    m_activeAnimations.clear();
 
     // Re-add all messages with updated emotes
     int contentWidth = width() - m_scrollBar->width();
@@ -539,8 +596,21 @@ void ChatPaintView::onScrollValueChanged(int value)
 
 void ChatPaintView::onAnimationFrame()
 {
-    // Trigger repaint for animated emotes
-    if (!m_activeAnimations.isEmpty()) {
+    // Only repaint if at least one animation frame actually changed
+    bool needsUpdate = false;
+    for (QMovie* movie : m_activeAnimations) {
+        if (movie && movie->state() == QMovie::Running) {
+            int currentFrame = movie->currentFrameNumber();
+            // Check if frame changed since last paint
+            if (!m_lastFrameNumbers.contains(movie) ||
+                m_lastFrameNumbers[movie] != currentFrame) {
+                m_lastFrameNumbers[movie] = currentFrame;
+                needsUpdate = true;
+            }
+        }
+    }
+
+    if (needsUpdate) {
         update();
     }
 }
@@ -550,19 +620,11 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
     // An image was loaded - update all messages that use it
     bool needsUpdate = false;
 
-    if (url.toString().contains("7tv")) {
-        qDebug() << "[7TV:19] ChatPaintView::onImageLoaded received for:" << url.toString().left(60);
-    }
-
-    int matchCount = 0;
     for (MessageLayout* layout : m_messages) {
         // Check emotes
         for (MessageLayoutElement* element : layout->emoteElements()) {
             auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
             if (emote && emote->url() == url) {
-                if (url.toString().contains("7tv")) {
-                    matchCount++;
-                }
                 emote->setPixmap(pixmap);
                 needsUpdate = true;
             }
@@ -578,47 +640,30 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
         }
     }
 
-    if (url.toString().contains("7tv")) {
-        qDebug() << "[7TV:20] Matched" << matchCount << "emote elements, needsUpdate:" << needsUpdate;
-    }
-
     if (needsUpdate) {
-        update();
+        scheduleUpdate();
     }
 }
 
 void ChatPaintView::onAnimationLoaded(const QUrl& url, QMovie* movie)
 {
-    // An animation was loaded (auto-detected GIF) - update all messages that use it
+    // An animation was loaded - update all messages that use it
     bool needsUpdate = false;
-    int matchCount = 0;
-    int totalEmotes = 0;
-
-    qDebug() << "[ImageCache] onAnimationLoaded received for:" << url.toString();
 
     for (MessageLayout* layout : m_messages) {
-        // Check emotes
         for (MessageLayoutElement* element : layout->emoteElements()) {
             auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
-            if (emote) {
-                totalEmotes++;
-                if (emote->url() == url) {
-                    matchCount++;
-                    // Mark as animated and set the movie
-                    emote->setAnimated(true);
-                    emote->setMovie(movie);
-                    trackAnimation(movie);
-                    needsUpdate = true;
-                    qDebug() << "[ImageCache] Matched emote:" << emote->getCopyText() << "movie valid:" << (movie != nullptr) << "movie frameCount:" << (movie ? movie->frameCount() : -1);
-                }
+            if (emote && emote->url() == url) {
+                emote->setAnimated(true);
+                emote->setMovie(movie);
+                trackAnimation(movie);
+                needsUpdate = true;
             }
         }
     }
 
-    qDebug() << "[ImageCache] onAnimationLoaded matched" << matchCount << "of" << totalEmotes << "emotes";
-
     if (needsUpdate) {
-        update();
+        scheduleUpdate();
     }
 }
 
@@ -864,13 +909,26 @@ void ChatPaintView::updateAnimations()
                         if (movie) {
                             emote->setMovie(movie);
                             newAnimations.insert(movie);
-                            movie->start();
                         }
                     }
                 }
             }
         }
         y += layout->height();
+    }
+
+    // Stop movies that are no longer visible (they have their own internal timers)
+    for (QMovie* movie : m_activeAnimations) {
+        if (!newAnimations.contains(movie) && movie->state() == QMovie::Running) {
+            movie->stop();
+        }
+    }
+
+    // Start movies that are now visible
+    for (QMovie* movie : newAnimations) {
+        if (movie->state() != QMovie::Running) {
+            movie->start();
+        }
     }
 
     m_activeAnimations = newAnimations;

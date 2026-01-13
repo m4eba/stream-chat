@@ -1,7 +1,7 @@
 #include "emote_cache.h"
+#include "core/logging.h"
 #include <QMutexLocker>
 #include <algorithm>
-#include <QDebug>
 #include <QDateTime>
 
 EmoteCache::EmoteCache(QObject* parent)
@@ -36,11 +36,11 @@ EmoteCache::EmoteCache(QObject* parent)
 void EmoteCache::loadGlobalEmotes()
 {
     if (m_globalLoaded || m_globalLoadPending > 0) {
-        qDebug() << "[EmoteCache] loadGlobalEmotes: already loaded or pending";
+        qCDebug(lcEmotes) << "[EmoteCache] loadGlobalEmotes: already loaded or pending";
         return;
     }
 
-    qDebug() << "[EmoteCache] loadGlobalEmotes: starting fetch from BTTV, 7TV, FFZ";
+    qCDebug(lcEmotes) << "[EmoteCache] loadGlobalEmotes: starting fetch from BTTV, 7TV, FFZ";
     m_globalLoadPending = 3; // BTTV, 7TV, FFZ
 
     m_bttvProvider->fetchGlobalEmotes();
@@ -51,11 +51,11 @@ void EmoteCache::loadGlobalEmotes()
 void EmoteCache::loadChannelEmotes(const QString& channelId)
 {
     if (isChannelLoaded(channelId) || m_channelLoadPending.value(channelId, 0) > 0) {
-        qDebug() << "[EmoteCache] loadChannelEmotes: already loaded or pending for" << channelId;
+        qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: already loaded or pending for" << channelId;
         return;
     }
 
-    qDebug() << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId;
+    qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId;
     m_channelLoadPending[channelId] = 3; // BTTV, 7TV, FFZ
 
     m_bttvProvider->fetchChannelEmotes(channelId);
@@ -85,7 +85,7 @@ Emote EmoteCache::findEmote(const QString& code, const QString& channelId) const
         if (channelMap.contains(code)) {
             Emote e = channelMap[code];
             if (e.provider() == EmoteProvider::SevenTV) {
-                qDebug() << "[7TV:13] findEmote FOUND:" << code << "url:" << e.url1x().toString().left(50);
+                qCDebug(lcEmotes) << "[7TV:13] findEmote FOUND:" << code << "url:" << e.url1x().toString().left(50);
             }
             return e;
         }
@@ -167,30 +167,30 @@ bool EmoteCache::isChannelLoaded(const QString& channelId) const
 
 void EmoteCache::onGlobalEmotesLoaded(const QList<Emote>& emotes)
 {
-    qDebug() << "[EmoteCache] onGlobalEmotesLoaded: received" << emotes.size() << "emotes, pending:" << m_globalLoadPending;
+    qCDebug(lcEmotes) << "[EmoteCache] onGlobalEmotesLoaded: received" << emotes.size() << "emotes, pending:" << m_globalLoadPending;
     addEmotes(emotes);
 
     m_globalLoadPending--;
     if (m_globalLoadPending <= 0) {
         m_globalLoaded = true;
-        qDebug() << "[EmoteCache] All global emotes loaded, total:" << m_globalEmotes.size();
+        qCDebug(lcEmotes) << "[EmoteCache] All global emotes loaded, total:" << m_globalEmotes.size();
         emit globalEmotesLoaded();
     }
 }
 
 void EmoteCache::onChannelEmotesLoaded(const QString& channelId, const QList<Emote>& emotes)
 {
-    qDebug() << "[7TV:5] EmoteCache::onChannelEmotesLoaded received" << emotes.size() << "emotes for channelId:" << channelId;
+    qCDebug(lcEmotes) << "[7TV:5] EmoteCache::onChannelEmotesLoaded received" << emotes.size() << "emotes for channelId:" << channelId;
     addEmotes(emotes, channelId);
 
     int pending = m_channelLoadPending.value(channelId, 0) - 1;
     m_channelLoadPending[channelId] = pending;
 
-    qDebug() << "[7TV:6] Pending providers left:" << pending << "for channelId:" << channelId;
+    qCDebug(lcEmotes) << "[7TV:6] Pending providers left:" << pending << "for channelId:" << channelId;
 
     if (pending <= 0) {
-        qDebug() << "[7TV:7] All providers done, total emotes for channelId" << channelId << ":" << m_channelEmotes[channelId].size();
-        qDebug() << "[7TV:8] Emitting channelEmotesLoaded signal";
+        qCDebug(lcEmotes) << "[7TV:7] All providers done, total emotes for channelId" << channelId << ":" << m_channelEmotes[channelId].size();
+        qCDebug(lcEmotes) << "[7TV:8] Emitting channelEmotesLoaded signal";
         emit channelEmotesLoaded(channelId);
     }
 }

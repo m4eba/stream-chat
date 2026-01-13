@@ -1,5 +1,6 @@
 #include "kick_chat_provider.h"
 #include "kick_badge_svgs.h"
+#include "core/logging.h"
 #include "core/models/auth_state.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
@@ -100,9 +101,9 @@ void KickChatProvider::fetchChannelInfo()
             viewerCount = livestream["viewer_count"].toInt();
         }
 
-        qDebug() << "[Kick] User object keys:" << userObj.keys();
-        qDebug() << "[Kick] Profile pic:" << profileImageUrl.toString();
-        qDebug() << "[Kick] Is live:" << isLive << "Viewers:" << viewerCount;
+        qCDebug(lcKick) << "[Kick] User object keys:" << userObj.keys();
+        qCDebug(lcKick) << "[Kick] Profile pic:" << profileImageUrl.toString();
+        qCDebug(lcKick) << "[Kick] Is live:" << isLive << "Viewers:" << viewerCount;
 
         // Emit channel info signal
         emit channelInfoUpdated(profileImageUrl, isLive, viewerCount);
@@ -115,13 +116,13 @@ void KickChatProvider::fetchChannelInfo()
             int months = badgeObj["months"].toInt();
             QString imageUrl = badgeObj["badge_image"].toObject()["src"].toString();
             m_subscriberBadges[months] = imageUrl;
-            qDebug() << "[Kick] Subscriber badge:" << months << "months ->" << imageUrl;
+            qCDebug(lcKick) << "[Kick] Subscriber badge:" << months << "months ->" << imageUrl;
         }
 
-        qDebug() << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
+        qCDebug(lcKick) << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
 
         // Now connect to Pusher WebSocket
-        qDebug() << "[Kick] Opening WebSocket connection to Pusher...";
+        qCDebug(lcKick) << "[Kick] Opening WebSocket connection to Pusher...";
         m_webSocket->open(QUrl(PUSHER_URL));
     }, "chrome136");
 }
@@ -176,7 +177,7 @@ void KickChatProvider::sendMessage(const QString& message)
         return;
     }
 
-    qDebug() << "[Kick] Sending message to broadcaster:" << m_broadcasterUserId;
+    qCDebug(lcKick) << "[Kick] Sending message to broadcaster:" << m_broadcasterUserId;
 
     // Send directly to Kick API
     QUrl url("https://api.kick.com/public/v1/chat");
@@ -199,8 +200,8 @@ void KickChatProvider::sendMessage(const QString& message)
         QByteArray responseData = reply->readAll();
 
         if (reply->error() != QNetworkReply::NoError) {
-            qDebug() << "[Kick] Send message failed:" << reply->errorString();
-            qDebug() << "[Kick] Response:" << responseData;
+            qCDebug(lcKick) << "[Kick] Send message failed:" << reply->errorString();
+            qCDebug(lcKick) << "[Kick] Response:" << responseData;
             emit errorOccurred("Failed to send message: " + reply->errorString());
             return;
         }
@@ -209,12 +210,12 @@ void KickChatProvider::sendMessage(const QString& message)
         QJsonObject obj = doc.object();
 
         if (obj.contains("error")) {
-            qDebug() << "[Kick] Send message error:" << obj["error"].toString();
+            qCDebug(lcKick) << "[Kick] Send message error:" << obj["error"].toString();
             emit errorOccurred("Failed to send message: " + obj["error"].toString());
             return;
         }
 
-        qDebug() << "[Kick] Message sent successfully";
+        qCDebug(lcKick) << "[Kick] Message sent successfully";
     });
 }
 
@@ -235,14 +236,14 @@ void KickChatProvider::setConnectionState(ConnectionState state)
 
 void KickChatProvider::onConnected()
 {
-    qDebug() << "[Kick] WebSocket connected, waiting for pusher:connection_established";
+    qCDebug(lcKick) << "[Kick] WebSocket connected, waiting for pusher:connection_established";
     // Don't subscribe here - wait for pusher:connection_established event
 }
 
 void KickChatProvider::subscribeToChatroom()
 {
     if (m_chatroomId.isEmpty()) {
-        qDebug() << "[Kick] No chatroom ID available";
+        qCDebug(lcKick) << "[Kick] No chatroom ID available";
         emit errorOccurred("No chatroom ID available");
         return;
     }
@@ -256,7 +257,7 @@ void KickChatProvider::subscribeToChatroom()
     subscribeMsg["data"] = data;
 
     QString msg = QJsonDocument(subscribeMsg).toJson(QJsonDocument::Compact);
-    qDebug() << "[Kick] Subscribing to chatroom:" << m_chatroomId;
+    qCDebug(lcKick) << "[Kick] Subscribing to chatroom:" << m_chatroomId;
     m_webSocket->sendTextMessage(msg);
 
     setConnectionState(ConnectionState::Connected);
@@ -265,7 +266,7 @@ void KickChatProvider::subscribeToChatroom()
 
 void KickChatProvider::onDisconnected()
 {
-    qDebug() << "[Kick] WebSocket disconnected";
+    qCDebug(lcKick) << "[Kick] WebSocket disconnected";
     if (m_connectionState != ConnectionState::Disconnected) {
         reconnectToChannel();
     }
@@ -273,7 +274,7 @@ void KickChatProvider::onDisconnected()
 
 void KickChatProvider::onError(QAbstractSocket::SocketError error)
 {
-    qDebug() << "[Kick] WebSocket error:" << error << m_webSocket->errorString();
+    qCDebug(lcKick) << "[Kick] WebSocket error:" << error << m_webSocket->errorString();
     emit errorOccurred(m_webSocket->errorString());
 }
 
@@ -283,27 +284,27 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
     QJsonObject obj = doc.object();
 
     QString event = obj["event"].toString();
-    qDebug() << "[Kick] Received event:" << event;
+    qCDebug(lcKick) << "[Kick] Received event:" << event;
 
     if (event == "pusher:connection_established") {
-        qDebug() << "[Kick] Pusher connection established";
+        qCDebug(lcKick) << "[Kick] Pusher connection established";
         subscribeToChatroom();
     }
     else if (event == "pusher:error") {
-        qDebug() << "[Kick] Pusher error raw:" << message;
+        qCDebug(lcKick) << "[Kick] Pusher error raw:" << message;
         // Data might be object or string
         if (obj["data"].isString()) {
             QString dataStr = obj["data"].toString();
             QJsonDocument dataDoc = QJsonDocument::fromJson(dataStr.toUtf8());
             QJsonObject data = dataDoc.object();
-            qDebug() << "[Kick] Pusher error:" << data["message"].toString() << "code:" << data["code"].toInt();
+            qCDebug(lcKick) << "[Kick] Pusher error:" << data["message"].toString() << "code:" << data["code"].toInt();
         } else {
             QJsonObject data = obj["data"].toObject();
-            qDebug() << "[Kick] Pusher error:" << data["message"].toString() << "code:" << data["code"].toInt();
+            qCDebug(lcKick) << "[Kick] Pusher error:" << data["message"].toString() << "code:" << data["code"].toInt();
         }
     }
     else if (event == "pusher_internal:subscription_succeeded") {
-        qDebug() << "[Kick] Subscription succeeded for channel:" << obj["channel"].toString();
+        qCDebug(lcKick) << "[Kick] Subscription succeeded for channel:" << obj["channel"].toString();
     }
     else if (event == "App\\Events\\ChatMessageEvent") {
         QString dataStr = obj["data"].toString();
@@ -395,14 +396,14 @@ void KickChatProvider::parseMessage(const QJsonObject& data)
         badge.name = badgeObj["text"].toString();
 
         // Debug badge data - print full badge object
-        qDebug() << "[Kick] Badge type:" << badge.id << "text:" << badge.name
+        qCDebug(lcKick) << "[Kick] Badge type:" << badge.id << "text:" << badge.name
                  << "count:" << badgeObj["count"].toInt()
                  << "full:" << QJsonDocument(badgeObj).toJson(QJsonDocument::Compact);
 
         // Set badge image URL based on badge type and count
         int count = badgeObj["count"].toInt();
         badge.imageUrl = getBadgeImageUrl(badge.id, count);
-        qDebug() << "[Kick] Badge URL:" << badge.imageUrl.toString();
+        qCDebug(lcKick) << "[Kick] Badge URL:" << badge.imageUrl.toString();
 
         badges.append(badge);
 

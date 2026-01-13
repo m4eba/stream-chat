@@ -1,4 +1,5 @@
 #include "player_cell_widget.h"
+#include "core/logging.h"
 #include "stream_player_window.h"
 #include "opengl_video_widget.h"
 #include "services/settings_manager.h"
@@ -345,19 +346,19 @@ void PlayerCellWidget::setupConnections()
 
 void PlayerCellWidget::fetchStream()
 {
-    qDebug() << "[Player] fetchStream called for channel:" << m_channel.name() << "platform:" << static_cast<int>(m_platform);
+    qCDebug(lcPlayer) << "[Player] fetchStream called for channel:" << m_channel.name() << "platform:" << static_cast<int>(m_platform);
     m_loadingLabel->setText("Fetching stream...");
     m_loadingLabel->show();
     m_errorLabel->hide();
 
     if (m_platform == PlatformType::Twitch) {
-        qDebug() << "[Player] Calling getStreamPlaylist for:" << m_channel.name();
+        qCDebug(lcPlayer) << "[Player] Calling getStreamPlaylist for:" << m_channel.name();
         m_videoApi->getStreamPlaylist(m_channel.name());
     } else if (m_platform == PlatformType::Kick) {
-        qDebug() << "[Player] Calling getStreamPlaylist (Kick) for:" << m_channel.name();
+        qCDebug(lcPlayer) << "[Player] Calling getStreamPlaylist (Kick) for:" << m_channel.name();
         m_kickVideoApi->getStreamPlaylist(m_channel.name());
     } else {
-        qDebug() << "[Player] Non-supported platform, showing error";
+        qCDebug(lcPlayer) << "[Player] Non-supported platform, showing error";
         showError("Only Twitch and Kick streams are currently supported");
     }
 }
@@ -586,7 +587,7 @@ void PlayerCellWidget::dropEvent(QDropEvent* event)
     Channel channel(channelName, channelName, displayName, platform);
 
     DropZone zone = dropZoneAt(event->position().toPoint());
-    qDebug() << "[Player] Drop zone:" << static_cast<int>(zone) << "for" << channelName;
+    qCDebug(lcPlayer) << "[Player] Drop zone:" << static_cast<int>(zone) << "for" << channelName;
 
     switch (zone) {
         case DropZone::Right:

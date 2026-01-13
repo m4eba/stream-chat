@@ -1,5 +1,5 @@
 #include "curl_multi_handler.h"
-#include <QDebug>
+#include "core/logging.h"
 
 CurlMultiHandler* CurlMultiHandler::s_instance = nullptr;
 
@@ -56,7 +56,7 @@ void CurlMultiHandler::get(const QString& url, std::function<void(CURLcode, cons
 {
     CURL* easy = curl_easy_init();
     if (!easy) {
-        qDebug() << "[CurlMulti] Failed to init easy handle for:" << url;
+        qCDebug(lcNetwork) << "[CurlMulti] Failed to init easy handle for:" << url;
         callback(CURLE_FAILED_INIT, "");
         return;
     }
@@ -72,12 +72,12 @@ void CurlMultiHandler::get(const QString& url, std::function<void(CURLcode, cons
     m_requests.insert(easy, request);
     CURLMcode rc = curl_multi_add_handle(m_multi, easy);
 
-    qDebug() << "[CurlMulti] Started request:" << url << "add_handle rc:" << rc;
+    qCDebug(lcNetwork) << "[CurlMulti] Started request:" << url << "add_handle rc:" << rc;
 
     // Kick off the request immediately
     int running;
     curl_multi_socket_action(m_multi, CURL_SOCKET_TIMEOUT, 0, &running);
-    qDebug() << "[CurlMulti] After initial socket_action, running:" << running;
+    qCDebug(lcNetwork) << "[CurlMulti] After initial socket_action, running:" << running;
 }
 
 void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CURLcode, const std::string&)> callback,
@@ -85,7 +85,7 @@ void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CU
 {
     CURL* easy = curl_easy_init();
     if (!easy) {
-        qDebug() << "[CurlMulti] Failed to init easy handle for:" << url;
+        qCDebug(lcNetwork) << "[CurlMulti] Failed to init easy handle for:" << url;
         callback(CURLE_FAILED_INIT, "");
         return;
     }
@@ -104,7 +104,7 @@ void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CU
     m_requests.insert(easy, request);
     CURLMcode rc = curl_multi_add_handle(m_multi, easy);
 
-    qDebug() << "[CurlMulti] Started impersonated request:" << url << "target:" << target << "add_handle rc:" << rc;
+    qCDebug(lcNetwork) << "[CurlMulti] Started impersonated request:" << url << "target:" << target << "add_handle rc:" << rc;
 
     // Kick off the request immediately
     int running;
@@ -148,7 +148,7 @@ void CurlMultiHandler::handleSocketAction(CURL* easy, curl_socket_t sock, int ac
 {
     Q_UNUSED(easy)
 
-    qDebug() << "[CurlMulti] handleSocketAction sock:" << sock << "action:" << action;
+    qCDebug(lcNetwork) << "[CurlMulti] handleSocketAction sock:" << sock << "action:" << action;
 
     // Remove existing notifiers for this socket
     if (m_readNotifiers.contains(sock)) {
@@ -159,7 +159,7 @@ void CurlMultiHandler::handleSocketAction(CURL* easy, curl_socket_t sock, int ac
     }
 
     if (action == CURL_POLL_REMOVE) {
-        qDebug() << "[CurlMulti] Socket removed:" << sock;
+        qCDebug(lcNetwork) << "[CurlMulti] Socket removed:" << sock;
         return;
     }
 
@@ -167,7 +167,7 @@ void CurlMultiHandler::handleSocketAction(CURL* easy, curl_socket_t sock, int ac
     if (action & CURL_POLL_IN) {
         auto* notifier = new QSocketNotifier(sock, QSocketNotifier::Read, this);
         connect(notifier, &QSocketNotifier::activated, this, [this, sock]() {
-            qDebug() << "[CurlMulti] Read ready on socket:" << sock;
+            qCDebug(lcNetwork) << "[CurlMulti] Read ready on socket:" << sock;
             int running;
             curl_multi_socket_action(m_multi, sock, CURL_CSELECT_IN, &running);
             checkCompleted();
@@ -178,7 +178,7 @@ void CurlMultiHandler::handleSocketAction(CURL* easy, curl_socket_t sock, int ac
     if (action & CURL_POLL_OUT) {
         auto* notifier = new QSocketNotifier(sock, QSocketNotifier::Write, this);
         connect(notifier, &QSocketNotifier::activated, this, [this, sock]() {
-            qDebug() << "[CurlMulti] Write ready on socket:" << sock;
+            qCDebug(lcNetwork) << "[CurlMulti] Write ready on socket:" << sock;
             int running;
             curl_multi_socket_action(m_multi, sock, CURL_CSELECT_OUT, &running);
             checkCompleted();
@@ -197,7 +197,7 @@ int CurlMultiHandler::timerCallback(CURLM* multi, long timeout_ms, void* userp)
 
 void CurlMultiHandler::handleTimeout(long timeout_ms)
 {
-    qDebug() << "[CurlMulti] handleTimeout:" << timeout_ms << "ms";
+    qCDebug(lcNetwork) << "[CurlMulti] handleTimeout:" << timeout_ms << "ms";
 
     if (timeout_ms < 0) {
         m_timer->stop();
@@ -228,11 +228,11 @@ void CurlMultiHandler::checkCompleted()
                 curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &httpCode);
 
                 if (result == CURLE_OK) {
-                    qDebug() << "[CurlMulti] Request completed:" << request->url
+                    qCDebug(lcNetwork) << "[CurlMulti] Request completed:" << request->url
                              << "HTTP:" << httpCode
                              << "size:" << request->response.size() << "bytes";
                 } else {
-                    qDebug() << "[CurlMulti] Request FAILED:" << request->url
+                    qCDebug(lcNetwork) << "[CurlMulti] Request FAILED:" << request->url
                              << "error:" << curl_easy_strerror(result)
                              << "HTTP:" << httpCode;
                 }

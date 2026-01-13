@@ -1,5 +1,5 @@
 #include "opengl_video_widget.h"
-#include <QDebug>
+#include "core/logging.h"
 
 static const char* vertexShaderSource = R"(
     #version 330 core
@@ -145,7 +145,7 @@ void OpenGLVideoWidget::paintGL()
 
             static bool logged = false;
             if (!logged) {
-                qDebug() << "[OpenGLVideo] Frame:" << w << "x" << h
+                qCDebug(lcPlayer) << "[OpenGLVideo] Frame:" << w << "x" << h
                          << "format:" << m_pendingFrame.pixelFormat()
                          << "planes:" << m_pendingFrame.planeCount();
                 logged = true;

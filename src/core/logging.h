@@ -1,0 +1,23 @@
+#ifndef LOGGING_H
+#define LOGGING_H
+
+#include <QLoggingCategory>
+
+// Declare logging categories
+// Usage: qCDebug(lcChat) << "message";
+// Enable at runtime: QT_LOGGING_RULES="streamchat.chat=true" ./StreamChat
+
+Q_DECLARE_LOGGING_CATEGORY(lcChat)
+Q_DECLARE_LOGGING_CATEGORY(lcEmotes)
+Q_DECLARE_LOGGING_CATEGORY(lcEmotes7TV)
+Q_DECLARE_LOGGING_CATEGORY(lcEmotesBTTV)
+Q_DECLARE_LOGGING_CATEGORY(lcEmotesFFZ)
+Q_DECLARE_LOGGING_CATEGORY(lcTwitch)
+Q_DECLARE_LOGGING_CATEGORY(lcKick)
+Q_DECLARE_LOGGING_CATEGORY(lcAuth)
+Q_DECLARE_LOGGING_CATEGORY(lcImage)
+Q_DECLARE_LOGGING_CATEGORY(lcNetwork)
+Q_DECLARE_LOGGING_CATEGORY(lcPlayer)
+Q_DECLARE_LOGGING_CATEGORY(lcUI)
+
+#endif // LOGGING_H

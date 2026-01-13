@@ -1,5 +1,6 @@
 #include "chat_tab_manager.h"
 #include "account_manager.h"
+#include "core/logging.h"
 #include "settings_manager.h"
 #include "database/account_dao.h"
 #include "providers/twitch/twitch_chat_provider.h"
@@ -547,7 +548,7 @@ void ChatTabManager::onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLi
 
 void ChatTabManager::onGlobalEmotesLoaded()
 {
-    qDebug() << "[ChatTabManager] Global emotes loaded, re-parsing all messages";
+    qCDebug(lcChat) << "[ChatTabManager] Global emotes loaded, re-parsing all messages";
 
     // Re-parse all messages in all tabs
     for (int i = 0; i < m_tabs.size(); ++i) {
@@ -561,18 +562,18 @@ void ChatTabManager::onGlobalEmotesLoaded()
 
 void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
 {
-    qDebug() << "[7TV:9] ChatTabManager::onChannelEmotesLoaded for channelId:" << channelId;
+    qCDebug(lcChat) << "[7TV:9] ChatTabManager::onChannelEmotesLoaded for channelId:" << channelId;
 
     // Find tabs for this channel and re-parse their messages
     for (int i = 0; i < m_tabs.size(); ++i) {
         ChatTab& tab = m_tabs[i];
-        qDebug() << "[7TV:10] Tab" << i << "has channel.id():" << tab.channel.id();
+        qCDebug(lcChat) << "[7TV:10] Tab" << i << "has channel.id():" << tab.channel.id();
         if (tab.channel.id() == channelId) {
-            qDebug() << "[7TV:11] Match! Re-parsing" << tab.messages.size() << "messages";
+            qCDebug(lcChat) << "[7TV:11] Match! Re-parsing" << tab.messages.size() << "messages";
             for (ChatMessage& msg : tab.messages) {
                 parseMessageEmotes(msg, channelId);
             }
-            qDebug() << "[7TV:12] Emitting messagesUpdated for tab" << i;
+            qCDebug(lcChat) << "[7TV:12] Emitting messagesUpdated for tab" << i;
             emit messagesUpdated(i);
         }
     }

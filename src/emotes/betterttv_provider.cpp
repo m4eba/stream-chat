@@ -1,4 +1,5 @@
 #include "betterttv_provider.h"
+#include "core/logging.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,12 +16,12 @@ BetterTTVProvider::BetterTTVProvider(QObject* parent)
 void BetterTTVProvider::fetchGlobalEmotes()
 {
     QString url = API_BASE_URL + "/cached/emotes/global";
-    qDebug() << "BTTV: Fetching global emotes from" << url;
+    qCDebug(lcEmotesBTTV) << "BTTV: Fetching global emotes from" << url;
 
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
-            qDebug() << "BTTV: Global emotes ERROR:" << error;
+            qCDebug(lcEmotesBTTV) << "BTTV: Global emotes ERROR:" << error;
             emit errorOccurred("BTTV global emotes: " + error);
             return;
         }
@@ -33,7 +34,7 @@ void BetterTTVProvider::fetchGlobalEmotes()
             emotes.append(parseEmote(val.toObject()));
         }
 
-        qDebug() << "BTTV: Loaded" << emotes.size() << "global emotes";
+        qCDebug(lcEmotesBTTV) << "BTTV: Loaded" << emotes.size() << "global emotes";
         emit globalEmotesLoaded(emotes);
     });
 }

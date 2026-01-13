@@ -1,4 +1,5 @@
 #include "kick_auth_provider.h"
+#include "core/logging.h"
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -30,7 +31,7 @@ void KickAuthProvider::exchangeCodeForTokens(const QString& code)
 
 void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
 {
-    qDebug() << "[KickAuth] Refreshing access token via proxy...";
+    qCDebug(lcAuth) << "[KickAuth] Refreshing access token via proxy...";
 
     QUrl url(PROXY_URL + "/kick/auth/refresh");
     QNetworkRequest request(url);
@@ -48,8 +49,8 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
         QByteArray responseData = reply->readAll();
 
         if (reply->error() != QNetworkReply::NoError) {
-            qDebug() << "[KickAuth] Refresh failed:" << reply->errorString();
-            qDebug() << "[KickAuth] Response:" << responseData;
+            qCDebug(lcAuth) << "[KickAuth] Refresh failed:" << reply->errorString();
+            qCDebug(lcAuth) << "[KickAuth] Response:" << responseData;
             emit errorOccurred(reply->errorString());
             return;
         }
@@ -58,7 +59,7 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
         QJsonObject obj = doc.object();
 
         if (obj.contains("error")) {
-            qDebug() << "[KickAuth] Refresh error:" << obj["error"].toString();
+            qCDebug(lcAuth) << "[KickAuth] Refresh error:" << obj["error"].toString();
             emit errorOccurred(obj["error"].toString());
             return;
         }
@@ -69,7 +70,7 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
 
         QDateTime expiresAt = QDateTime::currentDateTime().addSecs(expiresIn);
 
-        qDebug() << "[KickAuth] Token refreshed successfully, expires in" << expiresIn << "seconds";
+        qCDebug(lcAuth) << "[KickAuth] Token refreshed successfully, expires in" << expiresIn << "seconds";
         emit tokenRefreshed(accessToken, newRefreshToken, expiresAt);
     });
 }
@@ -77,7 +78,7 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
 void KickAuthProvider::validateToken(const QString& accessToken)
 {
     // Validate by fetching user info from Kick API
-    qDebug() << "[KickAuth] Validating token...";
+    qCDebug(lcAuth) << "[KickAuth] Validating token...";
 
     QUrl url("https://api.kick.com/public/v1/users/me");
     QNetworkRequest request(url);
@@ -90,7 +91,7 @@ void KickAuthProvider::validateToken(const QString& accessToken)
         reply->deleteLater();
 
         if (reply->error() != QNetworkReply::NoError) {
-            qDebug() << "[KickAuth] Token validation failed:" << reply->errorString();
+            qCDebug(lcAuth) << "[KickAuth] Token validation failed:" << reply->errorString();
             emit tokenValidated(false, QString(), QString());
             return;
         }
@@ -111,7 +112,7 @@ void KickAuthProvider::validateToken(const QString& accessToken)
             username = user["username"].toString();
         }
 
-        qDebug() << "[KickAuth] Token validated for user:" << username;
+        qCDebug(lcAuth) << "[KickAuth] Token validated for user:" << username;
         emit tokenValidated(true, userId, username);
     });
 }
@@ -121,6 +122,6 @@ void KickAuthProvider::revokeToken(const QString& accessToken)
     // Kick doesn't have a public revoke endpoint
     // Just emit that the token was revoked locally
     Q_UNUSED(accessToken)
-    qDebug() << "[KickAuth] Token revoked (local only)";
+    qCDebug(lcAuth) << "[KickAuth] Token revoked (local only)";
     emit tokenRevoked();
 }

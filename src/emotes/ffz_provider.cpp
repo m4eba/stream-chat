@@ -1,4 +1,5 @@
 #include "ffz_provider.h"
+#include "core/logging.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,7 +15,7 @@ FFZProvider::FFZProvider(QObject* parent)
 void FFZProvider::fetchGlobalEmotes()
 {
     QString url = API_BASE_URL + "/set/global";
-    qDebug() << "FFZ: Fetching global emotes from" << url;
+    qCDebug(lcEmotesFFZ) << "FFZ: Fetching global emotes from" << url;
 
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
         if (result != CURLE_OK) {
@@ -39,7 +40,7 @@ void FFZProvider::fetchGlobalEmotes()
             }
         }
 
-        qDebug() << "FFZ: Loaded" << emotes.size() << "global emotes";
+        qCDebug(lcEmotesFFZ) << "FFZ: Loaded" << emotes.size() << "global emotes";
         emit globalEmotesLoaded(emotes);
     });
 }

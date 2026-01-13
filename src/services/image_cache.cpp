@@ -1,4 +1,5 @@
 #include "image_cache.h"
+#include "core/logging.h"
 #include "curl_multi_handler.h"
 #include <QMutexLocker>
 #include <QBuffer>
@@ -236,7 +237,7 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
 
                 m_movieCache.insert(key, movie);
             }
-            qDebug() << "[ImageCache] Auto-detected animated image, treating as animation:" << url.toString().left(60);
+            qCDebug(lcImage) << "[ImageCache] Auto-detected animated image, treating as animation:" << url.toString().left(60);
 
             emit animationLoaded(url, movie);
             return QPixmap();  // Signal will provide the animation
@@ -272,7 +273,7 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
             svgStr.replace(fillColorRe, "fill=\"\\1\"");
 
             QByteArray processedSvg = svgStr.toUtf8();
-            qDebug() << "[ImageCache] Processed SVG:" << processedSvg.left(500);
+            qCDebug(lcImage) << "[ImageCache] Processed SVG:" << processedSvg.left(500);
             QSvgRenderer renderer(processedSvg);
             if (renderer.isValid()) {
                 QSize svgSize = renderer.defaultSize();
@@ -308,7 +309,7 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
                 }
                 m_cache.insert(key, pixmap);
             }
-            qDebug() << "[ImageCache] Loaded:" << diskData.size() << "bytes (from disk cache)" << url.toString().left(60);
+            qCDebug(lcImage) << "[ImageCache] Loaded:" << diskData.size() << "bytes (from disk cache)" << url.toString().left(60);
             emit imageLoaded(url, pixmap);
             if (size.isValid() && !size.isEmpty()) {
                 return pixmap.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -408,7 +409,7 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
         }
 
         QByteArray data = QByteArray::fromStdString(response);
-        qDebug() << "[ImageCache] Loaded:" << data.size() << "bytes (from network)" << url.toString().left(60);
+        qCDebug(lcImage) << "[ImageCache] Loaded:" << data.size() << "bytes (from network)" << url.toString().left(60);
 
         // Save to disk cache
         saveToDiskCache(url, data);
@@ -418,7 +419,7 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
 
         if (detectedAnimated) {
             if (!isAnimated) {
-                qDebug() << "[ImageCache] Auto-detected animated image from network:" << url.toString().left(60);
+                qCDebug(lcImage) << "[ImageCache] Auto-detected animated image from network:" << url.toString().left(60);
             }
             // Store raw data and create cached QMovie
             QMovie* movie = nullptr;

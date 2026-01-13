@@ -61,6 +61,9 @@ endif()
 set(SOURCES
     src/main.cpp
 
+    # Core
+    src/core/logging.cpp
+
     # Core models
     src/core/models/platform_type.cpp
     src/core/models/auth_state.cpp
@@ -130,6 +133,9 @@ set(SOURCES
 )
 
 set(HEADERS
+    # Core
+    src/core/logging.h
+
     # Core models
     src/core/models/platform_type.h
     src/core/models/auth_state.h

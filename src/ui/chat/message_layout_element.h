@@ -105,6 +105,8 @@ private:
     bool m_animated;
     QPixmap m_pixmap;
     QMovie* m_movie = nullptr;
+    mutable int m_lastFrameNumber = -1;  // For animation frame caching
+    mutable QPixmap m_scaledFrame;       // Cached scaled animation frame
 };
 
 // Badge element - user badge (not selectable)

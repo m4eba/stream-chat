@@ -1,4 +1,5 @@
 #include "twitch_video_api.h"
+#include "core/logging.h"
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,7 +24,7 @@ void TwitchVideoApi::setOAuthVideoToken(const QString& token)
 
 void TwitchVideoApi::getStreamPlaylist(const QString& channelName)
 {
-    qDebug() << "[TwitchVideoApi] getStreamPlaylist called for:" << channelName;
+    qCDebug(lcPlayer) << "[TwitchVideoApi] getStreamPlaylist called for:" << channelName;
     requestAccessToken(channelName.toLower(), false);
 }
 
@@ -73,21 +74,21 @@ void TwitchVideoApi::requestAccessToken(const QString& id, bool isVod)
 void TwitchVideoApi::onAccessTokenReceived(QNetworkReply* reply, bool isVod, const QString& id)
 {
     reply->deleteLater();
-    qDebug() << "[TwitchVideoApi] onAccessTokenReceived for:" << id;
+    qCDebug(lcPlayer) << "[TwitchVideoApi] onAccessTokenReceived for:" << id;
 
     if (reply->error() != QNetworkReply::NoError) {
-        qDebug() << "[TwitchVideoApi] Error:" << reply->errorString();
+        qCDebug(lcPlayer) << "[TwitchVideoApi] Error:" << reply->errorString();
         emit errorOccurred(QString("Failed to get access token: %1").arg(reply->errorString()));
         return;
     }
 
     QByteArray data = reply->readAll();
-    qDebug() << "[TwitchVideoApi] Response size:" << data.size() << "bytes";
+    qCDebug(lcPlayer) << "[TwitchVideoApi] Response size:" << data.size() << "bytes";
     QJsonDocument doc = QJsonDocument::fromJson(data);
     QJsonObject root = doc.object();
 
     if (root.contains("errors")) {
-        qDebug() << "[TwitchVideoApi] GraphQL errors in response";
+        qCDebug(lcPlayer) << "[TwitchVideoApi] GraphQL errors in response";
         emit errorOccurred("GraphQL error: " + QJsonDocument(root["errors"].toArray()).toJson());
         return;
     }
@@ -97,14 +98,14 @@ void TwitchVideoApi::onAccessTokenReceived(QNetworkReply* reply, bool isVod, con
     QJsonObject tokenObj = dataObj[tokenKey].toObject();
 
     if (tokenObj.isEmpty()) {
-        qDebug() << "[TwitchVideoApi] Token object is empty - stream offline?";
+        qCDebug(lcPlayer) << "[TwitchVideoApi] Token object is empty - stream offline?";
         emit errorOccurred(isVod ? "VOD not found" : "Stream not found or offline");
         return;
     }
 
     QString token = tokenObj["value"].toString();
     QString signature = tokenObj["signature"].toString();
-    qDebug() << "[TwitchVideoApi] Got token, requesting playlist";
+    qCDebug(lcPlayer) << "[TwitchVideoApi] Got token, requesting playlist";
 
     requestPlaylist(id, isVod, token, signature);
 }
@@ -139,21 +140,21 @@ void TwitchVideoApi::requestPlaylist(const QString& id, bool isVod, const QStrin
 void TwitchVideoApi::onPlaylistReceived(QNetworkReply* reply, bool isVod, const QString& id)
 {
     reply->deleteLater();
-    qDebug() << "[TwitchVideoApi] onPlaylistReceived for:" << id;
+    qCDebug(lcPlayer) << "[TwitchVideoApi] onPlaylistReceived for:" << id;
 
     if (reply->error() != QNetworkReply::NoError) {
-        qDebug() << "[TwitchVideoApi] Playlist error:" << reply->errorString();
+        qCDebug(lcPlayer) << "[TwitchVideoApi] Playlist error:" << reply->errorString();
         emit errorOccurred(QString("Failed to get playlist: %1").arg(reply->errorString()));
         return;
     }
 
     QString content = QString::fromUtf8(reply->readAll());
-    qDebug() << "[TwitchVideoApi] Playlist content length:" << content.length();
+    qCDebug(lcPlayer) << "[TwitchVideoApi] Playlist content length:" << content.length();
     QList<StreamQuality> qualities = parseM3u8Playlist(content);
-    qDebug() << "[TwitchVideoApi] Parsed" << qualities.size() << "quality options";
+    qCDebug(lcPlayer) << "[TwitchVideoApi] Parsed" << qualities.size() << "quality options";
 
     if (qualities.isEmpty()) {
-        qDebug() << "[TwitchVideoApi] No qualities found in playlist";
+        qCDebug(lcPlayer) << "[TwitchVideoApi] No qualities found in playlist";
         emit errorOccurred("Failed to parse playlist");
         return;
     }
@@ -161,7 +162,7 @@ void TwitchVideoApi::onPlaylistReceived(QNetworkReply* reply, bool isVod, const 
     if (isVod) {
         emit vodPlaylistReceived(id, qualities);
     } else {
-        qDebug() << "[TwitchVideoApi] Emitting streamPlaylistReceived";
+        qCDebug(lcPlayer) << "[TwitchVideoApi] Emitting streamPlaylistReceived";
         emit streamPlaylistReceived(id, qualities);
     }
 }

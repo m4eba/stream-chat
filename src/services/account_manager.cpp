@@ -1,4 +1,5 @@
 #include "account_manager.h"
+#include "core/logging.h"
 #include "settings_manager.h"
 
 AccountManager* AccountManager::s_instance = nullptr;
@@ -64,7 +65,7 @@ void AccountManager::refreshAllExpiredTokens()
 
                 AuthProvider* provider = getAuthProvider(account.platform);
                 if (provider) {
-                    qDebug() << "Refreshing expired token for account:" << account.username;
+                    qCDebug(lcAuth) << "Refreshing expired token for account:" << account.username;
                     provider->refreshAccessToken(account.refreshToken);
                 }
             }
@@ -192,7 +193,7 @@ void AccountManager::refreshTokenIfNeeded(PlatformType platform)
 
     AuthProvider* provider = getAuthProvider(platform);
     if (provider) {
-        qDebug() << "Refreshing token for account:" << account.username;
+        qCDebug(lcAuth) << "Refreshing token for account:" << account.username;
         provider->refreshAccessToken(authState->refreshToken());
     } else {
         m_pendingRefresh.remove(platform);
@@ -218,7 +219,7 @@ void AccountManager::onTokenRefreshed(const QString& accessToken, const QString&
             state->setExpiresAt(expiresAt);
         }
 
-        qDebug() << "Token refreshed for account ID:" << accountId;
+        qCDebug(lcAuth) << "Token refreshed for account ID:" << accountId;
         emit authStateChanged(platform);
     }
 }
