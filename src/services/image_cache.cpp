@@ -13,6 +13,51 @@
 
 ImageCache* ImageCache::s_instance = nullptr;
 
+// Helper function to detect if image data is animated (GIF or animated WebP)
+static bool isAnimatedImage(const QByteArray& data)
+{
+    // Check for animated GIF
+    if (data.startsWith("GIF89a") || data.startsWith("GIF87a")) {
+        return true;
+    }
+
+    // Check for animated WebP
+    // WebP format: RIFF....WEBP followed by chunks
+    // Animated WebP has either:
+    // - VP8X chunk with animation flag (bit 1) set
+    // - ANIM chunk present
+    if (data.size() >= 12 && data.startsWith("RIFF") && data.mid(8, 4) == "WEBP") {
+        // Search for ANIM chunk (indicates animation)
+        int pos = 12;
+        while (pos + 8 <= data.size()) {
+            QByteArray chunkId = data.mid(pos, 4);
+            if (chunkId == "ANIM") {
+                return true;
+            }
+            // VP8X chunk - check animation flag
+            if (chunkId == "VP8X" && pos + 8 <= data.size()) {
+                // Animation flag is bit 1 of the first byte after chunk size
+                if (pos + 12 <= data.size()) {
+                    unsigned char flags = static_cast<unsigned char>(data.at(pos + 8));
+                    if (flags & 0x02) {  // Animation bit
+                        return true;
+                    }
+                }
+            }
+            // Move to next chunk (4 byte ID + 4 byte size + size)
+            if (pos + 4 > data.size()) break;
+            quint32 chunkSize = static_cast<quint32>(
+                (static_cast<unsigned char>(data.at(pos + 4))) |
+                (static_cast<unsigned char>(data.at(pos + 5)) << 8) |
+                (static_cast<unsigned char>(data.at(pos + 6)) << 16) |
+                (static_cast<unsigned char>(data.at(pos + 7)) << 24));
+            pos += 8 + chunkSize + (chunkSize & 1);  // Chunks are padded to even size
+        }
+    }
+
+    return false;
+}
+
 ImageCache* ImageCache::instance()
 {
     if (!s_instance) {
@@ -148,6 +193,16 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
             return pixmap;
         }
 
+        // Check if we have a cached animation for this URL
+        if (m_movieCache.contains(key)) {
+            QMovie* movie = m_movieCache.value(key);
+            // Emit signal asynchronously to avoid issues with callers not expecting it
+            QMetaObject::invokeMethod(this, [this, url, movie]() {
+                emit animationLoaded(url, movie);
+            }, Qt::QueuedConnection);
+            return QPixmap();  // Signal will provide the animation
+        }
+
         if (m_loading.contains(key)) {
             return QPixmap(); // Already loading
         }
@@ -159,7 +214,7 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
     QByteArray diskData = loadFromDiskCache(url);
     if (!diskData.isEmpty()) {
         // Auto-detect animated GIF and redirect to animation handling
-        if (diskData.startsWith("GIF89a") || diskData.startsWith("GIF87a")) {
+        if (isAnimatedImage(diskData)) {
             QMovie* movie = nullptr;
             {
                 QMutexLocker locker(&m_mutex);
@@ -181,7 +236,7 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
 
                 m_movieCache.insert(key, movie);
             }
-            qDebug() << "[ImageCache] Auto-detected GIF, treating as animation:" << url.toString().left(60);
+            qDebug() << "[ImageCache] Auto-detected animated image, treating as animation:" << url.toString().left(60);
 
             emit animationLoaded(url, movie);
             return QPixmap();  // Signal will provide the animation
@@ -358,13 +413,12 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
         // Save to disk cache
         saveToDiskCache(url, data);
 
-        // Auto-detect animated GIF even if isAnimated was false
-        bool detectedAnimated = isAnimated ||
-            data.startsWith("GIF89a") || data.startsWith("GIF87a");
+        // Auto-detect animated image (GIF or animated WebP) even if isAnimated was false
+        bool detectedAnimated = isAnimated || isAnimatedImage(data);
 
         if (detectedAnimated) {
             if (!isAnimated) {
-                qDebug() << "[ImageCache] Auto-detected GIF from network, treating as animation:" << url.toString().left(60);
+                qDebug() << "[ImageCache] Auto-detected animated image from network:" << url.toString().left(60);
             }
             // Store raw data and create cached QMovie
             QMovie* movie = nullptr;
