@@ -114,14 +114,22 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     // Container for tab button + close button
     tab.container = new DraggableTabWidget(this, this);
     QHBoxLayout* containerLayout = new QHBoxLayout(tab.container);
-    containerLayout->setContentsMargins(8, 0, 0, 0);
-    containerLayout->setSpacing(4);
+    containerLayout->setContentsMargins(6, 0, 2, 0);
+    containerLayout->setSpacing(2);
+
+    // Live indicator dot
+    tab.liveIndicator = new QWidget(tab.container);
+    tab.liveIndicator->setFixedSize(6, 6);
+    tab.liveIndicator->setStyleSheet(
+        "background-color: #eb0400; border-radius: 3px;"
+    );
+    tab.liveIndicator->setVisible(channel.isLive());
 
     // Button area with name and color underline
     QWidget* buttonArea = new QWidget(tab.container);
     buttonArea->setStyleSheet("background: transparent;");
     QVBoxLayout* buttonAreaLayout = new QVBoxLayout(buttonArea);
-    buttonAreaLayout->setContentsMargins(0, 4, 0, 4);
+    buttonAreaLayout->setContentsMargins(0, 2, 0, 2);
     buttonAreaLayout->setSpacing(0);
 
     // Main tab button (just for the text)
@@ -149,14 +157,14 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
 
     // Close button with X icon (always sized, visibility controlled by opacity)
     tab.closeButton = new QPushButton(tab.container);
-    tab.closeButton->setFixedSize(18, 18);
+    tab.closeButton->setFixedSize(16, 16);
     tab.closeButton->setCursor(Qt::PointingHandCursor);
     tab.closeButton->setToolTip("Close tab");
     tab.closeButton->setText(QString::fromUtf8("\u2715")); // X Unicode cross
 
+    containerLayout->addWidget(tab.liveIndicator);
     containerLayout->addWidget(buttonArea);
     containerLayout->addWidget(tab.closeButton);
-    containerLayout->addSpacing(4);
     tab.container->setLayout(containerLayout);
 
     int index = m_tabs.size();
@@ -549,104 +557,86 @@ void FlowTabBar::updateTabStyle(int index)
 
     tab.button->setText(getTabText(index));
 
+    // Update live indicator visibility
+    tab.liveIndicator->setVisible(tab.channel.isLive());
+
     // Close button always present for sizing, but only visible (via color) when hovered or selected
     bool showCloseButton = isSelected || isHovered;
 
-    // Container style (includes the underline and visible borders)
+    // Container style - active tab stands out more
     QString containerStyle;
     if (isSelected) {
         containerStyle =
             "DraggableTabWidget { "
-            "   background-color: #1f1f23; "
-            "   border: 1px solid #53535f; "
+            "   background-color: #2d2d35; "
+            "   border: 1px solid #9147ff; "
             "   border-bottom: 2px solid #9147ff; "
             "   border-radius: 4px 4px 0 0; "
-            "   margin: 1px; "
             "}";
     } else if (isHovered) {
         containerStyle =
             "DraggableTabWidget { "
-            "   background-color: rgba(255, 255, 255, 0.05); "
-            "   border: 1px solid #53535f; "
-            "   border-bottom: 2px solid transparent; "
+            "   background-color: rgba(255, 255, 255, 0.06); "
+            "   border: 1px solid #4d4d55; "
+            "   border-bottom: none; "
             "   border-radius: 4px 4px 0 0; "
-            "   margin: 1px; "
             "}";
     } else {
         containerStyle =
             "DraggableTabWidget { "
             "   background-color: transparent; "
-            "   border: 1px solid #3d3d42; "
-            "   border-bottom: 2px solid transparent; "
+            "   border: 1px solid transparent; "
+            "   border-bottom: none; "
             "   border-radius: 4px 4px 0 0; "
-            "   margin: 1px; "
             "}";
     }
     tab.container->setStyleSheet(containerStyle);
 
-    // Button style (text only, transparent background)
+    // Button style - compact padding
     QString buttonStyle;
     if (isSelected) {
         buttonStyle =
             "QPushButton { "
             "   background-color: transparent; "
-            "   color: #efeff1; "
+            "   color: #ffffff; "
             "   border: none; "
-            "   padding: 8px 8px 8px 12px; "
-            "   font-size: 13px; "
-            "   font-weight: 500; "
+            "   padding: 4px 6px; "
+            "   font-size: 12px; "
+            "   font-weight: 600; "
             "   text-align: left; "
             "}";
     } else {
         buttonStyle =
             "QPushButton { "
             "   background-color: transparent; "
-            "   color: #adadb8; "
+            "   color: #9d9da5; "
             "   border: none; "
-            "   padding: 8px 8px 8px 12px; "
-            "   font-size: 13px; "
+            "   padding: 4px 6px; "
+            "   font-size: 12px; "
             "   font-weight: 500; "
             "   text-align: left; "
             "}";
     }
     tab.button->setStyleSheet(buttonStyle);
 
-    // Close button style - always same size, but transparent when not shown
+    // Close button style - compact
     QString closeStyle;
     if (showCloseButton) {
-        if (isSelected) {
-            closeStyle =
-                "QPushButton { "
-                "   background-color: transparent; "
-                "   color: #adadb8; "
-                "   border: none; "
-                "   border-radius: 9px; "
-                "   font-size: 16px; "
-                "   font-weight: bold; "
-                "   padding: 0; "
-                "   margin: 0; "
-                "} "
-                "QPushButton:hover { "
-                "   background-color: rgba(255, 255, 255, 0.15); "
-                "   color: #efeff1; "
-                "}";
-        } else {
-            closeStyle =
-                "QPushButton { "
-                "   background-color: transparent; "
-                "   color: #636366; "
-                "   border: none; "
-                "   border-radius: 9px; "
-                "   font-size: 16px; "
-                "   font-weight: bold; "
-                "   padding: 0; "
-                "   margin: 0; "
-                "} "
-                "QPushButton:hover { "
-                "   background-color: rgba(255, 255, 255, 0.1); "
-                "   color: #adadb8; "
-                "}";
-        }
+        closeStyle =
+            "QPushButton { "
+            "   background-color: transparent; "
+            "   color: #7d7d85; "
+            "   border: none; "
+            "   border-radius: 8px; "
+            "   font-size: 12px; "
+            "   font-weight: bold; "
+            "   padding: 0; "
+            "   margin: 0; "
+            "} "
+            "QPushButton:hover { "
+            "   background-color: rgba(255, 255, 255, 0.12); "
+            "   color: #efeff1; "
+            "}";
     } else {
         // Hidden state - fully transparent but still takes up space
         closeStyle =
@@ -667,16 +657,6 @@ QString FlowTabBar::getTabText(int index) const
 
     const TabData& tab = m_tabs[index];
     QString text = tab.channel.displayName();
-
-    // Add live indicator
-    if (tab.channel.isLive()) {
-        text = QString::fromUtf8("\u25CF ") + text;
-    }
-
-    // Add favorite indicator
-    if (tab.isFavorite) {
-        text = QString::fromUtf8("\u2605 ") + text;
-    }
 
     // Connection state indicator
     switch (tab.connectionState) {

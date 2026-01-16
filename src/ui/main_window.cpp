@@ -135,6 +135,17 @@ void MainWindow::setupConnections()
         // which in turn triggers onTabMoved to update the sidebar
         m_tabBar->moveTab(from, to);
     });
+    connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int tabIndex, bool isLive, int viewerCount) {
+        // Update tab bar when sidebar fetches stream status
+        ChatTabManager* manager = ChatTabManager::instance();
+        const ChatTab* tab = manager->tab(tabIndex);
+        if (tab) {
+            Channel updatedChannel = tab->channel;
+            updatedChannel.setLive(isLive);
+            updatedChannel.setViewerCount(viewerCount);
+            m_tabBar->updateTab(tabIndex, updatedChannel);
+        }
+    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](int tabIndex) {
         qCDebug(lcUI) << "[Player] openPlayerRequested received for tab" << tabIndex;
@@ -728,6 +739,16 @@ void MainWindow::onChannelInfoUpdated(int tabIndex, const QUrl& profileImageUrl,
 {
     // Update sidebar with channel info (profile pic, live status, viewer count)
     m_sidebar->updateChannelInfo(tabIndex, profileImageUrl, isLive, viewerCount);
+
+    // Update tab bar with live status
+    ChatTabManager* manager = ChatTabManager::instance();
+    const ChatTab* tab = manager->tab(tabIndex);
+    if (tab) {
+        Channel updatedChannel = tab->channel;
+        updatedChannel.setLive(isLive);
+        updatedChannel.setViewerCount(viewerCount);
+        m_tabBar->updateTab(tabIndex, updatedChannel);
+    }
 }
 
 void MainWindow::onChannelSelected(int tabIndex)

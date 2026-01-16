@@ -57,6 +57,7 @@ private:
     struct TabData {
         DraggableTabWidget* container;
         QWidget* colorIndicator;
+        QWidget* liveIndicator;
         QPushButton* button;
         QPushButton* playerButton;
         QPushButton* closeButton;

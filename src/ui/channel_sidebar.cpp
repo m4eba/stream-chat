@@ -534,13 +534,15 @@ void ChannelSidebar::updateStreamStatuses()
                 if (!tab || tab->channel.platform() != PlatformType::Twitch) continue;
 
                 QString channelName = it.value()->channelName().toLower();
+                bool isLive = false;
+                int viewers = 0;
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
-                    int viewers = stream["viewer_count"].toInt();
-                    it.value()->setLiveStatus(true, viewers);
-                } else {
-                    it.value()->setLiveStatus(false, 0);
+                    viewers = stream["viewer_count"].toInt();
+                    isLive = true;
                 }
+                it.value()->setLiveStatus(isLive, viewers);
+                emit liveStatusChanged(it.key(), isLive, viewers);
             }
 
             updateFilterCounts();
@@ -574,13 +576,15 @@ void ChannelSidebar::updateStreamStatuses()
                 if (!tab || tab->channel.platform() != PlatformType::Kick) continue;
 
                 QString channelName = it.value()->channelName().toLower();
+                bool isLive = false;
+                int viewers = 0;
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
-                    int viewers = stream["viewer_count"].toInt();
-                    it.value()->setLiveStatus(true, viewers);
-                } else {
-                    it.value()->setLiveStatus(false, 0);
+                    viewers = stream["viewer_count"].toInt();
+                    isLive = true;
                 }
+                it.value()->setLiveStatus(isLive, viewers);
+                emit liveStatusChanged(it.key(), isLive, viewers);
             }
 
             updateFilterCounts();

@@ -56,6 +56,7 @@ signals:
     void defaultAccountChanged(int accountId);
     void openPlayerRequested(int tabIndex);
     void channelMoved(int from, int to);
+    void liveStatusChanged(int tabIndex, bool isLive, int viewerCount);
 
 private slots:
     void onChannelClicked(int tabIndex);
