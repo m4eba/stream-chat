@@ -113,18 +113,144 @@ inline const QString VERIFIED_SVG = QStringLiteral(
     "</svg>"
 );
 
-// Sub gifter badge - Gift box with orange/yellow (official Kick SVG)
-inline const QString SUB_GIFTER_SVG = QStringLiteral(
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 32 32\">"
-    "<g clip-path=\"url(#SubGifterBadgeA)\">"
-    "<path fill=\"#FF5008\" d=\"M16 13.3 1 6.7v6l1.3.6v12.2L16 32V13.2Z\"/>"
-    "<path fill=\"#FF5008\" d=\"M16 21.5v-2.3l-13.7-6v2.2l13.7 6Z\"/>"
-    "<path fill=\"#FFC800\" d=\"M31 6.7v6l-1.3.6v12.2L16 32V13.4l-6.4-2.8-3-1.4L1 6.7 7.3 4l2.9-1.3L16 0l5.8 2.6 2.8 1.3L31 6.7Z\"/>"
-    "<path fill=\"#FF5008\" d=\"M29.7 13.3v2.1l-13.7 6v-2.2l13.7-6Z\"/>"
-    "</g><defs>"
-    "<clipPath id=\"SubGifterBadgeA\"><path fill=\"#fff\" d=\"M0 0h32v32H0z\"/></clipPath>"
+// Sub gifter badges - Gift box badges with tiered colors (official Kick SVGs)
+// Tier 1: 1-4 gifts - Green (#53FC18 / #32970E)
+inline const QString SUB_GIFTER_1_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<g clip-path=\"url(#clip0_162_470)\">"
+    "<g clip-path=\"url(#clip1_162_470)\">"
+    "<path d=\"M22.34 9.5L26 4H18L16 7L14 4H6L9.66 9.5H4V15.1H28V9.5H22.34Z\" fill=\"#53FC18\"/>"
+    "<path d=\"M26.0799 19.0996H5.8999V28.4996H26.0799V19.0996Z\" fill=\"#53FC18\"/>"
+    "<path d=\"M26.0799 15.0996H5.8999V19.0996H26.0799V15.0996Z\" fill=\"#32970E\"/>"
+    "</g></g><defs>"
+    "<clipPath id=\"clip0_162_470\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
+    "<clipPath id=\"clip1_162_470\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
     "</defs></svg>"
 );
+
+// Tier 2: 5-9 gifts - Teal (#2EFAD1 / #00A18D)
+inline const QString SUB_GIFTER_5_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<g clip-path=\"url(#clip0_31_3197)\">"
+    "<path d=\"M22.34 9.5L26 4H18L16 7L14 4H6L9.66 9.5H4V15.1H28V9.5H22.34Z\" fill=\"#2EFAD1\"/>"
+    "<path d=\"M26.08 19.1001H5.90002V28.5001H26.08V19.1001Z\" fill=\"#2EFAD1\"/>"
+    "<path d=\"M26.08 15.1001H5.90002V19.1001H26.08V15.1001Z\" fill=\"#00A18D\"/>"
+    "</g><defs>"
+    "<clipPath id=\"clip0_31_3197\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
+    "</defs></svg>"
+);
+
+// Tier 3: 10-24 gifts - Purple (#DEB2FF / #BC66FF)
+inline const QString SUB_GIFTER_10_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<g clip-path=\"url(#clip0_31_3199)\">"
+    "<path d=\"M22.34 9.5L26 4H18L16 7L14 4H6L9.66 9.5H4V15.1H28V9.5H22.34Z\" fill=\"#DEB2FF\"/>"
+    "<path d=\"M26.08 19.1001H5.90002V28.5001H26.08V19.1001Z\" fill=\"#DEB2FF\"/>"
+    "<path d=\"M26.08 15.1001H5.90002V19.1001H26.08V15.1001Z\" fill=\"#BC66FF\"/>"
+    "</g><defs>"
+    "<clipPath id=\"clip0_31_3199\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
+    "</defs></svg>"
+);
+
+// Tier 4: 25-49 gifts - Pink (#FBCFD8 / #F2708A)
+inline const QString SUB_GIFTER_25_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<g clip-path=\"url(#clip0_31_3201)\">"
+    "<path d=\"M22.34 9.5L26 4H18L16 7L14 4H6L9.66 9.5H4V15.1H28V9.5H22.34Z\" fill=\"#FBCFD8\"/>"
+    "<path d=\"M26.08 19.1001H5.90002V28.5001H26.08V19.1001Z\" fill=\"#FBCFD8\"/>"
+    "<path d=\"M26.08 15.1001H5.90002V19.1001H26.08V15.1001Z\" fill=\"#F2708A\"/>"
+    "</g><defs>"
+    "<clipPath id=\"clip0_31_3201\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
+    "</defs></svg>"
+);
+
+// Tier 5: 50-99 gifts - Gold (#FFD899 / #FF9D00)
+inline const QString SUB_GIFTER_50_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<g clip-path=\"url(#clip0_31_3196)\">"
+    "<path d=\"M22.34 9.5L26 4H18L16 7L14 4H6L9.66 9.5H4V15.1H28V9.5H22.34Z\" fill=\"#FFD899\"/>"
+    "<path d=\"M26.08 19.1001H5.90002V28.5001H26.08V19.1001Z\" fill=\"#FFD899\"/>"
+    "<path d=\"M26.08 15.1001H5.90002V19.1001H26.08V15.1001Z\" fill=\"#FF9D00\"/>"
+    "</g><defs>"
+    "<clipPath id=\"clip0_31_3196\"><rect width=\"24\" height=\"24.5\" fill=\"white\" transform=\"translate(4 4)\"/></clipPath>"
+    "</defs></svg>"
+);
+
+// Tier 6: 100-149 gifts - Green simple box (#DDFED1 / #53FC18)
+inline const QString SUB_GIFTER_100_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#DDFED1\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#53FC18\"/>"
+    "</svg>"
+);
+
+// Tier 7: 150-199 gifts - Teal simple box (#93EBE0 / #00CCB3)
+inline const QString SUB_GIFTER_150_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#93EBE0\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#00CCB3\"/>"
+    "</svg>"
+);
+
+// Tier 8: 200-249 gifts - Blue simple box (#B9D6F6 / #72ACED)
+inline const QString SUB_GIFTER_200_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#B9D6F6\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#72ACED\"/>"
+    "</svg>"
+);
+
+// Tier 9: 250-299 gifts - Purple simple box (#DEB2FF / #BC66FF)
+inline const QString SUB_GIFTER_250_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#DEB2FF\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#BC66FF\"/>"
+    "</svg>"
+);
+
+// Tier 10: 300-349 gifts - Pink simple box (#FBCFD8 / #F2708A)
+inline const QString SUB_GIFTER_300_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#FBCFD8\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#F2708A\"/>"
+    "</svg>"
+);
+
+// Tier 11: 350-399 gifts - Gold simple box (#FFD899 / #FF9D00)
+inline const QString SUB_GIFTER_350_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#FFD899\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#FF9D00\"/>"
+    "</svg>"
+);
+
+// Tier 12: 400-449 gifts - Green/Purple two-tone (#53FC18 / #BC66FF)
+inline const QString SUB_GIFTER_400_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#53FC18\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#BC66FF\"/>"
+    "</svg>"
+);
+
+// Tier 13: 450-499 gifts - Green/Yellow two-tone (#53FC18 / #FBC900)
+inline const QString SUB_GIFTER_450_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 10H2V28H30V10Z\" fill=\"#53FC18\"/>"
+    "<path d=\"M12 10H10L6 4H14L16 7L18 4H26L22 10H20V28H12V10Z\" fill=\"#FBC900\"/>"
+    "</svg>"
+);
+
+// Tier 14: 500+ gifts - Green detailed with cross ribbon (#DDFED1 / #53FC18)
+inline const QString SUB_GIFTER_500_SVG = QStringLiteral(
+    "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">"
+    "<path d=\"M30 18H2V32H30V18Z\" fill=\"#DDFED1\"/>"
+    "<path d=\"M30 8H2V14H30V8Z\" fill=\"#DDFED1\"/>"
+    "<path d=\"M10 8H12.5V14H4V18H12.5V32H19.5V18H28V14H19.5V8H22L26 2H18L16 5L14 2H6L10 8Z\" fill=\"#53FC18\"/>"
+    "</svg>"
+);
+
+// Legacy alias - defaults to tier 1 badge
+inline const QString SUB_GIFTER_SVG = SUB_GIFTER_1_SVG;
 
 // Default subscriber badge - Green sparkle/star shape (official Kick SVG)
 inline const QString SUBSCRIBER_SVG = QStringLiteral(

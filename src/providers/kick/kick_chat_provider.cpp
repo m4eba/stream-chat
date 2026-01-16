@@ -471,7 +471,36 @@ QUrl KickChatProvider::getBadgeImageUrl(const QString& badgeType, int count)
     } else if (type == "staff") {
         svg = KickBadges::STAFF_SVG;
     } else if (type == "sub_gifter" || type == "subgifter") {
-        svg = KickBadges::SUB_GIFTER_SVG;
+        // Select tiered gift badge based on count
+        if (count >= 500) {
+            svg = KickBadges::SUB_GIFTER_500_SVG;
+        } else if (count >= 450) {
+            svg = KickBadges::SUB_GIFTER_450_SVG;
+        } else if (count >= 400) {
+            svg = KickBadges::SUB_GIFTER_400_SVG;
+        } else if (count >= 350) {
+            svg = KickBadges::SUB_GIFTER_350_SVG;
+        } else if (count >= 300) {
+            svg = KickBadges::SUB_GIFTER_300_SVG;
+        } else if (count >= 250) {
+            svg = KickBadges::SUB_GIFTER_250_SVG;
+        } else if (count >= 200) {
+            svg = KickBadges::SUB_GIFTER_200_SVG;
+        } else if (count >= 150) {
+            svg = KickBadges::SUB_GIFTER_150_SVG;
+        } else if (count >= 100) {
+            svg = KickBadges::SUB_GIFTER_100_SVG;
+        } else if (count >= 50) {
+            svg = KickBadges::SUB_GIFTER_50_SVG;
+        } else if (count >= 25) {
+            svg = KickBadges::SUB_GIFTER_25_SVG;
+        } else if (count >= 10) {
+            svg = KickBadges::SUB_GIFTER_10_SVG;
+        } else if (count >= 5) {
+            svg = KickBadges::SUB_GIFTER_5_SVG;
+        } else {
+            svg = KickBadges::SUB_GIFTER_1_SVG;
+        }
     } else if (type == "subscriber") {
         // Default subscriber badge when channel has no custom badges
         svg = KickBadges::SUBSCRIBER_SVG;
