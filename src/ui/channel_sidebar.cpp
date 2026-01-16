@@ -894,11 +894,11 @@ int ChannelSidebar::getDropIndex(const QPoint& pos) const
     QList<int> sortedIndices = m_channelTiles.keys();
     std::sort(sortedIndices.begin(), sortedIndices.end());
 
-    int index = 0;
+    // Only consider visible tiles for drop position
+    int lastVisibleTabIndex = -1;
     for (int tabIndex : sortedIndices) {
         ChannelTileWidget* tile = m_channelTiles[tabIndex];
         if (!tile->isVisible()) {
-            index++;
             continue;
         }
 
@@ -906,43 +906,42 @@ int ChannelSidebar::getDropIndex(const QPoint& pos) const
         int tileMidY = tileRect.top() + tileRect.height() / 2;
 
         if (pos.y() < tileMidY) {
-            return index;
+            return tabIndex;
         }
-        index++;
+        lastVisibleTabIndex = tabIndex;
     }
 
-    return sortedIndices.size();
+    // Past all visible tiles - return position after the last visible one
+    return (lastVisibleTabIndex >= 0) ? lastVisibleTabIndex + 1 : 0;
 }
 
-void ChannelSidebar::updateDropIndicator(int index)
+void ChannelSidebar::updateDropIndicator(int dropTabIndex)
 {
-    if (index == m_dropIndex) {
+    if (dropTabIndex == m_dropIndex) {
         return;
     }
 
-    m_dropIndex = index;
+    m_dropIndex = dropTabIndex;
 
     // Get sorted list of visible tiles
     QList<int> sortedIndices = m_channelTiles.keys();
     std::sort(sortedIndices.begin(), sortedIndices.end());
 
-    // Find the Y position for the drop indicator
+    // Find the Y position for the drop indicator based on tab index
     int yPos = 8; // Start after top margin
 
-    int visibleIndex = 0;
     for (int tabIndex : sortedIndices) {
         ChannelTileWidget* tile = m_channelTiles[tabIndex];
         if (!tile->isVisible()) {
             continue;
         }
 
-        if (visibleIndex == index) {
+        if (tabIndex >= dropTabIndex) {
             yPos = tile->geometry().top();
             break;
         }
 
         yPos = tile->geometry().bottom() + 2; // +2 for spacing
-        visibleIndex++;
     }
 
     // Position and show the drop indicator
