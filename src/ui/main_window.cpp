@@ -8,6 +8,7 @@
 #endif
 #include "services/chat_tab_manager.h"
 #include "services/settings_manager.h"
+#include "services/curl_multi_handler.h"
 #include "database/database.h"
 #include <QVBoxLayout>
 #include <QApplication>
@@ -740,8 +741,9 @@ void MainWindow::onAddChannelClicked()
         int accountId = dialog.selectedAccountId();
 
         if (platform == PlatformType::Twitch) {
-            // Look up Twitch user ID via API proxy
             lookupTwitchUserAndOpenTab(channelName, platform, accountId);
+        } else if (platform == PlatformType::Kick) {
+            lookupKickUserAndOpenTab(channelName, platform, accountId);
         } else {
             // For other platforms, use channel name as ID
             ChatTabManager::instance()->openTab(platform, channelName, channelName, accountId);
@@ -776,6 +778,38 @@ void MainWindow::lookupTwitchUserAndOpenTab(const QString& channelName, Platform
 
         ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
     });
+}
+
+void MainWindow::lookupKickUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId)
+{
+    QString url = "https://kick.com/api/v2/channels/" + channelName.toLower();
+
+    CurlMultiHandler::instance()->getImpersonated(url, [this, channelName, platform, accountId](CURLcode code, const std::string& response) {
+        QString channelId = channelName; // Fallback to name if lookup fails
+        QUrl profileImageUrl;
+
+        if (code == CURLE_OK) {
+            QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+            QJsonObject obj = doc.object();
+            if (obj.contains("id")) {
+                channelId = QString::number(obj["id"].toInt());
+                qCDebug(lcUI) << "Resolved" << channelName << "to Kick ID:" << channelId;
+            }
+            if (obj.contains("user")) {
+                QString profilePic = obj["user"].toObject()["profile_pic"].toString();
+                if (!profilePic.isEmpty()) {
+                    profileImageUrl = QUrl(profilePic);
+                }
+            }
+        } else {
+            qWarning() << "Failed to lookup Kick user" << channelName << ":" << curl_easy_strerror(code);
+        }
+
+        // Must invoke on main thread since curl callback may be on different thread
+        QMetaObject::invokeMethod(this, [=]() {
+            ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
+        }, Qt::QueuedConnection);
+    }, "chrome136");
 }
 
 void MainWindow::onSettingsClicked()

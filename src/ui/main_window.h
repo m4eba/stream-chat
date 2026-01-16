@@ -56,6 +56,7 @@ private:
     void createChatWidget(int index);
 
     void lookupTwitchUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);
+    void lookupKickUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);
 
     QSplitter* m_splitter;
     ChannelSidebar* m_sidebar;
