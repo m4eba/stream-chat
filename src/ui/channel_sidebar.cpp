@@ -18,6 +18,8 @@
 #include <QMimeData>
 #include <QApplication>
 #include <QIcon>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 
 const QString ChannelSidebar::PROXY_URL = "http://localhost:8688";
 
@@ -159,6 +161,22 @@ void ChannelSidebar::setupUi()
     m_channelLayout->setContentsMargins(0, 8, 0, 8);
     m_channelLayout->setSpacing(2);
     m_channelLayout->addStretch();
+
+    // Enable drag and drop
+    setAcceptDrops(true);
+    m_channelContainer->setAcceptDrops(true);
+    m_channelScrollArea->setAcceptDrops(true);
+    m_channelScrollArea->viewport()->setAcceptDrops(true);
+
+    // Install event filter to handle drag events from scroll area
+    m_channelContainer->installEventFilter(this);
+    m_channelScrollArea->viewport()->installEventFilter(this);
+
+    // Create drop indicator (hidden by default)
+    m_dropIndicator = new QWidget(m_channelContainer);
+    m_dropIndicator->setFixedHeight(3);
+    m_dropIndicator->setStyleSheet("background-color: #9147ff; border-radius: 1px;");
+    m_dropIndicator->hide();
 
     m_channelScrollArea->setWidget(m_channelContainer);
     channelsSectionLayout->addWidget(m_channelScrollArea, 1);
@@ -773,6 +791,166 @@ void ChannelSidebar::updateFilterCounts()
     m_filterFavorites->setText(QString("★ (%1)").arg(favorites));
 }
 
+void ChannelSidebar::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        // Extract source tab index from drag data
+        QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
+        QDataStream stream(&data, QIODevice::ReadOnly);
+        stream >> m_dragSourceIndex;
+
+        event->acceptProposedAction();
+    }
+}
+
+void ChannelSidebar::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        // Map position to channel container coordinates
+        QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
+        int dropIndex = getDropIndex(containerPos);
+        updateDropIndicator(dropIndex);
+        event->acceptProposedAction();
+    }
+}
+
+void ChannelSidebar::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    Q_UNUSED(event)
+    m_dropIndicator->hide();
+    m_dropIndex = -1;
+    m_dragSourceIndex = -1;
+}
+
+void ChannelSidebar::dropEvent(QDropEvent* event)
+{
+    m_dropIndicator->hide();
+
+    if (!event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        return;
+    }
+
+    // Get the drop target index
+    QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
+    int dropIndex = getDropIndex(containerPos);
+
+    // Emit raw drop position like FlowTabBar does - let moveTab handle adjustment
+    if (m_dragSourceIndex >= 0 && dropIndex >= 0 && m_dragSourceIndex != dropIndex) {
+        emit channelMoved(m_dragSourceIndex, dropIndex);
+    }
+
+    m_dragSourceIndex = -1;
+    m_dropIndex = -1;
+    event->acceptProposedAction();
+}
+
+bool ChannelSidebar::eventFilter(QObject* obj, QEvent* event)
+{
+    // Forward drag events from scroll area viewport/container to this widget
+    if (obj == m_channelScrollArea->viewport() || obj == m_channelContainer) {
+        switch (event->type()) {
+            case QEvent::DragEnter: {
+                auto* e = static_cast<QDragEnterEvent*>(event);
+                dragEnterEvent(e);
+                return true;
+            }
+            case QEvent::DragMove: {
+                auto* e = static_cast<QDragMoveEvent*>(event);
+                // Map position to sidebar coordinates
+                QPoint sidebarPos = mapFromGlobal(static_cast<QWidget*>(obj)->mapToGlobal(e->position().toPoint()));
+                QDragMoveEvent mappedEvent(sidebarPos, e->dropAction(), e->mimeData(), e->buttons(), e->modifiers());
+                dragMoveEvent(&mappedEvent);
+                if (mappedEvent.isAccepted()) {
+                    e->acceptProposedAction();
+                }
+                return true;
+            }
+            case QEvent::DragLeave: {
+                auto* e = static_cast<QDragLeaveEvent*>(event);
+                dragLeaveEvent(e);
+                return true;
+            }
+            case QEvent::Drop: {
+                auto* e = static_cast<QDropEvent*>(event);
+                // Map position to sidebar coordinates
+                QPoint sidebarPos = mapFromGlobal(static_cast<QWidget*>(obj)->mapToGlobal(e->position().toPoint()));
+                QDropEvent mappedEvent(sidebarPos, e->dropAction(), e->mimeData(), e->buttons(), e->modifiers());
+                dropEvent(&mappedEvent);
+                if (mappedEvent.isAccepted()) {
+                    e->acceptProposedAction();
+                }
+                return true;
+            }
+            default:
+                break;
+        }
+    }
+    return QWidget::eventFilter(obj, event);
+}
+
+int ChannelSidebar::getDropIndex(const QPoint& pos) const
+{
+    // Get sorted list of tab indices
+    QList<int> sortedIndices = m_channelTiles.keys();
+    std::sort(sortedIndices.begin(), sortedIndices.end());
+
+    int index = 0;
+    for (int tabIndex : sortedIndices) {
+        ChannelTileWidget* tile = m_channelTiles[tabIndex];
+        if (!tile->isVisible()) {
+            index++;
+            continue;
+        }
+
+        QRect tileRect = tile->geometry();
+        int tileMidY = tileRect.top() + tileRect.height() / 2;
+
+        if (pos.y() < tileMidY) {
+            return index;
+        }
+        index++;
+    }
+
+    return sortedIndices.size();
+}
+
+void ChannelSidebar::updateDropIndicator(int index)
+{
+    if (index == m_dropIndex) {
+        return;
+    }
+
+    m_dropIndex = index;
+
+    // Get sorted list of visible tiles
+    QList<int> sortedIndices = m_channelTiles.keys();
+    std::sort(sortedIndices.begin(), sortedIndices.end());
+
+    // Find the Y position for the drop indicator
+    int yPos = 8; // Start after top margin
+
+    int visibleIndex = 0;
+    for (int tabIndex : sortedIndices) {
+        ChannelTileWidget* tile = m_channelTiles[tabIndex];
+        if (!tile->isVisible()) {
+            continue;
+        }
+
+        if (visibleIndex == index) {
+            yPos = tile->geometry().top();
+            break;
+        }
+
+        yPos = tile->geometry().bottom() + 2; // +2 for spacing
+        visibleIndex++;
+    }
+
+    // Position and show the drop indicator
+    m_dropIndicator->setGeometry(12, yPos - 2, m_channelContainer->width() - 24, 3);
+    m_dropIndicator->raise();
+    m_dropIndicator->show();
+}
+
 // ChannelTileWidget implementation
 
 ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
@@ -1083,10 +1261,10 @@ void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData();
 
-    // Serialize channel data
+    // Serialize channel data with tab index for reordering
     QByteArray data;
     QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << m_channel.name() << m_channel.displayName() << static_cast<int>(m_channel.platform());
+    stream << m_tabIndex << m_channel.name() << m_channel.displayName() << static_cast<int>(m_channel.platform());
 
     mimeData->setData("application/x-streamchat-channel", data);
     drag->setMimeData(mimeData);

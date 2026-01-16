@@ -579,9 +579,10 @@ void PlayerCellWidget::dropEvent(QDropEvent* event)
 
     QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
     QDataStream stream(&data, QIODevice::ReadOnly);
+    int tabIndex; // Skip tab index
     QString channelName, displayName;
     int platformInt;
-    stream >> channelName >> displayName >> platformInt;
+    stream >> tabIndex >> channelName >> displayName >> platformInt;
 
     PlatformType platform = static_cast<PlatformType>(platformInt);
     Channel channel(channelName, channelName, displayName, platform);

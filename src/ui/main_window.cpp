@@ -129,6 +129,12 @@ void MainWindow::setupConnections()
     });
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
+    connect(m_sidebar, &ChannelSidebar::channelMoved, this, [this](int from, int to) {
+        // When sidebar initiates the move, update the tab bar
+        // FlowTabBar::moveTab emits tabMoved which triggers manager->moveTab
+        // which in turn triggers onTabMoved to update the sidebar
+        m_tabBar->moveTab(from, to);
+    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](int tabIndex) {
         qCDebug(lcUI) << "[Player] openPlayerRequested received for tab" << tabIndex;
@@ -728,7 +734,10 @@ void MainWindow::onChannelSelected(int tabIndex)
 {
     ChatTabManager::instance()->setActiveTabIndex(tabIndex);
     m_tabBar->setCurrentIndex(tabIndex);
-    m_chatStack->setCurrentIndex(tabIndex);
+    // Use setCurrentWidget since index 0 in stack is the empty state label
+    if (m_chatWidgets.contains(tabIndex)) {
+        m_chatStack->setCurrentWidget(m_chatWidgets[tabIndex]);
+    }
     m_sidebar->setActiveChannel(tabIndex);
 }
 

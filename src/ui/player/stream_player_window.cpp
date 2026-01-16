@@ -784,9 +784,10 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
         QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
         QDataStream stream(&data, QIODevice::ReadOnly);
 
+        int tabIndex; // Skip tab index
         QString channelName, displayName;
         int platformInt;
-        stream >> channelName >> displayName >> platformInt;
+        stream >> tabIndex >> channelName >> displayName >> platformInt;
 
         qCDebug(lcPlayer) << "[Player] Drop received - channel:" << channelName << "display:" << displayName << "platform:" << platformInt;
 

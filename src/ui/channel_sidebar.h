@@ -55,6 +55,7 @@ signals:
     void favoriteToggled(int tabIndex, bool favorite);
     void defaultAccountChanged(int accountId);
     void openPlayerRequested(int tabIndex);
+    void channelMoved(int from, int to);
 
 private slots:
     void onChannelClicked(int tabIndex);
@@ -63,6 +64,13 @@ private slots:
     void onSearchTextChanged(const QString& text);
     void onDefaultAccountClicked(int accountId);
 
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* obj, QEvent* event) override;
+
 private:
     void setupUi();
     void updateStreamStatuses();
@@ -70,6 +78,8 @@ private:
     void applyFilter();
     void updateFilterCounts();
     QString formatViewerCount(int count);
+    int getDropIndex(const QPoint& pos) const;
+    void updateDropIndicator(int index);
 
     QVBoxLayout* m_mainLayout;
 
@@ -107,6 +117,11 @@ private:
     QHash<int, ChannelTileWidget*> m_channelTiles;
     QList<AccountTileWidget*> m_accountTiles;
     int m_activeTabIndex = -1;
+
+    // Drag and drop
+    QWidget* m_dropIndicator = nullptr;
+    int m_dropIndex = -1;
+    int m_dragSourceIndex = -1;
 
     QSplitter* m_sidebarSplitter;
     QTimer* m_streamStatusTimer;

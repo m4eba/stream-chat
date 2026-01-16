@@ -46,12 +46,13 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     int index = m_tabBar->indexOfWidget(this);
     mimeData->setData("application/x-flowtab-index", QByteArray::number(index));
 
-    // Also add channel data for player window drops
+    // Also add channel data for sidebar drops and player window drops
+    // Format: tabIndex, name, displayName, platform (same as ChannelTileWidget)
     Channel ch = m_tabBar->channelAt(index);
     if (!ch.name().isEmpty()) {
         QByteArray channelData;
         QDataStream stream(&channelData, QIODevice::WriteOnly);
-        stream << ch.name() << ch.displayName() << static_cast<int>(ch.platform());
+        stream << index << ch.name() << ch.displayName() << static_cast<int>(ch.platform());
         mimeData->setData("application/x-streamchat-channel", channelData);
     }
 
@@ -435,7 +436,8 @@ int FlowTabBar::dropIndexAtPosition(const QPoint& pos) const
 
 void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-flowtab-index")) {
+    if (event->mimeData()->hasFormat("application/x-flowtab-index") ||
+        event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
         m_isDragging = true;
     }
@@ -443,7 +445,8 @@ void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 
 void FlowTabBar::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-flowtab-index")) {
+    if (event->mimeData()->hasFormat("application/x-flowtab-index") ||
+        event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
         int newDropIndex = dropIndexAtPosition(event->position().toPoint());
         if (newDropIndex != m_dropIndicatorIndex) {
@@ -463,11 +466,19 @@ void FlowTabBar::dragLeaveEvent(QDragLeaveEvent* event)
 
 void FlowTabBar::dropEvent(QDropEvent* event)
 {
-    if (!event->mimeData()->hasFormat("application/x-flowtab-index")) {
+    int fromIndex = -1;
+
+    // Get source index from either format
+    if (event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        fromIndex = event->mimeData()->data("application/x-flowtab-index").toInt();
+    } else if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
+        QDataStream stream(&data, QIODevice::ReadOnly);
+        stream >> fromIndex;
+    } else {
         return;
     }
 
-    int fromIndex = event->mimeData()->data("application/x-flowtab-index").toInt();
     int toIndex = dropIndexAtPosition(event->position().toPoint());
 
     m_dropIndicatorIndex = -1;
