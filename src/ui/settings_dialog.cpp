@@ -1,9 +1,9 @@
 #include "settings_dialog.h"
+#include "add_account_dialog.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
 #include "database/account_dao.h"
-#include "core/color_utils.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -12,29 +12,16 @@
 #include <QFileDialog>
 #include <QColorDialog>
 #include <QMessageBox>
-#include <QDesktopServices>
-#include <QUrl>
-#include <QNetworkReply>
-#include <QJsonDocument>
-#include <QJsonObject>
-
-const QString SettingsDialog::PROXY_URL = "http://localhost:8688";
 
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent)
     , m_tabWidget(new QTabWidget(this))
     , m_applyButton(new QPushButton("Apply", this))
     , m_cancelButton(new QPushButton("Cancel", this))
-    , m_networkManager(new QNetworkAccessManager(this))
-    , m_oauthPollTimer(new QTimer(this))
 {
     setWindowTitle("Settings");
     setModal(true);
     setMinimumSize(500, 450);
-
-    // Setup OAuth poll timer
-    m_oauthPollTimer->setInterval(2000); // Poll every 2 seconds
-    connect(m_oauthPollTimer, &QTimer::timeout, this, &SettingsDialog::onOAuthPollTimer);
 
     QVBoxLayout* layout = new QVBoxLayout(this);
 
@@ -64,16 +51,22 @@ QWidget* SettingsDialog::createAppearanceTab()
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
 
-    // Theme
-    QGroupBox* themeGroup = new QGroupBox("Theme", widget);
-    QVBoxLayout* themeLayout = new QVBoxLayout(themeGroup);
-    m_darkModeCheck = new QCheckBox("Dark Mode", themeGroup);
-    themeLayout->addWidget(m_darkModeCheck);
-    layout->addWidget(themeGroup);
-
     // Messages
     QGroupBox* msgGroup = new QGroupBox("Messages", widget);
     QFormLayout* msgLayout = new QFormLayout(msgGroup);
+
+    m_fontSizeCombo = new QComboBox(msgGroup);
+    m_fontSizeCombo->addItem("Small (10pt)", 10);
+    m_fontSizeCombo->addItem("Medium (12pt)", 12);
+    m_fontSizeCombo->addItem("Large (14pt)", 14);
+    m_fontSizeCombo->addItem("Extra Large (16pt)", 16);
+    msgLayout->addRow("Font Size:", m_fontSizeCombo);
+
+    m_emoteSizeCombo = new QComboBox(msgGroup);
+    m_emoteSizeCombo->addItem("Small (18px)", static_cast<int>(EmoteSize::Small));
+    m_emoteSizeCombo->addItem("Medium (28px)", static_cast<int>(EmoteSize::Medium));
+    m_emoteSizeCombo->addItem("Large (48px)", static_cast<int>(EmoteSize::Large));
+    msgLayout->addRow("Emote Size:", m_emoteSizeCombo);
 
     m_timestampCombo = new QComboBox(msgGroup);
     m_timestampCombo->addItem("None", static_cast<int>(TimestampFormat::None));
@@ -82,20 +75,11 @@ QWidget* SettingsDialog::createAppearanceTab()
     m_timestampCombo->addItem("Relative (5m ago)", static_cast<int>(TimestampFormat::Relative));
     msgLayout->addRow("Timestamp:", m_timestampCombo);
 
-    m_emoteSizeCombo = new QComboBox(msgGroup);
-    m_emoteSizeCombo->addItem("Small (18px)", static_cast<int>(EmoteSize::Small));
-    m_emoteSizeCombo->addItem("Medium (28px)", static_cast<int>(EmoteSize::Medium));
-    m_emoteSizeCombo->addItem("Large (48px)", static_cast<int>(EmoteSize::Large));
-    msgLayout->addRow("Emote Size:", m_emoteSizeCombo);
-
     m_showBadgesCheck = new QCheckBox("Show user badges", msgGroup);
     msgLayout->addRow("", m_showBadgesCheck);
 
     m_showDeletedCheck = new QCheckBox("Show deleted messages", msgGroup);
     msgLayout->addRow("", m_showDeletedCheck);
-
-    m_compactModeCheck = new QCheckBox("Compact mode", msgGroup);
-    msgLayout->addRow("", m_compactModeCheck);
 
     layout->addWidget(msgGroup);
     layout->addStretch();
@@ -155,49 +139,6 @@ QWidget* SettingsDialog::createAccountsTab()
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
 
-    // Twitch API
-    QGroupBox* twitchGroup = new QGroupBox("Twitch API", widget);
-    QFormLayout* twitchLayout = new QFormLayout(twitchGroup);
-
-    m_clientIdEdit = new QLineEdit(twitchGroup);
-    m_clientIdEdit->setPlaceholderText("Your Twitch Client ID");
-    twitchLayout->addRow("Client ID:", m_clientIdEdit);
-
-    m_clientSecretEdit = new QLineEdit(twitchGroup);
-    m_clientSecretEdit->setPlaceholderText("Your Twitch Client Secret");
-    m_clientSecretEdit->setEchoMode(QLineEdit::Password);
-    twitchLayout->addRow("Client Secret:", m_clientSecretEdit);
-
-    QLabel* helpLabel = new QLabel(
-        "<a href=\"https://dev.twitch.tv/console/apps\">Get your Twitch API credentials</a>",
-        twitchGroup
-    );
-    helpLabel->setOpenExternalLinks(true);
-    twitchLayout->addRow("", helpLabel);
-
-    layout->addWidget(twitchGroup);
-
-    // Video Player Settings
-    QGroupBox* videoGroup = new QGroupBox("Video Player", widget);
-    QFormLayout* videoLayout = new QFormLayout(videoGroup);
-
-    m_videoTokenEdit = new QLineEdit(videoGroup);
-    m_videoTokenEdit->setPlaceholderText("Optional: auth-token from browser cookies");
-    m_videoTokenEdit->setEchoMode(QLineEdit::Password);
-    videoLayout->addRow("Video Token:", m_videoTokenEdit);
-
-    QLabel* videoHelpLabel = new QLabel(
-        "<small>Optional OAuth token for ad-free video playback.<br>"
-        "To obtain: Open Chrome DevTools → Application → Cookies → twitch.tv → copy 'auth-token' value.<br>"
-        "Only works if you have Twitch Turbo or are subscribed to the channel.</small>",
-        videoGroup
-    );
-    videoHelpLabel->setWordWrap(true);
-    videoHelpLabel->setStyleSheet("color: #888888;");
-    videoLayout->addRow("", videoHelpLabel);
-
-    layout->addWidget(videoGroup);
-
     // Accounts Management
     QGroupBox* accountsGroup = new QGroupBox("Linked Accounts", widget);
     QVBoxLayout* accountsLayout = new QVBoxLayout(accountsGroup);
@@ -231,6 +172,27 @@ QWidget* SettingsDialog::createAccountsTab()
     accountsLayout->addLayout(colorLayout);
 
     layout->addWidget(accountsGroup);
+
+    // Video Player Settings
+    QGroupBox* videoGroup = new QGroupBox("Video Player", widget);
+    QFormLayout* videoLayout = new QFormLayout(videoGroup);
+
+    m_videoTokenEdit = new QLineEdit(videoGroup);
+    m_videoTokenEdit->setPlaceholderText("Optional: auth-token from browser cookies");
+    m_videoTokenEdit->setEchoMode(QLineEdit::Password);
+    videoLayout->addRow("Video Token:", m_videoTokenEdit);
+
+    QLabel* videoHelpLabel = new QLabel(
+        "<small>Optional OAuth token for ad-free video playback.<br>"
+        "To obtain: Open Chrome DevTools → Application → Cookies → twitch.tv → copy 'auth-token' value.<br>"
+        "Only works if you have Twitch Turbo or are subscribed to the channel.</small>",
+        videoGroup
+    );
+    videoHelpLabel->setWordWrap(true);
+    videoHelpLabel->setStyleSheet("color: #888888;");
+    videoLayout->addRow("", videoHelpLabel);
+
+    layout->addWidget(videoGroup);
 
     // Connect signals
     connect(m_accountList, &QListWidget::itemSelectionChanged,
@@ -316,134 +278,9 @@ void SettingsDialog::updateAccountColorButton(const QColor& color)
 
 void SettingsDialog::onAddAccount()
 {
-    if (m_oauthPollTimer->isActive()) {
-        QMessageBox::information(this, "Add Account",
-            "An authentication is already in progress.\n\n"
-            "Please complete or cancel the current authentication first.");
-        return;
-    }
-
-    // Request auth URL from proxy
-    QNetworkRequest request(QUrl(PROXY_URL + "/twitch/auth/url"));
-    QNetworkReply* reply = m_networkManager->get(request);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-
-        if (reply->error() != QNetworkReply::NoError) {
-            QMessageBox::warning(this, "Connection Error",
-                QString("Failed to connect to API proxy.\n\n"
-                        "Make sure the API proxy server is running:\n"
-                        "cd api_proxy && node server.js\n\n"
-                        "Error: %1").arg(reply->errorString()));
-            return;
-        }
-
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonObject data = doc.object();
-        onOAuthUrlReceived(data);
-    });
-}
-
-void SettingsDialog::onOAuthUrlReceived(const QJsonObject& data)
-{
-    QString authUrl = data["url"].toString();
-    m_pendingOAuthState = data["state"].toString();
-
-    if (authUrl.isEmpty() || m_pendingOAuthState.isEmpty()) {
-        QMessageBox::warning(this, "Error",
-            "Failed to get authorization URL from proxy.");
-        return;
-    }
-
-    // Start polling for OAuth completion
-    m_oauthPollTimer->start();
-    m_addAccountButton->setEnabled(false);
-    m_addAccountButton->setText("Waiting for auth...");
-
-    // Open browser
-    QDesktopServices::openUrl(QUrl(authUrl));
-}
-
-void SettingsDialog::onOAuthPollTimer()
-{
-    if (m_pendingOAuthState.isEmpty()) {
-        m_oauthPollTimer->stop();
-        return;
-    }
-
-    QNetworkRequest request(QUrl(PROXY_URL + "/twitch/auth/status/" + m_pendingOAuthState));
-    QNetworkReply* reply = m_networkManager->get(request);
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-
-        if (reply->error() != QNetworkReply::NoError) {
-            // Connection error - keep polling
-            return;
-        }
-
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonObject data = doc.object();
-        onOAuthStatusReceived(data);
-    });
-}
-
-void SettingsDialog::onOAuthStatusReceived(const QJsonObject& data)
-{
-    QString status = data["status"].toString();
-
-    if (status == "pending") {
-        // Still waiting, continue polling
-        return;
-    }
-
-    // Stop polling
-    m_oauthPollTimer->stop();
-    m_pendingOAuthState.clear();
-    m_addAccountButton->setEnabled(true);
-    m_addAccountButton->setText("Add Account...");
-
-    if (status == "complete") {
-        QJsonObject authData = data["data"].toObject();
-
-        // Get existing colors for distinctive color generation
-        QList<QColor> existingColors;
-        QList<AccountRecord> accounts = AccountManager::instance()->getAllAccounts();
-        for (const AccountRecord& acc : accounts) {
-            if (acc.color.isValid()) {
-                existingColors.append(acc.color);
-            }
-        }
-
-        // Create new account
-        AccountRecord newAccount;
-        newAccount.platform = PlatformType::Twitch;
-        newAccount.userId = authData["user_id"].toString();
-        newAccount.username = authData["login"].toString();
-        newAccount.displayName = authData["display_name"].toString();
-        newAccount.accessToken = authData["access_token"].toString();
-        newAccount.refreshToken = authData["refresh_token"].toString();
-
-        int expiresIn = authData["expires_in"].toInt();
-        newAccount.expiresAt = QDateTime::currentDateTime().addSecs(expiresIn);
-
-        // Generate distinctive color
-        newAccount.color = ColorUtils::generateDistinctiveColor(existingColors);
-
-        // Save account
-        if (AccountManager::instance()->saveAccount(newAccount)) {
-            QMessageBox::information(this, "Success",
-                QString("Successfully added account: %1").arg(newAccount.displayName));
-            refreshAccountList();
-        } else {
-            QMessageBox::warning(this, "Error",
-                "Failed to save account to database.");
-        }
-    } else {
-        QMessageBox::warning(this, "Authentication Failed",
-            "The authentication process was cancelled or failed.");
-    }
+    AddAccountDialog dialog(this);
+    connect(&dialog, &AddAccountDialog::accountAdded, this, &SettingsDialog::refreshAccountList);
+    dialog.exec();
 }
 
 void SettingsDialog::onRemoveAccount()
@@ -549,14 +386,14 @@ void SettingsDialog::loadSettings()
     SettingsManager* settings = SettingsManager::instance();
 
     // Appearance
-    m_darkModeCheck->setChecked(settings->isDarkMode());
+    m_fontSizeCombo->setCurrentIndex(
+        m_fontSizeCombo->findData(settings->chatFontSize()));
     m_timestampCombo->setCurrentIndex(
         m_timestampCombo->findData(static_cast<int>(settings->timestampFormat())));
     m_emoteSizeCombo->setCurrentIndex(
         m_emoteSizeCombo->findData(static_cast<int>(settings->emoteSize())));
     m_showBadgesCheck->setChecked(settings->showBadges());
     m_showDeletedCheck->setChecked(settings->showDeletedMessages());
-    m_compactModeCheck->setChecked(settings->compactMode());
 
     // Chat
     m_historyLimitSpin->setValue(settings->messageHistoryLimit());
@@ -565,8 +402,6 @@ void SettingsDialog::loadSettings()
     m_logPathEdit->setText(settings->chatLogPath());
 
     // Accounts
-    m_clientIdEdit->setText(settings->twitchClientId());
-    m_clientSecretEdit->setText(settings->twitchClientSecret());
     m_videoTokenEdit->setText(settings->twitchVideoToken());
 }
 
@@ -575,14 +410,13 @@ void SettingsDialog::saveSettings()
     SettingsManager* settings = SettingsManager::instance();
 
     // Appearance
-    settings->setDarkMode(m_darkModeCheck->isChecked());
+    settings->setChatFontSize(m_fontSizeCombo->currentData().toInt());
     settings->setTimestampFormat(
         static_cast<TimestampFormat>(m_timestampCombo->currentData().toInt()));
     settings->setEmoteSize(
         static_cast<EmoteSize>(m_emoteSizeCombo->currentData().toInt()));
     settings->setShowBadges(m_showBadgesCheck->isChecked());
     settings->setShowDeletedMessages(m_showDeletedCheck->isChecked());
-    settings->setCompactMode(m_compactModeCheck->isChecked());
 
     // Chat
     settings->setMessageHistoryLimit(m_historyLimitSpin->value());
@@ -591,8 +425,6 @@ void SettingsDialog::saveSettings()
     settings->setChatLogPath(m_logPathEdit->text());
 
     // Accounts
-    settings->setTwitchClientId(m_clientIdEdit->text());
-    settings->setTwitchClientSecret(m_clientSecretEdit->text());
     settings->setTwitchVideoToken(m_videoTokenEdit->text());
 }
 

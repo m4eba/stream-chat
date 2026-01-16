@@ -207,11 +207,6 @@ void MainWindow::setupConnections()
         StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
     });
 #endif
-
-    // Settings changes
-    connect(SettingsManager::instance(), &SettingsManager::darkModeChanged, this, [this](bool) {
-        applyTheme();
-    });
 }
 
 void MainWindow::loadWindowState()
@@ -243,10 +238,8 @@ void MainWindow::saveWindowState()
 
 void MainWindow::applyTheme()
 {
-    bool dark = SettingsManager::instance()->isDarkMode();
-
-    if (dark) {
-        qApp->setStyleSheet(R"(
+    // Always apply dark theme
+    qApp->setStyleSheet(R"(
             /* Base colors - Twitch-inspired dark theme */
             QWidget {
                 background-color: #0e0e10;
@@ -524,62 +517,6 @@ void MainWindow::applyTheme()
                 background-color: #18181b;
             }
         )");
-    } else {
-        // Light theme
-        qApp->setStyleSheet(R"(
-            QWidget {
-                background-color: #ffffff;
-                color: #0e0e10;
-                font-family: 'Inter', 'Segoe UI', 'Roboto', sans-serif;
-                font-size: 13px;
-            }
-            QScrollArea {
-                border: none;
-                background-color: #f7f7f8;
-            }
-            QTabBar::tab {
-                background-color: transparent;
-                color: #53535f;
-                padding: 10px 20px;
-                border: none;
-                border-bottom: 2px solid transparent;
-            }
-            QTabBar::tab:selected {
-                color: #0e0e10;
-                border-bottom: 2px solid #9147ff;
-            }
-            QLineEdit {
-                background-color: #f7f7f8;
-                border: 2px solid #dedee3;
-                border-radius: 6px;
-                padding: 10px 14px;
-            }
-            QLineEdit:focus {
-                border-color: #9147ff;
-            }
-            QPushButton {
-                background-color: #9147ff;
-                color: white;
-                border: none;
-                border-radius: 6px;
-                padding: 10px 16px;
-                font-weight: 600;
-            }
-            QPushButton:hover {
-                background-color: #772ce8;
-            }
-            QListWidget {
-                background-color: #ffffff;
-                border: none;
-            }
-            QListWidget::item:hover {
-                background-color: #f7f7f8;
-            }
-            QListWidget::item:selected {
-                background-color: #efeff1;
-            }
-        )");
-    }
 }
 
 void MainWindow::createChatWidget(int index)

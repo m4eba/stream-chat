@@ -10,8 +10,6 @@
 #include <QPushButton>
 #include <QListWidget>
 #include <QColor>
-#include <QNetworkAccessManager>
-#include <QTimer>
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -34,9 +32,6 @@ private slots:
     void onRemoveAccount();
     void onAccountSelected();
     void onChangeAccountColor();
-    void onOAuthPollTimer();
-    void onOAuthUrlReceived(const QJsonObject& data);
-    void onOAuthStatusReceived(const QJsonObject& data);
 
 private:
     QWidget* createAppearanceTab();
@@ -50,12 +45,11 @@ private:
     QPushButton* m_cancelButton;
 
     // Appearance settings
-    QCheckBox* m_darkModeCheck;
     QComboBox* m_timestampCombo;
     QComboBox* m_emoteSizeCombo;
+    QComboBox* m_fontSizeCombo;
     QCheckBox* m_showBadgesCheck;
     QCheckBox* m_showDeletedCheck;
-    QCheckBox* m_compactModeCheck;
 
     // Chat settings
     QSpinBox* m_historyLimitSpin;
@@ -64,8 +58,6 @@ private:
     QLineEdit* m_logPathEdit;
 
     // Account settings
-    QLineEdit* m_clientIdEdit;
-    QLineEdit* m_clientSecretEdit;
     QLineEdit* m_videoTokenEdit;
     QListWidget* m_accountList;
     QPushButton* m_addAccountButton;
@@ -73,12 +65,6 @@ private:
     QPushButton* m_colorButton;
     QColor m_selectedAccountColor;
     int m_selectedAccountId = 0;
-
-    // OAuth polling
-    QNetworkAccessManager* m_networkManager;
-    QTimer* m_oauthPollTimer;
-    QString m_pendingOAuthState;
-    static const QString PROXY_URL;
 };
 
 #endif // SETTINGS_DIALOG_H

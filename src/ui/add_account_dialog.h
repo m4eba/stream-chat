@@ -39,7 +39,6 @@ private:
     QWidget* m_platformPage;
     QPushButton* m_twitchButton;
     QPushButton* m_kickButton;
-    QPushButton* m_youtubeButton;
 
     // OAuth page
     QWidget* m_oauthPage;

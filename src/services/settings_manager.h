@@ -25,9 +25,6 @@ public:
     static SettingsManager* instance();
 
     // Appearance
-    bool isDarkMode() const;
-    void setDarkMode(bool dark);
-
     TimestampFormat timestampFormat() const;
     void setTimestampFormat(TimestampFormat format);
 
@@ -35,14 +32,14 @@ public:
     void setEmoteSize(EmoteSize size);
     int emoteSizePixels() const;
 
+    int chatFontSize() const;
+    void setChatFontSize(int size);
+
     bool showBadges() const;
     void setShowBadges(bool show);
 
     bool showDeletedMessages() const;
     void setShowDeletedMessages(bool show);
-
-    bool compactMode() const;
-    void setCompactMode(bool compact);
 
     QFont chatFont() const;
     void setChatFont(const QFont& font);
@@ -88,9 +85,9 @@ public:
 
 signals:
     void settingsChanged();
-    void darkModeChanged(bool dark);
     void timestampFormatChanged(TimestampFormat format);
     void emoteSizeChanged(EmoteSize size);
+    void fontSizeChanged(int size);
 
 private:
     explicit SettingsManager(QObject* parent = nullptr);

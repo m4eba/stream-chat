@@ -264,16 +264,16 @@ void ChannelSidebar::setupUi()
     QHBoxLayout* footerLayout = new QHBoxLayout(m_footerWidget);
     footerLayout->setContentsMargins(12, 0, 12, 0);
 
-    m_settingsButton = new QPushButton("Settings", m_footerWidget);
+    m_settingsButton = new QPushButton("⚙  Settings", m_footerWidget);
     m_settingsButton->setStyleSheet(
-        "QPushButton { color: #a1a1aa; background: transparent; border: none; font-size: 13px; padding: 8px; text-align: left; }"
-        "QPushButton:hover { color: #efeff1; background-color: #2f2f35; border-radius: 4px; }"
+        "QPushButton { color: #a1a1aa; background: transparent; border: 1px solid #3f3f46; font-size: 13px; padding: 10px; text-align: center; border-radius: 6px; }"
+        "QPushButton:hover { color: #efeff1; background-color: #2f2f35; border-color: #52525b; }"
     );
     m_settingsButton->setToolTip("Open Settings");
+    m_settingsButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_settingsButton, &QPushButton::clicked, this, &ChannelSidebar::settingsClicked);
 
     footerLayout->addWidget(m_settingsButton);
-    footerLayout->addStretch();
 
     m_mainLayout->addWidget(m_footerWidget);
 }

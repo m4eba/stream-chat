@@ -17,18 +17,6 @@ SettingsManager::SettingsManager(QObject* parent)
 {
 }
 
-bool SettingsManager::isDarkMode() const
-{
-    return m_settings.value("appearance/darkMode", true).toBool();
-}
-
-void SettingsManager::setDarkMode(bool dark)
-{
-    m_settings.setValue("appearance/darkMode", dark);
-    emit darkModeChanged(dark);
-    emit settingsChanged();
-}
-
 TimestampFormat SettingsManager::timestampFormat() const
 {
     return static_cast<TimestampFormat>(m_settings.value("appearance/timestampFormat",
@@ -65,6 +53,18 @@ int SettingsManager::emoteSizePixels() const
     return 28;
 }
 
+int SettingsManager::chatFontSize() const
+{
+    return m_settings.value("appearance/chatFontSize", 10).toInt();
+}
+
+void SettingsManager::setChatFontSize(int size)
+{
+    m_settings.setValue("appearance/chatFontSize", size);
+    emit fontSizeChanged(size);
+    emit settingsChanged();
+}
+
 bool SettingsManager::showBadges() const
 {
     return m_settings.value("appearance/showBadges", true).toBool();
@@ -84,17 +84,6 @@ bool SettingsManager::showDeletedMessages() const
 void SettingsManager::setShowDeletedMessages(bool show)
 {
     m_settings.setValue("appearance/showDeletedMessages", show);
-    emit settingsChanged();
-}
-
-bool SettingsManager::compactMode() const
-{
-    return m_settings.value("appearance/compactMode", false).toBool();
-}
-
-void SettingsManager::setCompactMode(bool compact)
-{
-    m_settings.setValue("appearance/compactMode", compact);
     emit settingsChanged();
 }
 

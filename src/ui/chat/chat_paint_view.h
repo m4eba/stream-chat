@@ -48,6 +48,7 @@ public:
     // Settings
     void setMessageLimit(int limit);
     void setEmoteSize(int size);
+    void setFontSize(int size);
     void setShowTimestamps(bool show);
     void setShowBadges(bool show);
     void setChannelName(const QString& channelName) { m_channelName = channelName; }
@@ -125,6 +126,7 @@ private:
     // Settings
     int m_messageLimit = 500;
     int m_emoteSize = 28;
+    int m_fontSize = 10;
     bool m_showTimestamps = true;
     bool m_showBadges = true;
     QString m_channelName;  // Current channel name for badge lookups

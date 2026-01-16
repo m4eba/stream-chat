@@ -58,9 +58,26 @@ ChatPaintView::ChatPaintView(QWidget* parent)
     // Load settings
     SettingsManager* settings = SettingsManager::instance();
     m_emoteSize = settings->emoteSizePixels();
+    m_fontSize = settings->chatFontSize();
     m_showTimestamps = (settings->timestampFormat() != TimestampFormat::None);
     m_showBadges = settings->showBadges();
     m_messageLimit = settings->messageHistoryLimit();
+
+    // Connect to settings changes
+    connect(settings, &SettingsManager::emoteSizeChanged, this, [this](EmoteSize) {
+        setEmoteSize(SettingsManager::instance()->emoteSizePixels());
+    });
+    connect(settings, &SettingsManager::fontSizeChanged, this, [this](int size) {
+        setFontSize(size);
+    });
+    connect(settings, &SettingsManager::timestampFormatChanged, this, [this](TimestampFormat format) {
+        setShowTimestamps(format != TimestampFormat::None);
+    });
+    connect(settings, &SettingsManager::settingsChanged, this, [this]() {
+        SettingsManager* s = SettingsManager::instance();
+        setShowBadges(s->showBadges());
+        setMessageLimit(s->messageHistoryLimit());
+    });
 }
 
 ChatPaintView::~ChatPaintView()
@@ -90,7 +107,7 @@ void ChatPaintView::processPendingMessages()
     // Process all pending messages in one batch
     for (const ChatMessage& message : m_pendingMessages) {
         auto* layout = new MessageLayout(message);
-        layout->layout(contentWidth, m_emoteSize, m_showTimestamps, m_showBadges);
+        layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
 
         m_messages.append(layout);
         m_messageMap.insert(message.id(), layout);
@@ -183,7 +200,7 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
     int contentWidth = width() - m_scrollBar->width();
     for (const ChatMessage& message : messages) {
         auto* layout = new MessageLayout(message);
-        layout->layout(contentWidth, m_emoteSize, m_showTimestamps, m_showBadges);
+        layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
 
         m_messages.append(layout);
         m_messageMap.insert(message.id(), layout);
@@ -227,6 +244,14 @@ void ChatPaintView::setEmoteSize(int size)
 {
     if (m_emoteSize != size) {
         m_emoteSize = size;
+        relayoutAllMessages();
+    }
+}
+
+void ChatPaintView::setFontSize(int size)
+{
+    if (m_fontSize != size) {
+        m_fontSize = size;
         relayoutAllMessages();
     }
 }
@@ -700,7 +725,8 @@ void ChatPaintView::relayoutAllMessages()
     m_totalHeight = 0;
 
     for (MessageLayout* layout : m_messages) {
-        layout->relayoutIfNeeded(contentWidth);
+        // Force relayout with current settings
+        layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
         m_totalHeight += layout->height();
     }
 

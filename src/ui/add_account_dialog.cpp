@@ -128,10 +128,6 @@ void AddAccountDialog::setupPlatformPage()
     connect(m_kickButton, &QPushButton::clicked, this, [this]() { onPlatformSelected(PlatformType::Kick); });
     layout->addWidget(m_kickButton);
 
-    m_youtubeButton = createPlatformButton("YouTube", "Chat in YouTube live streams", "#ff0000", "Y");
-    connect(m_youtubeButton, &QPushButton::clicked, this, [this]() { onPlatformSelected(PlatformType::YouTube); });
-    layout->addWidget(m_youtubeButton);
-
     layout->addStretch();
 }
 
@@ -231,11 +227,8 @@ void AddAccountDialog::onPlatformSelected(PlatformType platform)
             color = "#53fc18";
             description = "Stream Chat will request permission to access your Kick account for chat.";
             break;
-        case PlatformType::YouTube:
-            platformName = "YouTube";
-            color = "#ff0000";
-            description = "Stream Chat will request permission to read and post live chat messages.";
-            break;
+        default:
+            return;
     }
 
     m_platformIcon->setStyleSheet(QString(

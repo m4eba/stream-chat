@@ -25,20 +25,21 @@ void MessageLayout::clearElements()
 QFont MessageLayout::getFont(bool bold) const
 {
     QFont font = QApplication::font();
-    font.setPointSize(10);
+    font.setPointSize(m_fontSize);
     if (bold) {
         font.setWeight(QFont::DemiBold);
     }
     return font;
 }
 
-void MessageLayout::layout(int width, int emoteSize, bool showTimestamp, bool showBadges)
+void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTimestamp, bool showBadges)
 {
     clearElements();
 
     // Ensure minimum width to prevent infinite loops
     m_layoutWidth = qMax(width, 100);
     m_emoteSize = emoteSize;
+    m_fontSize = fontSize;
     m_showTimestamp = showTimestamp;
     m_showBadges = showBadges;
 
@@ -77,7 +78,7 @@ void MessageLayout::layout(int width, int emoteSize, bool showTimestamp, bool sh
 void MessageLayout::relayoutIfNeeded(int width)
 {
     if (width != m_layoutWidth) {
-        layout(width, m_emoteSize, m_showTimestamp, m_showBadges);
+        layout(width, m_emoteSize, m_fontSize, m_showTimestamp, m_showBadges);
     }
 }
 
@@ -489,6 +490,6 @@ void MessageLayout::setDeleted(bool deleted)
     if (m_isDeleted != deleted) {
         m_isDeleted = deleted;
         // Re-layout to update text colors
-        layout(m_layoutWidth, m_emoteSize, m_showTimestamp, m_showBadges);
+        layout(m_layoutWidth, m_emoteSize, m_fontSize, m_showTimestamp, m_showBadges);
     }
 }

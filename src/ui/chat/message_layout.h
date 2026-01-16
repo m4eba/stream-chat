@@ -22,7 +22,7 @@ public:
     MessageLayout& operator=(const MessageLayout&) = delete;
 
     // Calculate layout for given width
-    void layout(int width, int emoteSize, bool showTimestamp, bool showBadges);
+    void layout(int width, int emoteSize, int fontSize, bool showTimestamp, bool showBadges);
 
     // Re-layout if width changed
     void relayoutIfNeeded(int width);
@@ -93,6 +93,7 @@ private:
     int m_layoutWidth = 0;
     int m_height = 0;
     int m_emoteSize = 28;
+    int m_fontSize = 10;
     bool m_showTimestamp = true;
     bool m_showBadges = true;
     bool m_isDeleted = false;
