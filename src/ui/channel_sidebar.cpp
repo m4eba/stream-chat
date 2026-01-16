@@ -879,6 +879,7 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     });
     m_playerButton->setFocusPolicy(Qt::NoFocus);  // Don't take focus from main app
     m_playerButton->setAttribute(Qt::WA_TransparentForMouseEvents, false);  // Ensure it receives mouse events
+    m_playerButton->setVisible(false);  // Only show when stream is live
     layout->addWidget(m_playerButton);
 
     qCDebug(lcUI) << "[Player] Created play button for channel:" << channel.name() << "tab:" << tabIndex;
@@ -972,9 +973,10 @@ void ChannelTileWidget::updateDisplay()
 {
     m_nameLabel->setText(m_channel.displayName());
 
-    // Update live indicator - only visible when live
+    // Update live indicator and player button - only visible when live
     if (m_isLive) {
         m_liveIndicator->setVisible(true);
+        m_playerButton->setVisible(true);
         // Format viewer count
         QString viewerText;
         if (m_viewerCount >= 1000000) {
@@ -988,6 +990,7 @@ void ChannelTileWidget::updateDisplay()
         m_statusLabel->setStyleSheet("color: #ef4444; font-size: 11px;");
     } else {
         m_liveIndicator->setVisible(false);
+        m_playerButton->setVisible(false);
         m_statusLabel->setText("Offline");
         m_statusLabel->setStyleSheet("color: #71717a; font-size: 11px;");
     }
