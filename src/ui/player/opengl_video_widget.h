@@ -32,13 +32,16 @@ private:
     QVideoSink* m_videoSink;
 
     // Shaders
-    QOpenGLShaderProgram* m_yuvShader = nullptr;
+    QOpenGLShaderProgram* m_yuv420pShader = nullptr;
+    QOpenGLShaderProgram* m_nv12Shader = nullptr;
 
-    // Textures for YUV420P (3 planes: Y, U, V)
-    GLuint m_textureY = 0;
-    GLuint m_textureU = 0;
-    GLuint m_textureV = 0;
+    // Textures for YUV planes
+    GLuint m_textureY = 0;   // Y plane (both formats)
+    GLuint m_textureU = 0;   // U plane (YUV420P only)
+    GLuint m_textureV = 0;   // V plane (YUV420P only)
+    GLuint m_textureUV = 0;  // UV interleaved plane (NV12 only)
     QSize m_textureSize;
+    bool m_isNV12 = false;
 
     // Frame handling
     QVideoFrame m_pendingFrame;
