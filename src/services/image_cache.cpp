@@ -194,14 +194,13 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
             return pixmap;
         }
 
-        // Check if we have a cached animation for this URL
-        if (m_movieCache.contains(key)) {
-            QMovie* movie = m_movieCache.value(key);
-            // Emit signal asynchronously to avoid issues with callers not expecting it
-            QMetaObject::invokeMethod(this, [this, url, movie]() {
-                emit animationLoaded(url, movie);
+        // Check if we have cached animation data for this URL
+        if (m_animationCache.contains(key)) {
+            // Emit signal asynchronously so caller can fetch their own QMovie
+            QMetaObject::invokeMethod(this, [this, url]() {
+                emit animationLoaded(url, nullptr);
             }, Qt::QueuedConnection);
-            return QPixmap();  // Signal will provide the animation
+            return QPixmap();  // Signal will notify that animation is ready
         }
 
         if (m_loading.contains(key)) {
@@ -216,7 +215,6 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
     if (!diskData.isEmpty()) {
         // Auto-detect animated GIF and redirect to animation handling
         if (isAnimatedImage(diskData)) {
-            QMovie* movie = nullptr;
             {
                 QMutexLocker locker(&m_mutex);
                 m_loading.remove(key);
@@ -227,20 +225,11 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
                     }
                 }
                 m_animationCache.insert(key, diskData);
-
-                // Create and cache the QMovie
-                QBuffer* buffer = new QBuffer(this);
-                buffer->setData(diskData);
-                buffer->open(QIODevice::ReadOnly);
-                movie = new QMovie(buffer, QByteArray(), this);
-                buffer->setParent(movie);
-
-                m_movieCache.insert(key, movie);
             }
             qCDebug(lcImage) << "[ImageCache] Auto-detected animated image, treating as animation:" << url.toString().left(60);
 
-            emit animationLoaded(url, movie);
-            return QPixmap();  // Signal will provide the animation
+            emit animationLoaded(url, nullptr);
+            return QPixmap();  // Signal notifies animation data is ready
         }
 
         QPixmap pixmap;
@@ -324,29 +313,19 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
 
 QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
 {
-    Q_UNUSED(parent);  // We manage QMovie lifetime ourselves now
     QString key = cacheKey(url);
 
     {
         QMutexLocker locker(&m_mutex);
 
-        // Return cached QMovie if we have one
-        if (m_movieCache.contains(key)) {
-            return m_movieCache.value(key);
-        }
-
-        // Create QMovie from cached raw data
+        // Create a new QMovie from cached raw data (each caller gets their own)
         if (m_animationCache.contains(key)) {
             QByteArray data = m_animationCache.value(key);
-            QBuffer* buffer = new QBuffer(this);
+            QBuffer* buffer = new QBuffer(parent);
             buffer->setData(data);
             buffer->open(QIODevice::ReadOnly);
-            QMovie* movie = new QMovie(buffer, QByteArray(), this);
-            buffer->setParent(movie);
-
-            // Don't evict - QMovie objects may be referenced by widgets
-            // They'll be cleaned up when clear() is called
-            m_movieCache.insert(key, movie);
+            QMovie* movie = new QMovie(buffer, QByteArray(), parent);
+            buffer->setParent(movie);  // Buffer will be deleted with movie
             return movie;
         }
 
@@ -360,7 +339,6 @@ QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
     // Check disk cache first
     QByteArray diskData = loadFromDiskCache(url);
     if (!diskData.isEmpty()) {
-        QMovie* movie = nullptr;
         {
             QMutexLocker locker(&m_mutex);
             m_loading.remove(key);
@@ -371,19 +349,10 @@ QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
                 }
             }
             m_animationCache.insert(key, diskData);
-
-            // Create and cache the QMovie
-            QBuffer* buffer = new QBuffer(this);
-            buffer->setData(diskData);
-            buffer->open(QIODevice::ReadOnly);
-            movie = new QMovie(buffer, QByteArray(), this);
-            buffer->setParent(movie);
-
-            m_movieCache.insert(key, movie);
         }
 
-        emit animationLoaded(url, movie);
-        return nullptr;  // Signal will provide the movie
+        emit animationLoaded(url, nullptr);  // Signal notifies that data is ready
+        return nullptr;
     }
 
     loadImage(url, true);
@@ -404,7 +373,12 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
         }
 
         if (result != CURLE_OK) {
-            qWarning() << "ImageCache: Failed to load" << url.toString().left(80) << curl_easy_strerror(result);
+            qCWarning(lcImage) << "ImageCache: Failed to load" << url.toString() << curl_easy_strerror(result);
+            return;
+        }
+
+        if (response.empty()) {
+            qCWarning(lcImage) << "ImageCache: Empty response for" << url.toString();
             return;
         }
 
@@ -421,8 +395,7 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
             if (!isAnimated) {
                 qCDebug(lcImage) << "[ImageCache] Auto-detected animated image from network:" << url.toString().left(60);
             }
-            // Store raw data and create cached QMovie
-            QMovie* movie = nullptr;
+            // Store raw data only - callers create their own QMovie instances
             {
                 QMutexLocker locker(&m_mutex);
                 if (m_animationCache.size() >= MAX_CACHE_SIZE) {
@@ -432,18 +405,9 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
                     }
                 }
                 m_animationCache.insert(key, data);
-
-                // Create and cache the QMovie
-                QBuffer* buffer = new QBuffer(this);
-                buffer->setData(data);
-                buffer->open(QIODevice::ReadOnly);
-                movie = new QMovie(buffer, QByteArray(), this);
-                buffer->setParent(movie);
-
-                m_movieCache.insert(key, movie);
             }
 
-            emit animationLoaded(url, movie);
+            emit animationLoaded(url, nullptr);  // Signal that animation data is ready
         } else {
             // Load as static pixmap
             QPixmap pixmap;
@@ -532,10 +496,6 @@ void ImageCache::clear()
     QMutexLocker locker(&m_mutex);
     m_cache.clear();
     m_animationCache.clear();
-
-    // Delete all QMovie objects
-    qDeleteAll(m_movieCache);
-    m_movieCache.clear();
 }
 
 void ImageCache::clearExpired()
@@ -552,7 +512,7 @@ void ImageCache::clearExpired()
         }
     }
 
-    // Clear animation raw data if too large (but keep QMovie objects - they may be in use)
+    // Clear animation raw data if too large
     if (m_animationCache.size() > MAX_CACHE_SIZE * 0.75) {
         int toRemove = m_animationCache.size() / 4;
         auto it = m_animationCache.begin();
@@ -561,7 +521,4 @@ void ImageCache::clearExpired()
             toRemove--;
         }
     }
-
-    // Don't evict from movieCache here - QMovie objects may still be referenced by widgets
-    // They get cleaned up when clear() is called (e.g., when closing a chat tab)
 }

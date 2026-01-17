@@ -48,11 +48,9 @@ private:
     mutable QMutex m_mutex;
     QHash<QString, QPixmap> m_cache;
     QHash<QString, QByteArray> m_animationCache;  // Raw data for animations
-    QHash<QString, QMovie*> m_movieCache;         // Actual QMovie instances (shared)
     QSet<QString> m_loading;
 
     static const int MAX_CACHE_SIZE = 1000;
-    static const int MAX_MOVIE_CACHE_SIZE = 100;  // Limit active QMovie objects
 };
 
 #endif // IMAGE_CACHE_H

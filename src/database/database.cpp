@@ -190,6 +190,45 @@ bool Database::createTables()
         return false;
     }
 
+    // Emote usage tracking table (per channel + account)
+    if (!query.exec(R"(
+        CREATE TABLE IF NOT EXISTS emote_usage (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            emote_code TEXT NOT NULL,
+            emote_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            channel_id TEXT NOT NULL,
+            account_id INTEGER NOT NULL DEFAULT 0,
+            use_count INTEGER DEFAULT 1,
+            last_used_at INTEGER,
+            UNIQUE(emote_code, provider, channel_id, account_id)
+        )
+    )")) {
+        qCritical() << "Failed to create emote_usage table:" << query.lastError().text();
+        return false;
+    }
+
+    // Emote favorites table (global)
+    if (!query.exec(R"(
+        CREATE TABLE IF NOT EXISTS emote_favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            emote_code TEXT NOT NULL,
+            emote_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            sort_order INTEGER DEFAULT 0,
+            created_at INTEGER,
+            UNIQUE(emote_code, provider)
+        )
+    )")) {
+        qCritical() << "Failed to create emote_favorites table:" << query.lastError().text();
+        return false;
+    }
+
+    // Create indexes for emote usage lookups
+    query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_channel_account ON emote_usage(channel_id, account_id)");
+    query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_count ON emote_usage(use_count DESC)");
+    query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_recent ON emote_usage(last_used_at DESC)");
+
     return true;
 }
 
@@ -285,6 +324,92 @@ bool Database::migrate()
 
         m_db.commit();
         qInfo() << "Migration to version 2 complete";
+    }
+
+    // Migration to version 3: Add emote_usage and emote_favorites tables
+    if (currentVersion < 3) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 3";
+
+        // Drop old emote_usage table if it exists (it may have wrong schema)
+        query.exec("DROP TABLE IF EXISTS emote_usage");
+        query.exec("DROP INDEX IF EXISTS idx_emote_usage_channel");
+
+        // emote_usage table (per channel + account)
+        if (!query.exec(R"(
+            CREATE TABLE emote_usage (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emote_code TEXT NOT NULL,
+                emote_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                account_id INTEGER NOT NULL DEFAULT 0,
+                use_count INTEGER DEFAULT 1,
+                last_used_at INTEGER,
+                UNIQUE(emote_code, provider, channel_id, account_id)
+            )
+        )")) {
+            qCritical() << "Migration v3: Failed to create emote_usage table:" << query.lastError().text();
+            return false;
+        }
+
+        // emote_favorites table
+        if (!query.exec(R"(
+            CREATE TABLE IF NOT EXISTS emote_favorites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emote_code TEXT NOT NULL,
+                emote_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                sort_order INTEGER DEFAULT 0,
+                created_at INTEGER,
+                UNIQUE(emote_code, provider)
+            )
+        )")) {
+            qCritical() << "Migration v3: Failed to create emote_favorites table:" << query.lastError().text();
+            return false;
+        }
+
+        // Create indexes
+        query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_channel_account ON emote_usage(channel_id, account_id)");
+        query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_count ON emote_usage(use_count DESC)");
+        query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_recent ON emote_usage(last_used_at DESC)");
+
+        qInfo() << "Migration to version 3 complete";
+    }
+
+    // Migration to version 4: Fix emote_usage table to include account_id
+    if (currentVersion < 4) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 4";
+
+        // Drop and recreate emote_usage table with correct schema
+        query.exec("DROP TABLE IF EXISTS emote_usage");
+        query.exec("DROP INDEX IF EXISTS idx_emote_usage_channel");
+        query.exec("DROP INDEX IF EXISTS idx_emote_usage_channel_account");
+        query.exec("DROP INDEX IF EXISTS idx_emote_usage_count");
+        query.exec("DROP INDEX IF EXISTS idx_emote_usage_recent");
+
+        if (!query.exec(R"(
+            CREATE TABLE emote_usage (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                emote_code TEXT NOT NULL,
+                emote_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                account_id INTEGER NOT NULL DEFAULT 0,
+                use_count INTEGER DEFAULT 1,
+                last_used_at INTEGER,
+                UNIQUE(emote_code, provider, channel_id, account_id)
+            )
+        )")) {
+            qCritical() << "Migration v4: Failed to create emote_usage table:" << query.lastError().text();
+            return false;
+        }
+
+        // Create indexes
+        query.exec("CREATE INDEX idx_emote_usage_channel_account ON emote_usage(channel_id, account_id)");
+        query.exec("CREATE INDEX idx_emote_usage_count ON emote_usage(use_count DESC)");
+        query.exec("CREATE INDEX idx_emote_usage_recent ON emote_usage(last_used_at DESC)");
+
+        qInfo() << "Migration to version 4 complete";
     }
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {

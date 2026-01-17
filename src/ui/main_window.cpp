@@ -537,8 +537,13 @@ void MainWindow::createChatWidget(int index)
     ChatTabManager* manager = ChatTabManager::instance();
     const ChatTab* tab = manager->tab(index);
     if (tab) {
-        // Set channel name for badge lookups
+        // Set channel info for badge lookups and emote picker
+        // Use channel name for Kick since emote API needs slug
+        QString emoteChannelId = (tab->channel.platform() == PlatformType::Kick) ? tab->channel.name() : tab->channel.id();
         widget->setChannelName(tab->channel.name());
+        widget->setChannelId(emoteChannelId);
+        widget->setAccountId(tab->accountId);
+        widget->setPlatform(tab->channel.platform());
 
         // Hide input for anonymous (not logged in) channels
         widget->setAnonymous(tab->accountId == 0);

@@ -80,6 +80,7 @@ set(SOURCES
     src/database/channel_dao.cpp
     src/database/message_dao.cpp
     src/database/emote_dao.cpp
+    src/database/emote_usage_dao.cpp
 
     # Providers
     src/providers/chat_provider.cpp
@@ -98,6 +99,8 @@ set(SOURCES
     src/emotes/betterttv_provider.cpp
     src/emotes/seventv_provider.cpp
     src/emotes/ffz_provider.cpp
+    src/emotes/twitch_emote_provider.cpp
+    src/emotes/kick_emote_provider.cpp
     src/emotes/twemoji.cpp
 
     # Services
@@ -122,6 +125,8 @@ set(SOURCES
     src/ui/settings_dialog.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_widget.cpp
+    src/ui/emote_picker.cpp
+    src/ui/emote_grid_widget.cpp
     src/ui/badge_widget.cpp
     src/ui/user_badge_widget.cpp
 
@@ -155,6 +160,7 @@ set(HEADERS
     src/database/channel_dao.h
     src/database/message_dao.h
     src/database/emote_dao.h
+    src/database/emote_usage_dao.h
 
     # Providers
     src/providers/chat_provider.h
@@ -173,6 +179,7 @@ set(HEADERS
     src/emotes/betterttv_provider.h
     src/emotes/seventv_provider.h
     src/emotes/ffz_provider.h
+    src/emotes/twitch_emote_provider.h
     src/emotes/twemoji.h
 
     # Services
@@ -197,6 +204,8 @@ set(HEADERS
     src/ui/settings_dialog.h
     src/ui/join_channel_dialog.h
     src/ui/emote_widget.h
+    src/ui/emote_picker.h
+    src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
     src/ui/user_badge_widget.h
 

@@ -60,7 +60,7 @@ public:
     void updateAccountColor(int accountId, const QColor& color);
 
     // Emote cache access
-    EmoteCache* emoteCache() { return m_emoteCache; }
+    EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
 signals:
     void tabOpened(int index);
@@ -97,7 +97,6 @@ private:
     int m_activeTabIndex = -1;
 
     ChannelDao* m_channelDao;
-    EmoteCache* m_emoteCache;
 };
 
 #endif // CHAT_TAB_MANAGER_H

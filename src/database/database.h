@@ -28,7 +28,7 @@ private:
 
     QSqlDatabase m_db;
     static Database* s_instance;
-    static const int CURRENT_SCHEMA_VERSION = 2;
+    static const int CURRENT_SCHEMA_VERSION = 4;
 };
 
 #endif // DATABASE_H

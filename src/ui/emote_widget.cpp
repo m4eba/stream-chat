@@ -38,17 +38,17 @@ void EmoteWidget::loadEmote()
     if (m_emote.isAnimated()) {
         // Try to get cached animation
         QMovie* movie = ImageCache::instance()->getAnimation(url, this);
-        if (movie) {
+        if (movie && movie->isValid()) {
             m_movie = movie;
-            // Scale to height while preserving aspect ratio
-            m_movie->setScaledSize(QSize());  // Reset first
-            if (m_movie->isValid()) {
-                QSize originalSize = m_movie->currentImage().size();
-                if (!originalSize.isEmpty()) {
-                    int scaledWidth = (originalSize.width() * m_height) / originalSize.height();
-                    m_movie->setScaledSize(QSize(scaledWidth, m_height));
-                    setFixedWidth(scaledWidth);
-                }
+            // Use frameRect to get size without decoding (safer)
+            QRect frameRect = m_movie->frameRect();
+            if (!frameRect.isEmpty()) {
+                int scaledWidth = (frameRect.width() * m_height) / frameRect.height();
+                m_movie->setScaledSize(QSize(scaledWidth, m_height));
+                setFixedWidth(scaledWidth);
+            } else {
+                // Fallback: assume square emote
+                setFixedWidth(m_height);
             }
             setMovie(m_movie);
             m_movie->start();
@@ -68,7 +68,7 @@ void EmoteWidget::loadEmote()
 void EmoteWidget::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
 {
     QUrl emoteUrl = m_emote.bestUrl(m_height);
-    if (url == emoteUrl && !m_emote.isAnimated()) {
+    if (url == emoteUrl && !m_movie) {
         // Scale to height while preserving aspect ratio
         QPixmap scaled = pixmap.scaledToHeight(m_height, Qt::SmoothTransformation);
         setPixmap(scaled);
@@ -78,25 +78,30 @@ void EmoteWidget::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
 
 void EmoteWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
 {
+    Q_UNUSED(movie);
     QUrl emoteUrl = m_emote.bestUrl(m_height);
-    if (url == emoteUrl && m_emote.isAnimated()) {
+    if (url == emoteUrl) {
         // Get our own copy of the animation from cache
         if (m_movie) {
             m_movie->stop();
             delete m_movie;
+            m_movie = nullptr;
         }
 
         m_movie = ImageCache::instance()->getAnimation(url, this);
-        if (m_movie) {
-            // Need to start movie first to get frame size
-            m_movie->start();
-            QSize originalSize = m_movie->currentImage().size();
-            if (!originalSize.isEmpty()) {
-                int scaledWidth = (originalSize.width() * m_height) / originalSize.height();
+        if (m_movie && m_movie->isValid()) {
+            // Use frameRect to get size without decoding (safer)
+            QRect frameRect = m_movie->frameRect();
+            if (!frameRect.isEmpty()) {
+                int scaledWidth = (frameRect.width() * m_height) / frameRect.height();
                 m_movie->setScaledSize(QSize(scaledWidth, m_height));
                 setFixedWidth(scaledWidth);
+            } else {
+                // Fallback: assume square emote
+                setFixedWidth(m_height);
             }
             setMovie(m_movie);
+            m_movie->start();
         }
     }
 }

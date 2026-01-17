@@ -21,16 +21,15 @@ ChatTabManager* ChatTabManager::instance()
 ChatTabManager::ChatTabManager(QObject* parent)
     : QObject(parent)
     , m_channelDao(new ChannelDao(this))
-    , m_emoteCache(new EmoteCache(this))
 {
     // Connect to emote cache signals to re-parse messages when emotes load
-    connect(m_emoteCache, &EmoteCache::globalEmotesLoaded,
+    connect(EmoteCache::instance(), &EmoteCache::globalEmotesLoaded,
             this, &ChatTabManager::onGlobalEmotesLoaded);
-    connect(m_emoteCache, &EmoteCache::channelEmotesLoaded,
+    connect(EmoteCache::instance(), &EmoteCache::channelEmotesLoaded,
             this, &ChatTabManager::onChannelEmotesLoaded);
 
     // Load global emotes
-    m_emoteCache->loadGlobalEmotes();
+    EmoteCache::instance()->loadGlobalEmotes();
 
     // Load saved open tabs
     loadOpenTabs();
@@ -81,8 +80,9 @@ void ChatTabManager::loadOpenTabs()
 
         m_tabs.append(tab);
 
-        // Load channel emotes
-        m_emoteCache->loadChannelEmotes(record.channelId);
+        // Load channel emotes (use name for Kick since emote API needs slug)
+        QString emoteChannelId = (record.platform == PlatformType::Kick) ? record.name : record.channelId;
+        EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
     }
 
     if (!m_tabs.isEmpty()) {
@@ -167,8 +167,9 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     m_tabs.append(tab);
     int index = m_tabs.size() - 1;
 
-    // Load channel emotes
-    m_emoteCache->loadChannelEmotes(channelId);
+    // Load channel emotes (use name for Kick since emote API needs slug)
+    QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
 
     emit tabOpened(index);
     setActiveTabIndex(index);
@@ -193,8 +194,9 @@ void ChatTabManager::closeTab(int index)
     // Update database
     m_channelDao->setChannelOpen(tab.dbId, false);
 
-    // Unload channel emotes
-    m_emoteCache->unloadChannelEmotes(tab.channel.id());
+    // Unload channel emotes (use name for Kick since emote API needs slug)
+    QString emoteChannelId = (tab.channel.platform() == PlatformType::Kick) ? tab.channel.name() : tab.channel.id();
+    EmoteCache::instance()->unloadChannelEmotes(emoteChannelId);
 
     m_tabs.removeAt(index);
     emit tabClosed(index);
@@ -626,7 +628,7 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                 }
 
                 // Check for third-party emote
-                Emote emote = m_emoteCache->findEmote(word, channelId);
+                Emote emote = EmoteCache::instance()->findEmote(word, channelId);
                 if (emote.isValid()) {
                     if (!pendingText.isEmpty()) {
                         newFragments.push_back(MessageFragment::createText(pendingText));

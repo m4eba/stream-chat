@@ -4,11 +4,23 @@
 #include <algorithm>
 #include <QDateTime>
 
+EmoteCache* EmoteCache::s_instance = nullptr;
+
+EmoteCache* EmoteCache::instance()
+{
+    if (!s_instance) {
+        s_instance = new EmoteCache();
+    }
+    return s_instance;
+}
+
 EmoteCache::EmoteCache(QObject* parent)
     : QObject(parent)
     , m_bttvProvider(new BetterTTVProvider(this))
     , m_7tvProvider(new SevenTVProvider(this))
     , m_ffzProvider(new FFZProvider(this))
+    , m_twitchProvider(new TwitchEmoteProvider(this))
+    , m_kickProvider(new KickEmoteProvider(this))
 {
     // Connect BTTV signals
     connect(m_bttvProvider, &BetterTTVProvider::globalEmotesLoaded,
@@ -31,6 +43,18 @@ EmoteCache::EmoteCache(QObject* parent)
             this, &EmoteCache::onGlobalEmotesLoaded);
     connect(m_ffzProvider, &FFZProvider::channelEmotesLoaded,
             this, &EmoteCache::onChannelEmotesLoaded);
+
+    // Connect Twitch signals
+    connect(m_twitchProvider, &TwitchEmoteProvider::globalEmotesLoaded,
+            this, &EmoteCache::onGlobalEmotesLoaded);
+    connect(m_twitchProvider, &TwitchEmoteProvider::channelEmotesLoaded,
+            this, &EmoteCache::onChannelEmotesLoaded);
+
+    // Connect Kick signals
+    connect(m_kickProvider, &KickEmoteProvider::globalEmotesLoaded,
+            this, &EmoteCache::onGlobalEmotesLoaded);
+    connect(m_kickProvider, &KickEmoteProvider::channelEmotesLoaded,
+            this, &EmoteCache::onChannelEmotesLoaded);
 }
 
 void EmoteCache::loadGlobalEmotes()
@@ -40,12 +64,14 @@ void EmoteCache::loadGlobalEmotes()
         return;
     }
 
-    qCDebug(lcEmotes) << "[EmoteCache] loadGlobalEmotes: starting fetch from BTTV, 7TV, FFZ";
-    m_globalLoadPending = 3; // BTTV, 7TV, FFZ
+    qCDebug(lcEmotes) << "[EmoteCache] loadGlobalEmotes: starting fetch from BTTV, 7TV, FFZ, Twitch, Kick";
+    m_globalLoadPending = 5; // BTTV, 7TV, FFZ, Twitch, Kick
 
     m_bttvProvider->fetchGlobalEmotes();
     m_7tvProvider->fetchGlobalEmotes();
     m_ffzProvider->fetchGlobalEmotes();
+    m_twitchProvider->fetchGlobalEmotes();
+    m_kickProvider->fetchGlobalEmotes();
 }
 
 void EmoteCache::loadChannelEmotes(const QString& channelId)
@@ -56,11 +82,13 @@ void EmoteCache::loadChannelEmotes(const QString& channelId)
     }
 
     qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId;
-    m_channelLoadPending[channelId] = 3; // BTTV, 7TV, FFZ
+    m_channelLoadPending[channelId] = 5; // BTTV, 7TV, FFZ, Twitch, Kick
 
     m_bttvProvider->fetchChannelEmotes(channelId);
     m_7tvProvider->fetchChannelEmotes(channelId);
     m_ffzProvider->fetchChannelEmotes(channelId);
+    m_twitchProvider->fetchChannelEmotes(channelId);
+    m_kickProvider->fetchChannelEmotes(channelId);
 
     // Subscribe to 7TV real-time updates
     m_7tvProvider->subscribeToChannel(channelId);
@@ -125,6 +153,23 @@ QList<Emote> EmoteCache::getAllEmotes(const QString& channelId) const
     }
 
     return emotes;
+}
+
+QList<Emote> EmoteCache::getGlobalEmotes() const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_globalEmotes.values();
+}
+
+QList<Emote> EmoteCache::getChannelEmotes(const QString& channelId) const
+{
+    QMutexLocker locker(&m_mutex);
+
+    if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
+        return m_channelEmotes[channelId].values();
+    }
+
+    return QList<Emote>();
 }
 
 QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& channelId, int limit) const

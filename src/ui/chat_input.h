@@ -6,6 +6,9 @@
 #include <QPushButton>
 #include <QHBoxLayout>
 #include <QLabel>
+#include "core/models/platform_type.h"
+
+class EmotePicker;
 
 class ChatInput : public QWidget {
     Q_OBJECT
@@ -17,6 +20,9 @@ public:
     void setAnonymous(bool anonymous);
     void setReplyTo(const QString& messageId, const QString& username);
     void clearReply();
+    void setChannelId(const QString& channelId);
+    void setAccountId(int accountId);
+    void setPlatform(PlatformType platform);
 
     QString text() const;
     void clear();
@@ -30,15 +36,22 @@ signals:
 private slots:
     void onSendClicked();
     void onReturnPressed();
+    void onEmoteButtonClicked();
+    void onEmoteSelected(const QString& emoteCode);
 
 private:
+    void trackEmoteUsage(const QString& message);
     QHBoxLayout* m_layout;
     QLineEdit* m_input;
+    QPushButton* m_emoteButton;
     QPushButton* m_sendButton;
     QWidget* m_replyWidget;
     QLabel* m_replyLabel;
     QPushButton* m_cancelReplyButton;
 
+    EmotePicker* m_emotePicker;
+    QString m_channelId;
+    int m_accountId = 0;
     QString m_replyToId;
     QString m_replyToUsername;
 };

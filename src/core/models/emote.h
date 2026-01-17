@@ -11,7 +11,8 @@ enum class EmoteProvider {
     SevenTV,
     FrankerFaceZ,
     Kick,
-    YouTube
+    YouTube,
+    Emoji
 };
 
 inline QString emoteProviderToString(EmoteProvider provider) {
@@ -22,6 +23,7 @@ inline QString emoteProviderToString(EmoteProvider provider) {
         case EmoteProvider::FrankerFaceZ: return "ffz";
         case EmoteProvider::Kick: return "kick";
         case EmoteProvider::YouTube: return "youtube";
+        case EmoteProvider::Emoji: return "emoji";
     }
     return "unknown";
 }
@@ -34,6 +36,7 @@ inline EmoteProvider emoteProviderFromString(const QString& str) {
     if (lower == "ffz" || lower == "frankerfacez") return EmoteProvider::FrankerFaceZ;
     if (lower == "kick") return EmoteProvider::Kick;
     if (lower == "youtube") return EmoteProvider::YouTube;
+    if (lower == "emoji") return EmoteProvider::Emoji;
     return EmoteProvider::Twitch;
 }
 

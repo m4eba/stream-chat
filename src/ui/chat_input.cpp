@@ -1,15 +1,22 @@
 #include "chat_input.h"
+#include "emote_picker.h"
+#include "emotes/emote_cache.h"
+#include "database/emote_usage_dao.h"
 #include <QLabel>
 #include <QVBoxLayout>
+#include <QRegularExpression>
+#include <QIcon>
 
 ChatInput::ChatInput(QWidget* parent)
     : QWidget(parent)
     , m_layout(new QHBoxLayout())
     , m_input(new QLineEdit(this))
+    , m_emoteButton(new QPushButton(this))
     , m_sendButton(new QPushButton("Chat", this))
     , m_replyWidget(new QWidget(this))
     , m_replyLabel(new QLabel(this))
     , m_cancelReplyButton(new QPushButton("×", this))
+    , m_emotePicker(new EmotePicker(this))
 {
     // Main layout
     QVBoxLayout* mainLayout = new QVBoxLayout(this);
@@ -110,7 +117,33 @@ ChatInput::ChatInput(QWidget* parent)
         "}"
     );
 
+    // Emote picker button
+    m_emoteButton->setIcon(QIcon(":/icons/smile.svg"));
+    m_emoteButton->setIconSize(QSize(24, 24));
+    m_emoteButton->setFixedSize(40, 40);
+    m_emoteButton->setCursor(Qt::PointingHandCursor);
+    m_emoteButton->setToolTip("Emotes");
+    m_emoteButton->setStyleSheet(R"(
+        QPushButton {
+            background-color: transparent;
+            border: 2px solid transparent;
+            border-radius: 6px;
+        }
+        QPushButton:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-color: #3d3d3d;
+        }
+        QPushButton:pressed {
+            background-color: rgba(145, 71, 255, 0.2);
+            border-color: #9147ff;
+        }
+        QPushButton:disabled {
+            opacity: 0.5;
+        }
+    )");
+
     m_layout->addWidget(m_input, 1);
+    m_layout->addWidget(m_emoteButton);
     m_layout->addWidget(m_sendButton);
 
     QWidget* inputRow = new QWidget(this);
@@ -122,11 +155,18 @@ ChatInput::ChatInput(QWidget* parent)
     // Connections
     connect(m_sendButton, &QPushButton::clicked, this, &ChatInput::onSendClicked);
     connect(m_input, &QLineEdit::returnPressed, this, &ChatInput::onReturnPressed);
+    connect(m_emoteButton, &QPushButton::clicked, this, &ChatInput::onEmoteButtonClicked);
+    connect(m_emotePicker, &EmotePicker::emoteSelected, this, &ChatInput::onEmoteSelected);
+    connect(m_emotePicker, &EmotePicker::emoteDoubleClicked, this, [this](const QString& code) {
+        onEmoteSelected(code);
+        m_input->setFocus();
+    });
 }
 
 void ChatInput::setEnabled(bool enabled)
 {
     m_input->setEnabled(enabled);
+    m_emoteButton->setEnabled(enabled);
     m_sendButton->setEnabled(enabled);
 
     if (!enabled) {
@@ -139,6 +179,7 @@ void ChatInput::setEnabled(bool enabled)
 void ChatInput::setAnonymous(bool anonymous)
 {
     m_input->setEnabled(!anonymous);
+    m_emoteButton->setEnabled(!anonymous);
     m_sendButton->setEnabled(!anonymous);
 
     if (anonymous) {
@@ -146,6 +187,23 @@ void ChatInput::setAnonymous(bool anonymous)
     } else {
         m_input->setPlaceholderText("Send a message");
     }
+}
+
+void ChatInput::setChannelId(const QString& channelId)
+{
+    m_channelId = channelId;
+    m_emotePicker->setChannelId(channelId);
+}
+
+void ChatInput::setAccountId(int accountId)
+{
+    m_accountId = accountId;
+    m_emotePicker->setAccountId(accountId);
+}
+
+void ChatInput::setPlatform(PlatformType platform)
+{
+    m_emotePicker->setPlatform(platform);
 }
 
 void ChatInput::setReplyTo(const QString& messageId, const QString& username)
@@ -188,6 +246,9 @@ void ChatInput::onSendClicked()
         return;
     }
 
+    // Track emote usage before sending
+    trackEmoteUsage(message);
+
     if (!m_replyToId.isEmpty()) {
         emit replySubmitted(message, m_replyToId);
     } else {
@@ -197,7 +258,64 @@ void ChatInput::onSendClicked()
     clear();
 }
 
+void ChatInput::trackEmoteUsage(const QString& message)
+{
+    if (m_channelId.isEmpty() || m_accountId == 0) return;
+
+    static EmoteUsageDao* usageDao = new EmoteUsageDao(nullptr);
+
+    // Split message into words and check each for emotes
+    QStringList words = message.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+
+    for (const QString& word : words) {
+        Emote emote = EmoteCache::instance()->findEmote(word, m_channelId);
+        if (emote.isValid()) {
+            usageDao->recordUsage(emote.code(), emote.id(), emote.provider(), m_channelId, m_accountId);
+        }
+    }
+}
+
 void ChatInput::onReturnPressed()
 {
     onSendClicked();
+}
+
+void ChatInput::onEmoteButtonClicked()
+{
+    if (m_emotePicker->isVisible()) {
+        m_emotePicker->hide();
+        return;
+    }
+
+    // Position the picker above the emote button
+    QPoint buttonPos = m_emoteButton->mapToGlobal(QPoint(0, 0));
+    int pickerX = buttonPos.x() - m_emotePicker->width() + m_emoteButton->width();
+    int pickerY = buttonPos.y() - m_emotePicker->height() - 8;
+
+    // Ensure it stays on screen
+    if (pickerX < 0) pickerX = 0;
+    if (pickerY < 0) {
+        // Show below instead
+        pickerY = buttonPos.y() + m_emoteButton->height() + 8;
+    }
+
+    m_emotePicker->move(pickerX, pickerY);
+    m_emotePicker->show();
+}
+
+void ChatInput::onEmoteSelected(const QString& emoteCode)
+{
+    QString currentText = m_input->text();
+    int cursorPos = m_input->cursorPosition();
+
+    // Add space before if needed
+    QString prefix = "";
+    if (cursorPos > 0 && !currentText.isEmpty() && currentText[cursorPos - 1] != ' ') {
+        prefix = " ";
+    }
+
+    // Insert emote code with trailing space
+    QString insertion = prefix + emoteCode + " ";
+    m_input->insert(insertion);
+    m_input->setFocus();
 }

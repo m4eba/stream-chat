@@ -8,12 +8,14 @@
 #include "betterttv_provider.h"
 #include "seventv_provider.h"
 #include "ffz_provider.h"
+#include "twitch_emote_provider.h"
+#include "kick_emote_provider.h"
 
 class EmoteCache : public QObject {
     Q_OBJECT
 
 public:
-    explicit EmoteCache(QObject* parent = nullptr);
+    static EmoteCache* instance();
 
     // Load emotes for a channel
     void loadGlobalEmotes();
@@ -26,6 +28,8 @@ public:
 
     // Get all emotes for autocomplete
     QList<Emote> getAllEmotes(const QString& channelId = QString()) const;
+    QList<Emote> getGlobalEmotes() const;
+    QList<Emote> getChannelEmotes(const QString& channelId) const;
     QList<Emote> searchEmotes(const QString& query, const QString& channelId = QString(), int limit = 50) const;
 
     bool isLoaded() const { return m_globalLoaded; }
@@ -44,8 +48,11 @@ private slots:
     void on7TVEmoteRemoved(const QString& channelId, const QString& emoteId);
 
 private:
+    explicit EmoteCache(QObject* parent = nullptr);
     void addEmotes(const QList<Emote>& emotes, const QString& channelId = QString());
     void removeEmote(const QString& emoteId, const QString& channelId);
+
+    static EmoteCache* s_instance;
 
     // Global emotes (keyed by code)
     QHash<QString, Emote> m_globalEmotes;
@@ -57,6 +64,8 @@ private:
     BetterTTVProvider* m_bttvProvider;
     SevenTVProvider* m_7tvProvider;
     FFZProvider* m_ffzProvider;
+    TwitchEmoteProvider* m_twitchProvider;
+    KickEmoteProvider* m_kickProvider;
 
     // Loading state
     bool m_globalLoaded = false;

@@ -7,6 +7,7 @@
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
+#include "core/models/platform_type.h"
 #include "chat_input.h"
 
 class ChatPaintView;
@@ -21,6 +22,9 @@ public:
     void handleEvent(ChatEventPtr event);
     void setConnectionState(ConnectionState state);
     void setChannelName(const QString& channelName);
+    void setChannelId(const QString& channelId);
+    void setAccountId(int accountId);
+    void setPlatform(PlatformType platform);
     void refreshMessages(const QList<ChatMessage>& messages);
     void setAnonymous(bool anonymous);
 

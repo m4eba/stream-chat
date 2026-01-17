@@ -77,6 +77,21 @@ void ChatWidget::setChannelName(const QString& channelName)
     m_chatView->setChannelName(channelName);
 }
 
+void ChatWidget::setChannelId(const QString& channelId)
+{
+    m_chatInput->setChannelId(channelId);
+}
+
+void ChatWidget::setAccountId(int accountId)
+{
+    m_chatInput->setAccountId(accountId);
+}
+
+void ChatWidget::setPlatform(PlatformType platform)
+{
+    m_chatInput->setPlatform(platform);
+}
+
 void ChatWidget::refreshMessages(const QList<ChatMessage>& messages)
 {
     m_chatView->refreshMessages(messages);

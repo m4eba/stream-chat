@@ -434,6 +434,55 @@ async function getChannelBadgesById(broadcasterId, res) {
     res.json(badges);
 }
 
+// Get global emotes
+app.get('/twitch/emotes/global', async (req, res) => {
+    try {
+        const cacheKey = 'emotes_global';
+        let emotes = getCached(cacheKey);
+
+        if (!emotes) {
+            console.log('Cache miss for global emotes, fetching from Twitch...');
+            const data = await twitchApiGet('/chat/emotes/global');
+            emotes = data.data || [];
+            setCache(cacheKey, emotes);
+            console.log(`Cached ${emotes.length} global emotes`);
+        } else {
+            console.log(`Cache hit for global emotes (${emotes.length} emotes)`);
+        }
+
+        res.set('Cache-Control', 'public, max-age=3600');
+        res.json({ data: emotes });
+    } catch (e) {
+        console.error('Error fetching global emotes:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Get channel emotes by broadcaster ID
+app.get('/twitch/emotes/channel/:broadcasterId', async (req, res) => {
+    try {
+        const { broadcasterId } = req.params;
+        const cacheKey = `emotes_channel_${broadcasterId}`;
+        let emotes = getCached(cacheKey);
+
+        if (!emotes) {
+            console.log(`Cache miss for channel ${broadcasterId} emotes, fetching from Twitch...`);
+            const data = await twitchApiGet('/chat/emotes', { broadcaster_id: broadcasterId });
+            emotes = data.data || [];
+            setCache(cacheKey, emotes);
+            console.log(`Cached ${emotes.length} channel emotes for ${broadcasterId}`);
+        } else {
+            console.log(`Cache hit for channel ${broadcasterId} emotes (${emotes.length} emotes)`);
+        }
+
+        res.set('Cache-Control', 'public, max-age=3600');
+        res.json({ data: emotes });
+    } catch (e) {
+        console.error(`Error fetching channel emotes for ${req.params.broadcasterId}:`, e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // User lookup by username
 app.get('/twitch/users/:username', async (req, res) => {
     try {
@@ -940,6 +989,80 @@ app.get('/kick/streams', async (req, res) => {
         res.json({ streams: liveStreams });
     } catch (e) {
         console.error('Error fetching Kick streams:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Get Kick global emotes
+app.get('/kick/emotes/global', async (req, res) => {
+    try {
+        const cacheKey = 'kick_emotes_global';
+        let emotes = getCached(cacheKey);
+
+        if (!emotes) {
+            console.log('Cache miss for Kick global emotes, fetching...');
+            // Kick doesn't have a separate global emotes endpoint in their public API
+            // Global emotes are typically part of the emote-sets endpoint
+            try {
+                const data = await kickApiGet('/emote-sets');
+                emotes = [];
+                const sets = data.data || [];
+                for (const set of sets) {
+                    if (set.emotes) {
+                        emotes.push(...set.emotes);
+                    }
+                }
+            } catch (e) {
+                console.log('Kick emote-sets endpoint not available:', e.message);
+                emotes = [];
+            }
+            setCache(cacheKey, emotes);
+            console.log(`Cached ${emotes.length} Kick global emotes`);
+        } else {
+            console.log(`Cache hit for Kick global emotes (${emotes.length} emotes)`);
+        }
+
+        res.set('Cache-Control', 'public, max-age=3600');
+        res.json({ data: emotes });
+    } catch (e) {
+        console.error('Error fetching Kick global emotes:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Get Kick channel emotes by channel slug
+app.get('/kick/emotes/channel/:slug', async (req, res) => {
+    try {
+        const { slug } = req.params;
+        const cacheKey = `kick_emotes_channel_${slug}`;
+        let emotes = getCached(cacheKey);
+
+        if (!emotes) {
+            console.log(`Cache miss for Kick channel ${slug} emotes, fetching...`);
+            // Fetch channel info which includes emotes
+            const data = await kickApiGet('/channels', { slug: slug.toLowerCase() });
+            const channels = data.data || [];
+
+            emotes = [];
+            if (channels.length > 0) {
+                const channel = channels[0];
+                // Channel emotes might be under different keys depending on API version
+                if (channel.emotes) {
+                    emotes = channel.emotes;
+                } else if (channel.chatroom?.emotes) {
+                    emotes = channel.chatroom.emotes;
+                }
+            }
+            setCache(cacheKey, emotes);
+            console.log(`Cached ${emotes.length} Kick channel emotes for ${slug}`);
+        } else {
+            console.log(`Cache hit for Kick channel ${slug} emotes (${emotes.length} emotes)`);
+        }
+
+        res.set('Cache-Control', 'public, max-age=3600');
+        res.json({ data: emotes });
+    } catch (e) {
+        console.error(`Error fetching Kick channel emotes for ${req.params.slug}:`, e);
         res.status(500).json({ error: e.message });
     }
 });
