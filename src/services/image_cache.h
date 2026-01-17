@@ -9,6 +9,7 @@
 #include <QMovie>
 #include <QBuffer>
 #include <QDir>
+#include <QtConcurrent>
 
 class ImageCache : public QObject {
     Q_OBJECT

@@ -672,17 +672,27 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
 
 void ChatPaintView::onAnimationLoaded(const QUrl& url, QMovie* movie)
 {
-    // An animation was loaded - update all messages that use it
+    Q_UNUSED(movie);
+    // An animation was loaded - update all emotes that use it
     bool needsUpdate = false;
 
     for (MessageLayout* layout : m_messages) {
         for (MessageLayoutElement* element : layout->emoteElements()) {
             auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
             if (emote && emote->url() == url) {
+                // Skip if already has a movie
+                if (emote->movie()) {
+                    continue;
+                }
+
                 emote->setAnimated(true);
-                emote->setMovie(movie);
-                trackAnimation(movie);
-                needsUpdate = true;
+                // Get a movie instance from cache
+                QMovie* newMovie = ImageCache::instance()->getAnimation(url, this);
+                if (newMovie) {
+                    emote->setMovie(newMovie);
+                    trackAnimation(newMovie);
+                    needsUpdate = true;
+                }
             }
         }
     }
@@ -931,7 +941,7 @@ void ChatPaintView::updateAnimations()
                         newAnimations.insert(movie);
                     } else {
                         // Try to get animation from cache
-                        movie = ImageCache::instance()->getAnimation(emote->url(), nullptr);
+                        movie = ImageCache::instance()->getAnimation(emote->url(), this);
                         if (movie) {
                             emote->setMovie(movie);
                             newAnimations.insert(movie);

@@ -81,6 +81,11 @@ void EmoteWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
     Q_UNUSED(movie);
     QUrl emoteUrl = m_emote.bestUrl(m_height);
     if (url == emoteUrl) {
+        // Skip if we already have a valid running movie
+        if (m_movie && m_movie->isValid() && m_movie->state() == QMovie::Running) {
+            return;
+        }
+
         // Get our own copy of the animation from cache
         if (m_movie) {
             m_movie->stop();

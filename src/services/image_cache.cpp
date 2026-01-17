@@ -336,26 +336,36 @@ QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
         m_loading.insert(key);
     }
 
-    // Check disk cache first
-    QByteArray diskData = loadFromDiskCache(url);
-    if (!diskData.isEmpty()) {
-        {
-            QMutexLocker locker(&m_mutex);
-            m_loading.remove(key);
-            if (m_animationCache.size() >= MAX_CACHE_SIZE) {
-                auto it = m_animationCache.begin();
-                if (it != m_animationCache.end()) {
-                    m_animationCache.erase(it);
+    // Load from disk cache asynchronously to avoid blocking UI
+    QtConcurrent::run([this, url, key]() {
+        QByteArray diskData = loadFromDiskCache(url);
+
+        if (!diskData.isEmpty()) {
+            {
+                QMutexLocker locker(&m_mutex);
+                m_loading.remove(key);
+                if (m_animationCache.size() >= MAX_CACHE_SIZE) {
+                    auto it = m_animationCache.begin();
+                    if (it != m_animationCache.end()) {
+                        m_animationCache.erase(it);
+                    }
                 }
+                m_animationCache.insert(key, diskData);
             }
-            m_animationCache.insert(key, diskData);
+
+            // Emit on main thread
+            QMetaObject::invokeMethod(this, [this, url]() {
+                emit animationLoaded(url, nullptr);
+            }, Qt::QueuedConnection);
+            return;
         }
 
-        emit animationLoaded(url, nullptr);  // Signal notifies that data is ready
-        return nullptr;
-    }
+        // Not in disk cache, fetch from network
+        QMetaObject::invokeMethod(this, [this, url]() {
+            loadImage(url, true);
+        }, Qt::QueuedConnection);
+    });
 
-    loadImage(url, true);
     return nullptr;
 }
 
