@@ -1,12 +1,27 @@
 #include "chat_tab_manager.h"
+#include "chat_connection_manager.h"
 #include "account_manager.h"
 #include "core/logging.h"
 #include "settings_manager.h"
 #include "database/account_dao.h"
-#include "providers/twitch/twitch_chat_provider.h"
-#include "providers/kick/kick_chat_provider.h"
 #include "emotes/twemoji.h"
 #include <QRegularExpression>
+
+// ChatTab method implementations
+const QList<ChatMessage>& ChatTab::messages() const
+{
+    return ChatConnectionManager::instance()->messages(connectionKey);
+}
+
+const QSet<QString>& ChatTab::timedOutUsers() const
+{
+    static const QSet<QString> empty;
+    const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(connectionKey);
+    if (conn) {
+        return conn->timedOutUsers;
+    }
+    return empty;
+}
 
 ChatTabManager* ChatTabManager::s_instance = nullptr;
 
@@ -28,6 +43,18 @@ ChatTabManager::ChatTabManager(QObject* parent)
     connect(EmoteCache::instance(), &EmoteCache::channelEmotesLoaded,
             this, &ChatTabManager::onChannelEmotesLoaded);
 
+    // Connect to connection manager signals
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::messageReceived,
+            this, &ChatTabManager::onMessageReceived);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::eventReceived,
+            this, &ChatTabManager::onEventReceived);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::connectionStateChanged,
+            this, &ChatTabManager::onConnectionStateChanged);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::selfUserUpdated,
+            this, &ChatTabManager::onSelfUserUpdated);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelInfoUpdated,
+            this, &ChatTabManager::onChannelInfoUpdated);
+
     // Load global emotes
     EmoteCache::instance()->loadGlobalEmotes();
 
@@ -46,39 +73,22 @@ void ChatTabManager::loadOpenTabs()
         tab.channel = m_channelDao->toChannel(record);
         tab.accountId = record.accountId;
 
+        // Set up connection key
+        tab.connectionKey.platform = record.platform;
+        tab.connectionKey.channelId = record.channelId;
+        tab.connectionKey.accountId = record.accountId;
+
         // Load account color if account exists
         if (record.accountId > 0) {
             AccountRecord account = accountDao.getAccountById(record.accountId);
             tab.accountColor = account.color;
         }
 
-        // Create provider and connect
-        tab.provider = createProvider(record.platform);
-        if (tab.provider) {
-            // Use specific account's auth state if accountId is set
-            if (record.accountId > 0) {
-                AccountRecord account = accountDao.getAccountById(record.accountId);
-                tab.provider->setAuthState(accountDao.toAuthState(account));
-            } else {
-                tab.provider->setAuthState(AccountManager::instance()->getAuthState(record.platform));
-            }
-
-            connect(tab.provider, &ChatProvider::messageReceived,
-                    this, &ChatTabManager::onMessageReceived);
-            connect(tab.provider, &ChatProvider::eventReceived,
-                    this, &ChatTabManager::onEventReceived);
-            connect(tab.provider, &ChatProvider::connectionStateChanged,
-                    this, &ChatTabManager::onConnectionStateChanged);
-            connect(tab.provider, &ChatProvider::selfUserUpdated,
-                    this, &ChatTabManager::onSelfUserUpdated);
-            connect(tab.provider, &ChatProvider::channelInfoUpdated,
-                    this, &ChatTabManager::onChannelInfoUpdated);
-
-            // Connect to channel
-            tab.provider->connectToChannel(record.channelId, record.name);
-        }
-
         m_tabs.append(tab);
+        int tabIndex = m_tabs.size() - 1;
+
+        // Subscribe to connection (creates if needed)
+        ChatConnectionManager::instance()->subscribe(tabIndex, tab.connectionKey, record.name);
 
         // Load channel emotes (use name for Kick since emote API needs slug)
         QString emoteChannelId = (record.platform == PlatformType::Kick) ? record.name : record.channelId;
@@ -92,16 +102,8 @@ void ChatTabManager::loadOpenTabs()
 
 int ChatTabManager::openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId, const QUrl& profileImageUrl)
 {
-    // Check if tab already exists with the same channel AND account
-    // Allow opening same channel with different accounts
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].channel.id() == channelId &&
-            m_tabs[i].channel.platform() == platform &&
-            m_tabs[i].accountId == accountId) {
-            setActiveTabIndex(i);
-            return i;
-        }
-    }
+    // Note: We now allow multiple tabs with the same channel+account
+    // They will share the same underlying connection
 
     AccountDao accountDao;
 
@@ -133,39 +135,28 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     tab.channel = m_channelDao->toChannel(record);
     tab.accountId = accountId;
 
+    // Set up connection key
+    tab.connectionKey.platform = platform;
+    tab.connectionKey.channelId = channelId;
+    tab.connectionKey.accountId = accountId;
+
     // Load account color if account exists
     if (accountId > 0) {
         AccountRecord account = accountDao.getAccountById(accountId);
         tab.accountColor = account.color;
     }
 
-    // Create provider
-    tab.provider = createProvider(platform);
-    if (tab.provider) {
-        // Use specific account's auth state if accountId is set
-        if (accountId > 0) {
-            AccountRecord account = accountDao.getAccountById(accountId);
-            tab.provider->setAuthState(accountDao.toAuthState(account));
-        } else {
-            tab.provider->setAuthState(AccountManager::instance()->getAuthState(platform));
-        }
-
-        connect(tab.provider, &ChatProvider::messageReceived,
-                this, &ChatTabManager::onMessageReceived);
-        connect(tab.provider, &ChatProvider::eventReceived,
-                this, &ChatTabManager::onEventReceived);
-        connect(tab.provider, &ChatProvider::connectionStateChanged,
-                this, &ChatTabManager::onConnectionStateChanged);
-        connect(tab.provider, &ChatProvider::selfUserUpdated,
-                this, &ChatTabManager::onSelfUserUpdated);
-        connect(tab.provider, &ChatProvider::channelInfoUpdated,
-                this, &ChatTabManager::onChannelInfoUpdated);
-
-        tab.provider->connectToChannel(channelId, channelName);
-    }
-
     m_tabs.append(tab);
     int index = m_tabs.size() - 1;
+
+    // Subscribe to connection (creates if needed, or joins existing)
+    ChatConnectionManager::instance()->subscribe(index, tab.connectionKey, channelName);
+
+    // Get current connection state
+    const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(tab.connectionKey);
+    if (conn) {
+        m_tabs[index].connectionState = conn->state;
+    }
 
     // Load channel emotes (use name for Kick since emote API needs slug)
     QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
@@ -185,21 +176,37 @@ void ChatTabManager::closeTab(int index)
 
     ChatTab& tab = m_tabs[index];
 
-    // Disconnect and cleanup provider
-    if (tab.provider) {
-        tab.provider->disconnectFromChannel();
-        tab.provider->deleteLater();
-    }
+    // Unsubscribe from connection (will close connection if no subscribers left)
+    ChatConnectionManager::instance()->unsubscribe(index, tab.connectionKey);
 
     // Update database
     m_channelDao->setChannelOpen(tab.dbId, false);
 
-    // Unload channel emotes (use name for Kick since emote API needs slug)
-    QString emoteChannelId = (tab.channel.platform() == PlatformType::Kick) ? tab.channel.name() : tab.channel.id();
-    EmoteCache::instance()->unloadChannelEmotes(emoteChannelId);
+    // Check if any other tabs still use this channel's emotes
+    bool otherTabsUseChannel = false;
+    for (int i = 0; i < m_tabs.size(); ++i) {
+        if (i != index && m_tabs[i].channel.id() == tab.channel.id() &&
+            m_tabs[i].channel.platform() == tab.channel.platform()) {
+            otherTabsUseChannel = true;
+            break;
+        }
+    }
+
+    // Only unload emotes if no other tabs use this channel
+    if (!otherTabsUseChannel) {
+        QString emoteChannelId = (tab.channel.platform() == PlatformType::Kick) ? tab.channel.name() : tab.channel.id();
+        EmoteCache::instance()->unloadChannelEmotes(emoteChannelId);
+    }
 
     m_tabs.removeAt(index);
     emit tabClosed(index);
+
+    // Update subscriber IDs in connection manager for tabs that shifted
+    for (int i = index; i < m_tabs.size(); ++i) {
+        // Re-subscribe with new index (old subscription auto-cleaned on tab removal)
+        ChatConnectionManager::instance()->unsubscribe(i + 1, m_tabs[i].connectionKey);
+        ChatConnectionManager::instance()->subscribe(i, m_tabs[i].connectionKey, m_tabs[i].channel.name());
+    }
 
     // Update active index
     if (m_activeTabIndex >= m_tabs.size()) {
@@ -286,29 +293,34 @@ void ChatTabManager::refreshChannelInfo(int index)
 void ChatTabManager::sendMessage(int index, const QString& message)
 {
     ChatTab* t = tab(index);
-    if (t && t->provider) {
-        t->provider->sendMessage(message);
+    if (!t) return;
 
-        // Display sent message locally for Twitch (IRC doesn't echo back)
-        if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
-            AccountDao accountDao;
-            AccountRecord account = accountDao.getAccountById(t->accountId);
-            if (!account.userId.isEmpty()) {
-                ChatUser user;
-                if (t->hasCachedSelfUser) {
-                    user = t->cachedSelfUser;
-                } else {
-                    user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
-                    user.setColor(QColor("#9147ff"));
-                }
+    ChatConnectionManager::instance()->sendMessage(t->connectionKey, message);
 
-                QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-                ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
-                chatMsg.setTimestamp(QDateTime::currentDateTime());
-                parseMessageEmotes(chatMsg, t->channel.id());
+    // Display sent message locally for Twitch (IRC doesn't echo back)
+    if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
+        AccountDao accountDao;
+        AccountRecord account = accountDao.getAccountById(t->accountId);
+        if (!account.userId.isEmpty()) {
+            ChatUser user;
+            if (ChatConnectionManager::instance()->hasCachedSelfUser(t->connectionKey)) {
+                user = ChatConnectionManager::instance()->getCachedSelfUser(t->connectionKey);
+            } else {
+                user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
+                user.setColor(QColor("#9147ff"));
+            }
 
-                t->messages.append(chatMsg);
-                emit messageReceived(index, chatMsg);
+            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
+            ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
+            chatMsg.setTimestamp(QDateTime::currentDateTime());
+            parseMessageEmotes(chatMsg, t->channel.id());
+
+            ChatConnectionManager::instance()->appendMessage(t->connectionKey, chatMsg);
+
+            // Emit to all tabs using this connection
+            QList<int> tabIndices = findTabsByConnectionKey(t->connectionKey);
+            for (int tabIdx : tabIndices) {
+                emit messageReceived(tabIdx, chatMsg);
             }
         }
     }
@@ -317,30 +329,35 @@ void ChatTabManager::sendMessage(int index, const QString& message)
 void ChatTabManager::sendReply(int index, const QString& message, const QString& replyToId)
 {
     ChatTab* t = tab(index);
-    if (t && t->provider) {
-        t->provider->sendReply(message, replyToId);
+    if (!t) return;
 
-        // Display sent message locally for Twitch (IRC doesn't echo back)
-        if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
-            AccountDao accountDao;
-            AccountRecord account = accountDao.getAccountById(t->accountId);
-            if (!account.userId.isEmpty()) {
-                ChatUser user;
-                if (t->hasCachedSelfUser) {
-                    user = t->cachedSelfUser;
-                } else {
-                    user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
-                    user.setColor(QColor("#9147ff"));
-                }
+    ChatConnectionManager::instance()->sendReply(t->connectionKey, message, replyToId);
 
-                QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-                ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
-                chatMsg.setTimestamp(QDateTime::currentDateTime());
-                chatMsg.setReplyTo(replyToId, "");
-                parseMessageEmotes(chatMsg, t->channel.id());
+    // Display sent message locally for Twitch (IRC doesn't echo back)
+    if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
+        AccountDao accountDao;
+        AccountRecord account = accountDao.getAccountById(t->accountId);
+        if (!account.userId.isEmpty()) {
+            ChatUser user;
+            if (ChatConnectionManager::instance()->hasCachedSelfUser(t->connectionKey)) {
+                user = ChatConnectionManager::instance()->getCachedSelfUser(t->connectionKey);
+            } else {
+                user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
+                user.setColor(QColor("#9147ff"));
+            }
 
-                t->messages.append(chatMsg);
-                emit messageReceived(index, chatMsg);
+            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
+            ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
+            chatMsg.setTimestamp(QDateTime::currentDateTime());
+            chatMsg.setReplyTo(replyToId, "");
+            parseMessageEmotes(chatMsg, t->channel.id());
+
+            ChatConnectionManager::instance()->appendMessage(t->connectionKey, chatMsg);
+
+            // Emit to all tabs using this connection
+            QList<int> tabIndices = findTabsByConnectionKey(t->connectionKey);
+            for (int tabIdx : tabIndices) {
+                emit messageReceived(tabIdx, chatMsg);
             }
         }
     }
@@ -380,157 +397,86 @@ void ChatTabManager::setTabToAnonymous(int index)
         return;
     }
 
-    ChatTab& tab = m_tabs[index];
+    ChatTab& t = m_tabs[index];
 
-    // Update account ID
-    tab.accountId = 0;
-    tab.accountColor = QColor();
+    // Unsubscribe from old connection
+    ChatConnectionManager::instance()->unsubscribe(index, t.connectionKey);
+
+    // Update account ID and connection key
+    t.accountId = 0;
+    t.accountColor = QColor();
+    t.connectionKey.accountId = 0;
 
     // Update database record
-    ChannelRecord record = m_channelDao->getChannelById(tab.dbId);
+    ChannelRecord record = m_channelDao->getChannelById(t.dbId);
     if (record.id > 0) {
         record.accountId = 0;
         m_channelDao->updateChannel(record);
     }
 
-    // Reconnect with anonymous auth
-    if (tab.provider) {
-        tab.provider->disconnectFromChannel();
-        tab.provider->setAuthState(AccountManager::instance()->getAuthState(tab.channel.platform()));
-        tab.provider->connectToChannel(tab.channel.id(), tab.channel.name());
-    }
+    // Subscribe to new connection (anonymous)
+    ChatConnectionManager::instance()->subscribe(index, t.connectionKey, t.channel.name());
 
     emit tabUpdated(index);
 }
 
-ChatProvider* ChatTabManager::createProvider(PlatformType platform)
+QList<int> ChatTabManager::findTabsByConnectionKey(const ConnectionKey& key) const
 {
-    switch (platform) {
-        case PlatformType::Twitch: {
-            auto* provider = new TwitchChatProvider(this);
-            provider->setClientId(SettingsManager::instance()->twitchClientId());
-            return provider;
-        }
-        case PlatformType::Kick:
-            return new KickChatProvider(this);
-        case PlatformType::YouTube:
-            return nullptr; // Not implemented
-    }
-    return nullptr;
-}
-
-int ChatTabManager::findTabByProvider(ChatProvider* provider) const
-{
+    QList<int> result;
     for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].provider == provider) {
-            return i;
+        if (m_tabs[i].connectionKey == key) {
+            result.append(i);
         }
     }
-    return -1;
+    return result;
 }
 
-void ChatTabManager::onMessageReceived(const ChatMessage& message)
+void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
 {
-    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
-    int index = findTabByProvider(provider);
+    // Parse emotes and store in connection (shared by all tabs)
+    ChatMessage parsedMessage = message;
+    parseMessageEmotes(parsedMessage, key.channelId);
+    ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
-    if (index >= 0) {
-        ChatMessage parsedMessage = message;
-        parseMessageEmotes(parsedMessage, m_tabs[index].channel.id());
-
-        // Cache user info if this message is from the logged-in account
-        // This allows sent messages to have correct badges and color
-        if (m_tabs[index].accountId > 0) {
-            AccountDao accountDao;
-            AccountRecord account = accountDao.getAccountById(m_tabs[index].accountId);
-            if (message.user().id() == account.userId ||
-                message.user().username().toLower() == account.username.toLower()) {
-                m_tabs[index].cachedSelfUser = message.user();
-                m_tabs[index].hasCachedSelfUser = true;
-            }
-        }
-
-        // Check message history limit
-        int limit = SettingsManager::instance()->messageHistoryLimit();
-        if (m_tabs[index].messages.size() >= limit) {
-            m_tabs[index].messages.removeFirst();
-        }
-
-        m_tabs[index].messages.append(parsedMessage);
+    // Emit to all tabs using this connection
+    QList<int> tabIndices = findTabsByConnectionKey(key);
+    for (int index : tabIndices) {
         emit messageReceived(index, parsedMessage);
     }
 }
 
-void ChatTabManager::onEventReceived(ChatEventPtr event)
+void ChatTabManager::onEventReceived(const ConnectionKey& key, ChatEventPtr event)
 {
-    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
-    int index = findTabByProvider(provider);
-
-    if (index >= 0) {
-        // Handle timeout/ban tracking
-        if (event->type() == ChatEventType::Timeout || event->type() == ChatEventType::Ban) {
-            QString odDd;
-            if (auto* timeout = dynamic_cast<TimeoutEvent*>(event.data())) {
-                odDd = timeout->userId();
-            } else if (auto* ban = dynamic_cast<BanEvent*>(event.data())) {
-                odDd = ban->userId();
-            }
-
-            if (!odDd.isEmpty()) {
-                m_tabs[index].timedOutUsers.insert(odDd);
-            }
-        } else if (event->type() == ChatEventType::Unban) {
-            if (auto* unban = dynamic_cast<UnbanEvent*>(event.data())) {
-                m_tabs[index].timedOutUsers.remove(unban->userId());
-            }
-        } else if (event->type() == ChatEventType::MessageDeleted) {
-            if (auto* deleted = dynamic_cast<MessageDeletedEvent*>(event.data())) {
-                // Mark message as deleted
-                for (ChatMessage& msg : m_tabs[index].messages) {
-                    if (msg.id() == deleted->messageId()) {
-                        msg.setDeleted(true);
-                        break;
-                    }
-                }
-            }
-        } else if (event->type() == ChatEventType::ChatCleared) {
-            // Clear all messages
-            m_tabs[index].messages.clear();
-        }
-
+    // Event handling (timeout/ban tracking, message deletion, etc.) is done in ChatConnectionManager
+    // Just forward to all tabs using this connection
+    QList<int> tabIndices = findTabsByConnectionKey(key);
+    for (int index : tabIndices) {
         emit eventReceived(index, event);
     }
 }
 
-void ChatTabManager::onConnectionStateChanged(ConnectionState state)
+void ChatTabManager::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
-    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
-    int index = findTabByProvider(provider);
+    QList<int> tabIndices = findTabsByConnectionKey(key);
 
-    if (index >= 0) {
+    for (int index : tabIndices) {
         m_tabs[index].connectionState = state;
         emit connectionStateChanged(index, state);
     }
 }
 
-void ChatTabManager::onSelfUserUpdated(const ChatUser& user)
+void ChatTabManager::onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user)
 {
-    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
-    int index = findTabByProvider(provider);
-
-    if (index >= 0) {
-        // Cache the user info for sent messages (badges, color, etc.)
-        m_tabs[index].cachedSelfUser = user;
-        m_tabs[index].hasCachedSelfUser = true;
-    }
+    Q_UNUSED(key)
+    Q_UNUSED(user)
+    // Self user is now cached in ChatConnectionManager
 }
 
-void ChatTabManager::onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void ChatTabManager::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
-    int index = findTabByProvider(provider);
+    QList<int> tabIndices = findTabsByConnectionKey(key);
 
-    if (index >= 0) {
+    for (int index : tabIndices) {
         // Update the channel's profile image URL
         if (!profileImageUrl.isEmpty()) {
             m_tabs[index].channel.setProfileImageUrl(profileImageUrl);
@@ -552,13 +498,21 @@ void ChatTabManager::onGlobalEmotesLoaded()
 {
     qCDebug(lcChat) << "[ChatTabManager] Global emotes loaded, re-parsing all messages";
 
-    // Re-parse all messages in all tabs
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        ChatTab& tab = m_tabs[i];
-        for (ChatMessage& msg : tab.messages) {
-            parseMessageEmotes(msg, tab.channel.id());
+    // Re-parse all messages in all connections
+    QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
+    for (const ConnectionKey& key : keys) {
+        QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
+        if (messages) {
+            for (ChatMessage& msg : *messages) {
+                parseMessageEmotes(msg, key.channelId);
+            }
         }
-        emit messagesUpdated(i);
+
+        // Notify all tabs using this connection
+        QList<int> tabIndices = findTabsByConnectionKey(key);
+        for (int index : tabIndices) {
+            emit messagesUpdated(index);
+        }
     }
 }
 
@@ -566,17 +520,24 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
 {
     qCDebug(lcChat) << "[7TV:9] ChatTabManager::onChannelEmotesLoaded for channelId:" << channelId;
 
-    // Find tabs for this channel and re-parse their messages
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        ChatTab& tab = m_tabs[i];
-        qCDebug(lcChat) << "[7TV:10] Tab" << i << "has channel.id():" << tab.channel.id();
-        if (tab.channel.id() == channelId) {
-            qCDebug(lcChat) << "[7TV:11] Match! Re-parsing" << tab.messages.size() << "messages";
-            for (ChatMessage& msg : tab.messages) {
-                parseMessageEmotes(msg, channelId);
+    // Re-parse messages in connections for this channel
+    QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
+    for (const ConnectionKey& key : keys) {
+        if (key.channelId == channelId) {
+            QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
+            if (messages) {
+                qCDebug(lcChat) << "[7TV:11] Re-parsing" << messages->size() << "messages for connection";
+                for (ChatMessage& msg : *messages) {
+                    parseMessageEmotes(msg, channelId);
+                }
             }
-            qCDebug(lcChat) << "[7TV:12] Emitting messagesUpdated for tab" << i;
-            emit messagesUpdated(i);
+
+            // Notify all tabs using this connection
+            QList<int> tabIndices = findTabsByConnectionKey(key);
+            for (int index : tabIndices) {
+                qCDebug(lcChat) << "[7TV:12] Emitting messagesUpdated for tab" << index;
+                emit messagesUpdated(index);
+            }
         }
     }
 }

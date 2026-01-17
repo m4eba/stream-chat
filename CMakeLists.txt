@@ -106,6 +106,7 @@ set(SOURCES
     # Services
     src/services/account_manager.cpp
     src/services/chat_tab_manager.cpp
+    src/services/chat_connection_manager.cpp
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
@@ -185,6 +186,7 @@ set(HEADERS
     # Services
     src/services/account_manager.h
     src/services/chat_tab_manager.h
+    src/services/chat_connection_manager.h
     src/services/settings_manager.h
     src/services/image_cache.h
     src/services/badge_cache.h

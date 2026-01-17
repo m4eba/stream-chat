@@ -9,21 +9,21 @@
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
-#include "providers/chat_provider.h"
 #include "emotes/emote_cache.h"
 #include "database/channel_dao.h"
+#include "chat_connection_manager.h"
 
 struct ChatTab {
     int dbId = 0;
     Channel channel;
-    ChatProvider* provider = nullptr;
-    QList<ChatMessage> messages;
+    ConnectionKey connectionKey;  // Key to shared connection
     ConnectionState connectionState = ConnectionState::Disconnected;
-    QSet<QString> timedOutUsers;
     int accountId = 0;         // 0 = anonymous
     QColor accountColor;       // Color for tab indicator
-    ChatUser cachedSelfUser;   // Cached user info for sent messages (badges, color)
-    bool hasCachedSelfUser = false;
+
+    // Access messages through connection manager
+    const QList<ChatMessage>& messages() const;
+    const QSet<QString>& timedOutUsers() const;
 };
 
 class ChatTabManager : public QObject {
@@ -76,11 +76,11 @@ signals:
     void channelInfoUpdated(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
 private slots:
-    void onMessageReceived(const ChatMessage& message);
-    void onEventReceived(ChatEventPtr event);
-    void onConnectionStateChanged(ConnectionState state);
-    void onSelfUserUpdated(const ChatUser& user);
-    void onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
+    void onEventReceived(const ConnectionKey& key, ChatEventPtr event);
+    void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
+    void onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user);
+    void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void onGlobalEmotesLoaded();
     void onChannelEmotesLoaded(const QString& channelId);
 
@@ -88,9 +88,8 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    ChatProvider* createProvider(PlatformType platform);
     void parseMessageEmotes(ChatMessage& message, const QString& channelId);
-    int findTabByProvider(ChatProvider* provider) const;
+    QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
     static ChatTabManager* s_instance;
     QList<ChatTab> m_tabs;

@@ -1,5 +1,6 @@
 # Build directories
 build/
+build-debug/
 cmake-build-*/
 out/
 
@@ -66,6 +67,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Profiling
+heaptrack.*
 
 # Claude/AI tools
 .claude/

@@ -548,7 +548,7 @@ void MainWindow::createChatWidget(int index)
         // Hide input for anonymous (not logged in) channels
         widget->setAnonymous(tab->accountId == 0);
 
-        for (const ChatMessage& msg : tab->messages) {
+        for (const ChatMessage& msg : tab->messages()) {
             widget->addMessage(msg);
         }
         widget->setConnectionState(tab->connectionState);
@@ -672,7 +672,7 @@ void MainWindow::onMessagesUpdated(int tabIndex)
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(tabIndex);
         if (tab) {
-            m_chatWidgets[tabIndex]->refreshMessages(tab->messages);
+            m_chatWidgets[tabIndex]->refreshMessages(tab->messages());
         }
     }
 }

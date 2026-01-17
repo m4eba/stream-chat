@@ -1,0 +1,116 @@
+#ifndef CHAT_CONNECTION_MANAGER_H
+#define CHAT_CONNECTION_MANAGER_H
+
+#include <QObject>
+#include <QHash>
+#include <QSet>
+#include <QList>
+#include "core/models/platform_type.h"
+#include "core/models/connection_state.h"
+#include "core/models/chat_message.h"
+#include "core/models/chat_event.h"
+#include "core/models/auth_state.h"
+#include "providers/chat_provider.h"
+
+// Unique key for a connection: platform + channelId + accountId
+struct ConnectionKey {
+    PlatformType platform;
+    QString channelId;
+    int accountId;
+
+    bool operator==(const ConnectionKey& other) const {
+        return platform == other.platform &&
+               channelId == other.channelId &&
+               accountId == other.accountId;
+    }
+};
+
+inline uint qHash(const ConnectionKey& key, uint seed = 0) {
+    return qHash(static_cast<int>(key.platform), seed) ^
+           qHash(key.channelId, seed) ^
+           qHash(key.accountId, seed);
+}
+
+// Connection info stored by the manager
+struct ChatConnection {
+    ChatProvider* provider = nullptr;
+    ConnectionKey key;
+    QString channelName;
+    QSet<int> subscribers;  // Tab IDs using this connection
+    ConnectionState state = ConnectionState::Disconnected;
+    ChatUser cachedSelfUser;
+    bool hasCachedSelfUser = false;
+    QList<ChatMessage> messages;  // Shared message history
+    QSet<QString> timedOutUsers;  // Users currently timed out/banned
+};
+
+class ChatConnectionManager : public QObject {
+    Q_OBJECT
+
+public:
+    static ChatConnectionManager* instance();
+
+    // Subscribe a tab to a connection (creates if needed)
+    void subscribe(int tabId, const ConnectionKey& key, const QString& channelName);
+
+    // Unsubscribe a tab from a connection (destroys if no subscribers left)
+    void unsubscribe(int tabId, const ConnectionKey& key);
+
+    // Get connection for a tab's key
+    ChatConnection* getConnection(const ConnectionKey& key);
+    const ChatConnection* getConnection(const ConnectionKey& key) const;
+
+    // Send message through a connection
+    void sendMessage(const ConnectionKey& key, const QString& message);
+    void sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId);
+
+    // Reconnect a connection (e.g., after auth change)
+    void reconnect(const ConnectionKey& key);
+
+    // Update auth for a connection
+    void updateAuth(const ConnectionKey& key, AuthStatePtr authState);
+
+    // Get cached self user for a connection
+    ChatUser getCachedSelfUser(const ConnectionKey& key) const;
+    bool hasCachedSelfUser(const ConnectionKey& key) const;
+
+    // Message access
+    const QList<ChatMessage>& messages(const ConnectionKey& key) const;
+    void appendMessage(const ConnectionKey& key, const ChatMessage& message);
+    void clearMessages(const ConnectionKey& key);
+    void markMessageDeleted(const ConnectionKey& key, const QString& messageId);
+
+    // Timed out users
+    bool isUserTimedOut(const ConnectionKey& key, const QString& userId) const;
+
+    // Get all active connection keys
+    QList<ConnectionKey> allConnectionKeys() const;
+
+    // Get mutable messages for re-parsing (use with care)
+    QList<ChatMessage>* mutableMessages(const ConnectionKey& key);
+
+signals:
+    // These signals include the connection key so ChatTabManager can route to correct tabs
+    void messageReceived(const ConnectionKey& key, const ChatMessage& message);
+    void eventReceived(const ConnectionKey& key, ChatEventPtr event);
+    void connectionStateChanged(const ConnectionKey& key, ConnectionState state);
+    void selfUserUpdated(const ConnectionKey& key, const ChatUser& user);
+    void channelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+
+private slots:
+    void onMessageReceived(const ChatMessage& message);
+    void onEventReceived(ChatEventPtr event);
+    void onConnectionStateChanged(ConnectionState state);
+    void onSelfUserUpdated(const ChatUser& user);
+    void onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);
+
+private:
+    explicit ChatConnectionManager(QObject* parent = nullptr);
+    ChatProvider* createProvider(PlatformType platform);
+    ConnectionKey findKeyByProvider(ChatProvider* provider) const;
+
+    static ChatConnectionManager* s_instance;
+    QHash<ConnectionKey, ChatConnection> m_connections;
+};
+
+#endif // CHAT_CONNECTION_MANAGER_H

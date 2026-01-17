@@ -1,0 +1,344 @@
+#include "chat_connection_manager.h"
+#include "account_manager.h"
+#include "settings_manager.h"
+#include "core/logging.h"
+#include "database/account_dao.h"
+#include "providers/twitch/twitch_chat_provider.h"
+#include "providers/kick/kick_chat_provider.h"
+
+ChatConnectionManager* ChatConnectionManager::s_instance = nullptr;
+
+ChatConnectionManager* ChatConnectionManager::instance()
+{
+    if (!s_instance) {
+        s_instance = new ChatConnectionManager();
+    }
+    return s_instance;
+}
+
+ChatConnectionManager::ChatConnectionManager(QObject* parent)
+    : QObject(parent)
+{
+}
+
+void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const QString& channelName)
+{
+    if (m_connections.contains(key)) {
+        // Connection exists, just add subscriber
+        m_connections[key].subscribers.insert(tabId);
+        qCDebug(lcChat) << "[ConnectionManager] Tab" << tabId << "subscribed to existing connection"
+                        << key.channelId << "account:" << key.accountId
+                        << "subscribers:" << m_connections[key].subscribers.size();
+        return;
+    }
+
+    // Create new connection
+    ChatConnection conn;
+    conn.key = key;
+    conn.channelName = channelName;
+    conn.subscribers.insert(tabId);
+    conn.provider = createProvider(key.platform);
+
+    if (conn.provider) {
+        // Set auth state
+        if (key.accountId > 0) {
+            AccountDao accountDao;
+            AccountRecord account = accountDao.getAccountById(key.accountId);
+            conn.provider->setAuthState(accountDao.toAuthState(account));
+        } else {
+            conn.provider->setAuthState(AccountManager::instance()->getAuthState(key.platform));
+        }
+
+        // Connect signals
+        connect(conn.provider, &ChatProvider::messageReceived,
+                this, &ChatConnectionManager::onMessageReceived);
+        connect(conn.provider, &ChatProvider::eventReceived,
+                this, &ChatConnectionManager::onEventReceived);
+        connect(conn.provider, &ChatProvider::connectionStateChanged,
+                this, &ChatConnectionManager::onConnectionStateChanged);
+        connect(conn.provider, &ChatProvider::selfUserUpdated,
+                this, &ChatConnectionManager::onSelfUserUpdated);
+        connect(conn.provider, &ChatProvider::channelInfoUpdated,
+                this, &ChatConnectionManager::onChannelInfoUpdated);
+
+        // Connect to channel
+        conn.provider->connectToChannel(key.channelId, channelName);
+    }
+
+    m_connections.insert(key, conn);
+    qCDebug(lcChat) << "[ConnectionManager] Created new connection for" << key.channelId
+                    << "account:" << key.accountId << "tab:" << tabId;
+}
+
+void ChatConnectionManager::unsubscribe(int tabId, const ConnectionKey& key)
+{
+    if (!m_connections.contains(key)) {
+        return;
+    }
+
+    ChatConnection& conn = m_connections[key];
+    conn.subscribers.remove(tabId);
+
+    qCDebug(lcChat) << "[ConnectionManager] Tab" << tabId << "unsubscribed from" << key.channelId
+                    << "remaining subscribers:" << conn.subscribers.size();
+
+    // If no more subscribers, close the connection
+    if (conn.subscribers.isEmpty()) {
+        if (conn.provider) {
+            conn.provider->disconnectFromChannel();
+            conn.provider->deleteLater();
+        }
+        m_connections.remove(key);
+        qCDebug(lcChat) << "[ConnectionManager] Closed connection for" << key.channelId
+                        << "account:" << key.accountId;
+    }
+}
+
+ChatConnection* ChatConnectionManager::getConnection(const ConnectionKey& key)
+{
+    if (m_connections.contains(key)) {
+        return &m_connections[key];
+    }
+    return nullptr;
+}
+
+const ChatConnection* ChatConnectionManager::getConnection(const ConnectionKey& key) const
+{
+    auto it = m_connections.find(key);
+    if (it != m_connections.end()) {
+        return &it.value();
+    }
+    return nullptr;
+}
+
+void ChatConnectionManager::sendMessage(const ConnectionKey& key, const QString& message)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn && conn->provider) {
+        conn->provider->sendMessage(message);
+    }
+}
+
+void ChatConnectionManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn && conn->provider) {
+        conn->provider->sendReply(message, replyToId);
+    }
+}
+
+void ChatConnectionManager::reconnect(const ConnectionKey& key)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn && conn->provider) {
+        conn->provider->reconnectToChannel();
+    }
+}
+
+void ChatConnectionManager::updateAuth(const ConnectionKey& key, AuthStatePtr authState)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn && conn->provider) {
+        conn->provider->disconnectFromChannel();
+        conn->provider->setAuthState(authState);
+        conn->provider->connectToChannel(key.channelId, conn->channelName);
+    }
+}
+
+ChatUser ChatConnectionManager::getCachedSelfUser(const ConnectionKey& key) const
+{
+    const ChatConnection* conn = getConnection(key);
+    if (conn && conn->hasCachedSelfUser) {
+        return conn->cachedSelfUser;
+    }
+    return ChatUser();
+}
+
+bool ChatConnectionManager::hasCachedSelfUser(const ConnectionKey& key) const
+{
+    const ChatConnection* conn = getConnection(key);
+    return conn && conn->hasCachedSelfUser;
+}
+
+const QList<ChatMessage>& ChatConnectionManager::messages(const ConnectionKey& key) const
+{
+    static const QList<ChatMessage> empty;
+    const ChatConnection* conn = getConnection(key);
+    if (conn) {
+        return conn->messages;
+    }
+    return empty;
+}
+
+void ChatConnectionManager::appendMessage(const ConnectionKey& key, const ChatMessage& message)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn) {
+        // Enforce message history limit
+        int limit = SettingsManager::instance()->messageHistoryLimit();
+        if (conn->messages.size() >= limit) {
+            conn->messages.removeFirst();
+        }
+        conn->messages.append(message);
+    }
+}
+
+void ChatConnectionManager::clearMessages(const ConnectionKey& key)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn) {
+        conn->messages.clear();
+    }
+}
+
+void ChatConnectionManager::markMessageDeleted(const ConnectionKey& key, const QString& messageId)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn) {
+        for (ChatMessage& msg : conn->messages) {
+            if (msg.id() == messageId) {
+                msg.setDeleted(true);
+                break;
+            }
+        }
+    }
+}
+
+bool ChatConnectionManager::isUserTimedOut(const ConnectionKey& key, const QString& userId) const
+{
+    const ChatConnection* conn = getConnection(key);
+    if (conn) {
+        return conn->timedOutUsers.contains(userId);
+    }
+    return false;
+}
+
+QList<ConnectionKey> ChatConnectionManager::allConnectionKeys() const
+{
+    return m_connections.keys();
+}
+
+QList<ChatMessage>* ChatConnectionManager::mutableMessages(const ConnectionKey& key)
+{
+    ChatConnection* conn = getConnection(key);
+    if (conn) {
+        return &conn->messages;
+    }
+    return nullptr;
+}
+
+ChatProvider* ChatConnectionManager::createProvider(PlatformType platform)
+{
+    switch (platform) {
+        case PlatformType::Twitch: {
+            auto* provider = new TwitchChatProvider(this);
+            provider->setClientId(SettingsManager::instance()->twitchClientId());
+            return provider;
+        }
+        case PlatformType::Kick:
+            return new KickChatProvider(this);
+        case PlatformType::YouTube:
+            return nullptr; // Not implemented
+    }
+    return nullptr;
+}
+
+ConnectionKey ChatConnectionManager::findKeyByProvider(ChatProvider* provider) const
+{
+    for (auto it = m_connections.begin(); it != m_connections.end(); ++it) {
+        if (it->provider == provider) {
+            return it.key();
+        }
+    }
+    return ConnectionKey{};
+}
+
+void ChatConnectionManager::onMessageReceived(const ChatMessage& message)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey key = findKeyByProvider(provider);
+
+    if (!key.channelId.isEmpty()) {
+        // Cache user info if this message is from the logged-in account
+        if (key.accountId > 0) {
+            AccountDao accountDao;
+            AccountRecord account = accountDao.getAccountById(key.accountId);
+            if (message.user().id() == account.userId ||
+                message.user().username().toLower() == account.username.toLower()) {
+                m_connections[key].cachedSelfUser = message.user();
+                m_connections[key].hasCachedSelfUser = true;
+            }
+        }
+
+        emit messageReceived(key, message);
+    }
+}
+
+void ChatConnectionManager::onEventReceived(ChatEventPtr event)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey key = findKeyByProvider(provider);
+
+    if (!key.channelId.isEmpty()) {
+        ChatConnection& conn = m_connections[key];
+
+        // Handle timeout/ban tracking
+        if (event->type() == ChatEventType::Timeout || event->type() == ChatEventType::Ban) {
+            QString odDd;
+            if (auto* timeout = dynamic_cast<TimeoutEvent*>(event.data())) {
+                odDd = timeout->userId();
+            } else if (auto* ban = dynamic_cast<BanEvent*>(event.data())) {
+                odDd = ban->userId();
+            }
+
+            if (!odDd.isEmpty()) {
+                conn.timedOutUsers.insert(odDd);
+            }
+        } else if (event->type() == ChatEventType::Unban) {
+            if (auto* unban = dynamic_cast<UnbanEvent*>(event.data())) {
+                conn.timedOutUsers.remove(unban->userId());
+            }
+        } else if (event->type() == ChatEventType::MessageDeleted) {
+            if (auto* deleted = dynamic_cast<MessageDeletedEvent*>(event.data())) {
+                markMessageDeleted(key, deleted->messageId());
+            }
+        } else if (event->type() == ChatEventType::ChatCleared) {
+            clearMessages(key);
+        }
+
+        emit eventReceived(key, event);
+    }
+}
+
+void ChatConnectionManager::onConnectionStateChanged(ConnectionState state)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey key = findKeyByProvider(provider);
+
+    if (!key.channelId.isEmpty()) {
+        m_connections[key].state = state;
+        emit connectionStateChanged(key, state);
+    }
+}
+
+void ChatConnectionManager::onSelfUserUpdated(const ChatUser& user)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey key = findKeyByProvider(provider);
+
+    if (!key.channelId.isEmpty()) {
+        m_connections[key].cachedSelfUser = user;
+        m_connections[key].hasCachedSelfUser = true;
+        emit selfUserUpdated(key, user);
+    }
+}
+
+void ChatConnectionManager::onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey key = findKeyByProvider(provider);
+
+    if (!key.channelId.isEmpty()) {
+        emit channelInfoUpdated(key, profileImageUrl, isLive, viewerCount);
+    }
+}
