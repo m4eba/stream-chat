@@ -1,3 +1,19 @@
+# StreamChat
+
+A Qt-based multi-platform chat client for Twitch and Kick. Features custom-painted chat rendering with full emote support (7TV, BTTV, FFZ, native platform emotes), animated emotes, badges, and an integrated emote picker.
+
+## Features
+
+- **Multi-platform**: Twitch and Kick chat support
+- **Emote support**: 7TV, BetterTTV, FrankerFaceZ, native platform emotes, Twemoji
+- **Custom chat renderer**: High-performance painted chat view with proper text wrapping
+- **Emote picker**: Searchable grid with tabs per provider
+- **Multi-account**: Connect to multiple accounts/channels simultaneously
+- **Sidebar**: Channel list with drag-drop reordering and filtering
+- **Video player**: Optional stream playback (requires Qt Multimedia)
+
+---
+
 # Build Instructions
 
 ## Prerequisites
@@ -11,17 +27,19 @@
 ## Build Steps
 
 ```bash
-# Configure (from project root)
+# Configure
 cmake -B build
 
-# Build (from project root)
-cd build && make -j$(nproc)
+# Build
+cmake --build build -j$(nproc)
 ```
+
+**Note**: First build takes longer as it compiles curl-impersonate from source.
 
 ## Run
 
 ```bash
-./build/streamchat
+./build/StreamChat
 ```
 
 ## API Proxy
@@ -40,8 +58,8 @@ Proxy runs on `http://localhost:8688`
 
 - `src/core/` - Core models (Channel, ChatMessage, Emote, etc.)
 - `src/ui/` - Qt widgets (MainWindow, ChatWidget, EmotePicker, etc.)
-- `src/chat/` - Chat rendering (ChatPaintView)
-- `src/emotes/` - Emote providers (7TV, BTTV, FFZ, Twitch)
+- `src/ui/chat/` - Custom painted chat rendering (ChatPaintView, MessageLayout)
+- `src/emotes/` - Third-party emote providers (7TV, BTTV, FFZ)
+- `src/providers/` - Platform providers (Twitch, Kick chat/auth/API)
 - `src/services/` - Services (ImageCache, SettingsManager, CurlMultiHandler)
 - `src/database/` - SQLite DAOs
-- `src/platforms/` - Platform-specific code (Twitch, Kick)
