@@ -7,7 +7,9 @@ Emote::Emote(const QString& id,
              const QUrl& url2x,
              const QUrl& url4x,
              bool isAnimated,
-             bool isZeroWidth)
+             bool isZeroWidth,
+             int width,
+             int height)
     : m_id(id)
     , m_code(code)
     , m_provider(provider)
@@ -16,6 +18,8 @@ Emote::Emote(const QString& id,
     , m_url4x(url4x)
     , m_isAnimated(isAnimated)
     , m_isZeroWidth(isZeroWidth)
+    , m_width(width)
+    , m_height(height)
 {
 }
 

@@ -102,5 +102,9 @@ Emote FFZProvider::parseEmote(const QJsonObject& obj)
     // FFZ modifier/zero-width emotes have the "modifier" flag
     bool zeroWidth = obj["modifier"].toBool();
 
-    return Emote(id, name, EmoteProvider::FrankerFaceZ, url1x, url2x, url4x, animated, zeroWidth);
+    // FFZ provides dimensions
+    int width = obj["width"].toInt();
+    int height = obj["height"].toInt();
+
+    return Emote(id, name, EmoteProvider::FrankerFaceZ, url1x, url2x, url4x, animated, zeroWidth, width, height);
 }

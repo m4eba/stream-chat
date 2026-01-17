@@ -644,13 +644,20 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
 {
     // An image was loaded - update all messages that use it
     bool needsUpdate = false;
+    bool needsRelayout = false;
+    int contentWidth = width() - m_scrollBar->width();
 
     for (MessageLayout* layout : m_messages) {
+        bool messageNeedsRelayout = false;
+
         // Check emotes
         for (MessageLayoutElement* element : layout->emoteElements()) {
             auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
             if (emote && emote->url() == url) {
-                emote->setPixmap(pixmap);
+                if (emote->setPixmap(pixmap)) {
+                    // Width changed (wide emote), need to relayout this message
+                    messageNeedsRelayout = true;
+                }
                 needsUpdate = true;
             }
         }
@@ -663,6 +670,18 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
                 needsUpdate = true;
             }
         }
+
+        // Relayout message if emote width changed
+        if (messageNeedsRelayout) {
+            int oldHeight = layout->height();
+            layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+            m_totalHeight += layout->height() - oldHeight;
+            needsRelayout = true;
+        }
+    }
+
+    if (needsRelayout) {
+        updateScrollBar();
     }
 
     if (needsUpdate) {

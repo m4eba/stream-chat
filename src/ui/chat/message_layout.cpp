@@ -323,6 +323,12 @@ void MessageLayout::addMessageContent()
                     m_emoteSize,
                     fragment.emote.isAnimated());
 
+                // Set initial width based on emote dimensions if available
+                if (fragment.emote.hasDimensions()) {
+                    int emoteWidth = fragment.emote.widthForHeight(m_emoteSize);
+                    element->setRect(QRect(0, 0, emoteWidth, m_emoteSize));
+                }
+
                 // Try to load emote image from cache
                 QPixmap pixmap = ImageCache::instance()->getImage(emoteUrl);
                 if (!pixmap.isNull()) {

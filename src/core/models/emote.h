@@ -50,7 +50,9 @@ public:
           const QUrl& url2x = QUrl(),
           const QUrl& url4x = QUrl(),
           bool isAnimated = false,
-          bool isZeroWidth = false);
+          bool isZeroWidth = false,
+          int width = 0,
+          int height = 0);
 
     QString id() const { return m_id; }
     QString code() const { return m_code; }
@@ -60,6 +62,17 @@ public:
     QUrl url4x() const { return m_url4x.isEmpty() ? url2x() : m_url4x; }
     bool isAnimated() const { return m_isAnimated; }
     bool isZeroWidth() const { return m_isZeroWidth; }
+
+    // Base dimensions (typically 1x size)
+    int baseWidth() const { return m_width; }
+    int baseHeight() const { return m_height; }
+    bool hasDimensions() const { return m_width > 0 && m_height > 0; }
+
+    // Get scaled width for a target height
+    int widthForHeight(int targetHeight) const {
+        if (!hasDimensions()) return targetHeight; // Assume square
+        return (m_width * targetHeight) / m_height;
+    }
 
     QUrl bestUrl(int size = 28) const;
 
@@ -78,6 +91,8 @@ private:
     QUrl m_url4x;
     bool m_isAnimated = false;
     bool m_isZeroWidth = false;
+    int m_width = 0;   // Base width (1x size)
+    int m_height = 0;  // Base height (1x size)
 };
 
 using EmotePtr = QSharedPointer<Emote>;

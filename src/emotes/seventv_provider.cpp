@@ -107,6 +107,7 @@ Emote SevenTVProvider::parseEmote(const QJsonObject& obj)
     QJsonArray files = host["files"].toArray();
 
     QUrl url1x, url2x, url4x;
+    int width1x = 0, height1x = 0;
 
     for (const QJsonValue& fileVal : files) {
         QJsonObject file = fileVal.toObject();
@@ -120,6 +121,8 @@ Emote SevenTVProvider::parseEmote(const QJsonObject& obj)
 
         if (fileName.contains("1x")) {
             url1x = QUrl(fullUrl);
+            width1x = file["width"].toInt();
+            height1x = file["height"].toInt();
         } else if (fileName.contains("2x")) {
             url2x = QUrl(fullUrl);
         } else if (fileName.contains("4x") || fileName.contains("3x")) {
@@ -136,6 +139,8 @@ Emote SevenTVProvider::parseEmote(const QJsonObject& obj)
 
             if (fileName.contains("1x") && url1x.isEmpty()) {
                 url1x = QUrl(fullUrl);
+                width1x = file["width"].toInt();
+                height1x = file["height"].toInt();
             } else if (fileName.contains("2x") && url2x.isEmpty()) {
                 url2x = QUrl(fullUrl);
             } else if ((fileName.contains("4x") || fileName.contains("3x")) && url4x.isEmpty()) {
@@ -144,7 +149,7 @@ Emote SevenTVProvider::parseEmote(const QJsonObject& obj)
         }
     }
 
-    return Emote(id, name, EmoteProvider::SevenTV, url1x, url2x, url4x, animated, zeroWidth);
+    return Emote(id, name, EmoteProvider::SevenTV, url1x, url2x, url4x, animated, zeroWidth, width1x, height1x);
 }
 
 void SevenTVProvider::subscribeToChannel(const QString& channelId)
