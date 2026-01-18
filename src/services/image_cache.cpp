@@ -69,10 +69,18 @@ ImageCache* ImageCache::instance()
 
 ImageCache::ImageCache(QObject* parent)
     : QObject(parent)
+    , m_cleanupTimer(new QTimer(this))
 {
     // Setup disk cache directory
     m_cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images";
     QDir().mkpath(m_cacheDir);
+
+    // Start elapsed timer for tracking movie access times
+    m_elapsedTimer.start();
+
+    // Periodic cleanup of unused movies (every 5 seconds)
+    connect(m_cleanupTimer, &QTimer::timeout, this, &ImageCache::cleanupUnusedMovies);
+    m_cleanupTimer->start(5000);
 }
 
 QString ImageCache::cacheKey(const QUrl& url) const
@@ -311,21 +319,32 @@ QPixmap ImageCache::getImage(const QUrl& url, const QSize& size)
     return QPixmap();
 }
 
-QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
+QMovie* ImageCache::getAnimation(const QUrl& url)
 {
     QString key = cacheKey(url);
+    qint64 now = m_elapsedTimer.elapsed();
 
     {
         QMutexLocker locker(&m_mutex);
 
-        // Create a new QMovie from cached raw data (each caller gets their own)
+        // Return existing shared movie if available
+        if (m_movieCache.contains(key)) {
+            m_movieLastAccess[key] = now;  // Update access time
+            return m_movieCache.value(key);
+        }
+
+        // Create shared QMovie from cached raw data
         if (m_animationCache.contains(key)) {
             QByteArray data = m_animationCache.value(key);
-            QBuffer* buffer = new QBuffer(parent);
+            QBuffer* buffer = new QBuffer(this);
             buffer->setData(data);
             buffer->open(QIODevice::ReadOnly);
-            QMovie* movie = new QMovie(buffer, QByteArray(), parent);
+            QMovie* movie = new QMovie(buffer, QByteArray(), this);
             buffer->setParent(movie);  // Buffer will be deleted with movie
+
+            m_movieCache.insert(key, movie);
+            m_movieLastAccess[key] = now;  // Track access time
+            movie->start();  // Always running for shared movies
             return movie;
         }
 
@@ -337,7 +356,7 @@ QMovie* ImageCache::getAnimation(const QUrl& url, QObject* parent)
     }
 
     // Load from disk cache asynchronously to avoid blocking UI
-    QtConcurrent::run([this, url, key]() {
+    (void)QtConcurrent::run([this, url, key]() {
         QByteArray diskData = loadFromDiskCache(url);
 
         if (!diskData.isEmpty()) {
@@ -506,6 +525,9 @@ void ImageCache::clear()
     QMutexLocker locker(&m_mutex);
     m_cache.clear();
     m_animationCache.clear();
+    qDeleteAll(m_movieCache);
+    m_movieCache.clear();
+    m_movieLastAccess.clear();
 }
 
 void ImageCache::clearExpired()
@@ -530,5 +552,27 @@ void ImageCache::clearExpired()
             it = m_animationCache.erase(it);
             toRemove--;
         }
+    }
+
+    // Movies are cleaned up by cleanupUnusedMovies() based on access time
+}
+
+void ImageCache::cleanupUnusedMovies()
+{
+    QMutexLocker locker(&m_mutex);
+    qint64 now = m_elapsedTimer.elapsed();
+
+    QList<QString> toRemove;
+    for (auto it = m_movieLastAccess.begin(); it != m_movieLastAccess.end(); ++it) {
+        if (now - it.value() > MOVIE_UNUSED_TIMEOUT_MS) {
+            toRemove.append(it.key());
+        }
+    }
+
+    for (const QString& key : toRemove) {
+        if (m_movieCache.contains(key)) {
+            delete m_movieCache.take(key);
+        }
+        m_movieLastAccess.remove(key);
     }
 }

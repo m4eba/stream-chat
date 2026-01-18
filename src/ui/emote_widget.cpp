@@ -1,11 +1,13 @@
 #include "emote_widget.h"
 #include "services/image_cache.h"
 #include <QBuffer>
+#include <QTimer>
 
 EmoteWidget::EmoteWidget(const Emote& emote, int height, QWidget* parent)
     : QLabel(parent)
     , m_emote(emote)
     , m_height(height)
+    , m_animationTimer(new QTimer(this))
 {
     setAlignment(Qt::AlignCenter);
     setToolTip(emote.code());
@@ -20,15 +22,15 @@ EmoteWidget::EmoteWidget(const Emote& emote, int height, QWidget* parent)
     connect(ImageCache::instance(), &ImageCache::animationLoaded,
             this, &EmoteWidget::onAnimationLoaded);
 
+    // Timer for updating animated emotes (shared movies don't auto-update QLabel)
+    connect(m_animationTimer, &QTimer::timeout, this, &EmoteWidget::updateAnimationFrame);
+
     loadEmote();
 }
 
 EmoteWidget::~EmoteWidget()
 {
-    if (m_movie) {
-        m_movie->stop();
-        delete m_movie;
-    }
+    // Movie is shared/owned by ImageCache, do NOT delete
 }
 
 void EmoteWidget::loadEmote()
@@ -36,22 +38,21 @@ void EmoteWidget::loadEmote()
     QUrl url = m_emote.bestUrl(m_height);
 
     if (m_emote.isAnimated()) {
-        // Try to get cached animation
-        QMovie* movie = ImageCache::instance()->getAnimation(url, this);
+        // Get shared animation from ImageCache (do NOT delete)
+        QMovie* movie = ImageCache::instance()->getAnimation(url);
         if (movie && movie->isValid()) {
             m_movie = movie;
-            // Use frameRect to get size without decoding (safer)
+            // Use frameRect to get size for layout
             QRect frameRect = m_movie->frameRect();
             if (!frameRect.isEmpty()) {
                 int scaledWidth = (frameRect.width() * m_height) / frameRect.height();
-                m_movie->setScaledSize(QSize(scaledWidth, m_height));
                 setFixedWidth(scaledWidth);
             } else {
-                // Fallback: assume square emote
                 setFixedWidth(m_height);
             }
-            setMovie(m_movie);
-            m_movie->start();
+            // Start timer to update frames (shared movie, can't use setMovie)
+            m_animationTimer->start(33);  // ~30fps
+            updateAnimationFrame();
         }
     } else {
         // Static image
@@ -81,32 +82,47 @@ void EmoteWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
     Q_UNUSED(movie);
     QUrl emoteUrl = m_emote.bestUrl(m_height);
     if (url == emoteUrl) {
-        // Skip if we already have a valid running movie
-        if (m_movie && m_movie->isValid() && m_movie->state() == QMovie::Running) {
+        // Skip if we already have a valid movie
+        if (m_movie && m_movie->isValid()) {
             return;
         }
 
-        // Get our own copy of the animation from cache
-        if (m_movie) {
-            m_movie->stop();
-            delete m_movie;
-            m_movie = nullptr;
-        }
-
-        m_movie = ImageCache::instance()->getAnimation(url, this);
+        // Get shared animation from ImageCache (do NOT delete)
+        m_movie = ImageCache::instance()->getAnimation(url);
         if (m_movie && m_movie->isValid()) {
-            // Use frameRect to get size without decoding (safer)
+            // Use frameRect to get size for layout
             QRect frameRect = m_movie->frameRect();
             if (!frameRect.isEmpty()) {
                 int scaledWidth = (frameRect.width() * m_height) / frameRect.height();
-                m_movie->setScaledSize(QSize(scaledWidth, m_height));
                 setFixedWidth(scaledWidth);
             } else {
-                // Fallback: assume square emote
                 setFixedWidth(m_height);
             }
-            setMovie(m_movie);
-            m_movie->start();
+            // Start timer to update frames (shared movie, can't use setMovie)
+            if (!m_animationTimer->isActive()) {
+                m_animationTimer->start(33);
+            }
+            updateAnimationFrame();
+        }
+    }
+}
+
+void EmoteWidget::updateAnimationFrame()
+{
+    // Re-fetch movie if it was evicted from cache
+    if (!m_movie && m_emote.isAnimated()) {
+        QUrl url = m_emote.bestUrl(m_height);
+        m_movie = ImageCache::instance()->getAnimation(url);
+    }
+
+    if (m_movie && m_movie->state() == QMovie::Running) {
+        QImage frame = m_movie->currentImage();
+        if (!frame.isNull()) {
+            QPixmap scaled = QPixmap::fromImage(frame).scaledToHeight(m_height, Qt::SmoothTransformation);
+            setPixmap(scaled);
+            if (scaled.width() != width()) {
+                setFixedWidth(scaled.width());
+            }
         }
     }
 }

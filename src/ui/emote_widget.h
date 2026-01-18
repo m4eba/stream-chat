@@ -2,8 +2,11 @@
 #define EMOTE_WIDGET_H
 
 #include <QLabel>
-#include <QMovie>
+#include <QTimer>
+#include <QPointer>
 #include "core/models/emote.h"
+
+class QMovie;
 
 class EmoteWidget : public QLabel {
     Q_OBJECT
@@ -17,13 +20,15 @@ public:
 private slots:
     void onImageLoaded(const QUrl& url, const QPixmap& pixmap);
     void onAnimationLoaded(const QUrl& url, QMovie* movie);
+    void updateAnimationFrame();
 
 private:
     void loadEmote();
 
     Emote m_emote;
     int m_height;
-    QMovie* m_movie = nullptr;
+    QPointer<QMovie> m_movie;  // Weak ref - auto-nulls when movie deleted
+    QTimer* m_animationTimer = nullptr;
 };
 
 #endif // EMOTE_WIDGET_H

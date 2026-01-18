@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <QHash>
 #include <QPixmap>
+#include <QPointer>
 #include "core/models/emote.h"
 
 class QMovie;
@@ -15,7 +16,7 @@ struct EmoteCell {
     Emote emote;
     QRect rect;
     QPixmap pixmap;
-    QMovie* movie = nullptr;
+    QPointer<QMovie> movie;  // Weak ref - auto-nulls when movie deleted
     int lastFrameNumber = -1;
     QPixmap scaledFrame;
 };

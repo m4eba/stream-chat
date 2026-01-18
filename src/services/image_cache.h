@@ -9,6 +9,8 @@
 #include <QMovie>
 #include <QBuffer>
 #include <QDir>
+#include <QTimer>
+#include <QElapsedTimer>
 #include <QtConcurrent>
 
 class ImageCache : public QObject {
@@ -20,8 +22,8 @@ public:
     // Get cached image or start loading
     QPixmap getImage(const QUrl& url, const QSize& size = QSize());
 
-    // Get animated image - creates a new QMovie instance (caller owns it)
-    QMovie* getAnimation(const QUrl& url, QObject* parent = nullptr);
+    // Get shared animated image - may return nullptr if evicted, re-fetch if needed
+    QMovie* getAnimation(const QUrl& url);
 
     // Check if image is cached
     bool hasImage(const QUrl& url) const;
@@ -34,6 +36,9 @@ public:
 signals:
     void imageLoaded(const QUrl& url, const QPixmap& pixmap);
     void animationLoaded(const QUrl& url, QMovie* movie);
+
+private slots:
+    void cleanupUnusedMovies();
 
 private:
     explicit ImageCache(QObject* parent = nullptr);
@@ -49,9 +54,15 @@ private:
     mutable QMutex m_mutex;
     QHash<QString, QPixmap> m_cache;
     QHash<QString, QByteArray> m_animationCache;  // Raw data for animations
+    QHash<QString, QMovie*> m_movieCache;         // Shared QMovie instances
+    QHash<QString, qint64> m_movieLastAccess;     // Last access time (ms since epoch)
     QSet<QString> m_loading;
 
+    QTimer* m_cleanupTimer;
+    QElapsedTimer m_elapsedTimer;  // For tracking time
+
     static const int MAX_CACHE_SIZE = 1000;
+    static const int MOVIE_UNUSED_TIMEOUT_MS = 10000;  // 10 seconds
 };
 
 #endif // IMAGE_CACHE_H

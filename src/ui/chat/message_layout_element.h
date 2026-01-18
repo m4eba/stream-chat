@@ -7,6 +7,7 @@
 #include <QUrl>
 #include <QPainter>
 #include <QPixmap>
+#include <QPointer>
 
 class QMovie;
 
@@ -104,7 +105,7 @@ private:
     int m_size;
     bool m_animated;
     QPixmap m_pixmap;
-    QMovie* m_movie = nullptr;
+    QPointer<QMovie> m_movie;  // Weak ref - auto-nulls when movie deleted
     mutable int m_lastFrameNumber = -1;  // For animation frame caching
     mutable QPixmap m_scaledFrame;       // Cached scaled animation frame
 };

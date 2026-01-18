@@ -133,8 +133,8 @@ private:
 
     // Animation support
     QTimer* m_animationTimer;
-    QSet<QMovie*> m_activeAnimations;
-    QHash<QMovie*, int> m_lastFrameNumbers;  // Track frame changes to avoid unnecessary repaints
+    QSet<QString> m_activeAnimationUrls;  // URLs of active animations (safe against movie eviction)
+    QHash<QString, int> m_lastFrameNumbers;  // Track frame changes by URL to avoid unnecessary repaints
 
     // Batching support
     QList<ChatMessage> m_pendingMessages;

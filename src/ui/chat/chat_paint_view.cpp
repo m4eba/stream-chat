@@ -159,12 +159,13 @@ void ChatPaintView::clearMessages()
     m_scrollOffset = 0;
 
     // Stop all active movie animations
-    for (QMovie* movie : m_activeAnimations) {
+    for (const QString& urlKey : m_activeAnimationUrls) {
+        QMovie* movie = ImageCache::instance()->getAnimation(QUrl(urlKey));
         if (movie && movie->state() == QMovie::Running) {
             movie->stop();
         }
     }
-    m_activeAnimations.clear();
+    m_activeAnimationUrls.clear();
     m_lastFrameNumbers.clear();
 
     // Stop animation timer
@@ -182,12 +183,13 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
     bool wasAtBottom = m_autoScroll;
 
     // Stop all active movie animations before clearing
-    for (QMovie* movie : m_activeAnimations) {
+    for (const QString& urlKey : m_activeAnimationUrls) {
+        QMovie* movie = ImageCache::instance()->getAnimation(QUrl(urlKey));
         if (movie && movie->state() == QMovie::Running) {
             movie->stop();
         }
     }
-    m_activeAnimations.clear();
+    m_activeAnimationUrls.clear();
     m_lastFrameNumbers.clear();
 
     // Clear existing messages
@@ -623,13 +625,14 @@ void ChatPaintView::onAnimationFrame()
 {
     // Only repaint if at least one animation frame actually changed
     bool needsUpdate = false;
-    for (QMovie* movie : m_activeAnimations) {
+    for (const QString& urlKey : m_activeAnimationUrls) {
+        QMovie* movie = ImageCache::instance()->getAnimation(QUrl(urlKey));
         if (movie && movie->state() == QMovie::Running) {
             int currentFrame = movie->currentFrameNumber();
             // Check if frame changed since last paint
-            if (!m_lastFrameNumbers.contains(movie) ||
-                m_lastFrameNumbers[movie] != currentFrame) {
-                m_lastFrameNumbers[movie] = currentFrame;
+            if (!m_lastFrameNumbers.contains(urlKey) ||
+                m_lastFrameNumbers[urlKey] != currentFrame) {
+                m_lastFrameNumbers[urlKey] = currentFrame;
                 needsUpdate = true;
             }
         }
@@ -705,8 +708,8 @@ void ChatPaintView::onAnimationLoaded(const QUrl& url, QMovie* movie)
                 }
 
                 emote->setAnimated(true);
-                // Get a movie instance from cache
-                QMovie* newMovie = ImageCache::instance()->getAnimation(url, this);
+                // Get shared movie instance from cache (do NOT delete)
+                QMovie* newMovie = ImageCache::instance()->getAnimation(url);
                 if (newMovie) {
                     emote->setMovie(newMovie);
                     trackAnimation(newMovie);
@@ -946,8 +949,8 @@ int ChatPaintView::findMessageIndex(const QString& messageId) const
 
 void ChatPaintView::updateAnimations()
 {
-    // Find all animated emotes in visible messages
-    QSet<QMovie*> newAnimations;
+    // Find all animated emotes in visible messages (track by URL for safety)
+    QSet<QString> newAnimationUrls;
 
     int y = -m_scrollOffset;
     for (MessageLayout* layout : m_messages) {
@@ -955,15 +958,16 @@ void ChatPaintView::updateAnimations()
             for (MessageLayoutElement* element : layout->emoteElements()) {
                 auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
                 if (emote && emote->isAnimated()) {
+                    QString urlKey = emote->url().toString();
+                    newAnimationUrls.insert(urlKey);
+
+                    // Ensure movie is loaded
                     QMovie* movie = emote->movie();
-                    if (movie) {
-                        newAnimations.insert(movie);
-                    } else {
-                        // Try to get animation from cache
-                        movie = ImageCache::instance()->getAnimation(emote->url(), this);
+                    if (!movie) {
+                        // Try to get shared animation from cache (do NOT delete)
+                        movie = ImageCache::instance()->getAnimation(emote->url());
                         if (movie) {
                             emote->setMovie(movie);
-                            newAnimations.insert(movie);
                         }
                     }
                 }
@@ -972,40 +976,42 @@ void ChatPaintView::updateAnimations()
         y += layout->height();
     }
 
-    // Stop movies that are no longer visible (they have their own internal timers)
-    for (QMovie* movie : m_activeAnimations) {
-        if (!newAnimations.contains(movie) && movie->state() == QMovie::Running) {
-            movie->stop();
+    // Stop movies that are no longer visible (fetch from cache safely)
+    for (const QString& urlKey : m_activeAnimationUrls) {
+        if (!newAnimationUrls.contains(urlKey)) {
+            QMovie* movie = ImageCache::instance()->getAnimation(QUrl(urlKey));
+            if (movie && movie->state() == QMovie::Running) {
+                movie->stop();
+            }
         }
     }
 
     // Start movies that are now visible
-    for (QMovie* movie : newAnimations) {
-        if (movie->state() != QMovie::Running) {
+    for (const QString& urlKey : newAnimationUrls) {
+        QMovie* movie = ImageCache::instance()->getAnimation(QUrl(urlKey));
+        if (movie && movie->state() != QMovie::Running) {
             movie->start();
         }
     }
 
-    m_activeAnimations = newAnimations;
+    m_activeAnimationUrls = newAnimationUrls;
 
     // Start/stop animation timer based on whether we have animations
-    if (!m_activeAnimations.isEmpty() && !m_animationTimer->isActive()) {
+    if (!m_activeAnimationUrls.isEmpty() && !m_animationTimer->isActive()) {
         m_animationTimer->start();
-    } else if (m_activeAnimations.isEmpty() && m_animationTimer->isActive()) {
+    } else if (m_activeAnimationUrls.isEmpty() && m_animationTimer->isActive()) {
         m_animationTimer->stop();
     }
 }
 
 void ChatPaintView::trackAnimation(QMovie* movie)
 {
-    if (movie && !m_activeAnimations.contains(movie)) {
-        m_activeAnimations.insert(movie);
-        // Start the movie if not already running
-        if (movie->state() != QMovie::Running) {
-            movie->start();
-        }
-        if (!m_animationTimer->isActive()) {
-            m_animationTimer->start();
-        }
+    // This function is kept for compatibility but does nothing useful now
+    // since we track by URL. The movie will be started via updateAnimations()
+    if (movie && movie->state() != QMovie::Running) {
+        movie->start();
+    }
+    if (!m_animationTimer->isActive()) {
+        m_animationTimer->start();
     }
 }

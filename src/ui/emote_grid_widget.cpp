@@ -231,11 +231,12 @@ void EmoteGridWidget::loadEmoteImage(EmoteCell& cell)
     QUrl url = cell.emote.bestUrl(m_emoteSize);
 
     if (cell.emote.isAnimated()) {
-        QMovie* movie = ImageCache::instance()->getAnimation(url, this);
+        // Get shared movie from ImageCache (do NOT delete)
+        QMovie* movie = ImageCache::instance()->getAnimation(url);
         if (movie && movie->isValid()) {
             cell.movie = movie;
             m_activeMovies.insert(movie);
-            movie->start();
+            // Movie is already started by ImageCache
         }
     } else {
         QPixmap pixmap = ImageCache::instance()->getImage(url);
@@ -249,10 +250,7 @@ void EmoteGridWidget::loadEmoteImage(EmoteCell& cell)
 
 void EmoteGridWidget::cleanupMovies()
 {
-    for (QMovie* movie : m_activeMovies) {
-        movie->stop();
-        delete movie;
-    }
+    // Movies are owned by ImageCache, just clear our references
     m_activeMovies.clear();
 }
 
@@ -276,7 +274,7 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
 
     // Draw emotes
     for (int i = 0; i < m_cells.size(); ++i) {
-        const EmoteCell& cell = m_cells[i];
+        EmoteCell& cell = m_cells[i];
 
         // Draw hover highlight
         if (i == m_hoveredIndex) {
@@ -286,22 +284,28 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
 
         QPixmap pixmap;
 
+        // Re-fetch movie if it was evicted from cache
+        if (!cell.movie && cell.emote.isAnimated()) {
+            QUrl url = cell.emote.bestUrl(m_emoteSize);
+            cell.movie = ImageCache::instance()->getAnimation(url);
+        }
+
         if (cell.movie && cell.movie->state() == QMovie::Running) {
             // Animated emote - get current frame
             int currentFrame = cell.movie->currentFrameNumber();
-            if (currentFrame != m_cells[i].lastFrameNumber || m_cells[i].scaledFrame.isNull()) {
+            if (currentFrame != cell.lastFrameNumber || cell.scaledFrame.isNull()) {
                 QImage frame = cell.movie->currentImage();
                 if (!frame.isNull()) {
                     pixmap = QPixmap::fromImage(frame).scaledToHeight(m_emoteSize, Qt::SmoothTransformation);
-                    m_cells[i].scaledFrame = pixmap;
-                    m_cells[i].lastFrameNumber = currentFrame;
+                    cell.scaledFrame = pixmap;
+                    cell.lastFrameNumber = currentFrame;
                     // Update rect width if needed
                     if (pixmap.width() != cell.rect.width()) {
                         m_needsLayout = true;
                     }
                 }
             } else {
-                pixmap = m_cells[i].scaledFrame;
+                pixmap = cell.scaledFrame;
             }
         } else if (!cell.pixmap.isNull()) {
             pixmap = cell.pixmap;
@@ -430,7 +434,7 @@ void EmoteGridWidget::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
 
 void EmoteGridWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
 {
-    Q_UNUSED(movie);  // We create our own movies
+    Q_UNUSED(movie);
 
     if (!m_urlToCellIndices.contains(url)) return;
 
@@ -438,12 +442,12 @@ void EmoteGridWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
     for (int i : indices) {
         // Accept animation regardless of isAnimated() flag - ImageCache auto-detects
         if (i < m_cells.size() && !m_cells[i].movie) {
-            // Create a new movie for this cell
-            QMovie* newMovie = ImageCache::instance()->getAnimation(url, this);
-            if (newMovie && newMovie->isValid()) {
-                m_cells[i].movie = newMovie;
-                m_activeMovies.insert(newMovie);
-                newMovie->start();
+            // Get shared movie from ImageCache (do NOT delete)
+            QMovie* sharedMovie = ImageCache::instance()->getAnimation(url);
+            if (sharedMovie && sharedMovie->isValid()) {
+                m_cells[i].movie = sharedMovie;
+                m_activeMovies.insert(sharedMovie);
+                // Movie is already started by ImageCache
             }
         }
     }
