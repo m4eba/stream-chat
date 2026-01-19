@@ -144,6 +144,39 @@ void SettingsManager::setChatLogPath(const QString& path)
     emit settingsChanged();
 }
 
+int SettingsManager::kickConnectionDelayMs() const
+{
+    return m_settings.value("connection/kickDelayMs", 1000).toInt();
+}
+
+void SettingsManager::setKickConnectionDelayMs(int ms)
+{
+    m_settings.setValue("connection/kickDelayMs", ms);
+    emit settingsChanged();
+}
+
+int SettingsManager::twitchConnectionDelayMs() const
+{
+    return m_settings.value("connection/twitchDelayMs", 0).toInt();
+}
+
+void SettingsManager::setTwitchConnectionDelayMs(int ms)
+{
+    m_settings.setValue("connection/twitchDelayMs", ms);
+    emit settingsChanged();
+}
+
+int SettingsManager::maxConcurrentConnections() const
+{
+    return m_settings.value("connection/maxConcurrent", 2).toInt();
+}
+
+void SettingsManager::setMaxConcurrentConnections(int count)
+{
+    m_settings.setValue("connection/maxConcurrent", count);
+    emit settingsChanged();
+}
+
 QString SettingsManager::twitchClientId() const
 {
     return m_settings.value("twitch/clientId", QString()).toString();

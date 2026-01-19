@@ -129,6 +129,28 @@ QWidget* SettingsDialog::createChatTab()
     });
 
     layout->addWidget(loggingGroup);
+
+    // Connection rate limiting
+    QGroupBox* connectionGroup = new QGroupBox("Connection", widget);
+    QFormLayout* connectionLayout = new QFormLayout(connectionGroup);
+
+    m_kickDelaySpinBox = new QSpinBox(connectionGroup);
+    m_kickDelaySpinBox->setRange(0, 5000);
+    m_kickDelaySpinBox->setSingleStep(100);
+    m_kickDelaySpinBox->setSuffix(" ms");
+    connectionLayout->addRow("Kick delay:", m_kickDelaySpinBox);
+
+    m_twitchDelaySpinBox = new QSpinBox(connectionGroup);
+    m_twitchDelaySpinBox->setRange(0, 5000);
+    m_twitchDelaySpinBox->setSingleStep(100);
+    m_twitchDelaySpinBox->setSuffix(" ms");
+    connectionLayout->addRow("Twitch delay:", m_twitchDelaySpinBox);
+
+    m_maxConcurrentSpinBox = new QSpinBox(connectionGroup);
+    m_maxConcurrentSpinBox->setRange(1, 10);
+    connectionLayout->addRow("Max concurrent:", m_maxConcurrentSpinBox);
+
+    layout->addWidget(connectionGroup);
     layout->addStretch();
 
     return widget;
@@ -401,6 +423,11 @@ void SettingsDialog::loadSettings()
     m_enableLoggingCheck->setChecked(settings->enableChatLogging());
     m_logPathEdit->setText(settings->chatLogPath());
 
+    // Connection
+    m_kickDelaySpinBox->setValue(settings->kickConnectionDelayMs());
+    m_twitchDelaySpinBox->setValue(settings->twitchConnectionDelayMs());
+    m_maxConcurrentSpinBox->setValue(settings->maxConcurrentConnections());
+
     // Accounts
     m_videoTokenEdit->setText(settings->twitchVideoToken());
 }
@@ -423,6 +450,11 @@ void SettingsDialog::saveSettings()
     settings->setScrollOnNewMessage(m_autoScrollCheck->isChecked());
     settings->setEnableChatLogging(m_enableLoggingCheck->isChecked());
     settings->setChatLogPath(m_logPathEdit->text());
+
+    // Connection
+    settings->setKickConnectionDelayMs(m_kickDelaySpinBox->value());
+    settings->setTwitchConnectionDelayMs(m_twitchDelaySpinBox->value());
+    settings->setMaxConcurrentConnections(m_maxConcurrentSpinBox->value());
 
     // Accounts
     settings->setTwitchVideoToken(m_videoTokenEdit->text());

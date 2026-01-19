@@ -57,6 +57,11 @@ private:
     QCheckBox* m_enableLoggingCheck;
     QLineEdit* m_logPathEdit;
 
+    // Connection settings
+    QSpinBox* m_kickDelaySpinBox;
+    QSpinBox* m_twitchDelaySpinBox;
+    QSpinBox* m_maxConcurrentSpinBox;
+
     // Account settings
     QLineEdit* m_videoTokenEdit;
     QListWidget* m_accountList;

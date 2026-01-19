@@ -18,7 +18,11 @@ ChatConnectionManager* ChatConnectionManager::instance()
 
 ChatConnectionManager::ChatConnectionManager(QObject* parent)
     : QObject(parent)
+    , m_connectionTimer(new QTimer(this))
 {
+    m_connectionTimer->setInterval(100);
+    connect(m_connectionTimer, &QTimer::timeout, this, &ChatConnectionManager::processConnectionQueue);
+    m_connectionTimer->start();
 }
 
 void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const QString& channelName)
@@ -32,11 +36,50 @@ void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const
         return;
     }
 
+    // Check if we can connect immediately or need to queue
+    if (canConnectNow(key.platform)) {
+        startConnection(tabId, key, channelName);
+    } else {
+        // Queue the connection
+        m_pendingConnections.enqueue({tabId, key, channelName});
+        qCDebug(lcChat) << "[ConnectionManager] Queued connection for" << key.channelId
+                        << "platform:" << static_cast<int>(key.platform)
+                        << "queue size:" << m_pendingConnections.size();
+    }
+}
+
+bool ChatConnectionManager::canConnectNow(PlatformType platform) const
+{
+    SettingsManager* settings = SettingsManager::instance();
+
+    // Check concurrent connection limit
+    if (m_connectingCount >= settings->maxConcurrentConnections()) {
+        return false;
+    }
+
+    // Check platform-specific delay
+    int delayMs = (platform == PlatformType::Kick)
+        ? settings->kickConnectionDelayMs()
+        : settings->twitchConnectionDelayMs();
+
+    if (delayMs <= 0) {
+        return true;
+    }
+
+    qint64 lastTime = m_lastConnectionTime.value(platform, 0);
+    qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+    return (now - lastTime) >= delayMs;
+}
+
+void ChatConnectionManager::startConnection(int tabId, const ConnectionKey& key, const QString& channelName)
+{
     // Create new connection
     ChatConnection conn;
     conn.key = key;
     conn.channelName = channelName;
     conn.subscribers.insert(tabId);
+    conn.state = ConnectionState::Connecting;  // Set initial state
     conn.provider = createProvider(key.platform);
 
     if (conn.provider) {
@@ -61,13 +104,52 @@ void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const
         connect(conn.provider, &ChatProvider::channelInfoUpdated,
                 this, &ChatConnectionManager::onChannelInfoUpdated);
 
-        // Connect to channel
+        // Track connection timing
+        m_connectingCount++;
+        m_lastConnectionTime[key.platform] = QDateTime::currentMSecsSinceEpoch();
+
+        // Insert connection BEFORE calling connectToChannel so signals can find it
+        m_connections.insert(key, conn);
+
+        qCDebug(lcChat) << "[ConnectionManager] Started connection for" << key.channelId
+                        << "account:" << key.accountId << "tab:" << tabId
+                        << "connecting:" << m_connectingCount;
+
+        // Connect to channel (may emit signals immediately)
         conn.provider->connectToChannel(key.channelId, channelName);
+    } else {
+        m_connections.insert(key, conn);
+    }
+}
+
+void ChatConnectionManager::processConnectionQueue()
+{
+    if (m_pendingConnections.isEmpty()) {
+        return;
     }
 
-    m_connections.insert(key, conn);
-    qCDebug(lcChat) << "[ConnectionManager] Created new connection for" << key.channelId
-                    << "account:" << key.accountId << "tab:" << tabId;
+    // Process pending connections that can now start
+    QQueue<PendingConnection> stillPending;
+
+    while (!m_pendingConnections.isEmpty()) {
+        PendingConnection pending = m_pendingConnections.dequeue();
+
+        // Check if connection already exists (another tab may have subscribed)
+        if (m_connections.contains(pending.key)) {
+            m_connections[pending.key].subscribers.insert(pending.tabId);
+            qCDebug(lcChat) << "[ConnectionManager] Pending tab" << pending.tabId
+                            << "joined existing connection" << pending.key.channelId;
+            continue;
+        }
+
+        if (canConnectNow(pending.key.platform)) {
+            startConnection(pending.tabId, pending.key, pending.channelName);
+        } else {
+            stillPending.enqueue(pending);
+        }
+    }
+
+    m_pendingConnections = stillPending;
 }
 
 void ChatConnectionManager::unsubscribe(int tabId, const ConnectionKey& key)
@@ -316,7 +398,18 @@ void ChatConnectionManager::onConnectionStateChanged(ConnectionState state)
     ConnectionKey key = findKeyByProvider(provider);
 
     if (!key.channelId.isEmpty()) {
+        ConnectionState oldState = m_connections[key].state;
         m_connections[key].state = state;
+
+        // Decrement connecting count when transitioning from Connecting
+        if (oldState == ConnectionState::Connecting && state != ConnectionState::Connecting) {
+            if (m_connectingCount > 0) {
+                m_connectingCount--;
+                qCDebug(lcChat) << "[ConnectionManager]" << key.channelId
+                                << "finished connecting, count:" << m_connectingCount;
+            }
+        }
+
         emit connectionStateChanged(key, state);
     }
 }

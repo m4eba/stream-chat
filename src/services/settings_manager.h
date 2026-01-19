@@ -57,6 +57,14 @@ public:
     QString chatLogPath() const;
     void setChatLogPath(const QString& path);
 
+    // Connection rate limiting
+    int kickConnectionDelayMs() const;
+    void setKickConnectionDelayMs(int ms);
+    int twitchConnectionDelayMs() const;
+    void setTwitchConnectionDelayMs(int ms);
+    int maxConcurrentConnections() const;
+    void setMaxConcurrentConnections(int count);
+
     // Twitch settings
     QString twitchClientId() const;
     void setTwitchClientId(const QString& clientId);

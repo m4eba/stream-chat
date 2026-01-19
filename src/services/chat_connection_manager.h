@@ -5,6 +5,9 @@
 #include <QHash>
 #include <QSet>
 #include <QList>
+#include <QQueue>
+#include <QTimer>
+#include <QDateTime>
 #include "core/models/platform_type.h"
 #include "core/models/connection_state.h"
 #include "core/models/chat_message.h"
@@ -30,6 +33,13 @@ inline uint qHash(const ConnectionKey& key, uint seed = 0) {
            qHash(key.channelId, seed) ^
            qHash(key.accountId, seed);
 }
+
+// Pending connection waiting in queue
+struct PendingConnection {
+    int tabId;
+    ConnectionKey key;
+    QString channelName;
+};
 
 // Connection info stored by the manager
 struct ChatConnection {
@@ -104,13 +114,24 @@ private slots:
     void onSelfUserUpdated(const ChatUser& user);
     void onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
+private slots:
+    void processConnectionQueue();
+
 private:
     explicit ChatConnectionManager(QObject* parent = nullptr);
     ChatProvider* createProvider(PlatformType platform);
     ConnectionKey findKeyByProvider(ChatProvider* provider) const;
+    bool canConnectNow(PlatformType platform) const;
+    void startConnection(int tabId, const ConnectionKey& key, const QString& channelName);
 
     static ChatConnectionManager* s_instance;
     QHash<ConnectionKey, ChatConnection> m_connections;
+
+    // Connection rate limiting
+    QQueue<PendingConnection> m_pendingConnections;
+    QTimer* m_connectionTimer;
+    QHash<PlatformType, qint64> m_lastConnectionTime;
+    int m_connectingCount = 0;
 };
 
 #endif // CHAT_CONNECTION_MANAGER_H

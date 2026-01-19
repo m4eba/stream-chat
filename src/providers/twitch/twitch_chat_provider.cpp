@@ -51,8 +51,11 @@ void TwitchChatProvider::setAuthState(AuthStatePtr authState)
 
 void TwitchChatProvider::connectToChannel(const QString& channelId, const QString& channelName)
 {
+    qCDebug(lcTwitch) << "[Twitch] connectToChannel called - channelId:" << channelId << "channelName:" << channelName;
+
     if (m_connectionState == ConnectionState::Connected ||
         m_connectionState == ConnectionState::Connecting) {
+        qCDebug(lcTwitch) << "[Twitch] Already connected/connecting, disconnecting first";
         disconnectFromChannel();
     }
 
@@ -61,6 +64,7 @@ void TwitchChatProvider::connectToChannel(const QString& channelId, const QStrin
     m_reconnectAttempts = 0;
 
     setConnectionState(ConnectionState::Connecting);
+    qCDebug(lcTwitch) << "[Twitch] Opening WebSocket connection to" << IRC_URL;
     m_webSocket->open(QUrl(IRC_URL));
 
     // Load badges from proxy cache
@@ -87,7 +91,10 @@ void TwitchChatProvider::disconnectFromChannel()
 
 void TwitchChatProvider::reconnectToChannel()
 {
+    qCDebug(lcTwitch) << "[Twitch] reconnectToChannel - attempt" << (m_reconnectAttempts + 1) << "of" << MAX_RECONNECT_ATTEMPTS;
+
     if (m_reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+        qCDebug(lcTwitch) << "[Twitch] Max reconnect attempts reached, giving up";
         setConnectionState(ConnectionState::Error);
         emit errorOccurred("Maximum reconnection attempts reached");
         return;
@@ -98,6 +105,7 @@ void TwitchChatProvider::reconnectToChannel()
 
     // Exponential backoff
     int delay = qMin(1000 * (1 << m_reconnectAttempts), 30000);
+    qCDebug(lcTwitch) << "[Twitch] Scheduling reconnect in" << delay << "ms";
     m_reconnectTimer->start(delay);
 }
 
@@ -125,6 +133,7 @@ void TwitchChatProvider::sendReply(const QString& message, const QString& replyT
 void TwitchChatProvider::setConnectionState(ConnectionState state)
 {
     if (m_connectionState != state) {
+        qCDebug(lcTwitch) << "[Twitch] Connection state:" << static_cast<int>(m_connectionState) << "->" << static_cast<int>(state);
         m_connectionState = state;
         emit connectionStateChanged(state);
     }
@@ -132,12 +141,14 @@ void TwitchChatProvider::setConnectionState(ConnectionState state)
 
 void TwitchChatProvider::onConnected()
 {
+    qCDebug(lcTwitch) << "[Twitch] WebSocket connected, authenticating...";
     authenticate();
 }
 
 void TwitchChatProvider::authenticate()
 {
     // Request capabilities
+    qCDebug(lcTwitch) << "[Twitch] Requesting IRC capabilities";
     m_webSocket->sendTextMessage("CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands");
 
     // Authenticate
@@ -149,7 +160,10 @@ void TwitchChatProvider::authenticate()
         if (auth) {
             token = "oauth:" + auth->accessToken();
             nick = auth->username();
+            qCDebug(lcTwitch) << "[Twitch] Authenticating as" << nick;
         }
+    } else {
+        qCDebug(lcTwitch) << "[Twitch] Authenticating anonymously as" << nick;
     }
 
     m_webSocket->sendTextMessage("PASS " + token);
@@ -161,23 +175,27 @@ void TwitchChatProvider::authenticate()
 void TwitchChatProvider::joinChannel()
 {
     if (!m_channelName.isEmpty()) {
+        qCDebug(lcTwitch) << "[Twitch] Joining channel #" << m_channelName;
         m_webSocket->sendTextMessage("JOIN #" + m_channelName);
+    } else {
+        qCDebug(lcTwitch) << "[Twitch] No channel name set, skipping JOIN";
     }
 }
 
 void TwitchChatProvider::onDisconnected()
 {
+    qCDebug(lcTwitch) << "[Twitch] WebSocket disconnected";
     m_pingTimer->stop();
 
     if (m_connectionState != ConnectionState::Disconnected) {
-        // Unexpected disconnect, try to reconnect
+        qCDebug(lcTwitch) << "[Twitch] Unexpected disconnect, attempting reconnect";
         reconnectToChannel();
     }
 }
 
 void TwitchChatProvider::onError(QAbstractSocket::SocketError error)
 {
-    Q_UNUSED(error)
+    qCDebug(lcTwitch) << "[Twitch] WebSocket error:" << error << m_webSocket->errorString();
     emit errorOccurred(m_webSocket->errorString());
 }
 
@@ -271,6 +289,7 @@ void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
     }
     else if (command == "001" || command == "376") {
         // Successfully connected
+        qCDebug(lcTwitch) << "[Twitch] IRC connection established (command:" << command << ")";
         setConnectionState(ConnectionState::Connected);
         m_reconnectAttempts = 0;
         m_pingTimer->start();
