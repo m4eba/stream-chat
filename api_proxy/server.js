@@ -940,6 +940,73 @@ app.get('/kick/users/:username', async (req, res) => {
     }
 });
 
+// Get full Kick channel info (for chat connection)
+app.get('/kick/channels/:slug', async (req, res) => {
+    try {
+        const { slug } = req.params;
+        const cacheKey = `kick_channel_${slug}`;
+        let channelInfo = getCached(cacheKey);
+
+        if (!channelInfo) {
+            console.log(`Fetching Kick channel info for ${slug}...`);
+
+            // First get basic channel info
+            const channelData = await kickApiGet('/channels', { slug: slug.toLowerCase() });
+            const channels = channelData.data || [];
+
+            if (channels.length === 0) {
+                return res.status(404).json({ error: `Channel not found: ${slug}` });
+            }
+
+            const channel = channels[0];
+            const user = channel.user || {};
+            const stream = channel.stream || {};
+
+            // Then get chatroom info from the chatroom endpoint
+            let chatroomId = null;
+            try {
+                const chatroomData = await kickApiGet(`/channels/${slug}/chatroom`);
+                console.log(`Kick chatroom response for ${slug}:`, JSON.stringify(chatroomData, null, 2));
+                chatroomId = chatroomData.data?.id || chatroomData.id;
+            } catch (chatroomErr) {
+                console.log(`Could not fetch chatroom for ${slug}:`, chatroomErr.message);
+                // Fallback: try using channel ID as chatroom ID (sometimes they match)
+                chatroomId = channel.id;
+            }
+
+            channelInfo = {
+                id: channel.id,
+                user_id: channel.user_id || user.id,
+                slug: channel.slug,
+                chatroom: {
+                    id: chatroomId
+                },
+                user: {
+                    id: user.id,
+                    username: user.username || channel.slug,
+                    profile_pic: user.profile_picture || user.profile_pic || ''
+                },
+                livestream: stream.is_live ? {
+                    is_live: true,
+                    viewer_count: stream.viewer_count || 0
+                } : null,
+                subscriber_badges: channel.subscriber_badges || []
+            };
+
+            setCache(cacheKey, channelInfo);
+            console.log(`Cached Kick channel info for ${slug}: chatroom=${channelInfo.chatroom.id}`);
+        } else {
+            console.log(`Cache hit for Kick channel ${slug}`);
+        }
+
+        res.set('Cache-Control', 'public, max-age=300');
+        res.json(channelInfo);
+    } catch (e) {
+        console.error(`Error fetching Kick channel ${req.params.slug}:`, e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Get Kick livestreams
 app.get('/kick/streams', async (req, res) => {
     try {
