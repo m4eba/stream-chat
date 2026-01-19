@@ -659,16 +659,8 @@ QString FlowTabBar::getTabText(int index) const
     QString text = tab.channel.displayName();
 
     // Connection state indicator
-    switch (tab.connectionState) {
-        case ConnectionState::Connecting:
-        case ConnectionState::Reconnecting:
-            text += " ...";
-            break;
-        case ConnectionState::Error:
-            text += " !";
-            break;
-        default:
-            break;
+    if (tab.connectionState == ConnectionState::Error) {
+        text += " !";
     }
 
     return text;

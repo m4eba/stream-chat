@@ -106,16 +106,8 @@ void ChatTabBar::updateTabText(int index)
     }
 
     // Connection state indicator
-    switch (data.connectionState) {
-        case ConnectionState::Connecting:
-        case ConnectionState::Reconnecting:
-            text += " ...";
-            break;
-        case ConnectionState::Error:
-            text += " !";
-            break;
-        default:
-            break;
+    if (data.connectionState == ConnectionState::Error) {
+        text += " !";
     }
 
     setTabText(index, text);
