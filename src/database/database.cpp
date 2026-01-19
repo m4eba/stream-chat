@@ -412,6 +412,26 @@ bool Database::migrate()
         qInfo() << "Migration to version 4 complete";
     }
 
+    // Migration to version 5: Add kick_channel_cache table
+    if (currentVersion < 5) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 5";
+
+        if (!query.exec(R"(
+            CREATE TABLE IF NOT EXISTS kick_channel_cache (
+                channel_name TEXT PRIMARY KEY,
+                chatroom_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                broadcaster_user_id TEXT NOT NULL,
+                cached_at INTEGER DEFAULT (strftime('%s', 'now'))
+            )
+        )")) {
+            qCritical() << "Migration v5: Failed to create kick_channel_cache table:" << query.lastError().text();
+            return false;
+        }
+
+        qInfo() << "Migration to version 5 complete";
+    }
+
     if (currentVersion < CURRENT_SCHEMA_VERSION) {
         setSchemaVersion(CURRENT_SCHEMA_VERSION);
     }

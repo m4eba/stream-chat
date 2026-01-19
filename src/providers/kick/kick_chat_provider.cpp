@@ -2,6 +2,7 @@
 #include "kick_badge_svgs.h"
 #include "core/logging.h"
 #include "core/models/auth_state.h"
+#include "database/database.h"
 #include "services/curl_multi_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,6 +11,8 @@
 #include <QRegularExpression>
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QSqlQuery>
+#include <QSqlError>
 
 const QString KickChatProvider::PUSHER_URL = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
 const QString KickChatProvider::PROXY_URL = "http://localhost:8688";
@@ -41,8 +44,11 @@ void KickChatProvider::setAuthState(AuthStatePtr authState)
 
 void KickChatProvider::connectToChannel(const QString& channelId, const QString& channelName)
 {
+    qCDebug(lcKick) << "[Kick] connectToChannel called - channelId:" << channelId << "channelName:" << channelName;
+
     if (m_connectionState == ConnectionState::Connected ||
         m_connectionState == ConnectionState::Connecting) {
+        qCDebug(lcKick) << "[Kick] Already connected/connecting, disconnecting first";
         disconnectFromChannel();
     }
 
@@ -58,17 +64,42 @@ void KickChatProvider::connectToChannel(const QString& channelId, const QString&
 
 void KickChatProvider::fetchChannelInfo()
 {
+    // Check cache first
+    QSqlQuery query(Database::instance()->db());
+    query.prepare("SELECT chatroom_id, channel_id, broadcaster_user_id FROM kick_channel_cache WHERE channel_name = ?");
+    query.addBindValue(m_channelName);
+
+    if (query.exec() && query.next()) {
+        m_chatroomId = query.value(0).toString();
+        m_channelId = query.value(1).toString();
+        m_broadcasterUserId = query.value(2).toString();
+
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "Using cached chatroom ID:" << m_chatroomId;
+
+        // Connect directly to Pusher WebSocket
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "Opening WebSocket to Pusher...";
+        m_webSocket->open(QUrl(PUSHER_URL));
+        return;
+    }
+
+    qCDebug(lcKick) << "[Kick]" << m_channelName << "No cache, fetching from API...";
+
+    // Use Kick web API with curl-impersonate to bypass bot detection
     QString url = "https://kick.com/api/v2/channels/" + m_channelName;
 
     CurlMultiHandler::instance()->getImpersonated(url, [this](CURLcode code, const std::string& response) {
         if (code != CURLE_OK) {
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "CURL error:" << curl_easy_strerror(code);
             emit errorOccurred("Failed to fetch channel info: " + QString(curl_easy_strerror(code)));
             setConnectionState(ConnectionState::Error);
             return;
         }
 
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "response size:" << response.size();
+
         QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
         if (doc.isNull() || !doc.isObject()) {
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "Invalid JSON";
             emit errorOccurred("Invalid JSON response from Kick API");
             setConnectionState(ConnectionState::Error);
             return;
@@ -76,8 +107,11 @@ void KickChatProvider::fetchChannelInfo()
 
         QJsonObject obj = doc.object();
 
-        if (obj.contains("error") || obj.contains("message")) {
-            emit errorOccurred("Kick API error: " + obj["message"].toString());
+        // Check for error response - only "error" key indicates failure
+        if (obj.contains("error")) {
+            QString error = obj["error"].toString();
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "API error:" << error;
+            emit errorOccurred("Kick API error: " + error);
             setConnectionState(ConnectionState::Error);
             return;
         }
@@ -85,6 +119,22 @@ void KickChatProvider::fetchChannelInfo()
         m_chatroomId = QString::number(obj["chatroom"].toObject()["id"].toInt());
         m_channelId = QString::number(obj["id"].toInt());
         m_broadcasterUserId = QString::number(obj["user_id"].toInt());
+
+        // Save to cache
+        QSqlQuery cacheQuery(Database::instance()->db());
+        cacheQuery.prepare(R"(
+            INSERT OR REPLACE INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, cached_at)
+            VALUES (?, ?, ?, ?, strftime('%s', 'now'))
+        )");
+        cacheQuery.addBindValue(m_channelName);
+        cacheQuery.addBindValue(m_chatroomId);
+        cacheQuery.addBindValue(m_channelId);
+        cacheQuery.addBindValue(m_broadcasterUserId);
+        if (!cacheQuery.exec()) {
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "Failed to cache channel info:" << cacheQuery.lastError().text();
+        } else {
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "Cached chatroom ID:" << m_chatroomId;
+        }
 
         // Extract profile image and live status
         QJsonObject userObj = obj["user"].toObject();
@@ -101,9 +151,8 @@ void KickChatProvider::fetchChannelInfo()
             viewerCount = livestream["viewer_count"].toInt();
         }
 
-        qCDebug(lcKick) << "[Kick] User object keys:" << userObj.keys();
-        qCDebug(lcKick) << "[Kick] Profile pic:" << profileImageUrl.toString();
-        qCDebug(lcKick) << "[Kick] Is live:" << isLive << "Viewers:" << viewerCount;
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "Profile pic:" << profileImageUrl.toString();
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "Is live:" << isLive << "Viewers:" << viewerCount;
 
         // Emit channel info signal
         emit channelInfoUpdated(profileImageUrl, isLive, viewerCount);
@@ -115,14 +164,16 @@ void KickChatProvider::fetchChannelInfo()
             QJsonObject badgeObj = val.toObject();
             int months = badgeObj["months"].toInt();
             QString imageUrl = badgeObj["badge_image"].toObject()["src"].toString();
-            m_subscriberBadges[months] = imageUrl;
-            qCDebug(lcKick) << "[Kick] Subscriber badge:" << months << "months ->" << imageUrl;
+            if (!imageUrl.isEmpty()) {
+                m_subscriberBadges[months] = imageUrl;
+                qCDebug(lcKick) << "[Kick] Subscriber badge:" << months << "months ->" << imageUrl;
+            }
         }
 
         qCDebug(lcKick) << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
 
         // Now connect to Pusher WebSocket
-        qCDebug(lcKick) << "[Kick] Opening WebSocket connection to Pusher...";
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "Opening WebSocket to Pusher...";
         m_webSocket->open(QUrl(PUSHER_URL));
     }, "chrome136");
 }
@@ -140,7 +191,10 @@ void KickChatProvider::disconnectFromChannel()
 
 void KickChatProvider::reconnectToChannel()
 {
+    qCDebug(lcKick) << "[Kick] reconnectToChannel - attempt" << (m_reconnectAttempts + 1) << "of" << MAX_RECONNECT_ATTEMPTS;
+
     if (m_reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+        qCDebug(lcKick) << "[Kick] Max reconnect attempts reached, giving up";
         setConnectionState(ConnectionState::Error);
         emit errorOccurred("Maximum reconnection attempts reached");
         return;
@@ -150,6 +204,7 @@ void KickChatProvider::reconnectToChannel()
     setConnectionState(ConnectionState::Reconnecting);
 
     int delay = qMin(1000 * (1 << m_reconnectAttempts), 30000);
+    qCDebug(lcKick) << "[Kick] Scheduling reconnect in" << delay << "ms";
     m_reconnectTimer->start(delay);
 }
 
@@ -229,6 +284,7 @@ void KickChatProvider::sendReply(const QString& message, const QString& replyToI
 void KickChatProvider::setConnectionState(ConnectionState state)
 {
     if (m_connectionState != state) {
+        qCDebug(lcKick) << "[Kick]" << m_channelName << "state:" << static_cast<int>(m_connectionState) << "->" << static_cast<int>(state);
         m_connectionState = state;
         emit connectionStateChanged(state);
     }
@@ -236,7 +292,7 @@ void KickChatProvider::setConnectionState(ConnectionState state)
 
 void KickChatProvider::onConnected()
 {
-    qCDebug(lcKick) << "[Kick] WebSocket connected, waiting for pusher:connection_established";
+    qCDebug(lcKick) << "[Kick]" << m_channelName << "WebSocket connected, waiting for pusher:connection_established";
     // Don't subscribe here - wait for pusher:connection_established event
 }
 
@@ -266,7 +322,7 @@ void KickChatProvider::subscribeToChatroom()
 
 void KickChatProvider::onDisconnected()
 {
-    qCDebug(lcKick) << "[Kick] WebSocket disconnected";
+    qCDebug(lcKick) << "[Kick]" << m_channelName << "WebSocket disconnected";
     if (m_connectionState != ConnectionState::Disconnected) {
         reconnectToChannel();
     }
@@ -274,7 +330,7 @@ void KickChatProvider::onDisconnected()
 
 void KickChatProvider::onError(QAbstractSocket::SocketError error)
 {
-    qCDebug(lcKick) << "[Kick] WebSocket error:" << error << m_webSocket->errorString();
+    qCDebug(lcKick) << "[Kick]" << m_channelName << "WebSocket error:" << error << m_webSocket->errorString();
     emit errorOccurred(m_webSocket->errorString());
 }
 
