@@ -106,6 +106,7 @@ signals:
     void connectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void selfUserUpdated(const ConnectionKey& key, const ChatUser& user);
     void channelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void channelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
 
 private slots:
     void onMessageReceived(const ChatMessage& message);
@@ -113,6 +114,7 @@ private slots:
     void onConnectionStateChanged(ConnectionState state);
     void onSelfUserUpdated(const ChatUser& user);
     void onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onChannelIdResolved(const QString& numericId);
 
 private slots:
     void processConnectionQueue();

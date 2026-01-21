@@ -547,9 +547,13 @@ void TwitchChatProvider::handleUserNotice(const QHash<QString, QString>& tags, c
 
 void TwitchChatProvider::handleRoomState(const QHash<QString, QString>& tags)
 {
-    // Room state contains info about slow mode, sub-only mode, etc.
-    // For now, just acknowledge it
-    Q_UNUSED(tags)
+    // Room state contains room-id which is the numeric channel ID
+    QString roomId = tags.value("room-id");
+    if (!roomId.isEmpty() && roomId != m_channelId) {
+        qCDebug(lcTwitch) << "[Twitch] ROOMSTATE room-id:" << roomId << "(was:" << m_channelId << ")";
+        m_channelId = roomId;
+        emit channelIdResolved(roomId);
+    }
 }
 
 void TwitchChatProvider::onUsersReceived(const QJsonArray& users)

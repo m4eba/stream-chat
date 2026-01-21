@@ -103,6 +103,8 @@ void ChatConnectionManager::startConnection(int tabId, const ConnectionKey& key,
                 this, &ChatConnectionManager::onSelfUserUpdated);
         connect(conn.provider, &ChatProvider::channelInfoUpdated,
                 this, &ChatConnectionManager::onChannelInfoUpdated);
+        connect(conn.provider, &ChatProvider::channelIdResolved,
+                this, &ChatConnectionManager::onChannelIdResolved);
 
         // Track connection timing
         m_connectingCount++;
@@ -433,5 +435,27 @@ void ChatConnectionManager::onChannelInfoUpdated(const QUrl& profileImageUrl, bo
 
     if (!key.channelId.isEmpty()) {
         emit channelInfoUpdated(key, profileImageUrl, isLive, viewerCount);
+    }
+}
+
+void ChatConnectionManager::onChannelIdResolved(const QString& numericId)
+{
+    ChatProvider* provider = qobject_cast<ChatProvider*>(sender());
+    ConnectionKey oldKey = findKeyByProvider(provider);
+
+    if (oldKey.channelId.isEmpty() || oldKey.channelId == numericId) {
+        return; // No change needed
+    }
+
+    qCDebug(lcChat) << "[ConnectionManager] Channel ID resolved from" << oldKey.channelId << "to" << numericId;
+
+    // Update the connection with new key
+    if (m_connections.contains(oldKey)) {
+        ChatConnection conn = m_connections.take(oldKey);
+        conn.key.channelId = numericId;
+        m_connections.insert(conn.key, conn);
+
+        // Emit signal so ChatTabManager can update the database
+        emit channelIdResolved(oldKey, numericId);
     }
 }

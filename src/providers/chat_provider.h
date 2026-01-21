@@ -39,6 +39,7 @@ signals:
     void errorOccurred(const QString& error);
     void selfUserUpdated(const ChatUser& user);  // Emitted when we receive info about our own user (badges, color)
     void channelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);  // Emitted when channel info is available
+    void channelIdResolved(const QString& numericId);  // Emitted when platform provides numeric channel ID (e.g., from Twitch ROOMSTATE)
 };
 
 using ChatProviderPtr = std::shared_ptr<ChatProvider>;

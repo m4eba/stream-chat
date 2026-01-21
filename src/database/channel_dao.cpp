@@ -353,6 +353,23 @@ bool ChannelDao::updateLiveStatus(int id, bool isLive, int viewerCount, const QS
     return true;
 }
 
+bool ChannelDao::updateChannelId(int id, const QString& newChannelId)
+{
+    QSqlQuery query(Database::instance()->db());
+
+    query.prepare("UPDATE channels SET channel_id = ?, updated_at = strftime('%s', 'now') WHERE id = ?");
+    query.addBindValue(newChannelId);
+    query.addBindValue(id);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to update channel ID:" << query.lastError().text();
+        return false;
+    }
+
+    emit channelsChanged();
+    return true;
+}
+
 Channel ChannelDao::toChannel(const ChannelRecord& record)
 {
     Channel channel(record.channelId, record.name, record.displayName, record.platform);

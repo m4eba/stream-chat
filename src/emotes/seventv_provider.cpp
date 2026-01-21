@@ -25,8 +25,6 @@ void SevenTVProvider::fetchGlobalEmotes()
     qCDebug(lcEmotes7TV) << "7TV: Fetching global emotes from" << url;
 
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
-        qCDebug(lcEmotes7TV) << "7TV: Global emotes response received, result:" << result;
-
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
             qCDebug(lcEmotes7TV) << "7TV: Global emotes ERROR:" << error;
@@ -44,9 +42,6 @@ void SevenTVProvider::fetchGlobalEmotes()
         }
 
         qCDebug(lcEmotes7TV) << "7TV: Loaded" << emotes.size() << "global emotes";
-        if (!emotes.isEmpty()) {
-            qCDebug(lcEmotes7TV) << "7TV: First emote:" << emotes.first().code() << "URL:" << emotes.first().url1x();
-        }
 
         emit globalEmotesLoaded(emotes);
     });
@@ -54,6 +49,15 @@ void SevenTVProvider::fetchGlobalEmotes()
 
 void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
 {
+    // 7TV API requires numeric Twitch user ID, not username
+    bool isNumeric = false;
+    channelId.toLongLong(&isNumeric);
+    if (!isNumeric) {
+        qCDebug(lcEmotes7TV) << "[7TV] Skipping channel emotes for non-numeric ID:" << channelId;
+        emit channelEmotesLoaded(channelId, QList<Emote>());
+        return;
+    }
+
     QString url = API_BASE_URL + "/users/twitch/" + channelId;
     qCDebug(lcEmotes7TV) << "[7TV] Fetching channel emotes for" << channelId << "from" << url;
 

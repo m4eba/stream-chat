@@ -32,6 +32,7 @@ public:
     void setStreamTitle(const QString& title) { m_streamTitle = title; }
     void setProfileImageUrl(const QUrl& url) { m_profileImageUrl = url; }
     void setFavorite(bool favorite) { m_isFavorite = favorite; }
+    void setId(const QString& id) { m_id = id; }
 
     bool isValid() const { return !m_id.isEmpty(); }
 
