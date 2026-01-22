@@ -1,5 +1,5 @@
 #include "split_node.h"
-#include <QShowEvent>
+#include <QResizeEvent>
 
 SplitNode::SplitNode(const QUuid& nodeId, SplitDirection direction, QWidget* parent)
     : QSplitter(parent)
@@ -92,31 +92,26 @@ void SplitNode::setSplitRatio(double ratio)
     if (ratio > 1.0) ratio = 1.0;
 
     m_pendingRatio = ratio;
-
-    int total = (orientation() == Qt::Horizontal) ? width() : height();
-    if (total == 0) {
-        // Widget not yet laid out - ratio will be applied in showEvent
-        m_ratioApplied = false;
-        return;
-    }
-
-    int first = static_cast<int>(total * ratio);
-    int second = total - first;
-
-    setSizes({first, second});
-    m_ratioApplied = true;
+    // Always defer ratio application to resizeEvent
+    // The widget needs to have its final size for ratio to apply correctly
+    m_ratioApplied = false;
 }
 
 void SplitNode::onSplitterMoved()
 {
-    m_pendingRatio = splitRatio();
-    m_ratioApplied = true;
-    emit splitRatioChanged(m_nodeId, m_pendingRatio);
+    // Only emit changes if our pending ratio has been applied first
+    // This prevents Qt's automatic layout adjustments from overwriting our stored ratio
+    if (!m_ratioApplied) {
+        return;
+    }
+    double currentRatio = splitRatio();
+    m_pendingRatio = currentRatio;
+    emit splitRatioChanged(m_nodeId, currentRatio);
 }
 
-void SplitNode::showEvent(QShowEvent* event)
+void SplitNode::resizeEvent(QResizeEvent* event)
 {
-    QSplitter::showEvent(event);
+    QSplitter::resizeEvent(event);
 
     // Apply pending ratio once widget has its final size
     if (!m_ratioApplied) {

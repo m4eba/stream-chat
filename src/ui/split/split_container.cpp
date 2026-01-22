@@ -305,6 +305,7 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
             node->setSecondWidget(second);
         }
 
+        fprintf(stderr, "[SplitContainer] buildWidgetForNode: setting splitRatio=%f\n", data->splitRatio);
         node->setSplitRatio(data->splitRatio);
         fprintf(stderr, "[SplitContainer] buildWidgetForNode: branch node done\n");
 
@@ -494,10 +495,15 @@ void SplitContainer::onPaneDragStarted(const QUuid& nodeId)
 
 void SplitContainer::onSplitRatioChanged(const QUuid& nodeId, double ratio)
 {
+    fprintf(stderr, "[SplitContainer] onSplitRatioChanged: nodeId=%s ratio=%f\n",
+            nodeId.toString().toUtf8().constData(), ratio);
     SplitNodeData* data = m_tree.node(nodeId);
     if (data) {
+        fprintf(stderr, "[SplitContainer] onSplitRatioChanged: updating tree node, old ratio=%f\n", data->splitRatio);
         data->splitRatio = ratio;
         emit splitLayoutChanged();
+    } else {
+        fprintf(stderr, "[SplitContainer] onSplitRatioChanged: node not found in tree!\n");
     }
 }
 

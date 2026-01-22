@@ -238,8 +238,17 @@ void MainWindow::setupConnections()
     connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, [this]() {
         // Sync split tree from SplitContainer to ChatTabManager
         int tabIndex = m_splitContainer->currentTabIndex();
+        qDebug() << "[MainWindow] splitLayoutChanged: syncing tree for tab" << tabIndex;
         if (tabIndex >= 0) {
-            ChatTabManager::instance()->setSplitTree(tabIndex, m_splitContainer->splitTree());
+            const SplitTree& tree = m_splitContainer->splitTree();
+            // Debug: print ratio of root if it's a branch
+            if (tree.hasRoot()) {
+                const SplitNodeData* root = tree.node(tree.rootId());
+                if (root && root->isBranch()) {
+                    qDebug() << "[MainWindow] splitLayoutChanged: root splitRatio=" << root->splitRatio;
+                }
+            }
+            ChatTabManager::instance()->setSplitTree(tabIndex, tree);
         }
         saveSplitLayout();
     });

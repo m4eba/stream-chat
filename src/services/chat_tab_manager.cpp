@@ -511,8 +511,13 @@ void ChatTabManager::setSplitTree(int tabIndex, const SplitTree& tree)
     ChatTab& tab = m_tabs[tabIndex];
     tab.splitTree = tree;
 
+    // Debug: print the JSON being saved
+    QJsonObject json = tab.splitTree.toJson();
+    qDebug() << "[ChatTabManager] setSplitTree: saving tree for tab" << tabIndex
+             << "dbId=" << tab.dbId;
+
     // Save to database
-    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+    m_tabDao->updateSplitTree(tab.dbId, json);
 
     emit tabSplitChanged(tabIndex);
 }
