@@ -1,22 +1,68 @@
 #include "chat_tab_manager.h"
 #include "chat_connection_manager.h"
 #include "account_manager.h"
+#include "channel_store.h"
 #include "core/logging.h"
+#include "core/models/channel_key.h"
 #include "settings_manager.h"
 #include "database/account_dao.h"
 #include "emotes/twemoji.h"
 #include <QRegularExpression>
 
-// ChatTab method implementations
+// ChatTab helper method implementations
+QList<ConnectionKey> ChatTab::connectionKeys() const
+{
+    QList<ConnectionKey> keys;
+    QList<QUuid> leaves = splitTree.allLeaves();
+    for (const QUuid& leafId : leaves) {
+        const SplitNodeData* node = splitTree.node(leafId);
+        if (node && node->isLeaf()) {
+            keys.append(node->connectionKey);
+        }
+    }
+    return keys;
+}
+
+ConnectionKey ChatTab::primaryConnectionKey() const
+{
+    if (!splitTree.hasRoot()) {
+        return ConnectionKey();
+    }
+
+    // Find first leaf (leftmost/topmost in tree)
+    QUuid nodeId = splitTree.rootId();
+    while (true) {
+        const SplitNodeData* node = splitTree.node(nodeId);
+        if (!node) break;
+        if (node->isLeaf()) {
+            return node->connectionKey;
+        }
+        nodeId = node->childA;  // Follow left/top child
+    }
+    return ConnectionKey();
+}
+
+bool ChatTab::hasConnection(const ConnectionKey& key) const
+{
+    QList<QUuid> leaves = splitTree.allLeaves();
+    for (const QUuid& leafId : leaves) {
+        const SplitNodeData* node = splitTree.node(leafId);
+        if (node && node->isLeaf() && node->connectionKey == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const QList<ChatMessage>& ChatTab::messages() const
 {
-    return ChatConnectionManager::instance()->messages(connectionKey);
+    return ChatConnectionManager::instance()->messages(primaryConnectionKey());
 }
 
 const QSet<QString>& ChatTab::timedOutUsers() const
 {
     static const QSet<QString> empty;
-    const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(connectionKey);
+    const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(primaryConnectionKey());
     if (conn) {
         return conn->timedOutUsers;
     }
@@ -36,6 +82,7 @@ ChatTabManager* ChatTabManager::instance()
 ChatTabManager::ChatTabManager(QObject* parent)
     : QObject(parent)
     , m_channelDao(new ChannelDao(this))
+    , m_tabDao(new TabDao(this))
 {
     // Connect to emote cache signals to re-parse messages when emotes load
     connect(EmoteCache::instance(), &EmoteCache::globalEmotesLoaded,
@@ -54,6 +101,8 @@ ChatTabManager::ChatTabManager(QObject* parent)
             this, &ChatTabManager::onSelfUserUpdated);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelInfoUpdated,
             this, &ChatTabManager::onChannelInfoUpdated);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelIdResolved,
+            this, &ChatTabManager::onChannelIdResolved);
 
     // Load global emotes
     EmoteCache::instance()->loadGlobalEmotes();
@@ -64,81 +113,109 @@ ChatTabManager::ChatTabManager(QObject* parent)
 
 void ChatTabManager::loadOpenTabs()
 {
-    QList<ChannelRecord> openChannels = m_channelDao->getOpenChannels();
+    QList<TabRecord> savedTabs = m_tabDao->getAllTabs();
     AccountDao accountDao;
 
-    for (const ChannelRecord& record : openChannels) {
+    for (const TabRecord& record : savedTabs) {
         ChatTab tab;
         tab.dbId = record.id;
-        tab.channel = m_channelDao->toChannel(record);
-        tab.accountId = record.accountId;
+        tab.splitTree = SplitTree::fromJson(record.splitTree);
 
-        // Set up connection key
-        tab.connectionKey.platform = record.platform;
-        tab.connectionKey.channelId = record.channelId;
-        tab.connectionKey.accountId = record.accountId;
+        // Get primary connection to determine account
+        ConnectionKey primaryKey = tab.primaryConnectionKey();
+        tab.accountId = primaryKey.accountId;
+
+        // Cache channel info for all leaves and determine account color
+        QList<QUuid> leaves = tab.splitTree.allLeaves();
+        for (const QUuid& leafId : leaves) {
+            const SplitNodeData* node = tab.splitTree.node(leafId);
+            if (node && node->isLeaf()) {
+                const ConnectionKey& key = node->connectionKey;
+
+                // Look up channel info from channels table
+                ChannelRecord channelRecord = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
+                if (channelRecord.id > 0) {
+                    Channel channel = m_channelDao->toChannel(channelRecord);
+                    m_channelCache[key] = channel;
+                } else {
+                    // Channel not in sidebar, create minimal cache entry
+                    Channel channel(key.channelId, key.channelId, key.channelId, key.platform);
+                    m_channelCache[key] = channel;
+                }
+            }
+        }
 
         // Load account color if account exists
-        if (record.accountId > 0) {
-            AccountRecord account = accountDao.getAccountById(record.accountId);
+        if (tab.accountId > 0) {
+            AccountRecord account = accountDao.getAccountById(tab.accountId);
             tab.accountColor = account.color;
         }
 
         m_tabs.append(tab);
         int tabIndex = m_tabs.size() - 1;
 
-        // Subscribe to connection (creates if needed)
-        ChatConnectionManager::instance()->subscribe(tabIndex, tab.connectionKey, record.name);
+        // Subscribe to all leaves
+        subscribeToAllLeaves(tabIndex);
 
-        // Load channel emotes (use name for Kick since emote API needs slug)
-        QString emoteChannelId = (record.platform == PlatformType::Kick) ? record.name : record.channelId;
-        EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+        // Load channel emotes and mark accounts open for all connections
+        for (const QUuid& leafId : leaves) {
+            const SplitNodeData* node = tab.splitTree.node(leafId);
+            if (node && node->isLeaf()) {
+                const ConnectionKey& key = node->connectionKey;
+                QString emoteChannelId = (key.platform == PlatformType::Kick) ?
+                    m_channelCache[key].name() : key.channelId;
+                EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+
+                // Mark account as having an open tab for this channel
+                ChannelKey channelKey(key.platform, key.channelId);
+                ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+            }
+        }
+
+        // Emit tabOpened so MainWindow creates the ChatWidget
+        emit tabOpened(tabIndex);
     }
 
     if (!m_tabs.isEmpty()) {
         m_activeTabIndex = 0;
+        emit activeTabChanged(0);
     }
 }
 
 int ChatTabManager::openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId, const QUrl& profileImageUrl)
 {
-    // Note: We now allow multiple tabs with the same channel+account
-    // They will share the same underlying connection
-
     AccountDao accountDao;
 
-    // Create or get channel from database (unique by platform + channelId + accountId)
-    ChannelRecord record = m_channelDao->getChannelByChannelIdAndAccount(platform, channelId, accountId);
-    if (record.id == 0) {
-        // No existing record for this channel+account combination - create new
-        record.platform = platform;
-        record.channelId = channelId;
-        record.name = channelName;
-        record.displayName = channelName;
-        record.profileImageUrl = profileImageUrl;
-        record.isOpen = true;
-        record.tabOrder = m_tabs.size();
-        record.accountId = accountId;
-        record.id = m_channelDao->insertChannel(record);
-    } else {
-        m_channelDao->setChannelOpen(record.id, true);
-        m_channelDao->updateTabOrder(record.id, m_tabs.size());
-        // Update profile image if changed (only if new URL is not empty)
-        if (!profileImageUrl.isEmpty() && record.profileImageUrl != profileImageUrl) {
-            record.profileImageUrl = profileImageUrl;
-            m_channelDao->updateChannel(record);
+    // Create connection key
+    ConnectionKey key;
+    key.platform = platform;
+    key.channelId = channelId;
+    key.accountId = accountId;
+
+    // Look up channel info from channels table (sidebar entries)
+    ChannelRecord channelRecord = m_channelDao->getChannelByChannelId(platform, channelId);
+    Channel channel;
+    if (channelRecord.id > 0) {
+        channel = m_channelDao->toChannel(channelRecord);
+        // Update profile image if we have a better one
+        if (!profileImageUrl.isEmpty() && channelRecord.profileImageUrl.isEmpty()) {
+            channelRecord.profileImageUrl = profileImageUrl;
+            m_channelDao->updateChannel(channelRecord);
+            channel.setProfileImageUrl(profileImageUrl);
         }
+    } else {
+        // Channel not in sidebar yet, create minimal channel object
+        channel = Channel(channelId, channelName, channelName, platform);
+        channel.setProfileImageUrl(profileImageUrl);
     }
+    m_channelCache[key] = channel;
 
     ChatTab tab;
-    tab.dbId = record.id;
-    tab.channel = m_channelDao->toChannel(record);
     tab.accountId = accountId;
 
-    // Set up connection key
-    tab.connectionKey.platform = platform;
-    tab.connectionKey.channelId = channelId;
-    tab.connectionKey.accountId = accountId;
+    // Create single-leaf split tree
+    QUuid leafId = tab.splitTree.createLeaf(key);
+    tab.splitTree.setRootId(leafId);
 
     // Load account color if account exists
     if (accountId > 0) {
@@ -146,21 +223,29 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
         tab.accountColor = account.color;
     }
 
+    // Save tab to database
+    TabRecord tabRecord;
+    tabRecord.tabOrder = m_tabs.size();
+    tabRecord.splitTree = tab.splitTree.toJson();
+    tab.dbId = m_tabDao->insertTab(tabRecord);
+
     m_tabs.append(tab);
     int index = m_tabs.size() - 1;
 
-    // Subscribe to connection (creates if needed, or joins existing)
-    ChatConnectionManager::instance()->subscribe(index, tab.connectionKey, channelName);
+    // Subscribe to connection
+    subscribeToAllLeaves(index);
 
-    // Get current connection state
-    const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(tab.connectionKey);
-    if (conn) {
-        m_tabs[index].connectionState = conn->state;
-    }
-
-    // Load channel emotes (use name for Kick since emote API needs slug)
+    // Load channel emotes
     QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
     EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+
+    // Notify ChannelStore that this account is now viewing this channel
+    ChannelKey channelKey(platform, channelId);
+    if (!ChannelStore::instance()->hasChannel(channelKey)) {
+        // Add to sidebar if not already there
+        ChannelStore::instance()->addChannel(channelKey, channelName, channelName, profileImageUrl);
+    }
+    ChannelStore::instance()->markAccountOpen(channelKey, accountId, true);
 
     emit tabOpened(index);
     setActiveTabIndex(index);
@@ -176,37 +261,53 @@ void ChatTabManager::closeTab(int index)
 
     ChatTab& tab = m_tabs[index];
 
-    // Unsubscribe from connection (will close connection if no subscribers left)
-    ChatConnectionManager::instance()->unsubscribe(index, tab.connectionKey);
+    // Notify ChannelStore that this account is no longer viewing this channel
+    // (must be done BEFORE removing the tab to get the info)
+    ConnectionKey primaryKey = tab.primaryConnectionKey();
+    if (!primaryKey.channelId.isEmpty()) {
+        ChannelKey channelKey(primaryKey.platform, primaryKey.channelId);
+        ChannelStore::instance()->markAccountOpen(channelKey, tab.accountId, false);
+    }
 
-    // Update database
-    m_channelDao->setChannelOpen(tab.dbId, false);
+    // Unsubscribe from all connections in this tab
+    unsubscribeFromAllLeaves(index);
 
-    // Check if any other tabs still use this channel's emotes
-    bool otherTabsUseChannel = false;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (i != index && m_tabs[i].channel.id() == tab.channel.id() &&
-            m_tabs[i].channel.platform() == tab.channel.platform()) {
-            otherTabsUseChannel = true;
-            break;
+    // Delete tab from database
+    m_tabDao->deleteTab(tab.dbId);
+
+    // Check emote cleanup for all connections in this tab
+    QList<ConnectionKey> keys = tab.connectionKeys();
+    for (const ConnectionKey& key : keys) {
+        bool otherTabsUseChannel = false;
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (i != index && m_tabs[i].hasConnection(key)) {
+                otherTabsUseChannel = true;
+                break;
+            }
+        }
+        if (!otherTabsUseChannel) {
+            QString emoteChannelId = (key.platform == PlatformType::Kick) ?
+                m_channelCache[key].name() : key.channelId;
+            EmoteCache::instance()->unloadChannelEmotes(emoteChannelId);
         }
     }
 
-    // Only unload emotes if no other tabs use this channel
-    if (!otherTabsUseChannel) {
-        QString emoteChannelId = (tab.channel.platform() == PlatformType::Kick) ? tab.channel.name() : tab.channel.id();
-        EmoteCache::instance()->unloadChannelEmotes(emoteChannelId);
-    }
-
     m_tabs.removeAt(index);
+    m_tabSubscriptions.remove(index);
+
     emit tabClosed(index);
 
-    // Update subscriber IDs in connection manager for tabs that shifted
-    for (int i = index; i < m_tabs.size(); ++i) {
-        // Re-subscribe with new index (old subscription auto-cleaned on tab removal)
-        ChatConnectionManager::instance()->unsubscribe(i + 1, m_tabs[i].connectionKey);
-        ChatConnectionManager::instance()->subscribe(i, m_tabs[i].connectionKey, m_tabs[i].channel.name());
+    // Re-index subscriptions for shifted tabs
+    QHash<int, QSet<ConnectionKey>> newSubscriptions;
+    for (auto it = m_tabSubscriptions.begin(); it != m_tabSubscriptions.end(); ++it) {
+        int oldIndex = it.key();
+        if (oldIndex > index) {
+            newSubscriptions[oldIndex - 1] = it.value();
+        } else {
+            newSubscriptions[oldIndex] = it.value();
+        }
     }
+    m_tabSubscriptions = newSubscriptions;
 
     // Update active index
     if (m_activeTabIndex >= m_tabs.size()) {
@@ -272,6 +373,155 @@ ChatTab* ChatTabManager::activeTab()
     return tab(m_activeTabIndex);
 }
 
+void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const QString& channelName,
+                                   const QUuid& targetNodeId, SplitDirection direction, bool insertFirst)
+{
+    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+        return;
+    }
+
+    ChatTab& tab = m_tabs[tabIndex];
+
+    // Create new leaf for the connection
+    QUuid newLeafId = tab.splitTree.createLeaf(key);
+
+    // Create branch replacing target node
+    QUuid childA = insertFirst ? newLeafId : targetNodeId;
+    QUuid childB = insertFirst ? targetNodeId : newLeafId;
+    QUuid branchId = tab.splitTree.createBranch(direction, childA, childB, 0.5);
+
+    // Replace target with branch
+    tab.splitTree.replaceNode(targetNodeId, branchId);
+
+    // Subscribe to new connection
+    subscribeToLeaf(tabIndex, key, channelName);
+
+    // Cache channel info (will be updated when connection provides info)
+    if (!m_channelCache.contains(key)) {
+        Channel channel(key.channelId, channelName, channelName, key.platform);
+        m_channelCache[key] = channel;
+    }
+
+    // Load emotes for new channel
+    QString emoteChannelId = (key.platform == PlatformType::Kick) ? channelName : key.channelId;
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+
+    // Save updated split tree to database
+    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+
+    emit tabSplitChanged(tabIndex);
+}
+
+void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName)
+{
+    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+        return;
+    }
+
+    ChatTab& tab = m_tabs[tabIndex];
+    SplitNodeData* node = tab.splitTree.node(nodeId);
+    if (!node || !node->isLeaf()) {
+        return;
+    }
+
+    // Unsubscribe from old connection
+    ConnectionKey oldKey = node->connectionKey;
+    unsubscribeFromLeaf(tabIndex, oldKey);
+
+    // Update node
+    node->connectionKey = newKey;
+
+    // Subscribe to new connection
+    subscribeToLeaf(tabIndex, newKey, channelName);
+
+    // Cache channel info
+    if (!m_channelCache.contains(newKey)) {
+        Channel channel(newKey.channelId, channelName, channelName, newKey.platform);
+        m_channelCache[newKey] = channel;
+    }
+
+    // Load emotes for new channel
+    QString emoteChannelId = (newKey.platform == PlatformType::Kick) ? channelName : newKey.channelId;
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+
+    // Save updated split tree to database
+    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+
+    emit tabSplitChanged(tabIndex);
+}
+
+void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
+{
+    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+        return;
+    }
+
+    ChatTab& tab = m_tabs[tabIndex];
+    SplitNodeData* node = tab.splitTree.node(nodeId);
+    if (!node || !node->isLeaf()) {
+        return;
+    }
+
+    // Unsubscribe from this connection
+    unsubscribeFromLeaf(tabIndex, node->connectionKey);
+
+    // Find parent
+    QUuid parentId = tab.splitTree.findParent(nodeId);
+
+    if (parentId.isNull()) {
+        // This is the root - closing last pane closes tab
+        closeTab(tabIndex);
+        return;
+    }
+
+    // Get sibling
+    const SplitNodeData* parent = tab.splitTree.node(parentId);
+    QUuid siblingId = (parent->childA == nodeId) ? parent->childB : parent->childA;
+
+    // Replace parent with sibling in grandparent
+    QUuid grandparentId = tab.splitTree.findParent(parentId);
+    if (grandparentId.isNull()) {
+        // Parent is root, sibling becomes new root
+        tab.splitTree.setRootId(siblingId);
+    } else {
+        SplitNodeData* grandparent = tab.splitTree.node(grandparentId);
+        if (grandparent->childA == parentId) {
+            grandparent->childA = siblingId;
+        } else {
+            grandparent->childB = siblingId;
+        }
+    }
+
+    // Remove closed node and parent
+    tab.splitTree.removeNode(nodeId);
+    tab.splitTree.removeNode(parentId);
+
+    // Save updated split tree to database
+    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+
+    emit tabSplitChanged(tabIndex);
+}
+
+void ChatTabManager::setSplitTree(int tabIndex, const SplitTree& tree)
+{
+    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+        return;
+    }
+
+    ChatTab& tab = m_tabs[tabIndex];
+    tab.splitTree = tree;
+
+    // Save to database
+    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+
+    emit tabSplitChanged(tabIndex);
+}
+
+Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
+{
+    return m_channelCache.value(key, Channel());
+}
+
 void ChatTabManager::setChannelFavorite(int index, bool favorite)
 {
     if (index < 0 || index >= m_tabs.size()) {
@@ -279,85 +529,92 @@ void ChatTabManager::setChannelFavorite(int index, bool favorite)
     }
 
     ChatTab& t = m_tabs[index];
-    t.channel.setFavorite(favorite);
-    m_channelDao->setChannelFavorite(t.dbId, favorite);
+    ConnectionKey primaryKey = t.primaryConnectionKey();
+    if (m_channelCache.contains(primaryKey)) {
+        m_channelCache[primaryKey].setFavorite(favorite);
+    }
+
+    // Look up channel by platform/channelId to update favorite in sidebar
+    ChannelRecord record = m_channelDao->getChannelByChannelId(primaryKey.platform, primaryKey.channelId);
+    if (record.id > 0) {
+        m_channelDao->setChannelFavorite(record.id, favorite);
+    }
+
     emit tabUpdated(index);
 }
 
 void ChatTabManager::refreshChannelInfo(int index)
 {
-    // Would use Twitch API to refresh channel info
     Q_UNUSED(index)
 }
 
-void ChatTabManager::sendMessage(int index, const QString& message)
+void ChatTabManager::sendMessage(int tabIndex, const ConnectionKey& key, const QString& message)
 {
-    ChatTab* t = tab(index);
-    if (!t) return;
+    ChatTab* t = tab(tabIndex);
+    if (!t || !t->hasConnection(key)) return;
 
-    ChatConnectionManager::instance()->sendMessage(t->connectionKey, message);
+    ChatConnectionManager::instance()->sendMessage(key, message);
 
     // Display sent message locally for Twitch (IRC doesn't echo back)
-    if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
+    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(t->accountId);
+        AccountRecord account = accountDao.getAccountById(key.accountId);
         if (!account.userId.isEmpty()) {
             ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(t->connectionKey)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(t->connectionKey);
+            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
+                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
             } else {
-                user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
+                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
                 user.setColor(QColor("#9147ff"));
             }
 
             QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
+            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
             chatMsg.setTimestamp(QDateTime::currentDateTime());
-            parseMessageEmotes(chatMsg, t->channel.id());
+            parseMessageEmotes(chatMsg, key.channelId);
 
-            ChatConnectionManager::instance()->appendMessage(t->connectionKey, chatMsg);
+            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
             // Emit to all tabs using this connection
-            QList<int> tabIndices = findTabsByConnectionKey(t->connectionKey);
-            for (int tabIdx : tabIndices) {
-                emit messageReceived(tabIdx, chatMsg);
+            QList<int> tabIndices = findTabsByConnectionKey(key);
+            for (int idx : tabIndices) {
+                emit messageReceived(idx, key, chatMsg);
             }
         }
     }
 }
 
-void ChatTabManager::sendReply(int index, const QString& message, const QString& replyToId)
+void ChatTabManager::sendReply(int tabIndex, const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
-    ChatTab* t = tab(index);
-    if (!t) return;
+    ChatTab* t = tab(tabIndex);
+    if (!t || !t->hasConnection(key)) return;
 
-    ChatConnectionManager::instance()->sendReply(t->connectionKey, message, replyToId);
+    ChatConnectionManager::instance()->sendReply(key, message, replyToId);
 
-    // Display sent message locally for Twitch (IRC doesn't echo back)
-    if (t->accountId > 0 && t->channel.platform() == PlatformType::Twitch) {
+    // Display sent message locally for Twitch
+    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(t->accountId);
+        AccountRecord account = accountDao.getAccountById(key.accountId);
         if (!account.userId.isEmpty()) {
             ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(t->connectionKey)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(t->connectionKey);
+            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
+                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
             } else {
-                user = ChatUser(account.userId, account.username, account.displayName, t->channel.platform());
+                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
                 user.setColor(QColor("#9147ff"));
             }
 
             QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, t->channel.id(), user, message, t->channel.platform());
+            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
             chatMsg.setTimestamp(QDateTime::currentDateTime());
             chatMsg.setReplyTo(replyToId, "");
-            parseMessageEmotes(chatMsg, t->channel.id());
+            parseMessageEmotes(chatMsg, key.channelId);
 
-            ChatConnectionManager::instance()->appendMessage(t->connectionKey, chatMsg);
+            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
-            // Emit to all tabs using this connection
-            QList<int> tabIndices = findTabsByConnectionKey(t->connectionKey);
-            for (int tabIdx : tabIndices) {
-                emit messageReceived(tabIdx, chatMsg);
+            QList<int> tabIndices = findTabsByConnectionKey(key);
+            for (int idx : tabIndices) {
+                emit messageReceived(idx, key, chatMsg);
             }
         }
     }
@@ -365,9 +622,11 @@ void ChatTabManager::sendReply(int index, const QString& message, const QString&
 
 void ChatTabManager::saveTabOrder()
 {
+    QList<QPair<int, int>> idOrderPairs;
     for (int i = 0; i < m_tabs.size(); ++i) {
-        m_channelDao->updateTabOrder(m_tabs[i].dbId, i);
+        idOrderPairs.append(qMakePair(m_tabs[i].dbId, i));
     }
+    m_tabDao->updateTabOrders(idOrderPairs);
 }
 
 QList<int> ChatTabManager::getTabsUsingAccount(int accountId) const
@@ -399,23 +658,27 @@ void ChatTabManager::setTabToAnonymous(int index)
 
     ChatTab& t = m_tabs[index];
 
-    // Unsubscribe from old connection
-    ChatConnectionManager::instance()->unsubscribe(index, t.connectionKey);
+    // Unsubscribe from all current connections
+    unsubscribeFromAllLeaves(index);
 
-    // Update account ID and connection key
+    // Update account ID
     t.accountId = 0;
     t.accountColor = QColor();
-    t.connectionKey.accountId = 0;
 
-    // Update database record
-    ChannelRecord record = m_channelDao->getChannelById(t.dbId);
-    if (record.id > 0) {
-        record.accountId = 0;
-        m_channelDao->updateChannel(record);
+    // Update all connection keys in tree to anonymous
+    QList<QUuid> leaves = t.splitTree.allLeaves();
+    for (const QUuid& leafId : leaves) {
+        SplitNodeData* node = t.splitTree.node(leafId);
+        if (node) {
+            node->connectionKey.accountId = 0;
+        }
     }
 
-    // Subscribe to new connection (anonymous)
-    ChatConnectionManager::instance()->subscribe(index, t.connectionKey, t.channel.name());
+    // Update database - save updated split tree
+    m_tabDao->updateSplitTree(t.dbId, t.splitTree.toJson());
+
+    // Re-subscribe with anonymous connections
+    subscribeToAllLeaves(index);
 
     emit tabUpdated(index);
 }
@@ -424,11 +687,57 @@ QList<int> ChatTabManager::findTabsByConnectionKey(const ConnectionKey& key) con
 {
     QList<int> result;
     for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].connectionKey == key) {
+        if (m_tabs[i].hasConnection(key)) {
             result.append(i);
         }
     }
     return result;
+}
+
+void ChatTabManager::subscribeToAllLeaves(int tabIndex)
+{
+    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+        return;
+    }
+
+    const ChatTab& tab = m_tabs[tabIndex];
+    QList<QUuid> leaves = tab.splitTree.allLeaves();
+
+    for (const QUuid& leafId : leaves) {
+        const SplitNodeData* node = tab.splitTree.node(leafId);
+        if (node && node->isLeaf()) {
+            QString channelName = m_channelCache.contains(node->connectionKey) ?
+                m_channelCache[node->connectionKey].name() : node->connectionKey.channelId;
+            subscribeToLeaf(tabIndex, node->connectionKey, channelName);
+        }
+    }
+}
+
+void ChatTabManager::unsubscribeFromAllLeaves(int tabIndex)
+{
+    if (!m_tabSubscriptions.contains(tabIndex)) {
+        return;
+    }
+
+    QSet<ConnectionKey> keys = m_tabSubscriptions[tabIndex];
+    for (const ConnectionKey& key : keys) {
+        ChatConnectionManager::instance()->unsubscribe(tabIndex, key);
+    }
+    m_tabSubscriptions[tabIndex].clear();
+}
+
+void ChatTabManager::subscribeToLeaf(int tabIndex, const ConnectionKey& key, const QString& channelName)
+{
+    ChatConnectionManager::instance()->subscribe(tabIndex, key, channelName);
+    m_tabSubscriptions[tabIndex].insert(key);
+}
+
+void ChatTabManager::unsubscribeFromLeaf(int tabIndex, const ConnectionKey& key)
+{
+    ChatConnectionManager::instance()->unsubscribe(tabIndex, key);
+    if (m_tabSubscriptions.contains(tabIndex)) {
+        m_tabSubscriptions[tabIndex].remove(key);
+    }
 }
 
 void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
@@ -441,27 +750,23 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
     // Emit to all tabs using this connection
     QList<int> tabIndices = findTabsByConnectionKey(key);
     for (int index : tabIndices) {
-        emit messageReceived(index, parsedMessage);
+        emit messageReceived(index, key, parsedMessage);
     }
 }
 
 void ChatTabManager::onEventReceived(const ConnectionKey& key, ChatEventPtr event)
 {
-    // Event handling (timeout/ban tracking, message deletion, etc.) is done in ChatConnectionManager
-    // Just forward to all tabs using this connection
     QList<int> tabIndices = findTabsByConnectionKey(key);
     for (int index : tabIndices) {
-        emit eventReceived(index, event);
+        emit eventReceived(index, key, event);
     }
 }
 
 void ChatTabManager::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
     QList<int> tabIndices = findTabsByConnectionKey(key);
-
     for (int index : tabIndices) {
-        m_tabs[index].connectionState = state;
-        emit connectionStateChanged(index, state);
+        emit connectionStateChanged(index, key, state);
     }
 }
 
@@ -469,36 +774,85 @@ void ChatTabManager::onSelfUserUpdated(const ConnectionKey& key, const ChatUser&
 {
     Q_UNUSED(key)
     Q_UNUSED(user)
-    // Self user is now cached in ChatConnectionManager
 }
 
 void ChatTabManager::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    QList<int> tabIndices = findTabsByConnectionKey(key);
-
-    for (int index : tabIndices) {
-        // Update the channel's profile image URL
+    // Update channel cache
+    if (m_channelCache.contains(key)) {
         if (!profileImageUrl.isEmpty()) {
-            m_tabs[index].channel.setProfileImageUrl(profileImageUrl);
+            m_channelCache[key].setProfileImageUrl(profileImageUrl);
+        }
+        m_channelCache[key].setLive(isLive);
+        m_channelCache[key].setViewerCount(viewerCount);
+    }
 
-            // Update database
-            ChannelRecord record = m_channelDao->getChannelById(m_tabs[index].dbId);
-            if (record.id > 0 && record.profileImageUrl.isEmpty()) {
-                record.profileImageUrl = profileImageUrl;
-                m_channelDao->updateChannel(record);
+    // Update channel in sidebar (channels table)
+    ChannelRecord record = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
+    if (record.id > 0) {
+        if (record.profileImageUrl.isEmpty() && !profileImageUrl.isEmpty()) {
+            record.profileImageUrl = profileImageUrl;
+            m_channelDao->updateChannel(record);
+        }
+        // Update live status in sidebar
+        m_channelDao->updateLiveStatus(record.id, isLive, viewerCount, record.gameName, record.streamTitle);
+    }
+
+    QList<int> tabIndices = findTabsByConnectionKey(key);
+    for (int index : tabIndices) {
+        emit channelInfoUpdated(index, key, profileImageUrl, isLive, viewerCount);
+    }
+}
+
+void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId)
+{
+    qCDebug(lcChat) << "[ChatTabManager] Channel ID resolved from" << oldKey.channelId << "to" << newChannelId;
+
+    // Update channel in sidebar (channels table)
+    ChannelRecord record = m_channelDao->getChannelByChannelId(oldKey.platform, oldKey.channelId);
+    if (record.id > 0) {
+        m_channelDao->updateChannelId(record.id, newChannelId);
+    }
+
+    // Update ChannelStore's in-memory data
+    ChannelKey oldChannelKey(oldKey.platform, oldKey.channelId);
+    ChannelStore::instance()->updateChannelId(oldChannelKey, newChannelId);
+
+    // Update tabs that were using the old key
+    QList<int> tabIndices = findTabsByConnectionKey(oldKey);
+    for (int index : tabIndices) {
+        // Update split tree with new channel ID
+        ChatTab& tab = m_tabs[index];
+        for (const QUuid& leafId : tab.splitTree.allLeaves()) {
+            SplitNodeData* leaf = tab.splitTree.node(leafId);
+            if (leaf && leaf->connectionKey == oldKey) {
+                leaf->connectionKey.channelId = newChannelId;
             }
         }
 
-        // Emit signal for sidebar to update
-        emit channelInfoUpdated(index, profileImageUrl, isLive, viewerCount);
+        // Save updated split tree to database
+        m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
     }
+
+    // Update channel cache with new key
+    if (m_channelCache.contains(oldKey)) {
+        Channel channel = m_channelCache.take(oldKey);
+        channel.setId(newChannelId);
+        ConnectionKey newKey = oldKey;
+        newKey.channelId = newChannelId;
+        m_channelCache.insert(newKey, channel);
+    }
+
+    // Now load channel emotes with the correct numeric ID
+    EmoteCache::instance()->loadChannelEmotes(newChannelId);
+
+    emit tabUpdated(tabIndices.isEmpty() ? -1 : tabIndices.first());
 }
 
 void ChatTabManager::onGlobalEmotesLoaded()
 {
     qCDebug(lcChat) << "[ChatTabManager] Global emotes loaded, re-parsing all messages";
 
-    // Re-parse all messages in all connections
     QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
     for (const ConnectionKey& key : keys) {
         QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
@@ -508,35 +862,30 @@ void ChatTabManager::onGlobalEmotesLoaded()
             }
         }
 
-        // Notify all tabs using this connection
         QList<int> tabIndices = findTabsByConnectionKey(key);
         for (int index : tabIndices) {
-            emit messagesUpdated(index);
+            emit messagesUpdated(index, key);
         }
     }
 }
 
 void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
 {
-    qCDebug(lcChat) << "[7TV:9] ChatTabManager::onChannelEmotesLoaded for channelId:" << channelId;
+    qCDebug(lcChat) << "[ChatTabManager] Channel emotes loaded for:" << channelId;
 
-    // Re-parse messages in connections for this channel
     QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
     for (const ConnectionKey& key : keys) {
         if (key.channelId == channelId) {
             QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
             if (messages) {
-                qCDebug(lcChat) << "[7TV:11] Re-parsing" << messages->size() << "messages for connection";
                 for (ChatMessage& msg : *messages) {
                     parseMessageEmotes(msg, channelId);
                 }
             }
 
-            // Notify all tabs using this connection
             QList<int> tabIndices = findTabsByConnectionKey(key);
             for (int index : tabIndices) {
-                qCDebug(lcChat) << "[7TV:12] Emitting messagesUpdated for tab" << index;
-                emit messagesUpdated(index);
+                emit messagesUpdated(index, key);
             }
         }
     }
@@ -547,13 +896,13 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
     QString text = message.rawContent();
     std::vector<MessageFragment> newFragments;
 
-    // Handle /me action messages - strip the ACTION markers
+    // Handle /me action messages
     QString processText = text;
     if (processText.startsWith("\x01ACTION ") && processText.endsWith("\x01")) {
         processText = processText.mid(8, processText.length() - 9);
     }
 
-    // Get platform native emote positions (sorted by start position)
+    // Get platform native emote positions
     QList<NativeEmotePosition> nativeEmotes = message.nativeEmotes();
     std::sort(nativeEmotes.begin(), nativeEmotes.end(),
               [](const NativeEmotePosition& a, const NativeEmotePosition& b) {
@@ -567,17 +916,14 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
     auto addTextFragment = [&](const QString& txt) {
         if (txt.isEmpty()) return;
 
-        // First, find all emoji in the text
         QList<EmojiMatch> emojiMatches = Twemoji::findEmoji(txt);
 
-        // Process text segment by segment (text, emoji, text, emoji, etc.)
         int currentPos = 0;
         int emojiIdx = 0;
 
         auto processTextSegment = [&](const QString& segment) {
             if (segment.isEmpty()) return;
 
-            // Split text into words and check for third-party emotes, links, mentions
             QStringList words = segment.split(' ');
             QString pendingText;
 
@@ -588,7 +934,6 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                     continue;
                 }
 
-                // Check for third-party emote
                 Emote emote = EmoteCache::instance()->findEmote(word, channelId);
                 if (emote.isValid()) {
                     if (!pendingText.isEmpty()) {
@@ -598,7 +943,6 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                     newFragments.push_back(MessageFragment::createEmote(emote, word));
                     if (i < words.size() - 1) pendingText = " ";
                 }
-                // Check for URL
                 else if (word.startsWith("http://") || word.startsWith("https://")) {
                     if (!pendingText.isEmpty()) {
                         newFragments.push_back(MessageFragment::createText(pendingText));
@@ -607,7 +951,6 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                     newFragments.push_back(MessageFragment::createLink(word));
                     if (i < words.size() - 1) pendingText = " ";
                 }
-                // Check for mention
                 else if (word.startsWith("@") && word.length() > 1) {
                     if (!pendingText.isEmpty()) {
                         newFragments.push_back(MessageFragment::createText(pendingText));
@@ -616,7 +959,6 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                     newFragments.push_back(MessageFragment::createMention(word.mid(1)));
                     if (i < words.size() - 1) pendingText = " ";
                 }
-                // Regular text
                 else {
                     if (!pendingText.isEmpty() && !pendingText.endsWith(' ')) {
                         pendingText += " ";
@@ -633,11 +975,9 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
 
         while (currentPos < txt.length()) {
             if (emojiIdx < emojiMatches.size() && currentPos == emojiMatches[emojiIdx].startPos) {
-                // Add emoji as emote
                 const EmojiMatch& emoji = emojiMatches[emojiIdx];
                 QString emojiText = txt.mid(emoji.startPos, emoji.length);
 
-                // Create emote for emoji
                 Emote emojiEmote(emoji.codepoints, emojiText, EmoteProvider::Twitch,
                                  emoji.url, emoji.url, emoji.url, false, false);
                 newFragments.push_back(MessageFragment::createEmote(emojiEmote, emojiText));
@@ -645,13 +985,11 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                 currentPos = emoji.startPos + emoji.length;
                 emojiIdx++;
             } else {
-                // Find next emoji or end
                 int nextEmojiPos = txt.length();
                 if (emojiIdx < emojiMatches.size()) {
                     nextEmojiPos = emojiMatches[emojiIdx].startPos;
                 }
 
-                // Process text before next emoji
                 QString textSegment = txt.mid(currentPos, nextEmojiPos - currentPos);
                 processTextSegment(textSegment);
                 currentPos = nextEmojiPos;
@@ -659,9 +997,7 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
         }
     };
 
-    // Process text with platform native emotes
     while (currentPos < processText.length()) {
-        // Check if we're at a native emote position
         if (nativeEmoteIdx < nativeEmotes.size() &&
             currentPos == nativeEmotes[nativeEmoteIdx].startPos) {
 
@@ -669,20 +1005,16 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
             QString emoteCode = processText.mid(ep.startPos, ep.endPos - ep.startPos + 1);
             QString id = ep.emoteId;
 
-            // Create emote with platform-specific CDN URLs
             QUrl url1x, url2x, url4x;
             EmoteProvider provider;
-
             bool isAnimated = false;
+
             if (platform == PlatformType::Kick) {
-                // Kick emotes use files.kick.com CDN
-                // Mark as animated since Kick emotes can be GIFs (we don't know until loaded)
                 QString kickUrl = QString("https://files.kick.com/emotes/%1/fullsize").arg(id);
                 url1x = url2x = url4x = QUrl(kickUrl);
                 provider = EmoteProvider::Kick;
-                isAnimated = true;  // Treat all Kick emotes as potentially animated
+                isAnimated = true;
             } else {
-                // Twitch emotes use jtvnw.net CDN
                 url1x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/1.0").arg(id));
                 url2x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/2.0").arg(id));
                 url4x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/3.0").arg(id));
@@ -695,13 +1027,11 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
             currentPos = ep.endPos + 1;
             nativeEmoteIdx++;
         } else {
-            // Find the next native emote or end of string
             int nextEmotePos = processText.length();
             if (nativeEmoteIdx < nativeEmotes.size()) {
                 nextEmotePos = nativeEmotes[nativeEmoteIdx].startPos;
             }
 
-            // Extract text before the next emote
             QString textSegment = processText.mid(currentPos, nextEmotePos - currentPos);
             addTextFragment(textSegment);
             currentPos = nextEmotePos;

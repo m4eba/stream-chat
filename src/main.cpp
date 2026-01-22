@@ -4,6 +4,7 @@
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/channel_store.h"
 #include "services/image_cache.h"
 #include "ui/main_window.h"
 
@@ -25,6 +26,7 @@ int main(int argc, char *argv[])
     // Initialize singletons
     SettingsManager::instance();
     AccountManager::instance();
+    ChannelStore::instance()->initialize();  // Load sidebar channels from DB
     ChatTabManager::instance();
     ImageCache::instance();
 

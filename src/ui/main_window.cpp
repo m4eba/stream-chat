@@ -7,8 +7,10 @@
 #include "player/stream_player_window.h"
 #endif
 #include "services/chat_tab_manager.h"
+#include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/curl_multi_handler.h"
+#include "core/models/channel_key.h"
 #include "database/database.h"
 #include <QVBoxLayout>
 #include <QApplication>
@@ -41,13 +43,18 @@ MainWindow::MainWindow(QWidget* parent)
         onTabOpened(i);
     }
 
-    // Set active tab - need to update both tab bar and chat stack
+    // Set active tab - need to update both tab bar and split container
     int activeIndex = manager->activeTabIndex();
     if (activeIndex >= 0 && m_chatWidgets.contains(activeIndex)) {
         m_tabBar->setCurrentIndex(activeIndex);
-        m_chatStack->setCurrentWidget(m_chatWidgets[activeIndex]);
+        m_splitContainer->setCurrentTab(activeIndex);
         m_sidebar->setActiveChannel(activeIndex);
+    } else {
+        m_splitContainer->setCurrentTab(-1); // Show empty state
     }
+
+    // Load saved split layout (after tabs are loaded)
+    loadSplitLayout();
 }
 
 MainWindow::~MainWindow()
@@ -78,15 +85,15 @@ void MainWindow::setupUi()
     m_tabBar = new FlowTabBar(m_chatArea);
     chatLayout->addWidget(m_tabBar);
 
-    // Chat stack
-    m_chatStack = new QStackedWidget(m_chatArea);
-    chatLayout->addWidget(m_chatStack, 1);
+    // Split container (replaces QStackedWidget)
+    m_splitContainer = new SplitContainer(m_chatArea);
+    chatLayout->addWidget(m_splitContainer, 1);
 
-    // Empty state
-    QLabel* emptyLabel = new QLabel("No channels open.\nClick '+ Join Channel' to get started.", m_chatStack);
-    emptyLabel->setAlignment(Qt::AlignCenter);
-    emptyLabel->setStyleSheet("color: #888888; font-size: 14px;");
-    m_chatStack->addWidget(emptyLabel);
+    // Empty state (managed separately)
+    m_emptyState = new QLabel("No channels open.\nClick '+ Join Channel' to get started.", m_splitContainer);
+    qobject_cast<QLabel*>(m_emptyState)->setAlignment(Qt::AlignCenter);
+    m_emptyState->setStyleSheet("color: #888888; font-size: 14px;");
+    m_splitContainer->setChatWidget(-1, m_emptyState); // Use -1 as empty state index
 
     m_chatArea->setLayout(chatLayout);
     m_splitter->addWidget(m_chatArea);
@@ -129,45 +136,113 @@ void MainWindow::setupConnections()
     });
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
-    connect(m_sidebar, &ChannelSidebar::channelMoved, this, [this](int from, int to) {
-        // When sidebar initiates the move, update the tab bar
-        // FlowTabBar::moveTab emits tabMoved which triggers manager->moveTab
-        // which in turn triggers onTabMoved to update the sidebar
-        m_tabBar->moveTab(from, to);
-    });
+    // Note: channelMoved signal is NOT connected to tab bar - sidebar ordering is independent
+    // The sidebar uses ChannelStore for its own ordering, tabs use ChatTabManager
     connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int tabIndex, bool isLive, int viewerCount) {
         // Update tab bar when sidebar fetches stream status
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(tabIndex);
         if (tab) {
-            Channel updatedChannel = tab->channel;
+            Channel updatedChannel = manager->getChannelForConnection(tab->primaryConnectionKey());
             updatedChannel.setLive(isLive);
             updatedChannel.setViewerCount(viewerCount);
             m_tabBar->updateTab(tabIndex, updatedChannel);
         }
     });
 #ifdef HAVE_MULTIMEDIA
-    connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](int tabIndex) {
-        qCDebug(lcUI) << "[Player] openPlayerRequested received for tab" << tabIndex;
+    connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](const ChannelKey& key) {
+        qCDebug(lcUI) << "[Player] openPlayerRequested received for channel:" << key.channelId;
+        // Find channel info from ChannelStore or ChatTabManager
         ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(tabIndex);
-        if (tab) {
-            qCDebug(lcUI) << "[Player] Opening player for channel:" << tab->channel.name();
-            StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
-        } else {
-            qCDebug(lcUI) << "[Player] Tab not found!";
+        // Find any tab with this channel key
+        for (int i = 0; i < manager->tabCount(); ++i) {
+            const ChatTab* tab = manager->tab(i);
+            if (tab) {
+                Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
+                if (channel.platform() == key.platform && channel.id() == key.channelId) {
+                    qCDebug(lcUI) << "[Player] Opening player for channel:" << channel.name();
+                    StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
+                    return;
+                }
+            }
         }
+        qCDebug(lcUI) << "[Player] Channel not found in any tab!";
     });
     qCDebug(lcUI) << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
-#else
-    qCDebug(lcUI) << "[Player] Player NOT enabled (HAVE_MULTIMEDIA not defined)";
 #endif
+
+    // Handle channel removal from sidebar
+    connect(m_sidebar, &ChannelSidebar::removeChannelRequested, this, [](const ChannelKey& key) {
+        qCDebug(lcUI) << "[Sidebar] Remove channel requested:" << key.channelId;
+        // Close all tabs for this channel first
+        ChatTabManager* manager = ChatTabManager::instance();
+        for (int i = manager->tabCount() - 1; i >= 0; --i) {
+            const ChatTab* tab = manager->tab(i);
+            if (tab) {
+                ConnectionKey connKey = tab->primaryConnectionKey();
+                if (connKey.platform == key.platform && connKey.channelId == key.channelId) {
+                    manager->closeTab(i);
+                }
+            }
+        }
+        // Remove from ChannelStore (this will update sidebar via signals)
+        ChannelStore::instance()->removeChannel(key);
+    });
+
+    // Handle opening channel with specific account
+    connect(m_sidebar, &ChannelSidebar::openChannelRequested, this, [this](const ChannelKey& key, int accountId) {
+        qCDebug(lcUI) << "[Sidebar] Open channel requested:" << key.channelId << "with account:" << accountId;
+        ChatTabManager* manager = ChatTabManager::instance();
+
+        // Check if there's already a tab for this channel+account
+        for (int i = 0; i < manager->tabCount(); ++i) {
+            const ChatTab* tab = manager->tab(i);
+            if (tab && tab->accountId == accountId) {
+                ConnectionKey connKey = tab->primaryConnectionKey();
+                if (connKey.platform == key.platform && connKey.channelId == key.channelId) {
+                    // Tab already exists, just switch to it
+                    manager->setActiveTabIndex(i);
+                    return;
+                }
+            }
+        }
+
+        // Get channel info from store
+        const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+        if (!sidebarChannel) {
+            qCWarning(lcUI) << "[Sidebar] Channel not found in store:" << key.channelId;
+            return;
+        }
+
+        // Open new tab
+        manager->openTab(key.platform, key.channelId, sidebarChannel->displayName, accountId, sidebarChannel->profileImageUrl);
+    });
 
     // Tab bar signals
     connect(m_tabBar, &FlowTabBar::tabCloseRequested, this, &MainWindow::onTabCloseRequested);
     connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
+
+    // Split container signals
+    connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, [this](const ConnectionKey& key, const QString& channelName) {
+        // When a pane is closed in split mode, we need to restore it as a tab
+        // For now, we just log this - full implementation would reopen the tab
+        qCDebug(lcUI) << "[Split] Pane returned to tab bar:" << channelName;
+    });
+    connect(m_splitContainer, &SplitContainer::splitModeChanged, this, [this](bool splitMode) {
+        qCDebug(lcUI) << "[Split] Split mode changed:" << splitMode;
+        // Save layout when split mode changes
+        saveSplitLayout();
+    });
+    connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, [this]() {
+        // Sync split tree from SplitContainer to ChatTabManager
+        int tabIndex = m_splitContainer->currentTabIndex();
+        if (tabIndex >= 0) {
+            ChatTabManager::instance()->setSplitTree(tabIndex, m_splitContainer->splitTree());
+        }
+        saveSplitLayout();
+    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int tabIndex) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << tabIndex;
@@ -177,14 +252,15 @@ void MainWindow::setupConnections()
             qCDebug(lcUI) << "[Player] Tab not found!";
             return;
         }
-        if (tab->channel.platform() != PlatformType::Twitch && tab->channel.platform() != PlatformType::Kick) {
+        Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
+        if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
             qCDebug(lcUI) << "[Player] Not a Twitch or Kick channel, showing message";
             QMessageBox::information(this, "Video Player",
                 "Video player is currently only supported for Twitch and Kick channels.");
             return;
         }
-        qCDebug(lcUI) << "[Player] Opening player for:" << tab->channel.name();
-        StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
+        qCDebug(lcUI) << "[Player] Opening player for:" << channel.name();
+        StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
     });
 
     // Keyboard shortcut Ctrl+P to open current tab in video player
@@ -197,16 +273,20 @@ void MainWindow::setupConnections()
         const ChatTab* tab = manager->tab(currentIndex);
         if (!tab) return;
 
-        if (tab->channel.platform() != PlatformType::Twitch && tab->channel.platform() != PlatformType::Kick) {
+        Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
+        if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
             QMessageBox::information(this, "Video Player",
                 "Video player is currently only supported for Twitch and Kick channels.");
             return;
         }
 
-        qCDebug(lcUI) << "[Player] Keyboard shortcut opening player for:" << tab->channel.name();
-        StreamPlayerManager::instance()->openPlayer(tab->channel, tab->channel.platform());
+        qCDebug(lcUI) << "[Player] Keyboard shortcut opening player for:" << channel.name();
+        StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
     });
 #endif
+
+    // Initialize sidebar with channels from store (after all connections are set up)
+    m_sidebar->initialize();
 }
 
 void MainWindow::loadWindowState()
@@ -234,6 +314,40 @@ void MainWindow::saveWindowState()
     settings->setWindowState(saveState());
     settings->setMainSplitterState(m_splitter->saveState());
     m_sidebar->saveSplitterState();
+    saveSplitLayout();
+}
+
+void MainWindow::loadSplitLayout()
+{
+    SettingsManager* settings = SettingsManager::instance();
+    QByteArray data = settings->splitLayoutData();
+    if (data.isEmpty()) {
+        return;
+    }
+
+    QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (doc.isNull() || !doc.isObject()) {
+        return;
+    }
+
+    SplitTree tree = SplitTree::fromJson(doc.object());
+    if (!tree.isEmpty()) {
+        m_splitContainer->loadSplitTree(tree);
+    }
+}
+
+void MainWindow::saveSplitLayout()
+{
+    SettingsManager* settings = SettingsManager::instance();
+
+    if (!m_splitContainer->isSplitMode()) {
+        // Clear saved layout when not in split mode
+        settings->setSplitLayoutData(QByteArray());
+        return;
+    }
+
+    QJsonDocument doc(m_splitContainer->splitTree().toJson());
+    settings->setSplitLayoutData(doc.toJson(QJsonDocument::Compact));
 }
 
 void MainWindow::applyTheme()
@@ -525,25 +639,29 @@ void MainWindow::createChatWidget(int index)
         return;
     }
 
-    ChatWidget* widget = new ChatWidget(index, m_chatStack);
+    ChatWidget* widget = new ChatWidget(index, m_splitContainer);
+    widget->hide();  // Hide initially until shown by setCurrentTab
 
     connect(widget, &ChatWidget::messageSent, this, &MainWindow::onMessageSent);
     connect(widget, &ChatWidget::replySent, this, &MainWindow::onReplySent);
 
     m_chatWidgets.insert(index, widget);
-    m_chatStack->addWidget(widget);
+    m_splitContainer->setChatWidget(index, widget);
 
     // Load existing messages
     ChatTabManager* manager = ChatTabManager::instance();
     const ChatTab* tab = manager->tab(index);
     if (tab) {
+        ConnectionKey key = tab->primaryConnectionKey();
+        Channel channel = manager->getChannelForConnection(key);
+
         // Set channel info for badge lookups and emote picker
         // Use channel name for Kick since emote API needs slug
-        QString emoteChannelId = (tab->channel.platform() == PlatformType::Kick) ? tab->channel.name() : tab->channel.id();
-        widget->setChannelName(tab->channel.name());
+        QString emoteChannelId = (channel.platform() == PlatformType::Kick) ? channel.name() : channel.id();
+        widget->setChannelName(channel.name());
         widget->setChannelId(emoteChannelId);
         widget->setAccountId(tab->accountId);
-        widget->setPlatform(tab->channel.platform());
+        widget->setPlatform(channel.platform());
 
         // Hide input for anonymous (not logged in) channels
         widget->setAnonymous(tab->accountId == 0);
@@ -551,7 +669,12 @@ void MainWindow::createChatWidget(int index)
         for (const ChatMessage& msg : tab->messages()) {
             widget->addMessage(msg);
         }
-        widget->setConnectionState(tab->connectionState);
+
+        // Get connection state from connection manager
+        const ChatConnection* conn = ChatConnectionManager::instance()->getConnection(key);
+        if (conn) {
+            widget->setConnectionState(conn->state);
+        }
     }
 }
 
@@ -561,19 +684,21 @@ void MainWindow::onTabOpened(int index)
     const ChatTab* tab = manager->tab(index);
     if (!tab) return;
 
-    m_tabBar->addTab(tab->channel, tab->accountColor);
-    m_sidebar->addChannel(index, tab->channel, tab->accountColor);
+    Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
+    m_tabBar->addTab(channel, tab->accountColor);
+    m_sidebar->addChannel(index, channel, tab->accountColor);
     createChatWidget(index);
 }
 
 void MainWindow::onTabClosed(int index)
 {
     m_tabBar->removeTab(index);
-    m_sidebar->removeChannel(index);
+    // Note: No longer removing channel from sidebar - channels persist independently
+    // The ChannelStore is notified by ChatTabManager and will update the sidebar via signals
 
     if (m_chatWidgets.contains(index)) {
         ChatWidget* widget = m_chatWidgets.take(index);
-        m_chatStack->removeWidget(widget);
+        m_splitContainer->removeChatWidget(index);
         widget->deleteLater();
     }
 
@@ -614,8 +739,7 @@ void MainWindow::onTabMoved(int from, int to)
     }
     m_chatWidgets = newWidgets;
 
-    // Also update sidebar order
-    m_sidebar->moveChannel(from, to);
+    // Note: Sidebar ordering is independent from tabs - don't update sidebar here
 }
 
 void MainWindow::onTabUpdated(int index)
@@ -641,22 +765,25 @@ void MainWindow::onActiveTabChanged(int index)
     }
 }
 
-void MainWindow::onMessageReceived(int tabIndex, const ChatMessage& message)
+void MainWindow::onMessageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message)
 {
+    Q_UNUSED(key)  // TODO: Route to specific pane in split mode
     if (m_chatWidgets.contains(tabIndex)) {
         m_chatWidgets[tabIndex]->addMessage(message);
     }
 }
 
-void MainWindow::onEventReceived(int tabIndex, ChatEventPtr event)
+void MainWindow::onEventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event)
 {
+    Q_UNUSED(key)  // TODO: Route to specific pane in split mode
     if (m_chatWidgets.contains(tabIndex)) {
         m_chatWidgets[tabIndex]->handleEvent(event);
     }
 }
 
-void MainWindow::onConnectionStateChanged(int tabIndex, ConnectionState state)
+void MainWindow::onConnectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state)
 {
+    Q_UNUSED(key)  // TODO: Route to specific pane in split mode
     m_tabBar->updateConnectionState(tabIndex, state);
     m_sidebar->updateConnectionState(tabIndex, state);
 
@@ -665,42 +792,34 @@ void MainWindow::onConnectionStateChanged(int tabIndex, ConnectionState state)
     }
 }
 
-void MainWindow::onMessagesUpdated(int tabIndex)
+void MainWindow::onMessagesUpdated(int tabIndex, const ConnectionKey& key)
 {
     // Emotes were loaded - refresh all messages in this tab
     if (m_chatWidgets.contains(tabIndex)) {
         ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(tabIndex);
-        if (tab) {
-            m_chatWidgets[tabIndex]->refreshMessages(tab->messages());
-        }
+        const QList<ChatMessage>& messages = ChatConnectionManager::instance()->messages(key);
+        m_chatWidgets[tabIndex]->refreshMessages(messages);
     }
 }
 
-void MainWindow::onChannelInfoUpdated(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void MainWindow::onChannelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
     // Update sidebar with channel info (profile pic, live status, viewer count)
     m_sidebar->updateChannelInfo(tabIndex, profileImageUrl, isLive, viewerCount);
 
     // Update tab bar with live status
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(tabIndex);
-    if (tab) {
-        Channel updatedChannel = tab->channel;
-        updatedChannel.setLive(isLive);
-        updatedChannel.setViewerCount(viewerCount);
-        m_tabBar->updateTab(tabIndex, updatedChannel);
-    }
+    Channel channel = manager->getChannelForConnection(key);
+    channel.setLive(isLive);
+    channel.setViewerCount(viewerCount);
+    m_tabBar->updateTab(tabIndex, channel);
 }
 
 void MainWindow::onChannelSelected(int tabIndex)
 {
     ChatTabManager::instance()->setActiveTabIndex(tabIndex);
     m_tabBar->setCurrentIndex(tabIndex);
-    // Use setCurrentWidget since index 0 in stack is the empty state label
-    if (m_chatWidgets.contains(tabIndex)) {
-        m_chatStack->setCurrentWidget(m_chatWidgets[tabIndex]);
-    }
+    m_splitContainer->setCurrentTab(tabIndex);
     m_sidebar->setActiveChannel(tabIndex);
 }
 
@@ -820,24 +939,27 @@ void MainWindow::onCurrentTabChanged(int index)
 {
     ChatTabManager::instance()->setActiveTabIndex(index);
     m_sidebar->setActiveChannel(index);
-
-    if (index >= 0 && m_chatWidgets.contains(index)) {
-        m_chatStack->setCurrentWidget(m_chatWidgets[index]);
-    } else {
-        m_chatStack->setCurrentIndex(0); // Empty state
-    }
+    m_splitContainer->setCurrentTab(index);
 }
 
 void MainWindow::onMessageSent(const QString& message)
 {
     int index = m_tabBar->currentIndex();
-    ChatTabManager::instance()->sendMessage(index, message);
+    ChatTabManager* manager = ChatTabManager::instance();
+    const ChatTab* tab = manager->tab(index);
+    if (tab) {
+        manager->sendMessage(index, tab->primaryConnectionKey(), message);
+    }
 }
 
 void MainWindow::onReplySent(const QString& message, const QString& replyToId)
 {
     int index = m_tabBar->currentIndex();
-    ChatTabManager::instance()->sendReply(index, message, replyToId);
+    ChatTabManager* manager = ChatTabManager::instance();
+    const ChatTab* tab = manager->tab(index);
+    if (tab) {
+        manager->sendReply(index, tab->primaryConnectionKey(), message, replyToId);
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)

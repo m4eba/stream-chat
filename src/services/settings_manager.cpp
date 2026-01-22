@@ -249,3 +249,13 @@ void SettingsManager::setSidebarSplitterState(const QByteArray& state)
 {
     m_settings.setValue("window/sidebarSplitter", state);
 }
+
+QByteArray SettingsManager::splitLayoutData() const
+{
+    return m_settings.value("split/layout").toByteArray();
+}
+
+void SettingsManager::setSplitLayoutData(const QByteArray& data)
+{
+    m_settings.setValue("split/layout", data);
+}

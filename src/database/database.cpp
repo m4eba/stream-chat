@@ -4,6 +4,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QDebug>
+#include <QUuid>
 
 Database* Database::s_instance = nullptr;
 
@@ -104,9 +105,7 @@ bool Database::createTables()
         return false;
     }
 
-    // Channels table
-    // Note: UNIQUE constraint includes account_id to allow same channel with different accounts
-    // For anonymous (account_id IS NULL), SQLite treats NULLs as distinct, allowing multiple anonymous entries
+    // Channels table - sidebar entries (one per channel, not per account)
     if (!query.exec(R"(
         CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,13 +119,10 @@ bool Database::createTables()
             stream_title TEXT,
             profile_image_url TEXT,
             is_favorite INTEGER DEFAULT 0,
-            is_open INTEGER DEFAULT 0,
-            tab_order INTEGER DEFAULT 0,
-            account_id INTEGER,
+            sidebar_order INTEGER DEFAULT 0,
             created_at INTEGER DEFAULT (strftime('%s', 'now')),
             updated_at INTEGER DEFAULT (strftime('%s', 'now')),
-            UNIQUE(platform, channel_id, account_id),
-            FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
+            UNIQUE(platform, channel_id)
         )
     )")) {
         qCritical() << "Failed to create channels table:" << query.lastError().text();
@@ -228,6 +224,19 @@ bool Database::createTables()
     query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_channel_account ON emote_usage(channel_id, account_id)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_count ON emote_usage(use_count DESC)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_emote_usage_recent ON emote_usage(last_used_at DESC)");
+
+    // Tabs table - stores open tabs with their split tree
+    if (!query.exec(R"(
+        CREATE TABLE IF NOT EXISTS tabs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tab_order INTEGER NOT NULL,
+            split_tree TEXT NOT NULL,
+            created_at INTEGER DEFAULT (strftime('%s', 'now'))
+        )
+    )")) {
+        qCritical() << "Failed to create tabs table:" << query.lastError().text();
+        return false;
+    }
 
     return true;
 }
@@ -430,6 +439,151 @@ bool Database::migrate()
         }
 
         qInfo() << "Migration to version 5 complete";
+    }
+
+    // Migration to version 6: Add sidebar_order column to channels table
+    if (currentVersion < 6) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 6";
+
+        if (!query.exec("ALTER TABLE channels ADD COLUMN sidebar_order INTEGER DEFAULT 0")) {
+            qCritical() << "Migration v6: Failed to add sidebar_order column:" << query.lastError().text();
+            return false;
+        }
+
+        // Initialize sidebar_order to match tab_order for existing channels
+        if (!query.exec("UPDATE channels SET sidebar_order = tab_order")) {
+            qCritical() << "Migration v6: Failed to initialize sidebar_order:" << query.lastError().text();
+            return false;
+        }
+
+        qInfo() << "Migration to version 6 complete";
+    }
+
+    // Migration to version 7: Separate tabs table from channels table
+    // - Create tabs table with split_tree JSON
+    // - Migrate open channels to tabs
+    // - Remove tab-specific columns from channels (is_open, tab_order, account_id)
+    // - Change channels UNIQUE constraint to (platform, channel_id)
+    if (currentVersion < 7) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 7";
+
+        m_db.transaction();
+
+        // Create tabs table
+        if (!query.exec(R"(
+            CREATE TABLE IF NOT EXISTS tabs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tab_order INTEGER NOT NULL,
+                split_tree TEXT NOT NULL,
+                created_at INTEGER DEFAULT (strftime('%s', 'now'))
+            )
+        )")) {
+            qCritical() << "Migration v7: Failed to create tabs table:" << query.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        // Migrate open channels to tabs
+        // Query open channels ordered by tab_order
+        QSqlQuery selectQuery(m_db);
+        selectQuery.prepare("SELECT platform, channel_id, account_id, tab_order FROM channels WHERE is_open = 1 ORDER BY tab_order");
+        if (!selectQuery.exec()) {
+            qCritical() << "Migration v7: Failed to query open channels:" << selectQuery.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        // Create a tab for each open channel
+        QSqlQuery insertQuery(m_db);
+        while (selectQuery.next()) {
+            QString platform = selectQuery.value(0).toString();
+            QString channelId = selectQuery.value(1).toString();
+            int accountId = selectQuery.value(2).toInt();
+            int tabOrder = selectQuery.value(3).toInt();
+
+            // Convert platform string to int
+            int platformInt = 0;
+            if (platform == "Twitch") platformInt = 0;
+            else if (platform == "Kick") platformInt = 1;
+            else if (platform == "YouTube") platformInt = 2;
+
+            // Build a simple leaf split_tree JSON
+            QString splitTreeJson = QString(R"({"version":1,"rootId":"%1","nodes":[{"id":"%1","type":"leaf","platform":%2,"channelId":"%3","accountId":%4}]})")
+                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces))
+                .arg(platformInt)
+                .arg(channelId)
+                .arg(accountId);
+
+            insertQuery.prepare("INSERT INTO tabs (tab_order, split_tree) VALUES (?, ?)");
+            insertQuery.addBindValue(tabOrder);
+            insertQuery.addBindValue(splitTreeJson);
+
+            if (!insertQuery.exec()) {
+                qCritical() << "Migration v7: Failed to insert tab:" << insertQuery.lastError().text();
+                m_db.rollback();
+                return false;
+            }
+        }
+
+        // Recreate channels table without tab-specific columns
+        // and with new UNIQUE constraint (platform, channel_id)
+        if (!query.exec(R"(
+            CREATE TABLE channels_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                platform TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                display_name TEXT,
+                is_live INTEGER DEFAULT 0,
+                viewer_count INTEGER DEFAULT 0,
+                game_name TEXT,
+                stream_title TEXT,
+                profile_image_url TEXT,
+                is_favorite INTEGER DEFAULT 0,
+                sidebar_order INTEGER DEFAULT 0,
+                created_at INTEGER DEFAULT (strftime('%s', 'now')),
+                updated_at INTEGER DEFAULT (strftime('%s', 'now')),
+                UNIQUE(platform, channel_id)
+            )
+        )")) {
+            qCritical() << "Migration v7: Failed to create new channels table:" << query.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        // Copy distinct channels (deduplicate by platform, channel_id)
+        // Take the one with lowest id in case of duplicates
+        if (!query.exec(R"(
+            INSERT INTO channels_new (id, platform, channel_id, name, display_name, is_live,
+                viewer_count, game_name, stream_title, profile_image_url, is_favorite,
+                sidebar_order, created_at, updated_at)
+            SELECT MIN(id), platform, channel_id, name, display_name, MAX(is_live),
+                MAX(viewer_count), game_name, stream_title, profile_image_url, MAX(is_favorite),
+                MIN(sidebar_order), MIN(created_at), MAX(updated_at)
+            FROM channels
+            GROUP BY platform, channel_id
+        )")) {
+            qCritical() << "Migration v7: Failed to copy channels data:" << query.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        // Drop old table
+        if (!query.exec("DROP TABLE channels")) {
+            qCritical() << "Migration v7: Failed to drop old channels table:" << query.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        // Rename new table
+        if (!query.exec("ALTER TABLE channels_new RENAME TO channels")) {
+            qCritical() << "Migration v7: Failed to rename channels table:" << query.lastError().text();
+            m_db.rollback();
+            return false;
+        }
+
+        m_db.commit();
+        qInfo() << "Migration to version 7 complete";
     }
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {

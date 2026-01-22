@@ -78,6 +78,7 @@ set(SOURCES
     src/database/database.cpp
     src/database/account_dao.cpp
     src/database/channel_dao.cpp
+    src/database/tab_dao.cpp
     src/database/message_dao.cpp
     src/database/emote_dao.cpp
     src/database/emote_usage_dao.cpp
@@ -107,6 +108,7 @@ set(SOURCES
     src/services/account_manager.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
+    src/services/channel_store.cpp
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
@@ -136,6 +138,13 @@ set(SOURCES
     src/ui/chat/message_layout.cpp
     src/ui/chat/chat_paint_view.cpp
 
+    # UI - Split view
+    src/ui/split/split_tree.cpp
+    src/ui/split/split_pane_header.cpp
+    src/ui/split/split_pane.cpp
+    src/ui/split/split_node.cpp
+    src/ui/split/split_container.cpp
+
 )
 
 set(HEADERS
@@ -159,6 +168,7 @@ set(HEADERS
     src/database/database.h
     src/database/account_dao.h
     src/database/channel_dao.h
+    src/database/tab_dao.h
     src/database/message_dao.h
     src/database/emote_dao.h
     src/database/emote_usage_dao.h
@@ -215,6 +225,13 @@ set(HEADERS
     src/ui/chat/message_layout_element.h
     src/ui/chat/message_layout.h
     src/ui/chat/chat_paint_view.h
+
+    # UI - Split view
+    src/ui/split/split_tree.h
+    src/ui/split/split_pane_header.h
+    src/ui/split/split_pane.h
+    src/ui/split/split_node.h
+    src/ui/split/split_container.h
 
 )
 

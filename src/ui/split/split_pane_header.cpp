@@ -1,0 +1,158 @@
+#include "split_pane_header.h"
+#include <QMouseEvent>
+#include <QPainter>
+#include <QDrag>
+#include <QMimeData>
+#include <QApplication>
+#include <QStyle>
+#include <cstdio>
+
+SplitPaneHeader::SplitPaneHeader(const ConnectionKey& key, const QString& channelName, QWidget* parent)
+    : QWidget(parent)
+    , m_connectionKey(key)
+    , m_channelName(channelName)
+{
+    setFixedHeight(28);
+    setMouseTracking(true);
+
+    auto* layout = new QHBoxLayout(this);
+    layout->setContentsMargins(8, 2, 4, 2);
+    layout->setSpacing(4);
+
+    m_titleLabel = new QLabel(this);
+    m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
+    layout->addWidget(m_titleLabel);
+
+    layout->addStretch();
+
+    m_closeButton = new QPushButton(this);
+    m_closeButton->setFixedSize(20, 20);
+    m_closeButton->setFlat(true);
+    m_closeButton->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
+    m_closeButton->setStyleSheet(
+        "QPushButton { border: none; padding: 2px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
+    );
+    connect(m_closeButton, &QPushButton::clicked, this, [this]() {
+        fprintf(stderr, "[SplitPaneHeader] Close button clicked for %s\n", m_channelName.toUtf8().constData());
+        emit closeRequested();
+    });
+    layout->addWidget(m_closeButton);
+
+    updateDisplay();
+}
+
+void SplitPaneHeader::setChannelName(const QString& name)
+{
+    m_channelName = name;
+    updateDisplay();
+}
+
+void SplitPaneHeader::setConnectionState(ConnectionState state)
+{
+    m_connectionState = state;
+    updateDisplay();
+}
+
+void SplitPaneHeader::setLive(bool live)
+{
+    m_isLive = live;
+    updateDisplay();
+}
+
+void SplitPaneHeader::updateDisplay()
+{
+    QString text = m_channelName;
+
+    // Add live indicator
+    if (m_isLive) {
+        text = QString::fromUtf8("\u25CF ") + text; // Red dot
+    }
+
+    // Add connection state indicator
+    if (m_connectionState == ConnectionState::Connecting) {
+        text += " ...";
+    } else if (m_connectionState == ConnectionState::Error) {
+        text += " !";
+    }
+
+    m_titleLabel->setText(text);
+}
+
+void SplitPaneHeader::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        m_dragStartPos = event->pos();
+        m_isDragging = false;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!(event->buttons() & Qt::LeftButton)) {
+        return;
+    }
+
+    if (!m_isDragging) {
+        int distance = (event->pos() - m_dragStartPos).manhattanLength();
+        if (distance >= QApplication::startDragDistance()) {
+            m_isDragging = true;
+
+            // Create drag data - same format as FlowTabBar
+            QDrag* drag = new QDrag(this);
+            QMimeData* mimeData = new QMimeData();
+
+            // Use the same MIME format as FlowTabBar for compatibility
+            QByteArray data;
+            QDataStream stream(&data, QIODevice::WriteOnly);
+            stream << static_cast<int>(m_connectionKey.platform)
+                   << m_connectionKey.channelId
+                   << m_connectionKey.accountId
+                   << m_channelName;
+
+            mimeData->setData("application/x-streamchat-channel", data);
+            mimeData->setText(m_channelName);
+
+            drag->setMimeData(mimeData);
+
+            // Create visual for drag
+            QPixmap pixmap(size());
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setBrush(QColor(60, 60, 60, 200));
+            painter.setPen(Qt::NoPen);
+            painter.drawRoundedRect(rect(), 4, 4);
+            painter.setPen(Qt::white);
+            painter.drawText(rect(), Qt::AlignCenter, m_channelName);
+            painter.end();
+
+            drag->setPixmap(pixmap);
+            drag->setHotSpot(event->pos());
+
+            emit dragStarted(m_connectionKey, m_channelName);
+
+            drag->exec(Qt::MoveAction);
+            m_isDragging = false;
+        }
+    }
+
+    QWidget::mouseMoveEvent(event);
+}
+
+void SplitPaneHeader::paintEvent(QPaintEvent* event)
+{
+    Q_UNUSED(event);
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    // Draw background
+    QColor bgColor(45, 45, 45);
+    painter.fillRect(rect(), bgColor);
+
+    // Draw bottom border
+    painter.setPen(QColor(60, 60, 60));
+    painter.drawLine(0, height() - 1, width(), height() - 1);
+}

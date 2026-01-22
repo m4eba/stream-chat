@@ -2,6 +2,7 @@
 #include "core/logging.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "database/channel_dao.h"
 #include <QPainter>
@@ -16,6 +17,7 @@
 #include <QJsonObject>
 #include <QDrag>
 #include <QMimeData>
+#include <QDataStream>
 #include <QApplication>
 #include <QIcon>
 #include <QDragEnterEvent>
@@ -35,6 +37,56 @@ ChannelSidebar::ChannelSidebar(QWidget* parent)
     m_streamStatusTimer->start(60000);
 
     refreshAccounts();
+}
+
+void ChannelSidebar::initialize()
+{
+    // Connect to ChannelStore signals
+    ChannelStore* store = ChannelStore::instance();
+    connect(store, &ChannelStore::channelAdded, this, &ChannelSidebar::onChannelAdded);
+    connect(store, &ChannelStore::channelRemoved, this, &ChannelSidebar::onChannelRemoved);
+    connect(store, &ChannelStore::channelUpdated, this, &ChannelSidebar::onChannelUpdated);
+    connect(store, &ChannelStore::channelKeyChanged, this, &ChannelSidebar::onChannelKeyChanged);
+    connect(store, &ChannelStore::channelMoved, this, &ChannelSidebar::onChannelMoved);
+    connect(store, &ChannelStore::liveStatusChanged, this, &ChannelSidebar::onLiveStatusChanged);
+
+    // Load existing channels from store
+    const auto& channels = store->channels();
+    for (const auto& sidebarChannel : channels) {
+        // Create channel model from sidebar channel data
+        Channel channel(sidebarChannel.key.channelId, sidebarChannel.name,
+                        sidebarChannel.displayName, sidebarChannel.key.platform);
+        channel.setProfileImageUrl(sidebarChannel.profileImageUrl);
+        channel.setLive(sidebarChannel.isLive);
+        channel.setViewerCount(sidebarChannel.viewerCount);
+        channel.setFavorite(sidebarChannel.isFavorite);
+
+        // Create tile for this channel
+        ChannelTileWidget* tile = new ChannelTileWidget(sidebarChannel.key, channel, QColor(), m_channelContainer);
+        connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
+        connect(tile, &ChannelTileWidget::clickedLegacy, this, &ChannelSidebar::onChannelClickedLegacy);
+        connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
+            ChannelStore::instance()->setFavorite(key, favorite);
+        });
+        connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](const ChannelKey& key) {
+            emit openPlayerRequested(key);
+        });
+        connect(tile, &ChannelTileWidget::accountAvatarClicked, this, [this](const ChannelKey& key, int accountId) {
+            emit openChannelRequested(key, accountId);
+        });
+        connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
+            emit removeChannelRequested(key);
+        });
+
+        // Set open accounts from store
+        tile->updateOpenAccounts(sidebarChannel.openAccountIds);
+
+        m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
+        m_channelTiles[sidebarChannel.key] = tile;
+    }
+
+    updateFilterCounts();
+    applyFilter();
 }
 
 void ChannelSidebar::setupUi()
@@ -280,22 +332,51 @@ void ChannelSidebar::setupUi()
 
 void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QColor& accountColor)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        updateChannel(tabIndex, channel);
+    ChannelKey key(channel.platform(), channel.id());
+
+    // Check if we already have a tile for this channel
+    if (m_channelTiles.contains(key)) {
+        // Update existing tile
+        m_channelTiles[key]->setChannel(channel);
+        m_channelTiles[key]->setTabIndex(tabIndex);
+        m_tabIndexToKey[tabIndex] = key;
         return;
     }
 
-    ChannelTileWidget* tile = new ChannelTileWidget(tabIndex, channel, accountColor, m_channelContainer);
+    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, accountColor, m_channelContainer);
+    tile->setTabIndex(tabIndex);  // Keep legacy tabIndex for transition
     connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
-    connect(tile, &ChannelTileWidget::favoriteClicked, this, &ChannelSidebar::favoriteToggled);
-    connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](int tabIndex) {
-        qCDebug(lcUI) << "[Player] ChannelSidebar received openPlayerClicked for tab" << tabIndex;
-        emit openPlayerRequested(tabIndex);
+    connect(tile, &ChannelTileWidget::clickedLegacy, this, &ChannelSidebar::onChannelClickedLegacy);
+    connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
+        // Find the tabIndex for this key and emit legacy signal
+        for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+            if (it.value() == key) {
+                emit favoriteToggled(it.key(), favorite);
+                break;
+            }
+        }
+    });
+    connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](const ChannelKey& key) {
+        // Find the tabIndex for this key and emit legacy signal
+        for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+            if (it.value() == key) {
+                qCDebug(lcUI) << "[Player] ChannelSidebar received openPlayerClicked for tab" << it.key();
+                break;
+            }
+        }
+        emit openPlayerRequested(key);
+    });
+    connect(tile, &ChannelTileWidget::accountAvatarClicked, this, [this](const ChannelKey& key, int accountId) {
+        emit openChannelRequested(key, accountId);
+    });
+    connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
+        emit removeChannelRequested(key);
     });
 
     // Insert before the stretch
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
-    m_channelTiles[tabIndex] = tile;
+    m_channelTiles[key] = tile;
+    m_tabIndexToKey[tabIndex] = key;
 
     // Update filter counts and apply filter
     updateFilterCounts();
@@ -307,28 +388,34 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
 
 void ChannelSidebar::updateChannel(int tabIndex, const Channel& channel)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        m_channelTiles[tabIndex]->setChannel(channel);
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey[tabIndex];
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setChannel(channel);
+        }
     }
 }
 
 void ChannelSidebar::removeChannel(int tabIndex)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        ChannelTileWidget* tile = m_channelTiles.take(tabIndex);
-        m_channelLayout->removeWidget(tile);
-        tile->deleteLater();
-        updateFilterCounts();
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey.take(tabIndex);
+        if (m_channelTiles.contains(key)) {
+            ChannelTileWidget* tile = m_channelTiles.take(key);
+            m_channelLayout->removeWidget(tile);
+            tile->deleteLater();
+            updateFilterCounts();
+        }
     }
 }
 
 void ChannelSidebar::moveChannel(int from, int to)
 {
-    if (!m_channelTiles.contains(from)) return;
+    if (!m_tabIndexToKey.contains(from)) return;
 
-    // Re-map indices (same logic as MainWindow::onTabMoved)
-    QHash<int, ChannelTileWidget*> newTiles;
-    for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
+    // Re-map tab indices (same logic as MainWindow::onTabMoved)
+    QHash<int, ChannelKey> newTabIndexToKey;
+    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
         int oldIndex = it.key();
         int newIndex = oldIndex;
 
@@ -340,15 +427,17 @@ void ChannelSidebar::moveChannel(int from, int to)
             newIndex = oldIndex + 1;
         }
 
-        ChannelTileWidget* tile = it.value();
-        tile->setTabIndex(newIndex);
-        newTiles.insert(newIndex, tile);
+        ChannelKey key = it.value();
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setTabIndex(newIndex);
+        }
+        newTabIndexToKey.insert(newIndex, key);
     }
-    m_channelTiles = newTiles;
+    m_tabIndexToKey = newTabIndexToKey;
 
     // Reorder widgets in the layout to match new indices
-    // First, collect all tiles in order by their new index
-    QList<int> sortedIndices = m_channelTiles.keys();
+    // First, collect all tiles in order by their tab index
+    QList<int> sortedIndices = m_tabIndexToKey.keys();
     std::sort(sortedIndices.begin(), sortedIndices.end());
 
     // Remove all tiles from layout (but keep the stretch at the end)
@@ -358,7 +447,10 @@ void ChannelSidebar::moveChannel(int from, int to)
 
     // Re-add in sorted order (insert before the stretch which is at the end)
     for (int idx : sortedIndices) {
-        m_channelLayout->insertWidget(m_channelLayout->count() - 1, m_channelTiles[idx]);
+        ChannelKey key = m_tabIndexToKey[idx];
+        if (m_channelTiles.contains(key)) {
+            m_channelLayout->insertWidget(m_channelLayout->count() - 1, m_channelTiles[key]);
+        }
     }
 
     // Update active channel indicator if needed
@@ -371,42 +463,79 @@ void ChannelSidebar::moveChannel(int from, int to)
     }
 }
 
+void ChannelSidebar::setActiveChannel(const ChannelKey& key)
+{
+    // Deactivate current active channel
+    if (m_activeChannelKey.isValid() && m_channelTiles.contains(m_activeChannelKey)) {
+        m_channelTiles[m_activeChannelKey]->setActive(false);
+    }
+
+    m_activeChannelKey = key;
+
+    // Activate new channel
+    if (key.isValid() && m_channelTiles.contains(key)) {
+        m_channelTiles[key]->setActive(true);
+    }
+}
+
 void ChannelSidebar::setActiveChannel(int tabIndex)
 {
-    if (m_activeTabIndex >= 0 && m_channelTiles.contains(m_activeTabIndex)) {
-        m_channelTiles[m_activeTabIndex]->setActive(false);
+    // Legacy method: deactivate previous
+    if (m_activeTabIndex >= 0 && m_tabIndexToKey.contains(m_activeTabIndex)) {
+        ChannelKey oldKey = m_tabIndexToKey[m_activeTabIndex];
+        if (m_channelTiles.contains(oldKey)) {
+            m_channelTiles[oldKey]->setActive(false);
+        }
     }
 
     m_activeTabIndex = tabIndex;
 
-    if (tabIndex >= 0 && m_channelTiles.contains(tabIndex)) {
-        m_channelTiles[tabIndex]->setActive(true);
+    // Activate new
+    if (tabIndex >= 0 && m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey newKey = m_tabIndexToKey[tabIndex];
+        m_activeChannelKey = newKey;
+        if (m_channelTiles.contains(newKey)) {
+            m_channelTiles[newKey]->setActive(true);
+        }
+    }
+}
+
+void ChannelSidebar::updateConnectionState(const ChannelKey& key, ConnectionState state)
+{
+    if (m_channelTiles.contains(key)) {
+        m_channelTiles[key]->setConnectionState(state);
     }
 }
 
 void ChannelSidebar::updateConnectionState(int tabIndex, ConnectionState state)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        m_channelTiles[tabIndex]->setConnectionState(state);
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey[tabIndex];
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setConnectionState(state);
+        }
     }
 }
 
 void ChannelSidebar::updateChannelInfo(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        ChannelTileWidget* tile = m_channelTiles[tabIndex];
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey[tabIndex];
+        if (m_channelTiles.contains(key)) {
+            ChannelTileWidget* tile = m_channelTiles[key];
 
-        // Update profile image if provided
-        if (!profileImageUrl.isEmpty()) {
-            tile->loadProfileImage(profileImageUrl);
+            // Update profile image if provided
+            if (!profileImageUrl.isEmpty()) {
+                tile->loadProfileImage(profileImageUrl);
+            }
+
+            // Update live status
+            tile->setLiveStatus(isLive, viewerCount);
+
+            // Update filter counts since live status may have changed
+            updateFilterCounts();
+            applyFilter();
         }
-
-        // Update live status
-        tile->setLiveStatus(isLive, viewerCount);
-
-        // Update filter counts since live status may have changed
-        updateFilterCounts();
-        applyFilter();
     }
 }
 
@@ -441,7 +570,21 @@ void ChannelSidebar::refreshAccounts()
     }
 }
 
-void ChannelSidebar::onChannelClicked(int tabIndex)
+void ChannelSidebar::onChannelClicked(const ChannelKey& key)
+{
+    // New behavior: emit openChannelRequested with default account (0 for anonymous)
+    // For now, find the tab index to emit the legacy signal
+    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+        if (it.value() == key) {
+            emit channelSelected(it.key());
+            return;
+        }
+    }
+    // If no tab exists, emit the new signal
+    emit openChannelRequested(key, 0);  // 0 = anonymous/default
+}
+
+void ChannelSidebar::onChannelClickedLegacy(int tabIndex)
 {
     emit channelSelected(tabIndex);
 }
@@ -487,23 +630,18 @@ void ChannelSidebar::updateStreamStatuses()
 {
     if (m_channelTiles.isEmpty()) return;
 
-    ChatTabManager* tabManager = ChatTabManager::instance();
-
     // Collect channel names by platform
     QStringList twitchLogins;
     QStringList kickSlugs;
 
     for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-        int tabIndex = it.key();
+        ChannelKey key = it.key();
         QString name = it.value()->channelName();
         if (name.isEmpty()) continue;
 
-        const ChatTab* tab = tabManager->tab(tabIndex);
-        if (!tab) continue;
-
-        if (tab->channel.platform() == PlatformType::Twitch) {
+        if (key.platform == PlatformType::Twitch) {
             twitchLogins.append(name);
-        } else if (tab->channel.platform() == PlatformType::Kick) {
+        } else if (key.platform == PlatformType::Kick) {
             kickSlugs.append(name);
         }
     }
@@ -526,12 +664,10 @@ void ChannelSidebar::updateStreamStatuses()
             QJsonObject root = doc.object();
             QJsonObject streams = root["streams"].toObject();
 
-            ChatTabManager* tabManager = ChatTabManager::instance();
-
             // Update Twitch tiles
             for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                const ChatTab* tab = tabManager->tab(it.key());
-                if (!tab || tab->channel.platform() != PlatformType::Twitch) continue;
+                ChannelKey key = it.key();
+                if (key.platform != PlatformType::Twitch) continue;
 
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
@@ -542,7 +678,14 @@ void ChannelSidebar::updateStreamStatuses()
                     isLive = true;
                 }
                 it.value()->setLiveStatus(isLive, viewers);
-                emit liveStatusChanged(it.key(), isLive, viewers);
+
+                // Emit legacy signal with tabIndex if we have one
+                for (auto tabIt = m_tabIndexToKey.begin(); tabIt != m_tabIndexToKey.end(); ++tabIt) {
+                    if (tabIt.value() == key) {
+                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
+                        break;
+                    }
+                }
             }
 
             updateFilterCounts();
@@ -568,12 +711,10 @@ void ChannelSidebar::updateStreamStatuses()
             QJsonObject root = doc.object();
             QJsonObject streams = root["streams"].toObject();
 
-            ChatTabManager* tabManager = ChatTabManager::instance();
-
             // Update Kick tiles
             for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                const ChatTab* tab = tabManager->tab(it.key());
-                if (!tab || tab->channel.platform() != PlatformType::Kick) continue;
+                ChannelKey key = it.key();
+                if (key.platform != PlatformType::Kick) continue;
 
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
@@ -584,7 +725,14 @@ void ChannelSidebar::updateStreamStatuses()
                     isLive = true;
                 }
                 it.value()->setLiveStatus(isLive, viewers);
-                emit liveStatusChanged(it.key(), isLive, viewers);
+
+                // Emit legacy signal with tabIndex if we have one
+                for (auto tabIt = m_tabIndexToKey.begin(); tabIt != m_tabIndexToKey.end(); ++tabIt) {
+                    if (tabIt.value() == key) {
+                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
+                        break;
+                    }
+                }
             }
 
             updateFilterCounts();
@@ -597,34 +745,25 @@ void ChannelSidebar::fetchMissingProfileImages()
 {
     if (m_channelTiles.isEmpty()) return;
 
-    // Find channels without profile images
-    ChatTabManager* tabManager = ChatTabManager::instance();
-
     for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-        int tabIndex = it.key();
+        ChannelKey key = it.key();
         ChannelTileWidget* tile = it.value();
-
-        // Skip if we're already fetching this one
-        if (m_pendingProfileImageRequests.contains(tabIndex)) {
-            continue;
-        }
-
-        const ChatTab* tab = tabManager->tab(tabIndex);
-        if (!tab) continue;
-
-        // Skip if we already have a profile image URL
-        if (!tab->channel.profileImageUrl().isEmpty()) {
-            continue;
-        }
-
         QString channelName = tile->channelName();
         if (channelName.isEmpty()) continue;
 
-        m_pendingProfileImageRequests.insert(tabIndex);
+        // Skip if we're already fetching this one (use channelId as tracking key)
+        if (m_pendingProfileImageRequests.contains(key.channelId)) {
+            continue;
+        }
+
+        // TODO: Check if tile already has a profile image loaded
+        // For now, just fetch all missing images
+
+        m_pendingProfileImageRequests.insert(key.channelId);
 
         // Fetch user info from proxy based on platform
         QString urlStr;
-        if (tab->channel.platform() == PlatformType::Kick) {
+        if (key.platform == PlatformType::Kick) {
             urlStr = PROXY_URL + "/kick/users/" + channelName.toLower();
         } else {
             urlStr = PROXY_URL + "/twitch/users/" + channelName.toLower();
@@ -633,9 +772,9 @@ void ChannelSidebar::fetchMissingProfileImages()
         QNetworkRequest request{QUrl(urlStr)};
         QNetworkReply* reply = m_networkManager->get(request);
 
-        connect(reply, &QNetworkReply::finished, this, [this, reply, tabIndex, channelName]() {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, key, channelName]() {
             reply->deleteLater();
-            m_pendingProfileImageRequests.remove(tabIndex);
+            m_pendingProfileImageRequests.remove(key.channelId);
 
             if (reply->error() != QNetworkReply::NoError) {
                 qWarning() << "Failed to fetch user info for" << channelName << ":" << reply->errorString();
@@ -649,24 +788,12 @@ void ChannelSidebar::fetchMissingProfileImages()
                 QUrl profileUrl = QUrl(user["profile_image_url"].toString());
 
                 // Update the tile directly
-                if (m_channelTiles.contains(tabIndex)) {
-                    m_channelTiles[tabIndex]->loadProfileImage(profileUrl);
+                if (m_channelTiles.contains(key)) {
+                    m_channelTiles[key]->loadProfileImage(profileUrl);
                 }
 
-                // Also update the channel in the tab manager and database
-                ChatTabManager* tabManager = ChatTabManager::instance();
-                ChatTab* tab = tabManager->tab(tabIndex);
-                if (tab) {
-                    tab->channel.setProfileImageUrl(profileUrl);
-
-                    // Update database
-                    ChannelDao channelDao;
-                    ChannelRecord record = channelDao.getChannelById(tab->dbId);
-                    if (record.id > 0 && record.profileImageUrl.isEmpty()) {
-                        record.profileImageUrl = profileUrl;
-                        channelDao.updateChannel(record);
-                    }
-                }
+                // Update ChannelStore
+                ChannelStore::instance()->setProfileImageUrl(key, profileUrl);
             }
         });
     }
@@ -684,10 +811,13 @@ QString ChannelSidebar::formatViewerCount(int count)
 
 void ChannelSidebar::setChannelFavorite(int tabIndex, bool favorite)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        m_channelTiles[tabIndex]->setFavorite(favorite);
-        updateFilterCounts();
-        applyFilter();
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey[tabIndex];
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setFavorite(favorite);
+            updateFilterCounts();
+            applyFilter();
+        }
     }
 }
 
@@ -703,8 +833,11 @@ void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
     for (int i = 0; i < tabManager->tabCount(); ++i) {
         const ChatTab* tab = tabManager->tab(i);
         if (tab && tab->accountId == accountId) {
-            if (m_channelTiles.contains(i)) {
-                m_channelTiles[i]->setAccountColor(color);
+            if (m_tabIndexToKey.contains(i)) {
+                ChannelKey key = m_tabIndexToKey[i];
+                if (m_channelTiles.contains(key)) {
+                    m_channelTiles[key]->setAccountColor(color);
+                }
             }
         }
     }
@@ -715,8 +848,11 @@ void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
 
 void ChannelSidebar::updateChannelAccountColor(int tabIndex, const QColor& color)
 {
-    if (m_channelTiles.contains(tabIndex)) {
-        m_channelTiles[tabIndex]->setAccountColor(color);
+    if (m_tabIndexToKey.contains(tabIndex)) {
+        ChannelKey key = m_tabIndexToKey[tabIndex];
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setAccountColor(color);
+        }
     }
 }
 
@@ -772,6 +908,156 @@ void ChannelSidebar::applyFilter()
     }
 }
 
+// ChannelStore slot handlers
+void ChannelSidebar::onChannelAdded(const ChannelKey& key)
+{
+    if (m_channelTiles.contains(key)) {
+        return;  // Already have this channel
+    }
+
+    const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+    if (!sidebarChannel) {
+        return;
+    }
+
+    Channel channel(key.channelId, sidebarChannel->name,
+                    sidebarChannel->displayName, key.platform);
+    channel.setProfileImageUrl(sidebarChannel->profileImageUrl);
+    channel.setLive(sidebarChannel->isLive);
+    channel.setViewerCount(sidebarChannel->viewerCount);
+    channel.setFavorite(sidebarChannel->isFavorite);
+
+    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, QColor(), m_channelContainer);
+    connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
+    connect(tile, &ChannelTileWidget::clickedLegacy, this, &ChannelSidebar::onChannelClickedLegacy);
+    connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
+        ChannelStore::instance()->setFavorite(key, favorite);
+    });
+    connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](const ChannelKey& key) {
+        emit openPlayerRequested(key);
+    });
+    connect(tile, &ChannelTileWidget::accountAvatarClicked, this, [this](const ChannelKey& key, int accountId) {
+        emit openChannelRequested(key, accountId);
+    });
+    connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
+        emit removeChannelRequested(key);
+    });
+
+    // Set open accounts from store
+    tile->updateOpenAccounts(sidebarChannel->openAccountIds);
+
+    m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
+    m_channelTiles[key] = tile;
+
+    updateFilterCounts();
+    applyFilter();
+}
+
+void ChannelSidebar::onChannelRemoved(const ChannelKey& key)
+{
+    if (!m_channelTiles.contains(key)) {
+        return;
+    }
+
+    ChannelTileWidget* tile = m_channelTiles.take(key);
+    m_channelLayout->removeWidget(tile);
+    tile->deleteLater();
+
+    // Remove from legacy mapping
+    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+        if (it.value() == key) {
+            m_tabIndexToKey.erase(it);
+            break;
+        }
+    }
+
+    updateFilterCounts();
+}
+
+void ChannelSidebar::onChannelUpdated(const ChannelKey& key)
+{
+    if (!m_channelTiles.contains(key)) {
+        return;
+    }
+
+    const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+    if (!sidebarChannel) {
+        return;
+    }
+
+    ChannelTileWidget* tile = m_channelTiles[key];
+    tile->setFavorite(sidebarChannel->isFavorite);
+    tile->updateOpenAccounts(sidebarChannel->openAccountIds);
+    if (!sidebarChannel->profileImageUrl.isEmpty()) {
+        tile->loadProfileImage(sidebarChannel->profileImageUrl);
+    }
+
+    updateFilterCounts();
+    applyFilter();
+}
+
+void ChannelSidebar::onChannelKeyChanged(const ChannelKey& oldKey, const ChannelKey& newKey)
+{
+    qDebug() << "[ChannelSidebar] onChannelKeyChanged:" << oldKey.channelId << "->" << newKey.channelId;
+
+    if (!m_channelTiles.contains(oldKey)) {
+        qDebug() << "[ChannelSidebar] onChannelKeyChanged: old key not found in tiles";
+        return;
+    }
+
+    // Take the tile from old key and re-insert with new key
+    ChannelTileWidget* tile = m_channelTiles.take(oldKey);
+    tile->setKey(newKey);
+    m_channelTiles[newKey] = tile;
+
+    // Update legacy mapping
+    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+        if (it.value() == oldKey) {
+            it.value() = newKey;
+            break;
+        }
+    }
+
+    qDebug() << "[ChannelSidebar] onChannelKeyChanged: tile re-keyed successfully";
+}
+
+void ChannelSidebar::onChannelMoved(int fromIndex, int toIndex)
+{
+    Q_UNUSED(fromIndex)
+    Q_UNUSED(toIndex)
+
+    // Reorder widgets in layout to match ChannelStore order
+    const auto& channels = ChannelStore::instance()->channels();
+
+    // Remove all tiles from layout (but keep the stretch at the end)
+    for (ChannelTileWidget* tile : m_channelTiles.values()) {
+        m_channelLayout->removeWidget(tile);
+    }
+
+    // Re-add in ChannelStore order (insert before the stretch which is at the end)
+    for (const auto& sidebarChannel : channels) {
+        if (m_channelTiles.contains(sidebarChannel.key)) {
+            m_channelLayout->insertWidget(m_channelLayout->count() - 1, m_channelTiles[sidebarChannel.key]);
+        }
+    }
+}
+
+void ChannelSidebar::onLiveStatusChanged(const ChannelKey& key)
+{
+    if (!m_channelTiles.contains(key)) {
+        return;
+    }
+
+    const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+    if (!sidebarChannel) {
+        return;
+    }
+
+    m_channelTiles[key]->setLiveStatus(sidebarChannel->isLive, sidebarChannel->viewerCount);
+    updateFilterCounts();
+    applyFilter();
+}
+
 void ChannelSidebar::updateFilterCounts()
 {
     int total = 0, live = 0, offline = 0, favorites = 0;
@@ -797,23 +1083,52 @@ void ChannelSidebar::updateFilterCounts()
 
 void ChannelSidebar::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        // Extract source tab index from drag data
-        QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
+    if (event->mimeData()->hasFormat("application/x-streamchat-sidebar")) {
+        // Sidebar tile reordering - extract ChannelKey
+        QByteArray data = event->mimeData()->data("application/x-streamchat-sidebar");
         QDataStream stream(&data, QIODevice::ReadOnly);
-        stream >> m_dragSourceIndex;
-
+        QString channelId;
+        int platformInt;
+        stream >> channelId >> platformInt;
+        m_dragSourceKey = ChannelKey(static_cast<PlatformType>(platformInt), channelId);
+        event->acceptProposedAction();
+    } else if (event->mimeData()->hasFormat("application/x-streamchat-account")) {
+        // Account drop - accept to allow dropping on channels
         event->acceptProposedAction();
     }
 }
 
 void ChannelSidebar::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        // Map position to channel container coordinates
+    if (event->mimeData()->hasFormat("application/x-streamchat-sidebar")) {
+        // Sidebar tile reordering
         QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
         int dropIndex = getDropIndex(containerPos);
         updateDropIndicator(dropIndex);
+        event->acceptProposedAction();
+    } else if (event->mimeData()->hasFormat("application/x-streamchat-account")) {
+        // Highlight tile under cursor
+        QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
+        ChannelTileWidget* targetTile = getTileAtPosition(containerPos);
+
+        // Reset previous highlight
+        for (auto* tile : m_channelTiles) {
+            tile->setStyleSheet("");
+        }
+
+        if (targetTile) {
+            // Check platform match
+            QByteArray data = event->mimeData()->data("application/x-streamchat-account");
+            QDataStream stream(&data, QIODevice::ReadOnly);
+            int accountId;
+            int platformInt;
+            stream >> accountId >> platformInt;
+            PlatformType platform = static_cast<PlatformType>(platformInt);
+
+            if (platform == targetTile->platform()) {
+                targetTile->setStyleSheet("background-color: rgba(145, 71, 255, 0.2); border-radius: 4px;");
+            }
+        }
         event->acceptProposedAction();
     }
 }
@@ -823,27 +1138,56 @@ void ChannelSidebar::dragLeaveEvent(QDragLeaveEvent* event)
     Q_UNUSED(event)
     m_dropIndicator->hide();
     m_dropIndex = -1;
-    m_dragSourceIndex = -1;
+    m_dragSourceKey = ChannelKey();  // Reset
+
+    // Reset any tile highlights
+    for (auto* tile : m_channelTiles) {
+        tile->setStyleSheet("");
+    }
 }
 
 void ChannelSidebar::dropEvent(QDropEvent* event)
 {
     m_dropIndicator->hide();
 
-    if (!event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        return;
+    // Reset any tile highlights
+    for (auto* tile : m_channelTiles) {
+        tile->setStyleSheet("");
     }
 
-    // Get the drop target index
-    QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
-    int dropIndex = getDropIndex(containerPos);
+    if (event->mimeData()->hasFormat("application/x-streamchat-sidebar")) {
+        // Sidebar tile reordering (independent from tabs)
+        QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
+        int dropIndex = getDropIndex(containerPos);
+        int sourceIndex = ChannelStore::instance()->indexOf(m_dragSourceKey);
 
-    // Emit raw drop position like FlowTabBar does - let moveTab handle adjustment
-    if (m_dragSourceIndex >= 0 && dropIndex >= 0 && m_dragSourceIndex != dropIndex) {
-        emit channelMoved(m_dragSourceIndex, dropIndex);
+        if (sourceIndex >= 0 && dropIndex >= 0 && sourceIndex != dropIndex) {
+            // Adjust drop index if dropping after the source position
+            if (dropIndex > sourceIndex) {
+                dropIndex--;
+            }
+            ChannelStore::instance()->moveChannel(sourceIndex, dropIndex);
+        }
+    } else if (event->mimeData()->hasFormat("application/x-streamchat-account")) {
+        // Account drop on channel
+        QPoint containerPos = m_channelContainer->mapFrom(this, event->position().toPoint());
+        ChannelTileWidget* targetTile = getTileAtPosition(containerPos);
+
+        if (targetTile) {
+            QByteArray data = event->mimeData()->data("application/x-streamchat-account");
+            QDataStream stream(&data, QIODevice::ReadOnly);
+            int accountId;
+            int platformInt;
+            stream >> accountId >> platformInt;
+            PlatformType platform = static_cast<PlatformType>(platformInt);
+
+            if (platform == targetTile->platform()) {
+                emit openChannelRequested(targetTile->channelKey(), accountId);
+            }
+        }
     }
 
-    m_dragSourceIndex = -1;
+    m_dragSourceKey = ChannelKey();  // Reset
     m_dropIndex = -1;
     event->acceptProposedAction();
 }
@@ -894,14 +1238,15 @@ bool ChannelSidebar::eventFilter(QObject* obj, QEvent* event)
 
 int ChannelSidebar::getDropIndex(const QPoint& pos) const
 {
-    // Get sorted list of tab indices
-    QList<int> sortedIndices = m_channelTiles.keys();
-    std::sort(sortedIndices.begin(), sortedIndices.end());
+    // Use ChannelStore ordering (independent from tabs)
+    const auto& channels = ChannelStore::instance()->channels();
 
     // Only consider visible tiles for drop position
-    int lastVisibleTabIndex = -1;
-    for (int tabIndex : sortedIndices) {
-        ChannelTileWidget* tile = m_channelTiles[tabIndex];
+    int lastVisibleIndex = -1;
+    for (int i = 0; i < channels.size(); ++i) {
+        const ChannelKey& key = channels[i].key;
+        if (!m_channelTiles.contains(key)) continue;
+        ChannelTileWidget* tile = m_channelTiles[key];
         if (!tile->isVisible()) {
             continue;
         }
@@ -910,37 +1255,38 @@ int ChannelSidebar::getDropIndex(const QPoint& pos) const
         int tileMidY = tileRect.top() + tileRect.height() / 2;
 
         if (pos.y() < tileMidY) {
-            return tabIndex;
+            return i;
         }
-        lastVisibleTabIndex = tabIndex;
+        lastVisibleIndex = i;
     }
 
     // Past all visible tiles - return position after the last visible one
-    return (lastVisibleTabIndex >= 0) ? lastVisibleTabIndex + 1 : 0;
+    return (lastVisibleIndex >= 0) ? lastVisibleIndex + 1 : 0;
 }
 
-void ChannelSidebar::updateDropIndicator(int dropTabIndex)
+void ChannelSidebar::updateDropIndicator(int dropStoreIndex)
 {
-    if (dropTabIndex == m_dropIndex) {
+    if (dropStoreIndex == m_dropIndex) {
         return;
     }
 
-    m_dropIndex = dropTabIndex;
+    m_dropIndex = dropStoreIndex;
 
-    // Get sorted list of visible tiles
-    QList<int> sortedIndices = m_channelTiles.keys();
-    std::sort(sortedIndices.begin(), sortedIndices.end());
+    // Use ChannelStore ordering (independent from tabs)
+    const auto& channels = ChannelStore::instance()->channels();
 
-    // Find the Y position for the drop indicator based on tab index
+    // Find the Y position for the drop indicator based on store index
     int yPos = 8; // Start after top margin
 
-    for (int tabIndex : sortedIndices) {
-        ChannelTileWidget* tile = m_channelTiles[tabIndex];
+    for (int i = 0; i < channels.size(); ++i) {
+        const ChannelKey& key = channels[i].key;
+        if (!m_channelTiles.contains(key)) continue;
+        ChannelTileWidget* tile = m_channelTiles[key];
         if (!tile->isVisible()) {
             continue;
         }
 
-        if (tabIndex >= dropTabIndex) {
+        if (i >= dropStoreIndex) {
             yPos = tile->geometry().top();
             break;
         }
@@ -954,12 +1300,23 @@ void ChannelSidebar::updateDropIndicator(int dropTabIndex)
     m_dropIndicator->show();
 }
 
+ChannelTileWidget* ChannelSidebar::getTileAtPosition(const QPoint& pos) const
+{
+    for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
+        ChannelTileWidget* tile = it.value();
+        if (tile->isVisible() && tile->geometry().contains(pos)) {
+            return tile;
+        }
+    }
+    return nullptr;
+}
+
 // ChannelTileWidget implementation
 
-ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
+ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& channel,
                                       const QColor& accountColor, QWidget* parent)
     : QWidget(parent)
-    , m_tabIndex(tabIndex)
+    , m_key(key)
     , m_channel(channel)
     , m_accountColor(accountColor)
 {
@@ -971,7 +1328,7 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     layout->setContentsMargins(12, 6, 8, 6);
     layout->setSpacing(10);
 
-    // Avatar with live indicator (no left line)
+    // Avatar with live indicator
     QWidget* avatarContainer = new QWidget(this);
     avatarContainer->setFixedSize(36, 36);
 
@@ -984,7 +1341,6 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     QString initial = channel.displayName().isEmpty() ? "?" : channel.displayName().left(1).toUpper();
     m_avatarLabel->setText(initial);
 
-    // Load profile image if available
     loadProfileImage(channel.profileImageUrl());
 
     m_liveIndicator = new QWidget(avatarContainer);
@@ -993,46 +1349,39 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     m_liveIndicator->setStyleSheet(
         "background-color: #ef4444; border-radius: 4px; border: 1px solid #18181b;"
     );
-    m_liveIndicator->setVisible(false);  // Only show when live
+    m_liveIndicator->setVisible(false);
 
     layout->addWidget(avatarContainer);
 
-    // Name and status
+    // Name, status, and account avatars
     QWidget* infoWidget = new QWidget(this);
     QVBoxLayout* infoLayout = new QVBoxLayout(infoWidget);
     infoLayout->setContentsMargins(0, 0, 0, 0);
     infoLayout->setSpacing(2);
 
-    // Name container with underline
-    QWidget* nameContainer = new QWidget(infoWidget);
-    nameContainer->setStyleSheet("background: transparent;");
-    QVBoxLayout* nameContainerLayout = new QVBoxLayout(nameContainer);
-    nameContainerLayout->setContentsMargins(0, 0, 0, 0);
-    nameContainerLayout->setSpacing(1);
-
-    m_nameLabel = new QLabel(channel.displayName(), nameContainer);
-    m_nameLabel->setStyleSheet("color: #efeff1; font-size: 13px; font-weight: 500; background: transparent;");
-    nameContainerLayout->addWidget(m_nameLabel);
-
-    // Account color underline under the name
-    m_accountColorIndicator = new QWidget(nameContainer);
-    m_accountColorIndicator->setFixedHeight(2);
-    if (accountColor.isValid()) {
-        m_accountColorIndicator->setStyleSheet(
-            QString("background-color: %1;").arg(accountColor.name())
-        );
-    } else {
-        m_accountColorIndicator->setVisible(false);
-    }
-    nameContainerLayout->addWidget(m_accountColorIndicator);
-
+    // Name row with account avatars inline
     QHBoxLayout* nameRow = new QHBoxLayout();
     nameRow->setContentsMargins(0, 0, 0, 0);
-    nameRow->setSpacing(0);
-    nameRow->addWidget(nameContainer);
-    nameRow->addStretch();
+    nameRow->setSpacing(6);
 
+    m_nameLabel = new QLabel(channel.displayName(), infoWidget);
+    m_nameLabel->setStyleSheet("color: #efeff1; font-size: 13px; font-weight: 500; background: transparent;");
+    nameRow->addWidget(m_nameLabel);
+
+    // Account avatars container (inline with name)
+    m_accountAvatarsWidget = new QWidget(infoWidget);
+    m_accountAvatarsLayout = new QHBoxLayout(m_accountAvatarsWidget);
+    m_accountAvatarsLayout->setContentsMargins(0, 0, 0, 0);
+    m_accountAvatarsLayout->setSpacing(2);
+    nameRow->addWidget(m_accountAvatarsWidget);
+
+    nameRow->addStretch();
     infoLayout->addLayout(nameRow);
+
+    // Account color underline (hidden by default)
+    m_accountColorIndicator = new QWidget(infoWidget);
+    m_accountColorIndicator->setFixedHeight(2);
+    m_accountColorIndicator->setVisible(false);
 
     m_statusLabel = new QLabel("Offline", infoWidget);
     m_statusLabel->setStyleSheet("color: #71717a; font-size: 11px; background: transparent;");
@@ -1040,7 +1389,7 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
 
     layout->addWidget(infoWidget, 1);
 
-    // Player button (open stream in player window)
+    // Player button
     m_playerButton = new QPushButton(this);
     m_playerButton->setIcon(QIcon(":/icons/play.svg"));
     m_playerButton->setIconSize(QSize(12, 12));
@@ -1052,20 +1401,13 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
         "QPushButton:hover { background: #9147ff; }"
     );
     connect(m_playerButton, &QPushButton::clicked, this, [this]() {
-        qCDebug(lcUI) << "[Player] Player button clicked for tab" << m_tabIndex << "channel:" << m_channel.name();
-        emit openPlayerClicked(m_tabIndex);
+        emit openPlayerClicked(m_key);
     });
-    connect(m_playerButton, &QPushButton::pressed, this, [this]() {
-        qCDebug(lcUI) << "[Player] Player button PRESSED for tab" << m_tabIndex;
-    });
-    m_playerButton->setFocusPolicy(Qt::NoFocus);  // Don't take focus from main app
-    m_playerButton->setAttribute(Qt::WA_TransparentForMouseEvents, false);  // Ensure it receives mouse events
-    m_playerButton->setVisible(false);  // Only show when stream is live
+    m_playerButton->setFocusPolicy(Qt::NoFocus);
+    m_playerButton->setVisible(false);
     layout->addWidget(m_playerButton);
 
-    qCDebug(lcUI) << "[Player] Created play button for channel:" << channel.name() << "tab:" << tabIndex;
-
-    // Favorite button (bigger icon)
+    // Favorite button
     m_favoriteButton = new QPushButton(this);
     m_favoriteButton->setFixedSize(28, 28);
     m_favoriteButton->setCursor(Qt::PointingHandCursor);
@@ -1077,17 +1419,12 @@ ChannelTileWidget::ChannelTileWidget(int tabIndex, const Channel& channel,
     );
     connect(m_favoriteButton, &QPushButton::clicked, this, [this]() {
         m_isFavorite = !m_isFavorite;
-        // m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
         m_favoriteButton->setIcon(m_isFavorite ? QIcon(":/icons/star-filled.svg") : QIcon(":/icons/star-outline.svg"));
-        m_favoriteButton->setStyleSheet(
-            m_isFavorite
-                ? "QPushButton { background: transparent; border: none; }"
-                : "QPushButton { background: transparent; border: none; }"
-                  "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
-        );
-        emit favoriteClicked(m_tabIndex, m_isFavorite);
+        emit favoriteClicked(m_key, m_isFavorite);
     });
     layout->addWidget(m_favoriteButton);
+
+    // Account avatars will be set up when updateOpenAccounts is called
 }
 
 void ChannelTileWidget::setChannel(const Channel& channel)
@@ -1235,17 +1572,27 @@ void ChannelTileWidget::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
         m_dragStartPos = event->pos();
+        // Single click just stores position for potential drag - no tab switching
+    }
+    QWidget::mousePressEvent(event);
+}
 
-        // Check if click was on a child widget (like the player button or favorite button)
+void ChannelTileWidget::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        // Check if double-click was on a child widget (like the player button or favorite button)
         QWidget* child = childAt(event->pos());
         if (child && (child == m_playerButton || child == m_favoriteButton)) {
             // Let the button handle it - don't emit tile clicked
-            qCDebug(lcUI) << "[Player] Click on button, not emitting tile click";
+            qCDebug(lcUI) << "[Player] Double-click on button, not emitting tile click";
         } else {
-            emit clicked(m_tabIndex);
+            emit clicked(m_key);
+            if (m_tabIndex >= 0) {
+                emit clickedLegacy(m_tabIndex);
+            }
         }
     }
-    QWidget::mousePressEvent(event);
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
@@ -1264,12 +1611,12 @@ void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData();
 
-    // Serialize channel data with tab index for reordering
+    // Serialize ChannelKey for sidebar reordering (uses different MIME type to not conflict with tabs)
     QByteArray data;
     QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << m_tabIndex << m_channel.name() << m_channel.displayName() << static_cast<int>(m_channel.platform());
+    stream << m_key.channelId << static_cast<int>(m_key.platform);
 
-    mimeData->setData("application/x-streamchat-channel", data);
+    mimeData->setData("application/x-streamchat-sidebar", data);
     drag->setMimeData(mimeData);
 
     // Create drag pixmap
@@ -1315,16 +1662,181 @@ void ChannelTileWidget::contextMenuEvent(QContextMenuEvent* event)
 
     QAction* favoriteAction = menu.addAction(m_isFavorite ? "Remove from Favorites" : "Add to Favorites");
 
+    menu.addSeparator();
+
+    QAction* removeAction = menu.addAction("Remove from Sidebar");
+    removeAction->setIcon(QIcon::fromTheme("list-remove"));
+
     QAction* selected = menu.exec(event->globalPos());
 
     if (selected == openPlayerAction) {
         qCDebug(lcUI) << "[Player] Context menu: Open in Video Player for" << m_channel.name();
-        emit openPlayerClicked(m_tabIndex);
+        emit openPlayerClicked(m_key);
     } else if (selected == favoriteAction) {
         m_isFavorite = !m_isFavorite;
-        m_favoriteButton->setText(m_isFavorite ? QStringLiteral("\u2605") : QStringLiteral("\u2606"));
-        emit favoriteClicked(m_tabIndex, m_isFavorite);
+        m_favoriteButton->setIcon(m_isFavorite ? QIcon(":/icons/star-filled.svg") : QIcon(":/icons/star-outline.svg"));
+        emit favoriteClicked(m_key, m_isFavorite);
+    } else if (selected == removeAction) {
+        qDebug() << "[ChannelTile] Remove requested for key:" << m_key.channelId
+                 << "platform:" << static_cast<int>(m_key.platform);
+        emit removeRequested(m_key);
     }
+}
+
+void ChannelTileWidget::setupAccountAvatars()
+{
+    // Will be populated by updateOpenAccounts
+}
+
+void ChannelTileWidget::refreshAccounts()
+{
+    // Clear existing avatars
+    for (AccountAvatarWidget* avatar : m_accountAvatars) {
+        m_accountAvatarsLayout->removeWidget(avatar);
+        avatar->deleteLater();
+    }
+    m_accountAvatars.clear();
+
+    // Only show avatars for accounts with open connections
+    if (m_openAccountIds.isEmpty()) {
+        return;
+    }
+
+    // Check if anonymous (accountId 0) has open connection
+    if (m_openAccountIds.contains(0)) {
+        AccountAvatarWidget* anonAvatar = new AccountAvatarWidget(0, QUrl(), QColor(), true, m_accountAvatarsWidget);
+        anonAvatar->setOpen(true);
+        m_accountAvatarsLayout->addWidget(anonAvatar);
+        m_accountAvatars.append(anonAvatar);
+    }
+
+    // Add avatars for logged-in accounts with open connections
+    QList<AccountRecord> accounts = AccountManager::instance()->getAccountsForPlatform(m_key.platform);
+    for (const AccountRecord& account : accounts) {
+        if (m_openAccountIds.contains(account.id)) {
+            AccountAvatarWidget* avatar = new AccountAvatarWidget(
+                account.id, account.profileImageUrl, account.color, false, m_accountAvatarsWidget);
+            avatar->setOpen(true);
+            m_accountAvatarsLayout->addWidget(avatar);
+            m_accountAvatars.append(avatar);
+        }
+    }
+}
+
+void ChannelTileWidget::updateOpenAccounts(const QSet<int>& openAccountIds)
+{
+    m_openAccountIds = openAccountIds;
+    refreshAccounts();  // Rebuild avatars to only show open accounts
+}
+
+// AccountAvatarWidget implementation
+
+AccountAvatarWidget::AccountAvatarWidget(int accountId, const QUrl& profileImageUrl,
+                                          const QColor& color, bool isAnonymous, QWidget* parent)
+    : QWidget(parent)
+    , m_accountId(accountId)
+    , m_color(color)
+    , m_isAnonymous(isAnonymous)
+{
+    setFixedSize(18, 18);
+    setCursor(Qt::PointingHandCursor);
+    setToolTip(isAnonymous ? "Anonymous (no login)" : "Click to open with this account");
+
+    // Load profile image if available
+    if (!isAnonymous && profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
+        QNetworkAccessManager* nam = new QNetworkAccessManager(this);
+        QNetworkRequest request(profileImageUrl);
+        QNetworkReply* reply = nam->get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+            reply->deleteLater();
+            if (reply->error() == QNetworkReply::NoError) {
+                QPixmap pixmap;
+                if (pixmap.loadFromData(reply->readAll())) {
+                    m_profilePixmap = pixmap.scaled(16, 16, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+                    update();
+                }
+            }
+        });
+    }
+}
+
+void AccountAvatarWidget::setOpen(bool open)
+{
+    m_isOpen = open;
+    update();
+}
+
+void AccountAvatarWidget::paintEvent(QPaintEvent* event)
+{
+    Q_UNUSED(event)
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    QRectF avatarRect(1, 1, 16, 16);
+
+    if (m_isAnonymous) {
+        // Draw incognito/anonymous icon
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(63, 63, 70));
+        painter.drawEllipse(avatarRect);
+
+        // Draw simple silhouette
+        QPen pen(QColor(113, 113, 122), 1.5);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+
+        // Head
+        painter.drawEllipse(QRectF(6, 3, 6, 6));
+        // Body
+        painter.drawArc(QRectF(4, 9, 10, 8), 0, 180 * 16);
+    } else if (!m_profilePixmap.isNull()) {
+        // Draw profile image as circle
+        QPainterPath path;
+        path.addEllipse(avatarRect);
+        painter.setClipPath(path);
+        painter.drawPixmap(avatarRect.toRect(), m_profilePixmap);
+        painter.setClipping(false);
+    } else {
+        // Draw colored circle
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(m_color.isValid() ? m_color : QColor(63, 63, 70));
+        painter.drawEllipse(avatarRect);
+    }
+
+    // Draw border if open (highlighted)
+    if (m_isOpen) {
+        QPen pen(QColor(145, 71, 255), 2);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(avatarRect.adjusted(-0.5, -0.5, 0.5, 0.5));
+    } else if (m_isHovered) {
+        QPen pen(QColor(82, 82, 91), 1.5);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(avatarRect);
+    }
+}
+
+void AccountAvatarWidget::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        emit clicked(m_accountId);
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void AccountAvatarWidget::enterEvent(QEnterEvent* event)
+{
+    m_isHovered = true;
+    update();
+    QWidget::enterEvent(event);
+}
+
+void AccountAvatarWidget::leaveEvent(QEvent* event)
+{
+    m_isHovered = false;
+    update();
+    QWidget::leaveEvent(event);
 }
 
 // AccountTileWidget implementation
@@ -1334,10 +1846,12 @@ AccountTileWidget::AccountTileWidget(int accountId, const QString& username, con
                                       const QUrl& profileImageUrl, QWidget* parent)
     : QWidget(parent)
     , m_accountId(accountId)
+    , m_platformType(platform == "Twitch" ? PlatformType::Twitch : PlatformType::Kick)
     , m_isDefault(isDefault)
 {
     setFixedHeight(44);
     setStyleSheet("background: transparent; border: none;");
+    setCursor(Qt::OpenHandCursor);  // Indicate draggable
 
     QHBoxLayout* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 4, 8, 4);
@@ -1438,6 +1952,43 @@ void AccountTileWidget::setDefault(bool isDefault)
 {
     m_isDefault = isDefault;
     m_defaultCheckbox->setDefault(isDefault);
+}
+
+void AccountTileWidget::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        m_dragStartPos = event->pos();
+        setCursor(Qt::ClosedHandCursor);
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void AccountTileWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!(event->buttons() & Qt::LeftButton)) {
+        return;
+    }
+
+    if ((event->pos() - m_dragStartPos).manhattanLength() < QApplication::startDragDistance()) {
+        return;
+    }
+
+    // Start drag operation
+    QDrag* drag = new QDrag(this);
+    QMimeData* mimeData = new QMimeData();
+
+    // Store account info in mime data
+    QByteArray data;
+    QDataStream stream(&data, QIODevice::WriteOnly);
+    stream << m_accountId << static_cast<int>(m_platformType);
+    mimeData->setData("application/x-streamchat-account", data);
+
+    drag->setMimeData(mimeData);
+    drag->setPixmap(m_avatarLabel->grab());
+    drag->setHotSpot(QPoint(14, 14));  // Center of avatar
+
+    setCursor(Qt::OpenHandCursor);
+    drag->exec(Qt::CopyAction);
 }
 
 // DefaultAccountCheckbox implementation

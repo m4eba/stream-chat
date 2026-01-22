@@ -4,6 +4,7 @@
 #include <QString>
 #include <QUrl>
 #include <QSharedPointer>
+#include <QJsonObject>
 
 enum class EmoteProvider {
     Twitch,
@@ -81,6 +82,10 @@ public:
     bool operator==(const Emote& other) const {
         return m_id == other.m_id && m_provider == other.m_provider;
     }
+
+    // JSON serialization for disk caching
+    QJsonObject toJson() const;
+    static Emote fromJson(const QJsonObject& obj);
 
 private:
     QString m_id;

@@ -9,9 +9,11 @@
 #include "channel_sidebar.h"
 #include "flow_tab_bar.h"
 #include "chat_widget.h"
+#include "split/split_container.h"
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
+#include "services/chat_connection_manager.h"  // For ConnectionKey
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -30,11 +32,11 @@ private slots:
     void onTabUpdated(int index);
     void onActiveTabChanged(int index);
 
-    void onMessageReceived(int tabIndex, const ChatMessage& message);
-    void onEventReceived(int tabIndex, ChatEventPtr event);
-    void onConnectionStateChanged(int tabIndex, ConnectionState state);
-    void onMessagesUpdated(int tabIndex);
-    void onChannelInfoUpdated(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onMessageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message);
+    void onEventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event);
+    void onConnectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state);
+    void onMessagesUpdated(int tabIndex, const ConnectionKey& key);
+    void onChannelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
     void onChannelSelected(int tabIndex);
     void onAddChannelClicked();
@@ -52,6 +54,8 @@ private:
     void setupConnections();
     void loadWindowState();
     void saveWindowState();
+    void loadSplitLayout();
+    void saveSplitLayout();
     void applyTheme();
     void createChatWidget(int index);
 
@@ -62,7 +66,8 @@ private:
     ChannelSidebar* m_sidebar;
     QWidget* m_chatArea;
     FlowTabBar* m_tabBar;
-    QStackedWidget* m_chatStack;
+    SplitContainer* m_splitContainer;
+    QWidget* m_emptyState;
 
     QHash<int, ChatWidget*> m_chatWidgets;
     QNetworkAccessManager* m_networkManager;

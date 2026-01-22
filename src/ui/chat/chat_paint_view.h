@@ -8,6 +8,7 @@
 #include <QSet>
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
+#include "ui/split/split_tree.h"
 
 class MessageLayout;
 class MessageLayoutElement;
@@ -61,6 +62,7 @@ signals:
     void usernameClicked(const QString& username);
     void replyClicked(const QString& messageId, const QString& username);
     void linkClicked(const QString& url);
+    void dropReceived(QDropEvent* event, DropZone zone);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -73,6 +75,10 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private slots:
     void onScrollValueChanged(int value);
@@ -101,6 +107,9 @@ private:
     // Batching support
     void processPendingMessages();
     void scheduleUpdate();
+
+    // Drop zone detection
+    DropZone detectDropZone(const QPoint& pos) const;
 
     // Message storage
     QList<MessageLayout*> m_messages;
@@ -141,6 +150,9 @@ private:
     QTimer* m_batchTimer;
     bool m_updatePending = false;
     static const int BATCH_INTERVAL_MS = 50;  // Process messages every 50ms
+
+    // Drop indicator for split view
+    DropZone m_currentDropZone = DropZone::None;
 };
 
 #endif // CHAT_PAINT_VIEW_H

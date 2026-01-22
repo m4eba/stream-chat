@@ -9,6 +9,9 @@
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QMenu>
 #include <QClipboard>
 #include <QApplication>
@@ -26,6 +29,7 @@ ChatPaintView::ChatPaintView(QWidget* parent)
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent);
+    setAcceptDrops(true);
 
     // Setup scroll bar
     m_scrollBar->setVisible(false);
@@ -354,6 +358,42 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
     // Draw scroll bar area background if visible
     if (m_scrollBar->isVisible()) {
         painter.fillRect(contentWidth, 0, m_scrollBar->width(), height(), QColor("#0e0e10"));
+    }
+
+    // Draw drop zone indicator
+    if (m_currentDropZone != DropZone::None) {
+        int w = width();
+        int h = height();
+        int edgeX = w / 5;
+        int edgeY = h / 4;
+
+        QRect zoneRect;
+        switch (m_currentDropZone) {
+            case DropZone::Left:
+                zoneRect = QRect(0, 0, edgeX, h);
+                break;
+            case DropZone::Right:
+                zoneRect = QRect(w - edgeX, 0, edgeX, h);
+                break;
+            case DropZone::Top:
+                zoneRect = QRect(0, 0, w, edgeY);
+                break;
+            case DropZone::Bottom:
+                zoneRect = QRect(0, h - edgeY, w, edgeY);
+                break;
+            case DropZone::Center:
+                zoneRect = rect().adjusted(edgeX, edgeY, -edgeX, -edgeY);
+                break;
+            default:
+                break;
+        }
+
+        if (!zoneRect.isEmpty()) {
+            QColor highlightColor(100, 149, 237, 100);
+            painter.fillRect(zoneRect, highlightColor);
+            painter.setPen(QPen(QColor(100, 149, 237), 2));
+            painter.drawRect(zoneRect.adjusted(1, 1, -1, -1));
+        }
     }
 }
 
@@ -1014,4 +1054,66 @@ void ChatPaintView::trackAnimation(QMovie* movie)
     if (!m_animationTimer->isActive()) {
         m_animationTimer->start();
     }
+}
+
+DropZone ChatPaintView::detectDropZone(const QPoint& pos) const
+{
+    int w = width();
+    int h = height();
+
+    // Edge zones: 20% on sides, 25% on top/bottom
+    int edgeX = w / 5;
+    int edgeY = h / 4;
+
+    if (pos.x() < edgeX) return DropZone::Left;
+    if (pos.x() > w - edgeX) return DropZone::Right;
+    if (pos.y() < edgeY) return DropZone::Top;
+    if (pos.y() > h - edgeY) return DropZone::Bottom;
+
+    return DropZone::Center;
+}
+
+void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
+{
+    qDebug() << "[ChatPaintView] dragEnterEvent, acceptDrops=" << acceptDrops();
+    // Accept channel drops for split view
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        qDebug() << "[ChatPaintView] Accepting drag";
+        event->acceptProposedAction();
+        m_currentDropZone = detectDropZone(event->position().toPoint());
+        update();
+    } else {
+        qDebug() << "[ChatPaintView] Rejecting drag - unknown format";
+    }
+}
+
+void ChatPaintView::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        DropZone newZone = detectDropZone(event->position().toPoint());
+        if (newZone != m_currentDropZone) {
+            m_currentDropZone = newZone;
+            update();
+        }
+        event->acceptProposedAction();
+    }
+}
+
+void ChatPaintView::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    Q_UNUSED(event);
+    m_currentDropZone = DropZone::None;
+    update();
+}
+
+void ChatPaintView::dropEvent(QDropEvent* event)
+{
+    qDebug() << "[ChatPaintView] dropEvent received, acceptDrops=" << acceptDrops();
+    DropZone zone = detectDropZone(event->position().toPoint());
+    m_currentDropZone = DropZone::None;
+    update();
+    qDebug() << "[ChatPaintView] emitting dropReceived, zone=" << static_cast<int>(zone);
+    emit dropReceived(event, zone);
 }

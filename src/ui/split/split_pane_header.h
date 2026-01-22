@@ -1,0 +1,47 @@
+#ifndef SPLIT_PANE_HEADER_H
+#define SPLIT_PANE_HEADER_H
+
+#include <QWidget>
+#include <QLabel>
+#include <QPushButton>
+#include <QHBoxLayout>
+#include <QPoint>
+#include "services/chat_connection_manager.h"
+
+class SplitPaneHeader : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit SplitPaneHeader(const ConnectionKey& key, const QString& channelName, QWidget* parent = nullptr);
+
+    ConnectionKey connectionKey() const { return m_connectionKey; }
+    void setChannelName(const QString& name);
+    void setConnectionState(ConnectionState state);
+    void setLive(bool live);
+
+signals:
+    void closeRequested();
+    void dragStarted(const ConnectionKey& key, const QString& channelName);
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    void updateDisplay();
+
+    ConnectionKey m_connectionKey;
+    QString m_channelName;
+    ConnectionState m_connectionState = ConnectionState::Disconnected;
+    bool m_isLive = false;
+
+    QLabel* m_titleLabel;
+    QPushButton* m_closeButton;
+
+    QPoint m_dragStartPos;
+    bool m_isDragging = false;
+};
+
+#endif // SPLIT_PANE_HEADER_H

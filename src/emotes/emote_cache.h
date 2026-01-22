@@ -22,6 +22,10 @@ public:
     void loadChannelEmotes(const QString& channelId);
     void unloadChannelEmotes(const QString& channelId);
 
+    // Disk cache management
+    void loadFromDisk();
+    void clearDiskCache();
+
     // Lookup emotes
     Emote findEmote(const QString& code, const QString& channelId = QString()) const;
     QList<Emote> findEmotes(const QString& text, const QString& channelId = QString()) const;
@@ -51,6 +55,15 @@ private:
     explicit EmoteCache(QObject* parent = nullptr);
     void addEmotes(const QList<Emote>& emotes, const QString& channelId = QString());
     void removeEmote(const QString& emoteId, const QString& channelId);
+
+    // Disk cache helpers
+    QString cacheDir() const;
+    QString globalCacheFile() const;
+    QString channelCacheFile(const QString& channelId) const;
+    void saveGlobalToDisk();
+    void saveChannelToDisk(const QString& channelId);
+    bool loadGlobalFromDisk();
+    bool loadChannelFromDisk(const QString& channelId);
 
     static EmoteCache* s_instance;
 

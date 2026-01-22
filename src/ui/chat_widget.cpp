@@ -1,6 +1,10 @@
 #include "chat_widget.h"
 #include "chat/chat_paint_view.h"
 #include "services/settings_manager.h"
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QPainter>
 
 ChatWidget::ChatWidget(int tabIndex, QWidget* parent)
     : QWidget(parent)
@@ -36,6 +40,9 @@ ChatWidget::ChatWidget(int tabIndex, QWidget* parent)
         m_chatInput->setReplyTo(id, username);
     });
 
+    // Forward drop events from chat view with zone info
+    connect(m_chatView, &ChatPaintView::dropReceived, this, &ChatWidget::dropReceived);
+
     // Chat input area with border
     m_inputContainer = new QWidget(this);
     m_inputContainer->setStyleSheet(
@@ -48,6 +55,9 @@ ChatWidget::ChatWidget(int tabIndex, QWidget* parent)
     m_layout->addWidget(m_inputContainer);
 
     setLayout(m_layout);
+
+    // Accept drops to forward to split container
+    setAcceptDrops(true);
 
     // Connect input signals
     connect(m_chatInput, &ChatInput::messageSubmitted, this, &ChatWidget::onMessageSubmitted);
@@ -162,8 +172,92 @@ void ChatWidget::onReplySubmitted(const QString& message, const QString& replyTo
     emit replySent(message, replyToId);
 }
 
+void ChatWidget::setDropsEnabled(bool enabled)
+{
+    setAcceptDrops(enabled);
+    m_chatView->setAcceptDrops(enabled);
+}
+
+void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
+{
+    // Accept channel drops for split view
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        event->acceptProposedAction();
+        m_dropHighlight = true;
+        update();
+    }
+}
+
+void ChatWidget::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        event->acceptProposedAction();
+    }
+}
+
+void ChatWidget::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    Q_UNUSED(event);
+    m_dropHighlight = false;
+    update();
+}
+
+void ChatWidget::dropEvent(QDropEvent* event)
+{
+    m_dropHighlight = false;
+    update();
+    // Forward to parent (SplitContainer) via signal with zone detection
+    DropZone zone = detectDropZone(event->position().toPoint());
+    emit dropReceived(event, zone);
+}
+
+void ChatWidget::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+
+    if (m_dropHighlight) {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        // Draw semi-transparent overlay
+        QColor highlightColor(100, 149, 237, 80); // Cornflower blue
+        painter.fillRect(rect(), highlightColor);
+
+        // Draw border
+        painter.setPen(QPen(QColor(100, 149, 237), 3));
+        painter.drawRect(rect().adjusted(2, 2, -2, -2));
+
+        // Draw text indicator
+        painter.setPen(Qt::white);
+        QFont font = painter.font();
+        font.setPointSize(16);
+        font.setBold(true);
+        painter.setFont(font);
+        painter.drawText(rect(), Qt::AlignCenter, "Drop to split view");
+    }
+}
+
 void ChatWidget::setAnonymous(bool anonymous)
 {
     m_isAnonymous = anonymous;
     m_chatInput->setAnonymous(anonymous);
+}
+
+DropZone ChatWidget::detectDropZone(const QPoint& pos) const
+{
+    int w = width();
+    int h = height();
+
+    // Edge zones: 20% on sides, 25% on top/bottom
+    int edgeX = w / 5;
+    int edgeY = h / 4;
+
+    if (pos.x() < edgeX) return DropZone::Left;
+    if (pos.x() > w - edgeX) return DropZone::Right;
+    if (pos.y() < edgeY) return DropZone::Top;
+    if (pos.y() > h - edgeY) return DropZone::Bottom;
+
+    return DropZone::Center;
 }

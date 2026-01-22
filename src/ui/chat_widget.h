@@ -8,6 +8,7 @@
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
 #include "core/models/platform_type.h"
+#include "ui/split/split_tree.h"
 #include "chat_input.h"
 
 class ChatPaintView;
@@ -27,12 +28,21 @@ public:
     void setPlatform(PlatformType platform);
     void refreshMessages(const QList<ChatMessage>& messages);
     void setAnonymous(bool anonymous);
+    void setDropsEnabled(bool enabled);  // Disable drops on this widget and its chat view
 
     int tabIndex() const { return m_tabIndex; }
 
 signals:
     void messageSent(const QString& message);
     void replySent(const QString& message, const QString& replyToId);
+    void dropReceived(QDropEvent* event, DropZone zone);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
 private slots:
     void onMessageSubmitted(const QString& message);
@@ -40,6 +50,7 @@ private slots:
 
 private:
     void updateConnectionStatus();
+    DropZone detectDropZone(const QPoint& pos) const;
 
     int m_tabIndex;
     QVBoxLayout* m_layout;
@@ -50,6 +61,7 @@ private:
 
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     bool m_isAnonymous = false;
+    bool m_dropHighlight = false;
 };
 
 #endif // CHAT_WIDGET_H

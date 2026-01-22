@@ -1,4 +1,5 @@
 #include "emote.h"
+#include <QJsonObject>
 
 Emote::Emote(const QString& id,
              const QString& code,
@@ -31,4 +32,36 @@ QUrl Emote::bestUrl(int size) const
         return m_url2x;
     }
     return m_url1x;
+}
+
+QJsonObject Emote::toJson() const
+{
+    QJsonObject obj;
+    obj["id"] = m_id;
+    obj["code"] = m_code;
+    obj["provider"] = emoteProviderToString(m_provider);
+    obj["url1x"] = m_url1x.toString();
+    if (!m_url2x.isEmpty()) obj["url2x"] = m_url2x.toString();
+    if (!m_url4x.isEmpty()) obj["url4x"] = m_url4x.toString();
+    obj["animated"] = m_isAnimated;
+    obj["zeroWidth"] = m_isZeroWidth;
+    if (m_width > 0) obj["width"] = m_width;
+    if (m_height > 0) obj["height"] = m_height;
+    return obj;
+}
+
+Emote Emote::fromJson(const QJsonObject& obj)
+{
+    return Emote(
+        obj["id"].toString(),
+        obj["code"].toString(),
+        emoteProviderFromString(obj["provider"].toString()),
+        QUrl(obj["url1x"].toString()),
+        QUrl(obj["url2x"].toString()),
+        QUrl(obj["url4x"].toString()),
+        obj["animated"].toBool(),
+        obj["zeroWidth"].toBool(),
+        obj["width"].toInt(),
+        obj["height"].toInt()
+    );
 }

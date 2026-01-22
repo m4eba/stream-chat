@@ -11,17 +11,26 @@
 #include "core/models/connection_state.h"
 #include "emotes/emote_cache.h"
 #include "database/channel_dao.h"
+#include "database/tab_dao.h"
 #include "chat_connection_manager.h"
+#include "ui/split/split_tree.h"
 
 struct ChatTab {
     int dbId = 0;
-    Channel channel;
-    ConnectionKey connectionKey;  // Key to shared connection
-    ConnectionState connectionState = ConnectionState::Disconnected;
-    int accountId = 0;         // 0 = anonymous
-    QColor accountColor;       // Color for tab indicator
+    SplitTree splitTree;           // Tree of panes (single leaf for simple tab, multi-leaf for split)
+    int accountId = 0;             // Default account for this tab (0 = anonymous)
+    QColor accountColor;           // Color for tab indicator
 
-    // Access messages through connection manager
+    // Helper to get all connection keys in this tab
+    QList<ConnectionKey> connectionKeys() const;
+
+    // Helper to get primary connection (first leaf) for display purposes
+    ConnectionKey primaryConnectionKey() const;
+
+    // Check if tab contains a specific connection
+    bool hasConnection(const ConnectionKey& key) const;
+
+    // Access messages through connection manager (for primary connection)
     const QList<ChatMessage>& messages() const;
     const QSet<QString>& timedOutUsers() const;
 };
@@ -46,13 +55,23 @@ public:
     void setActiveTabIndex(int index);
     ChatTab* activeTab();
 
-    // Channel operations
+    // Split operations on active/specified tab
+    void addPaneToTab(int tabIndex, const ConnectionKey& key, const QString& channelName,
+                      const QUuid& targetNodeId, SplitDirection direction, bool insertFirst);
+    void replacePaneInTab(int tabIndex, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName);
+    void removePaneFromTab(int tabIndex, const QUuid& nodeId);
+    void setSplitTree(int tabIndex, const SplitTree& tree);
+
+    // Channel operations (operates on primary channel of tab)
     void setChannelFavorite(int index, bool favorite);
     void refreshChannelInfo(int index);
 
-    // Message operations
-    void sendMessage(int index, const QString& message);
-    void sendReply(int index, const QString& message, const QString& replyToId);
+    // Get channel info for a connection key
+    Channel getChannelForConnection(const ConnectionKey& key) const;
+
+    // Message operations (routes to correct connection based on target)
+    void sendMessage(int tabIndex, const ConnectionKey& key, const QString& message);
+    void sendReply(int tabIndex, const ConnectionKey& key, const QString& message, const QString& replyToId);
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;
@@ -68,12 +87,14 @@ signals:
     void tabMoved(int from, int to);
     void activeTabChanged(int index);
     void tabUpdated(int index);
+    void tabSplitChanged(int index);  // Emitted when tab's split tree changes
 
-    void messageReceived(int tabIndex, const ChatMessage& message);
-    void eventReceived(int tabIndex, ChatEventPtr event);
-    void connectionStateChanged(int tabIndex, ConnectionState state);
-    void messagesUpdated(int tabIndex);  // Emitted when messages are re-parsed (e.g., emotes loaded)
-    void channelInfoUpdated(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    // Connection-specific signals (includes which connection in the tab)
+    void messageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message);
+    void eventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event);
+    void connectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state);
+    void messagesUpdated(int tabIndex, const ConnectionKey& key);
+    void channelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
 private slots:
     void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
@@ -81,6 +102,7 @@ private slots:
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
     void onGlobalEmotesLoaded();
     void onChannelEmotesLoaded(const QString& channelId);
 
@@ -91,11 +113,24 @@ private:
     void parseMessageEmotes(ChatMessage& message, const QString& channelId);
     QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
+    // Subscription management
+    void subscribeToAllLeaves(int tabIndex);
+    void unsubscribeFromAllLeaves(int tabIndex);
+    void subscribeToLeaf(int tabIndex, const ConnectionKey& key, const QString& channelName);
+    void unsubscribeFromLeaf(int tabIndex, const ConnectionKey& key);
+
     static ChatTabManager* s_instance;
     QList<ChatTab> m_tabs;
     int m_activeTabIndex = -1;
 
+    // Track which tabs are subscribed to which connections (for cleanup)
+    QHash<int, QSet<ConnectionKey>> m_tabSubscriptions;
+
     ChannelDao* m_channelDao;
+    TabDao* m_tabDao;
+
+    // Cache channel info for connections
+    QHash<ConnectionKey, Channel> m_channelCache;
 };
 
 #endif // CHAT_TAB_MANAGER_H

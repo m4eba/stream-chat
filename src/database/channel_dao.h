@@ -18,9 +18,7 @@ struct ChannelRecord {
     QString streamTitle;
     QUrl profileImageUrl;
     bool isFavorite = false;
-    bool isOpen = false;
-    int tabOrder = 0;
-    int accountId = 0;
+    int sidebarOrder = 0;
 };
 
 class ChannelDao : public QObject {
@@ -30,19 +28,16 @@ public:
     explicit ChannelDao(QObject* parent = nullptr);
 
     QList<ChannelRecord> getAllChannels();
-    QList<ChannelRecord> getOpenChannels();
     QList<ChannelRecord> getFavoriteChannels();
     ChannelRecord getChannelById(int id);
     ChannelRecord getChannelByChannelId(PlatformType platform, const QString& channelId);
-    ChannelRecord getChannelByChannelIdAndAccount(PlatformType platform, const QString& channelId, int accountId);
 
     int insertChannel(const ChannelRecord& channel);
     bool updateChannel(const ChannelRecord& channel);
     bool deleteChannel(int id);
 
-    bool setChannelOpen(int id, bool open);
     bool setChannelFavorite(int id, bool favorite);
-    bool updateTabOrder(int id, int order);
+    bool updateSidebarOrder(int id, int order);
     bool updateLiveStatus(int id, bool isLive, int viewerCount, const QString& gameName, const QString& streamTitle);
     bool updateChannelId(int id, const QString& newChannelId);
 
@@ -50,7 +45,6 @@ public:
 
 signals:
     void channelsChanged();
-    void openChannelsChanged();
 };
 
 #endif // CHANNEL_DAO_H

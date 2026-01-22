@@ -15,8 +15,8 @@ QList<ChannelRecord> ChannelDao::getAllChannels()
     QSqlQuery query(Database::instance()->db());
 
     query.exec("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-               "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
-               "FROM channels ORDER BY tab_order");
+               "game_name, stream_title, profile_image_url, is_favorite, sidebar_order "
+               "FROM channels ORDER BY sidebar_order");
 
     while (query.next()) {
         ChannelRecord record;
@@ -31,40 +31,7 @@ QList<ChannelRecord> ChannelDao::getAllChannels()
         record.streamTitle = query.value(8).toString();
         record.profileImageUrl = QUrl(query.value(9).toString());
         record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
-        channels.append(record);
-    }
-
-    return channels;
-}
-
-QList<ChannelRecord> ChannelDao::getOpenChannels()
-{
-    QList<ChannelRecord> channels;
-    QSqlQuery query(Database::instance()->db());
-
-    query.exec("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-               "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
-               "FROM channels WHERE is_open = 1 ORDER BY tab_order");
-
-    while (query.next()) {
-        ChannelRecord record;
-        record.id = query.value(0).toInt();
-        record.platform = platformTypeFromString(query.value(1).toString());
-        record.channelId = query.value(2).toString();
-        record.name = query.value(3).toString();
-        record.displayName = query.value(4).toString();
-        record.isLive = query.value(5).toBool();
-        record.viewerCount = query.value(6).toInt();
-        record.gameName = query.value(7).toString();
-        record.streamTitle = query.value(8).toString();
-        record.profileImageUrl = QUrl(query.value(9).toString());
-        record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
+        record.sidebarOrder = query.value(11).toInt();
         channels.append(record);
     }
 
@@ -77,7 +44,7 @@ QList<ChannelRecord> ChannelDao::getFavoriteChannels()
     QSqlQuery query(Database::instance()->db());
 
     query.exec("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-               "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
+               "game_name, stream_title, profile_image_url, is_favorite, sidebar_order "
                "FROM channels WHERE is_favorite = 1 ORDER BY name");
 
     while (query.next()) {
@@ -93,9 +60,7 @@ QList<ChannelRecord> ChannelDao::getFavoriteChannels()
         record.streamTitle = query.value(8).toString();
         record.profileImageUrl = QUrl(query.value(9).toString());
         record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
+        record.sidebarOrder = query.value(11).toInt();
         channels.append(record);
     }
 
@@ -107,7 +72,7 @@ ChannelRecord ChannelDao::getChannelById(int id)
     QSqlQuery query(Database::instance()->db());
 
     query.prepare("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-                  "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
+                  "game_name, stream_title, profile_image_url, is_favorite, sidebar_order "
                   "FROM channels WHERE id = ?");
     query.addBindValue(id);
     query.exec();
@@ -125,9 +90,7 @@ ChannelRecord ChannelDao::getChannelById(int id)
         record.streamTitle = query.value(8).toString();
         record.profileImageUrl = QUrl(query.value(9).toString());
         record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
+        record.sidebarOrder = query.value(11).toInt();
         return record;
     }
 
@@ -139,7 +102,7 @@ ChannelRecord ChannelDao::getChannelByChannelId(PlatformType platform, const QSt
     QSqlQuery query(Database::instance()->db());
 
     query.prepare("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-                  "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
+                  "game_name, stream_title, profile_image_url, is_favorite, sidebar_order "
                   "FROM channels WHERE platform = ? AND channel_id = ?");
     query.addBindValue(platformTypeToString(platform));
     query.addBindValue(channelId);
@@ -158,52 +121,7 @@ ChannelRecord ChannelDao::getChannelByChannelId(PlatformType platform, const QSt
         record.streamTitle = query.value(8).toString();
         record.profileImageUrl = QUrl(query.value(9).toString());
         record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
-        return record;
-    }
-
-    return ChannelRecord();
-}
-
-ChannelRecord ChannelDao::getChannelByChannelIdAndAccount(PlatformType platform, const QString& channelId, int accountId)
-{
-    QSqlQuery query(Database::instance()->db());
-
-    // Handle NULL account_id for anonymous connections (accountId == 0)
-    if (accountId == 0) {
-        query.prepare("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-                      "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
-                      "FROM channels WHERE platform = ? AND channel_id = ? AND (account_id IS NULL OR account_id = 0)");
-        query.addBindValue(platformTypeToString(platform));
-        query.addBindValue(channelId);
-    } else {
-        query.prepare("SELECT id, platform, channel_id, name, display_name, is_live, viewer_count, "
-                      "game_name, stream_title, profile_image_url, is_favorite, is_open, tab_order, account_id "
-                      "FROM channels WHERE platform = ? AND channel_id = ? AND account_id = ?");
-        query.addBindValue(platformTypeToString(platform));
-        query.addBindValue(channelId);
-        query.addBindValue(accountId);
-    }
-    query.exec();
-
-    if (query.next()) {
-        ChannelRecord record;
-        record.id = query.value(0).toInt();
-        record.platform = platformTypeFromString(query.value(1).toString());
-        record.channelId = query.value(2).toString();
-        record.name = query.value(3).toString();
-        record.displayName = query.value(4).toString();
-        record.isLive = query.value(5).toBool();
-        record.viewerCount = query.value(6).toInt();
-        record.gameName = query.value(7).toString();
-        record.streamTitle = query.value(8).toString();
-        record.profileImageUrl = QUrl(query.value(9).toString());
-        record.isFavorite = query.value(10).toBool();
-        record.isOpen = query.value(11).toBool();
-        record.tabOrder = query.value(12).toInt();
-        record.accountId = query.value(13).toInt();
+        record.sidebarOrder = query.value(11).toInt();
         return record;
     }
 
@@ -215,8 +133,8 @@ int ChannelDao::insertChannel(const ChannelRecord& channel)
     QSqlQuery query(Database::instance()->db());
 
     query.prepare("INSERT INTO channels (platform, channel_id, name, display_name, is_live, "
-                  "viewer_count, game_name, stream_title, profile_image_url, is_favorite, is_open, "
-                  "tab_order, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                  "viewer_count, game_name, stream_title, profile_image_url, is_favorite, "
+                  "sidebar_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(platformTypeToString(channel.platform));
     query.addBindValue(channel.channelId);
     query.addBindValue(channel.name);
@@ -227,9 +145,7 @@ int ChannelDao::insertChannel(const ChannelRecord& channel)
     query.addBindValue(channel.streamTitle);
     query.addBindValue(channel.profileImageUrl.toString());
     query.addBindValue(channel.isFavorite ? 1 : 0);
-    query.addBindValue(channel.isOpen ? 1 : 0);
-    query.addBindValue(channel.tabOrder);
-    query.addBindValue(channel.accountId > 0 ? channel.accountId : QVariant());
+    query.addBindValue(channel.sidebarOrder);
 
     if (!query.exec()) {
         qWarning() << "Failed to insert channel:" << query.lastError().text();
@@ -247,7 +163,7 @@ bool ChannelDao::updateChannel(const ChannelRecord& channel)
 
     query.prepare("UPDATE channels SET name = ?, display_name = ?, is_live = ?, viewer_count = ?, "
                   "game_name = ?, stream_title = ?, profile_image_url = ?, is_favorite = ?, "
-                  "is_open = ?, tab_order = ?, account_id = ?, updated_at = strftime('%s', 'now') "
+                  "sidebar_order = ?, updated_at = strftime('%s', 'now') "
                   "WHERE id = ?");
     query.addBindValue(channel.name);
     query.addBindValue(channel.displayName);
@@ -257,9 +173,7 @@ bool ChannelDao::updateChannel(const ChannelRecord& channel)
     query.addBindValue(channel.streamTitle);
     query.addBindValue(channel.profileImageUrl.toString());
     query.addBindValue(channel.isFavorite ? 1 : 0);
-    query.addBindValue(channel.isOpen ? 1 : 0);
-    query.addBindValue(channel.tabOrder);
-    query.addBindValue(channel.accountId > 0 ? channel.accountId : QVariant());
+    query.addBindValue(channel.sidebarOrder);
     query.addBindValue(channel.id);
 
     if (!query.exec()) {
@@ -287,23 +201,6 @@ bool ChannelDao::deleteChannel(int id)
     return true;
 }
 
-bool ChannelDao::setChannelOpen(int id, bool open)
-{
-    QSqlQuery query(Database::instance()->db());
-
-    query.prepare("UPDATE channels SET is_open = ?, updated_at = strftime('%s', 'now') WHERE id = ?");
-    query.addBindValue(open ? 1 : 0);
-    query.addBindValue(id);
-
-    if (!query.exec()) {
-        qWarning() << "Failed to update channel open status:" << query.lastError().text();
-        return false;
-    }
-
-    emit openChannelsChanged();
-    return true;
-}
-
 bool ChannelDao::setChannelFavorite(int id, bool favorite)
 {
     QSqlQuery query(Database::instance()->db());
@@ -321,11 +218,11 @@ bool ChannelDao::setChannelFavorite(int id, bool favorite)
     return true;
 }
 
-bool ChannelDao::updateTabOrder(int id, int order)
+bool ChannelDao::updateSidebarOrder(int id, int order)
 {
     QSqlQuery query(Database::instance()->db());
 
-    query.prepare("UPDATE channels SET tab_order = ? WHERE id = ?");
+    query.prepare("UPDATE channels SET sidebar_order = ? WHERE id = ?");
     query.addBindValue(order);
     query.addBindValue(id);
 

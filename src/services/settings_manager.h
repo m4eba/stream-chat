@@ -91,6 +91,10 @@ public:
     QByteArray sidebarSplitterState() const;
     void setSidebarSplitterState(const QByteArray& state);
 
+    // Split layout
+    QByteArray splitLayoutData() const;
+    void setSplitLayoutData(const QByteArray& data);
+
 signals:
     void settingsChanged();
     void timestampFormatChanged(TimestampFormat format);
