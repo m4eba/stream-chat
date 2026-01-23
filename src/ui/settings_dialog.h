@@ -5,6 +5,7 @@
 #include <QTabWidget>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QPushButton>
@@ -52,6 +53,8 @@ private:
     QCheckBox* m_showDeletedCheck;
 
     // Chat settings
+    QRadioButton* m_closeHidesRadio;
+    QRadioButton* m_closeDisconnectsRadio;
     QSpinBox* m_historyLimitSpin;
     QCheckBox* m_autoScrollCheck;
     QCheckBox* m_enableLoggingCheck;

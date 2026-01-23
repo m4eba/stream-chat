@@ -43,6 +43,9 @@ private slots:
     void onSettingsClicked();
 
     void onTabCloseRequested(int index);
+    void onTabHideRequested(int index);
+    void onTabHidden(int index);
+    void onTabShown(int index);
     void onFavoriteToggled(int index, bool favorite);
     void onCurrentTabChanged(int index);
 

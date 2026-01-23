@@ -178,7 +178,7 @@ public:
     void setFavorite(bool favorite);
     void setAccountColor(const QColor& color);
     void loadProfileImage(const QUrl& url);
-    void updateOpenAccounts(const QSet<int>& openAccountIds);
+    void updateOpenAccounts(const QSet<int>& openAccountIds, const QSet<int>& hiddenAccountIds);
     void refreshAccounts();
     ChannelKey channelKey() const { return m_key; }
     void setKey(const ChannelKey& key) { m_key = key; }
@@ -222,6 +222,7 @@ private:
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     QUrl m_loadedProfileImageUrl;
     QSet<int> m_openAccountIds;
+    QSet<int> m_hiddenAccountIds;
 
     QLabel* m_avatarLabel;
     QWidget* m_liveIndicator;
@@ -246,6 +247,7 @@ public:
                                   const QColor& color, bool isAnonymous = false,
                                   QWidget* parent = nullptr);
     void setOpen(bool open);
+    void setHidden(bool hidden);
     int accountId() const { return m_accountId; }
 
 signals:
@@ -262,6 +264,7 @@ private:
     QColor m_color;
     bool m_isAnonymous;
     bool m_isOpen = false;
+    bool m_isHidden = false;
     bool m_isHovered = false;
     QPixmap m_profilePixmap;
 };

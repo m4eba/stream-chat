@@ -43,6 +43,7 @@ public:
 signals:
     void currentChanged(int index);
     void tabCloseRequested(int index);
+    void tabHideRequested(int index);
     void tabRenameRequested(int index);
     void favoriteToggled(int index, bool favorite);
     void tabMoved(int from, int to);

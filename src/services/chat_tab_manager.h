@@ -20,6 +20,7 @@ struct ChatTab {
     SplitTree splitTree;           // Tree of panes (single leaf for simple tab, multi-leaf for split)
     int accountId = 0;             // Default account for this tab (0 = anonymous)
     QColor accountColor;           // Color for tab indicator
+    bool isHidden = false;         // Hidden tab (connection alive, not in tab bar)
 
     // Helper to get all connection keys in this tab
     QList<ConnectionKey> connectionKeys() const;
@@ -44,6 +45,8 @@ public:
     // Tab management
     int openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId = 0, const QUrl& profileImageUrl = QUrl());
     void closeTab(int index);
+    void hideTab(int index);
+    int showHiddenTab(const ConnectionKey& key);
     void moveTab(int from, int to);
 
     int tabCount() const { return m_tabs.size(); }
@@ -54,6 +57,10 @@ public:
     int activeTabIndex() const { return m_activeTabIndex; }
     void setActiveTabIndex(int index);
     ChatTab* activeTab();
+
+    bool isTabHidden(int index) const;
+    QList<int> findVisibleTabsForConnection(const ConnectionKey& key) const;
+    int findHiddenTabForConnection(const ConnectionKey& key) const;
 
     // Split operations on active/specified tab
     void addPaneToTab(int tabIndex, const ConnectionKey& key, const QString& channelName,
@@ -84,6 +91,8 @@ public:
 signals:
     void tabOpened(int index);
     void tabClosed(int index);
+    void tabHidden(int index);
+    void tabShown(int index);
     void tabMoved(int from, int to);
     void activeTabChanged(int index);
     void tabUpdated(int index);
@@ -122,6 +131,14 @@ private:
     static ChatTabManager* s_instance;
     QList<ChatTab> m_tabs;
     int m_activeTabIndex = -1;
+
+    // Hidden tabs (connection alive, not in tab bar)
+    struct HiddenTabEntry {
+        ChatTab tab;
+        int subscriberId;  // Index it had when hidden (for unsubscribe cleanup)
+        QSet<ConnectionKey> subscriptionKeys;
+    };
+    QList<HiddenTabEntry> m_hiddenTabs;
 
     // Track which tabs are subscribed to which connections (for cleanup)
     QHash<int, QSet<ConnectionKey>> m_tabSubscriptions;

@@ -41,6 +41,7 @@ public:
     void setChatWidget(int tabIndex, QWidget* widget);
     QWidget* chatWidget(int tabIndex) const;
     void removeChatWidget(int tabIndex);
+    void moveChatWidget(int from, int to);
 
     // Split tree access
     const SplitTree& splitTree() const { return m_tree; }

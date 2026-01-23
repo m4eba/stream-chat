@@ -63,6 +63,37 @@ void SplitContainer::removeChatWidget(int tabIndex)
         m_layout->removeWidget(widget);
         m_contentWidget = nullptr;
     }
+
+    // Re-index: shift higher indices down by 1
+    QHash<int, QWidget*> newMap;
+    for (auto it = m_tabWidgets.begin(); it != m_tabWidgets.end(); ++it) {
+        if (it.key() > tabIndex) {
+            newMap.insert(it.key() - 1, it.value());
+        } else {
+            newMap.insert(it.key(), it.value());
+        }
+    }
+    m_tabWidgets = newMap;
+}
+
+void SplitContainer::moveChatWidget(int from, int to)
+{
+    QHash<int, QWidget*> newMap;
+    for (auto it = m_tabWidgets.begin(); it != m_tabWidgets.end(); ++it) {
+        int oldIndex = it.key();
+        int newIndex = oldIndex;
+
+        if (oldIndex == from) {
+            newIndex = to;
+        } else if (from < to && oldIndex > from && oldIndex <= to) {
+            newIndex = oldIndex - 1;
+        } else if (from > to && oldIndex >= to && oldIndex < from) {
+            newIndex = oldIndex + 1;
+        }
+
+        newMap.insert(newIndex, it.value());
+    }
+    m_tabWidgets = newMap;
 }
 
 void SplitContainer::setCurrentTab(int tabIndex)

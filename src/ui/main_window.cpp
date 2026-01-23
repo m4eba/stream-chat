@@ -119,6 +119,8 @@ void MainWindow::setupConnections()
     connect(manager, &ChatTabManager::tabMoved, this, &MainWindow::onTabMoved);
     connect(manager, &ChatTabManager::tabUpdated, this, &MainWindow::onTabUpdated);
     connect(manager, &ChatTabManager::activeTabChanged, this, &MainWindow::onActiveTabChanged);
+    connect(manager, &ChatTabManager::tabHidden, this, &MainWindow::onTabHidden);
+    connect(manager, &ChatTabManager::tabShown, this, &MainWindow::onTabShown);
     connect(manager, &ChatTabManager::messageReceived, this, &MainWindow::onMessageReceived);
     connect(manager, &ChatTabManager::eventReceived, this, &MainWindow::onEventReceived);
     connect(manager, &ChatTabManager::connectionStateChanged, this, &MainWindow::onConnectionStateChanged);
@@ -175,8 +177,9 @@ void MainWindow::setupConnections()
     // Handle channel removal from sidebar
     connect(m_sidebar, &ChannelSidebar::removeChannelRequested, this, [](const ChannelKey& key) {
         qCDebug(lcUI) << "[Sidebar] Remove channel requested:" << key.channelId;
-        // Close all tabs for this channel first
         ChatTabManager* manager = ChatTabManager::instance();
+
+        // Close all visible tabs for this channel
         for (int i = manager->tabCount() - 1; i >= 0; --i) {
             const ChatTab* tab = manager->tab(i);
             if (tab) {
@@ -186,41 +189,79 @@ void MainWindow::setupConnections()
                 }
             }
         }
-        // Remove from ChannelStore (this will update sidebar via signals)
-        ChannelStore::instance()->removeChannel(key);
-    });
 
-    // Handle opening channel with specific account
-    connect(m_sidebar, &ChannelSidebar::openChannelRequested, this, [this](const ChannelKey& key, int accountId) {
-        qCDebug(lcUI) << "[Sidebar] Open channel requested:" << key.channelId << "with account:" << accountId;
-        ChatTabManager* manager = ChatTabManager::instance();
-
-        // Check if there's already a tab for this channel+account
-        for (int i = 0; i < manager->tabCount(); ++i) {
-            const ChatTab* tab = manager->tab(i);
-            if (tab && tab->accountId == accountId) {
-                ConnectionKey connKey = tab->primaryConnectionKey();
-                if (connKey.platform == key.platform && connKey.channelId == key.channelId) {
-                    // Tab already exists, just switch to it
-                    manager->setActiveTabIndex(i);
-                    return;
+        // Also close any hidden tabs for this channel
+        // Try all account IDs that might have hidden tabs
+        const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+        if (sidebarChannel) {
+            for (int accountId : sidebarChannel->hiddenAccountIds) {
+                ConnectionKey connKey;
+                connKey.platform = key.platform;
+                connKey.channelId = key.channelId;
+                connKey.accountId = accountId;
+                int hiddenIdx = manager->findHiddenTabForConnection(connKey);
+                if (hiddenIdx >= 0) {
+                    // Show it first (adds back to m_tabs), then close it
+                    int visibleIdx = manager->showHiddenTab(connKey);
+                    if (visibleIdx >= 0) {
+                        manager->closeTab(visibleIdx);
+                    }
                 }
             }
         }
 
-        // Get channel info from store
+        // Remove from ChannelStore (this will update sidebar via signals)
+        ChannelStore::instance()->removeChannel(key);
+    });
+
+    // Handle opening channel with specific account (3 scenarios)
+    connect(m_sidebar, &ChannelSidebar::openChannelRequested, this, [this](const ChannelKey& key, int accountId) {
+        qCDebug(lcUI) << "[Sidebar] Open channel requested:" << key.channelId << "with account:" << accountId;
+        ChatTabManager* manager = ChatTabManager::instance();
+
+        // Build ConnectionKey for lookup
+        ConnectionKey connKey;
+        connKey.platform = key.platform;
+        connKey.channelId = key.channelId;
+        connKey.accountId = accountId;
+
+        // Scenario 3: Visible tabs exist → cycle through them
+        QList<int> visibleTabs = manager->findVisibleTabsForConnection(connKey);
+        if (!visibleTabs.isEmpty()) {
+            // Find current active tab in the list, activate the next one
+            int currentActive = manager->activeTabIndex();
+            int currentPos = visibleTabs.indexOf(currentActive);
+            int nextPos = (currentPos + 1) % visibleTabs.size();
+            manager->setActiveTabIndex(visibleTabs[nextPos]);
+            m_tabBar->setCurrentIndex(visibleTabs[nextPos]);
+            m_splitContainer->setCurrentTab(visibleTabs[nextPos]);
+            m_sidebar->setActiveChannel(visibleTabs[nextPos]);
+            return;
+        }
+
+        // Scenario 2: Hidden tab exists → restore it
+        int hiddenIdx = manager->findHiddenTabForConnection(connKey);
+        if (hiddenIdx >= 0) {
+            int newIndex = manager->showHiddenTab(connKey);
+            if (newIndex >= 0) {
+                manager->setActiveTabIndex(newIndex);
+                return;
+            }
+        }
+
+        // Scenario 1: No connection → create new tab
         const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
         if (!sidebarChannel) {
             qCWarning(lcUI) << "[Sidebar] Channel not found in store:" << key.channelId;
             return;
         }
 
-        // Open new tab
         manager->openTab(key.platform, key.channelId, sidebarChannel->displayName, accountId, sidebarChannel->profileImageUrl);
     });
 
     // Tab bar signals
     connect(m_tabBar, &FlowTabBar::tabCloseRequested, this, &MainWindow::onTabCloseRequested);
+    connect(m_tabBar, &FlowTabBar::tabHideRequested, this, &MainWindow::onTabHideRequested);
     connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
@@ -767,6 +808,9 @@ void MainWindow::onTabMoved(int from, int to)
     }
     m_chatWidgets = newWidgets;
 
+    // Re-map split container's widget indices
+    m_splitContainer->moveChatWidget(from, to);
+
     // Note: Sidebar ordering is independent from tabs - don't update sidebar here
 }
 
@@ -953,7 +997,47 @@ void MainWindow::onSettingsClicked()
 
 void MainWindow::onTabCloseRequested(int index)
 {
-    ChatTabManager::instance()->closeTab(index);
+    if (SettingsManager::instance()->tabCloseHides()) {
+        ChatTabManager::instance()->hideTab(index);
+    } else {
+        ChatTabManager::instance()->closeTab(index);
+    }
+}
+
+void MainWindow::onTabHideRequested(int index)
+{
+    ChatTabManager::instance()->hideTab(index);
+}
+
+void MainWindow::onTabHidden(int index)
+{
+    // Remove tab from tab bar (but don't destroy chat widget or unsubscribe)
+    m_tabBar->removeTab(index);
+
+    if (m_chatWidgets.contains(index)) {
+        ChatWidget* widget = m_chatWidgets.take(index);
+        m_splitContainer->removeChatWidget(index);
+        widget->deleteLater();
+    }
+
+    // Re-map indices for widgets with higher indices
+    QHash<int, ChatWidget*> newWidgets;
+    for (auto it = m_chatWidgets.begin(); it != m_chatWidgets.end(); ++it) {
+        int oldIndex = it.key();
+        if (oldIndex > index) {
+            newWidgets.insert(oldIndex - 1, it.value());
+        } else {
+            newWidgets.insert(oldIndex, it.value());
+        }
+    }
+    m_chatWidgets = newWidgets;
+}
+
+void MainWindow::onTabShown(int index)
+{
+    // Tab was restored from hidden state - tabOpened already handled UI creation
+    // Just ensure it's activated
+    Q_UNUSED(index)
 }
 
 void MainWindow::onFavoriteToggled(int index, bool favorite)

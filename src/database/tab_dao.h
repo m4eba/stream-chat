@@ -9,6 +9,7 @@ struct TabRecord {
     int id = 0;
     int tabOrder = 0;
     QJsonObject splitTree;  // JSON serialized SplitTree
+    bool isHidden = false;
 };
 
 class TabDao : public QObject {
@@ -26,6 +27,7 @@ public:
 
     bool updateTabOrder(int id, int order);
     bool updateSplitTree(int id, const QJsonObject& splitTree);
+    bool updateHidden(int id, bool hidden);
 
     // Bulk operations
     bool deleteAllTabs();

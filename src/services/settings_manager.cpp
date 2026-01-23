@@ -100,6 +100,17 @@ void SettingsManager::setChatFont(const QFont& font)
     emit settingsChanged();
 }
 
+bool SettingsManager::tabCloseHides() const
+{
+    return m_settings.value("chat/tabCloseHides", true).toBool();
+}
+
+void SettingsManager::setTabCloseHides(bool hides)
+{
+    m_settings.setValue("chat/tabCloseHides", hides);
+    emit settingsChanged();
+}
+
 bool SettingsManager::scrollOnNewMessage() const
 {
     return m_settings.value("chat/scrollOnNewMessage", true).toBool();

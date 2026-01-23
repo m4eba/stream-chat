@@ -214,6 +214,13 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
             emit tabRenameRequested(actualIndex);
         });
 
+        QAction* hideAction = menu.addAction("Hide Tab");
+        connect(hideAction, &QAction::triggered, this, [this, actualIndex]() {
+            emit tabHideRequested(actualIndex);
+        });
+
+        menu.addSeparator();
+
         QAction* closeAction = menu.addAction("Close Tab");
         connect(closeAction, &QAction::triggered, this, [this, actualIndex]() {
             emit tabCloseRequested(actualIndex);

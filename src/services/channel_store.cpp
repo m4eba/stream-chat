@@ -323,6 +323,42 @@ QSet<int> ChannelStore::openAccountIds(const ChannelKey& key) const
     return ch ? ch->openAccountIds : QSet<int>();
 }
 
+void ChannelStore::markAccountHidden(const ChannelKey& key, int accountId, bool hidden)
+{
+    SidebarChannel* ch = channel(key);
+    if (!ch) {
+        return;
+    }
+
+    bool changed = false;
+    if (hidden) {
+        if (!ch->hiddenAccountIds.contains(accountId)) {
+            ch->hiddenAccountIds.insert(accountId);
+            changed = true;
+        }
+    } else {
+        if (ch->hiddenAccountIds.remove(accountId)) {
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        emit channelUpdated(key);
+    }
+}
+
+bool ChannelStore::hasHiddenTabs(const ChannelKey& key) const
+{
+    const SidebarChannel* ch = channel(key);
+    return ch && !ch->hiddenAccountIds.isEmpty();
+}
+
+QSet<int> ChannelStore::hiddenAccountIds(const ChannelKey& key) const
+{
+    const SidebarChannel* ch = channel(key);
+    return ch ? ch->hiddenAccountIds : QSet<int>();
+}
+
 int ChannelStore::findChannelIndex(const ChannelKey& key) const
 {
     return m_keyToIndex.value(key, -1);

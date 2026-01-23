@@ -29,7 +29,8 @@ struct SidebarChannel {
     int viewerCount = 0;
     QString gameName;
     QString streamTitle;
-    QSet<int> openAccountIds;  // Which accounts have open tabs for this channel
+    QSet<int> openAccountIds;   // Which accounts have visible tabs for this channel
+    QSet<int> hiddenAccountIds;  // Which accounts have hidden (background) tabs
 };
 
 /**
@@ -73,8 +74,11 @@ public:
 
     // Track open tabs (runtime only)
     void markAccountOpen(const ChannelKey& key, int accountId, bool open);
+    void markAccountHidden(const ChannelKey& key, int accountId, bool hidden);
     bool hasOpenTabs(const ChannelKey& key) const;
+    bool hasHiddenTabs(const ChannelKey& key) const;
     QSet<int> openAccountIds(const ChannelKey& key) const;
+    QSet<int> hiddenAccountIds(const ChannelKey& key) const;
 
 signals:
     void channelAdded(const ChannelKey& key);

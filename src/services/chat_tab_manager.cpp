@@ -120,6 +120,7 @@ void ChatTabManager::loadOpenTabs()
         ChatTab tab;
         tab.dbId = record.id;
         tab.splitTree = SplitTree::fromJson(record.splitTree);
+        tab.isHidden = record.isHidden;
 
         // Get primary connection to determine account
         ConnectionKey primaryKey = tab.primaryConnectionKey();
@@ -151,29 +152,58 @@ void ChatTabManager::loadOpenTabs()
             tab.accountColor = account.color;
         }
 
-        m_tabs.append(tab);
-        int tabIndex = m_tabs.size() - 1;
+        if (tab.isHidden) {
+            // Hidden tab: subscribe to keep connection alive, but don't show in UI
+            m_tabs.append(tab);
+            int tabIndex = m_tabs.size() - 1;
+            subscribeToAllLeaves(tabIndex);
 
-        // Subscribe to all leaves
-        subscribeToAllLeaves(tabIndex);
+            // Load emotes and mark as hidden
+            for (const QUuid& leafId : leaves) {
+                const SplitNodeData* node = tab.splitTree.node(leafId);
+                if (node && node->isLeaf()) {
+                    const ConnectionKey& key = node->connectionKey;
+                    QString emoteChannelId = (key.platform == PlatformType::Kick) ?
+                        m_channelCache[key].name() : key.channelId;
+                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
 
-        // Load channel emotes and mark accounts open for all connections
-        for (const QUuid& leafId : leaves) {
-            const SplitNodeData* node = tab.splitTree.node(leafId);
-            if (node && node->isLeaf()) {
-                const ConnectionKey& key = node->connectionKey;
-                QString emoteChannelId = (key.platform == PlatformType::Kick) ?
-                    m_channelCache[key].name() : key.channelId;
-                EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
-
-                // Mark account as having an open tab for this channel
-                ChannelKey channelKey(key.platform, key.channelId);
-                ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+                    ChannelKey channelKey(key.platform, key.channelId);
+                    ChannelStore::instance()->markAccountHidden(channelKey, key.accountId, true);
+                }
             }
-        }
 
-        // Emit tabOpened so MainWindow creates the ChatWidget
-        emit tabOpened(tabIndex);
+            // Move to hidden tabs list
+            HiddenTabEntry entry;
+            entry.tab = tab;
+            entry.subscriberId = tabIndex;
+            entry.subscriptionKeys = m_tabSubscriptions.value(tabIndex);
+            m_hiddenTabs.append(entry);
+
+            // Remove from visible m_tabs (subscription stays alive)
+            m_tabs.removeAt(tabIndex);
+            m_tabSubscriptions.remove(tabIndex);
+        } else {
+            // Visible tab: normal load
+            m_tabs.append(tab);
+            int tabIndex = m_tabs.size() - 1;
+            subscribeToAllLeaves(tabIndex);
+
+            // Load channel emotes and mark accounts open
+            for (const QUuid& leafId : leaves) {
+                const SplitNodeData* node = tab.splitTree.node(leafId);
+                if (node && node->isLeaf()) {
+                    const ConnectionKey& key = node->connectionKey;
+                    QString emoteChannelId = (key.platform == PlatformType::Kick) ?
+                        m_channelCache[key].name() : key.channelId;
+                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+
+                    ChannelKey channelKey(key.platform, key.channelId);
+                    ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+                }
+            }
+
+            emit tabOpened(tabIndex);
+        }
     }
 
     if (!m_tabs.isEmpty()) {
@@ -261,12 +291,22 @@ void ChatTabManager::closeTab(int index)
 
     ChatTab& tab = m_tabs[index];
 
-    // Notify ChannelStore that this account is no longer viewing this channel
-    // (must be done BEFORE removing the tab to get the info)
-    ConnectionKey primaryKey = tab.primaryConnectionKey();
-    if (!primaryKey.channelId.isEmpty()) {
-        ChannelKey channelKey(primaryKey.platform, primaryKey.channelId);
-        ChannelStore::instance()->markAccountOpen(channelKey, tab.accountId, false);
+    // Notify ChannelStore for each connection in this tab (handles split views)
+    QList<ConnectionKey> tabKeys = tab.connectionKeys();
+    for (const ConnectionKey& connKey : tabKeys) {
+        if (connKey.channelId.isEmpty()) continue;
+        // Check if any other visible tab (including their split panes) has this connection
+        bool otherVisibleTabExists = false;
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (i != index && m_tabs[i].hasConnection(connKey)) {
+                otherVisibleTabExists = true;
+                break;
+            }
+        }
+        if (!otherVisibleTabExists) {
+            ChannelKey channelKey(connKey.platform, connKey.channelId);
+            ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, false);
+        }
     }
 
     // Unsubscribe from all connections in this tab
@@ -318,6 +358,165 @@ void ChatTabManager::closeTab(int index)
     }
 
     saveTabOrder();
+}
+
+void ChatTabManager::hideTab(int index)
+{
+    if (index < 0 || index >= m_tabs.size()) {
+        return;
+    }
+
+    ChatTab& tab = m_tabs[index];
+
+    // Notify ChannelStore for each connection in this tab (handles split views)
+    QList<ConnectionKey> tabKeys = tab.connectionKeys();
+    for (const ConnectionKey& connKey : tabKeys) {
+        if (connKey.channelId.isEmpty()) continue;
+        // Only transition open→hidden if no other visible tab has this connection
+        bool otherVisibleTabExists = false;
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (i != index && m_tabs[i].hasConnection(connKey)) {
+                otherVisibleTabExists = true;
+                break;
+            }
+        }
+        if (!otherVisibleTabExists) {
+            ChannelKey channelKey(connKey.platform, connKey.channelId);
+            ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, false);
+            ChannelStore::instance()->markAccountHidden(channelKey, connKey.accountId, true);
+        }
+    }
+
+    // Save hidden state to DB
+    m_tabDao->updateHidden(tab.dbId, true);
+
+    // Store in hidden tabs list (keeping subscriptions alive)
+    HiddenTabEntry entry;
+    entry.tab = tab;
+    entry.subscriberId = index;
+    entry.subscriptionKeys = m_tabSubscriptions.value(index);
+    m_hiddenTabs.append(entry);
+
+    // Remove from visible tabs (do NOT unsubscribe - keeps connection alive)
+    m_tabs.removeAt(index);
+    m_tabSubscriptions.remove(index);
+
+    emit tabHidden(index);
+
+    // Re-index subscriptions for shifted tabs
+    QHash<int, QSet<ConnectionKey>> newSubscriptions;
+    for (auto it = m_tabSubscriptions.begin(); it != m_tabSubscriptions.end(); ++it) {
+        int oldIndex = it.key();
+        if (oldIndex > index) {
+            newSubscriptions[oldIndex - 1] = it.value();
+        } else {
+            newSubscriptions[oldIndex] = it.value();
+        }
+    }
+    m_tabSubscriptions = newSubscriptions;
+
+    // Update active index
+    if (m_activeTabIndex >= m_tabs.size()) {
+        m_activeTabIndex = m_tabs.size() - 1;
+    }
+    if (m_activeTabIndex >= 0) {
+        emit activeTabChanged(m_activeTabIndex);
+    }
+
+    saveTabOrder();
+}
+
+int ChatTabManager::showHiddenTab(const ConnectionKey& key)
+{
+    // Find a hidden tab matching this connection key
+    int hiddenIndex = -1;
+    for (int i = 0; i < m_hiddenTabs.size(); ++i) {
+        if (m_hiddenTabs[i].tab.hasConnection(key)) {
+            hiddenIndex = i;
+            break;
+        }
+    }
+
+    if (hiddenIndex < 0) {
+        return -1;
+    }
+
+    HiddenTabEntry entry = m_hiddenTabs.takeAt(hiddenIndex);
+
+    // Clean up orphan subscriber IDs from connection manager
+    for (const ConnectionKey& subKey : entry.subscriptionKeys) {
+        ChatConnectionManager::instance()->unsubscribe(entry.subscriberId, subKey);
+    }
+
+    // Mark as visible
+    entry.tab.isHidden = false;
+    m_tabDao->updateHidden(entry.tab.dbId, false);
+
+    // Add back to visible tabs
+    m_tabs.append(entry.tab);
+    int newIndex = m_tabs.size() - 1;
+
+    // Re-subscribe with new index
+    subscribeToAllLeaves(newIndex);
+
+    // Notify ChannelStore for each connection in this tab (handles split views)
+    QList<ConnectionKey> tabKeys = entry.tab.connectionKeys();
+    for (const ConnectionKey& connKey : tabKeys) {
+        if (connKey.channelId.isEmpty()) continue;
+        ChannelKey channelKey(connKey.platform, connKey.channelId);
+        // Only remove hidden state if no other hidden tabs have this connection
+        bool otherHiddenTabExists = false;
+        for (const HiddenTabEntry& other : m_hiddenTabs) {
+            if (other.tab.hasConnection(connKey)) {
+                otherHiddenTabExists = true;
+                break;
+            }
+        }
+        if (!otherHiddenTabExists) {
+            ChannelStore::instance()->markAccountHidden(channelKey, connKey.accountId, false);
+        }
+        ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, true);
+    }
+
+    // Emit tabOpened so MainWindow creates the UI
+    emit tabOpened(newIndex);
+    emit tabShown(newIndex);
+
+    // Activate the shown tab
+    m_activeTabIndex = newIndex;
+    emit activeTabChanged(newIndex);
+
+    saveTabOrder();
+    return newIndex;
+}
+
+bool ChatTabManager::isTabHidden(int index) const
+{
+    if (index < 0 || index >= m_tabs.size()) {
+        return false;
+    }
+    return m_tabs[index].isHidden;
+}
+
+QList<int> ChatTabManager::findVisibleTabsForConnection(const ConnectionKey& key) const
+{
+    QList<int> result;
+    for (int i = 0; i < m_tabs.size(); ++i) {
+        if (!m_tabs[i].isHidden && m_tabs[i].hasConnection(key)) {
+            result.append(i);
+        }
+    }
+    return result;
+}
+
+int ChatTabManager::findHiddenTabForConnection(const ConnectionKey& key) const
+{
+    for (int i = 0; i < m_hiddenTabs.size(); ++i) {
+        if (m_hiddenTabs[i].tab.hasConnection(key)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 void ChatTabManager::moveTab(int from, int to)
@@ -396,6 +595,12 @@ void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const 
     // Subscribe to new connection
     subscribeToLeaf(tabIndex, key, channelName);
 
+    // Mark account as open in ChannelStore
+    if (!key.channelId.isEmpty()) {
+        ChannelKey channelKey(key.platform, key.channelId);
+        ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+    }
+
     // Cache channel info (will be updated when connection provides info)
     if (!m_channelCache.contains(key)) {
         Channel channel(key.channelId, channelName, channelName, key.platform);
@@ -428,11 +633,43 @@ void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const C
     ConnectionKey oldKey = node->connectionKey;
     unsubscribeFromLeaf(tabIndex, oldKey);
 
+    // Update ChannelStore for old connection (check if any other pane still has it)
+    if (!oldKey.channelId.isEmpty()) {
+        bool otherVisibleExists = false;
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (i == tabIndex) {
+                // Check other leaves in same tab (this node already updated below)
+                QList<QUuid> leaves = m_tabs[i].splitTree.allLeaves();
+                for (const QUuid& leafId : leaves) {
+                    if (leafId == nodeId) continue;
+                    const SplitNodeData* leaf = m_tabs[i].splitTree.node(leafId);
+                    if (leaf && leaf->connectionKey == oldKey) {
+                        otherVisibleExists = true;
+                        break;
+                    }
+                }
+            } else if (m_tabs[i].hasConnection(oldKey)) {
+                otherVisibleExists = true;
+            }
+            if (otherVisibleExists) break;
+        }
+        if (!otherVisibleExists) {
+            ChannelKey channelKey(oldKey.platform, oldKey.channelId);
+            ChannelStore::instance()->markAccountOpen(channelKey, oldKey.accountId, false);
+        }
+    }
+
     // Update node
     node->connectionKey = newKey;
 
     // Subscribe to new connection
     subscribeToLeaf(tabIndex, newKey, channelName);
+
+    // Mark new account as open in ChannelStore
+    if (!newKey.channelId.isEmpty()) {
+        ChannelKey channelKey(newKey.platform, newKey.channelId);
+        ChannelStore::instance()->markAccountOpen(channelKey, newKey.accountId, true);
+    }
 
     // Cache channel info
     if (!m_channelCache.contains(newKey)) {
@@ -462,8 +699,36 @@ void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
         return;
     }
 
+    ConnectionKey removedKey = node->connectionKey;
+
     // Unsubscribe from this connection
-    unsubscribeFromLeaf(tabIndex, node->connectionKey);
+    unsubscribeFromLeaf(tabIndex, removedKey);
+
+    // Update ChannelStore if no other visible tab/pane has this connection
+    if (!removedKey.channelId.isEmpty()) {
+        bool otherVisibleExists = false;
+        for (int i = 0; i < m_tabs.size(); ++i) {
+            if (i == tabIndex) {
+                // Same tab: check if another leaf (not the removed one) has this connection
+                QList<QUuid> leaves = m_tabs[i].splitTree.allLeaves();
+                for (const QUuid& leafId : leaves) {
+                    if (leafId == nodeId) continue;  // Skip the one being removed
+                    const SplitNodeData* leaf = m_tabs[i].splitTree.node(leafId);
+                    if (leaf && leaf->connectionKey == removedKey) {
+                        otherVisibleExists = true;
+                        break;
+                    }
+                }
+            } else if (m_tabs[i].hasConnection(removedKey)) {
+                otherVisibleExists = true;
+            }
+            if (otherVisibleExists) break;
+        }
+        if (!otherVisibleExists) {
+            ChannelKey channelKey(removedKey.platform, removedKey.channelId);
+            ChannelStore::instance()->markAccountOpen(channelKey, removedKey.accountId, false);
+        }
+    }
 
     // Find parent
     QUuid parentId = tab.splitTree.findParent(nodeId);

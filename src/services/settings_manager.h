@@ -45,6 +45,9 @@ public:
     void setChatFont(const QFont& font);
 
     // Chat behavior
+    bool tabCloseHides() const;
+    void setTabCloseHides(bool hides);
+
     bool scrollOnNewMessage() const;
     void setScrollOnNewMessage(bool scroll);
 

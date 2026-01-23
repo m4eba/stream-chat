@@ -92,6 +92,17 @@ QWidget* SettingsDialog::createChatTab()
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
 
+    // Tab behavior
+    QGroupBox* tabGroup = new QGroupBox("Tab Close Button", widget);
+    QVBoxLayout* tabLayout = new QVBoxLayout(tabGroup);
+
+    m_closeHidesRadio = new QRadioButton("Hide tab (keep connection alive)", tabGroup);
+    m_closeDisconnectsRadio = new QRadioButton("Close tab (disconnect)", tabGroup);
+    tabLayout->addWidget(m_closeHidesRadio);
+    tabLayout->addWidget(m_closeDisconnectsRadio);
+
+    layout->addWidget(tabGroup);
+
     // Behavior
     QGroupBox* behaviorGroup = new QGroupBox("Behavior", widget);
     QFormLayout* behaviorLayout = new QFormLayout(behaviorGroup);
@@ -418,6 +429,11 @@ void SettingsDialog::loadSettings()
     m_showDeletedCheck->setChecked(settings->showDeletedMessages());
 
     // Chat
+    if (settings->tabCloseHides()) {
+        m_closeHidesRadio->setChecked(true);
+    } else {
+        m_closeDisconnectsRadio->setChecked(true);
+    }
     m_historyLimitSpin->setValue(settings->messageHistoryLimit());
     m_autoScrollCheck->setChecked(settings->scrollOnNewMessage());
     m_enableLoggingCheck->setChecked(settings->enableChatLogging());
@@ -446,6 +462,7 @@ void SettingsDialog::saveSettings()
     settings->setShowDeletedMessages(m_showDeletedCheck->isChecked());
 
     // Chat
+    settings->setTabCloseHides(m_closeHidesRadio->isChecked());
     settings->setMessageHistoryLimit(m_historyLimitSpin->value());
     settings->setScrollOnNewMessage(m_autoScrollCheck->isChecked());
     settings->setEnableChatLogging(m_enableLoggingCheck->isChecked());

@@ -231,6 +231,7 @@ bool Database::createTables()
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tab_order INTEGER NOT NULL,
             split_tree TEXT NOT NULL,
+            is_hidden INTEGER DEFAULT 0,
             created_at INTEGER DEFAULT (strftime('%s', 'now'))
         )
     )")) {
@@ -584,6 +585,18 @@ bool Database::migrate()
 
         m_db.commit();
         qInfo() << "Migration to version 7 complete";
+    }
+
+    // Migration to version 8: Add is_hidden column to tabs table
+    if (currentVersion < 8) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 8";
+
+        if (!query.exec("ALTER TABLE tabs ADD COLUMN is_hidden INTEGER DEFAULT 0")) {
+            qCritical() << "Migration v8: Failed to add is_hidden column:" << query.lastError().text();
+            return false;
+        }
+
+        qInfo() << "Migration to version 8 complete";
     }
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {

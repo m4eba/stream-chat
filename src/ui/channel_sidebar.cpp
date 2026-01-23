@@ -79,7 +79,7 @@ void ChannelSidebar::initialize()
         });
 
         // Set open accounts from store
-        tile->updateOpenAccounts(sidebarChannel.openAccountIds);
+        tile->updateOpenAccounts(sidebarChannel.openAccountIds, sidebarChannel.hiddenAccountIds);
 
         m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
         m_channelTiles[sidebarChannel.key] = tile;
@@ -944,7 +944,7 @@ void ChannelSidebar::onChannelAdded(const ChannelKey& key)
     });
 
     // Set open accounts from store
-    tile->updateOpenAccounts(sidebarChannel->openAccountIds);
+    tile->updateOpenAccounts(sidebarChannel->openAccountIds, sidebarChannel->hiddenAccountIds);
 
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
     m_channelTiles[key] = tile;
@@ -987,7 +987,7 @@ void ChannelSidebar::onChannelUpdated(const ChannelKey& key)
 
     ChannelTileWidget* tile = m_channelTiles[key];
     tile->setFavorite(sidebarChannel->isFavorite);
-    tile->updateOpenAccounts(sidebarChannel->openAccountIds);
+    tile->updateOpenAccounts(sidebarChannel->openAccountIds, sidebarChannel->hiddenAccountIds);
     if (!sidebarChannel->profileImageUrl.isEmpty()) {
         tile->loadProfileImage(sidebarChannel->profileImageUrl);
     }
@@ -1697,36 +1697,46 @@ void ChannelTileWidget::refreshAccounts()
     }
     m_accountAvatars.clear();
 
-    // Only show avatars for accounts with open connections
-    if (m_openAccountIds.isEmpty()) {
+    // Show avatars for accounts with open or hidden connections
+    QSet<int> allAccountIds = m_openAccountIds | m_hiddenAccountIds;
+    if (allAccountIds.isEmpty()) {
         return;
     }
 
-    // Check if anonymous (accountId 0) has open connection
-    if (m_openAccountIds.contains(0)) {
+    // Check if anonymous (accountId 0) has connection
+    if (allAccountIds.contains(0)) {
         AccountAvatarWidget* anonAvatar = new AccountAvatarWidget(0, QUrl(), QColor(), true, m_accountAvatarsWidget);
-        anonAvatar->setOpen(true);
+        anonAvatar->setOpen(m_openAccountIds.contains(0));
+        anonAvatar->setHidden(!m_openAccountIds.contains(0) && m_hiddenAccountIds.contains(0));
+        connect(anonAvatar, &AccountAvatarWidget::clicked, this, [this](int accountId) {
+            emit accountAvatarClicked(m_key, accountId);
+        });
         m_accountAvatarsLayout->addWidget(anonAvatar);
         m_accountAvatars.append(anonAvatar);
     }
 
-    // Add avatars for logged-in accounts with open connections
+    // Add avatars for logged-in accounts with connections
     QList<AccountRecord> accounts = AccountManager::instance()->getAccountsForPlatform(m_key.platform);
     for (const AccountRecord& account : accounts) {
-        if (m_openAccountIds.contains(account.id)) {
+        if (allAccountIds.contains(account.id)) {
             AccountAvatarWidget* avatar = new AccountAvatarWidget(
                 account.id, account.profileImageUrl, account.color, false, m_accountAvatarsWidget);
-            avatar->setOpen(true);
+            avatar->setOpen(m_openAccountIds.contains(account.id));
+            avatar->setHidden(!m_openAccountIds.contains(account.id) && m_hiddenAccountIds.contains(account.id));
+            connect(avatar, &AccountAvatarWidget::clicked, this, [this](int accountId) {
+                emit accountAvatarClicked(m_key, accountId);
+            });
             m_accountAvatarsLayout->addWidget(avatar);
             m_accountAvatars.append(avatar);
         }
     }
 }
 
-void ChannelTileWidget::updateOpenAccounts(const QSet<int>& openAccountIds)
+void ChannelTileWidget::updateOpenAccounts(const QSet<int>& openAccountIds, const QSet<int>& hiddenAccountIds)
 {
     m_openAccountIds = openAccountIds;
-    refreshAccounts();  // Rebuild avatars to only show open accounts
+    m_hiddenAccountIds = hiddenAccountIds;
+    refreshAccounts();
 }
 
 // AccountAvatarWidget implementation
@@ -1763,6 +1773,12 @@ AccountAvatarWidget::AccountAvatarWidget(int accountId, const QUrl& profileImage
 void AccountAvatarWidget::setOpen(bool open)
 {
     m_isOpen = open;
+    update();
+}
+
+void AccountAvatarWidget::setHidden(bool hidden)
+{
+    m_isHidden = hidden;
     update();
 }
 
@@ -1803,12 +1819,18 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
         painter.drawEllipse(avatarRect);
     }
 
-    // Draw border if open (highlighted)
+    // Draw state indicator
     if (m_isOpen) {
+        // Visible tab: purple border ring
         QPen pen(QColor(145, 71, 255), 2);
         painter.setPen(pen);
         painter.setBrush(Qt::NoBrush);
         painter.drawEllipse(avatarRect.adjusted(-0.5, -0.5, 0.5, 0.5));
+    } else if (m_isHidden) {
+        // Hidden tab (logger active): purple dot at bottom-right
+        painter.setPen(QPen(QColor(24, 24, 27), 1));
+        painter.setBrush(QColor(145, 71, 255));
+        painter.drawEllipse(QRectF(11, 11, 6, 6));
     } else if (m_isHovered) {
         QPen pen(QColor(82, 82, 91), 1.5);
         painter.setPen(pen);
