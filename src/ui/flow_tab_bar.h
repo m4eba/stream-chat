@@ -24,6 +24,11 @@ public:
     void updateConnectionState(int index, ConnectionState state);
     void setTabFavorite(int index, bool favorite);
     void setTabAccountColor(int index, const QColor& color);
+    void setTabName(int index, const QString& name);
+    void setAutoTabName(int index, const QStringList& channelNames, int maxLength = 25);
+    void clearAutoName(int index);
+    bool isAutoName(int index) const;
+    QString tabName(int index) const;
 
     int currentIndex() const { return m_currentIndex; }
     void setCurrentIndex(int index);
@@ -38,6 +43,7 @@ public:
 signals:
     void currentChanged(int index);
     void tabCloseRequested(int index);
+    void tabRenameRequested(int index);
     void favoriteToggled(int index, bool favorite);
     void tabMoved(int from, int to);
     void openInPlayerRequested(int index);
@@ -65,6 +71,8 @@ private:
         ConnectionState connectionState = ConnectionState::Disconnected;
         bool isFavorite = false;
         QColor accountColor;
+        QString customName;    // If set, overrides channel displayName
+        bool autoName = false; // True = name was auto-generated from split channels
     };
 
     FlowLayout* m_layout;

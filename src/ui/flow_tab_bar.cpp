@@ -209,36 +209,15 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
 
         QMenu menu(this);
 
-        // Open in Video Player option
-        QAction* openPlayerAction = menu.addAction("Open in Video Player");
-        connect(openPlayerAction, &QAction::triggered, this, [this, actualIndex]() {
-            emit openInPlayerRequested(actualIndex);
+        QAction* renameAction = menu.addAction("Rename Tab");
+        connect(renameAction, &QAction::triggered, this, [this, actualIndex]() {
+            emit tabRenameRequested(actualIndex);
         });
-        menu.addSeparator();
-
-        bool isFavorite = m_tabs[actualIndex].isFavorite;
-        QAction* favoriteAction = menu.addAction(isFavorite ? "Remove from Favorites" : "Add to Favorites");
-        connect(favoriteAction, &QAction::triggered, this, [this, actualIndex, isFavorite]() {
-            emit favoriteToggled(actualIndex, !isFavorite);
-        });
-
-        menu.addSeparator();
 
         QAction* closeAction = menu.addAction("Close Tab");
         connect(closeAction, &QAction::triggered, this, [this, actualIndex]() {
             emit tabCloseRequested(actualIndex);
         });
-
-        if (count() > 1) {
-            QAction* closeOthersAction = menu.addAction("Close Other Tabs");
-            connect(closeOthersAction, &QAction::triggered, this, [this, actualIndex]() {
-                for (int i = count() - 1; i >= 0; --i) {
-                    if (i != actualIndex) {
-                        emit tabCloseRequested(i);
-                    }
-                }
-            });
-        }
 
         menu.exec(senderWidget->mapToGlobal(pos));
     });
@@ -656,7 +635,7 @@ QString FlowTabBar::getTabText(int index) const
     if (index < 0 || index >= m_tabs.size()) return QString();
 
     const TabData& tab = m_tabs[index];
-    QString text = tab.channel.displayName();
+    QString text = tab.customName.isEmpty() ? tab.channel.displayName() : tab.customName;
 
     // Connection state indicator
     if (tab.connectionState == ConnectionState::Error) {
@@ -664,6 +643,55 @@ QString FlowTabBar::getTabText(int index) const
     }
 
     return text;
+}
+
+void FlowTabBar::setTabName(int index, const QString& name)
+{
+    if (index < 0 || index >= m_tabs.size()) return;
+
+    m_tabs[index].customName = name;
+    m_tabs[index].autoName = false;
+    updateTabStyle(index);
+}
+
+void FlowTabBar::setAutoTabName(int index, const QStringList& channelNames, int maxLength)
+{
+    if (index < 0 || index >= m_tabs.size()) return;
+
+    QString newName = channelNames.join(", ");
+
+    if (newName.length() > maxLength) {
+        newName = newName.left(maxLength - 3) + "...";
+    }
+
+    m_tabs[index].customName = newName;
+    m_tabs[index].autoName = true;
+    updateTabStyle(index);
+}
+
+void FlowTabBar::clearAutoName(int index)
+{
+    if (index < 0 || index >= m_tabs.size()) return;
+
+    if (m_tabs[index].autoName) {
+        m_tabs[index].customName.clear();
+        m_tabs[index].autoName = false;
+        updateTabStyle(index);
+    }
+}
+
+bool FlowTabBar::isAutoName(int index) const
+{
+    if (index < 0 || index >= m_tabs.size()) return false;
+    return m_tabs[index].autoName;
+}
+
+QString FlowTabBar::tabName(int index) const
+{
+    if (index < 0 || index >= m_tabs.size()) return QString();
+
+    const TabData& tab = m_tabs[index];
+    return tab.customName.isEmpty() ? tab.channel.displayName() : tab.customName;
 }
 
 Channel FlowTabBar::channelAt(int index) const

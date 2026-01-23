@@ -46,6 +46,9 @@ public:
     const SplitTree& splitTree() const { return m_tree; }
     void loadSplitTree(const SplitTree& tree);
 
+    // Get channel names of all current panes
+    QStringList paneChannelNames() const;
+
 signals:
     // Emitted when a tab is consumed by a split (should be removed from tab bar)
     void tabConsumedBySplit(int tabIndex, const ConnectionKey& key);
@@ -55,6 +58,8 @@ signals:
     void splitModeChanged(bool splitMode);
     // Emitted when split layout changes (for persistence)
     void splitLayoutChanged();
+    // Emitted when panes are added or removed (structural change)
+    void splitStructureChanged();
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

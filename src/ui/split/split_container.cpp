@@ -144,6 +144,31 @@ void SplitContainer::enterSplitMode(const ConnectionKey& firstKey, const QString
 
     emit splitModeChanged(true);
     emit splitLayoutChanged();
+    emit splitStructureChanged();
+}
+
+QStringList SplitContainer::paneChannelNames() const
+{
+    QStringList names;
+    if (!m_tree.hasRoot()) return names;
+
+    // Depth-first traversal: childA (left/top) before childB (right/bottom)
+    QList<QUuid> stack;
+    stack.append(m_tree.rootId());
+    while (!stack.isEmpty()) {
+        QUuid id = stack.takeLast();
+        const SplitNodeData* data = m_tree.node(id);
+        if (!data) continue;
+        if (data->isLeaf()) {
+            SplitPane* pane = m_panes.value(id);
+            if (pane) names.append(pane->channelName());
+        } else {
+            // Push childB first so childA is processed first (stack is LIFO)
+            stack.append(data->childB);
+            stack.append(data->childA);
+        }
+    }
+    return names;
 }
 
 void SplitContainer::exitSplitMode()
@@ -398,6 +423,7 @@ void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
         fprintf(stderr, "[SplitContainer] onPaneCloseRequested: exiting split mode (1 or fewer leaves)\n");
         exitSplitMode();
         emit splitLayoutChanged();
+        emit splitStructureChanged();
         return;
     }
 
@@ -412,6 +438,7 @@ void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
     }
 
     emit splitLayoutChanged();
+    emit splitStructureChanged();
 }
 
 void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
@@ -450,6 +477,7 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
     fprintf(stderr, "[SplitContainer] onPaneSplitRequested: done\n");
 
     emit splitLayoutChanged();
+    emit splitStructureChanged();
 }
 
 void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName)
@@ -484,6 +512,7 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     }
 
     emit splitLayoutChanged();
+    emit splitStructureChanged();
 }
 
 void SplitContainer::onPaneDragStarted(const QUuid& nodeId)
@@ -694,6 +723,7 @@ void SplitContainer::handleDropFromChatWidget(QDropEvent* event, DropZone zone, 
     event->acceptProposedAction();
     emit splitModeChanged(true);
     emit splitLayoutChanged();
+    emit splitStructureChanged();
 }
 
 void SplitContainer::paintEvent(QPaintEvent* event)

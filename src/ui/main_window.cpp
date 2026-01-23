@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QShortcut>
+#include <QInputDialog>
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -223,6 +224,15 @@ void MainWindow::setupConnections()
     connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
+    connect(m_tabBar, &FlowTabBar::tabRenameRequested, this, [this](int tabIndex) {
+        QString currentName = m_tabBar->tabName(tabIndex);
+        bool ok;
+        QString newName = QInputDialog::getText(this, "Rename Tab",
+            "Enter new tab name:", QLineEdit::Normal, currentName, &ok);
+        if (ok && !newName.isEmpty()) {
+            m_tabBar->setTabName(tabIndex, newName);
+        }
+    });
 
     // Split container signals
     connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, [this](const ConnectionKey& key, const QString& channelName) {
@@ -232,25 +242,34 @@ void MainWindow::setupConnections()
     });
     connect(m_splitContainer, &SplitContainer::splitModeChanged, this, [this](bool splitMode) {
         qCDebug(lcUI) << "[Split] Split mode changed:" << splitMode;
-        // Save layout when split mode changes
+        if (!splitMode) {
+            // Exiting split mode - clear auto-generated tab name
+            int tabIndex = m_splitContainer->currentTabIndex();
+            if (tabIndex >= 0) {
+                m_tabBar->clearAutoName(tabIndex);
+            }
+        }
         saveSplitLayout();
     });
     connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, [this]() {
         // Sync split tree from SplitContainer to ChatTabManager
         int tabIndex = m_splitContainer->currentTabIndex();
-        qDebug() << "[MainWindow] splitLayoutChanged: syncing tree for tab" << tabIndex;
         if (tabIndex >= 0) {
-            const SplitTree& tree = m_splitContainer->splitTree();
-            // Debug: print ratio of root if it's a branch
-            if (tree.hasRoot()) {
-                const SplitNodeData* root = tree.node(tree.rootId());
-                if (root && root->isBranch()) {
-                    qDebug() << "[MainWindow] splitLayoutChanged: root splitRatio=" << root->splitRatio;
-                }
-            }
-            ChatTabManager::instance()->setSplitTree(tabIndex, tree);
+            ChatTabManager::instance()->setSplitTree(tabIndex, m_splitContainer->splitTree());
         }
         saveSplitLayout();
+    });
+    connect(m_splitContainer, &SplitContainer::splitStructureChanged, this, [this]() {
+        // Update auto-generated tab name when panes are added/removed
+        int tabIndex = m_splitContainer->currentTabIndex();
+        if (tabIndex >= 0) {
+            QStringList names = m_splitContainer->paneChannelNames();
+            if (names.size() > 1) {
+                m_tabBar->setAutoTabName(tabIndex, names, 25);
+            } else {
+                m_tabBar->clearAutoName(tabIndex);
+            }
+        }
     });
 #ifdef HAVE_MULTIMEDIA
     connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int tabIndex) {
