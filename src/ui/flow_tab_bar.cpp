@@ -9,9 +9,10 @@
 #include <QPainter>
 
 // DraggableTabWidget implementation
-DraggableTabWidget::DraggableTabWidget(FlowTabBar* tabBar, QWidget* parent)
+DraggableTabWidget::DraggableTabWidget(FlowTabBar* tabBar, int dbId, QWidget* parent)
     : QWidget(parent)
     , m_tabBar(tabBar)
+    , m_dbId(dbId)
 {
     setCursor(Qt::PointingHandCursor);
     setMouseTracking(true);
@@ -43,16 +44,14 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData;
 
-    int index = m_tabBar->indexOfWidget(this);
-    mimeData->setData("application/x-flowtab-index", QByteArray::number(index));
+    mimeData->setData("application/x-flowtab-dbid", QByteArray::number(m_dbId));
 
-    // Also add channel data for sidebar drops and player window drops
-    // Format: tabIndex, name, displayName, platform (same as ChannelTileWidget)
-    Channel ch = m_tabBar->channelAt(index);
+    // Also add channel data for split view drops
+    Channel ch = m_tabBar->channelForTab(m_dbId);
     if (!ch.name().isEmpty()) {
         QByteArray channelData;
         QDataStream stream(&channelData, QIODevice::WriteOnly);
-        stream << index << ch.name() << ch.displayName() << static_cast<int>(ch.platform());
+        stream << m_dbId << ch.name() << ch.displayName() << static_cast<int>(ch.platform());
         mimeData->setData("application/x-streamchat-channel", channelData);
     }
 
@@ -72,11 +71,7 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
 void DraggableTabWidget::mouseReleaseEvent(QMouseEvent* event)
 {
     if (!m_dragging && event->button() == Qt::LeftButton) {
-        // It was a click, not a drag - select the tab
-        int index = m_tabBar->indexOfWidget(this);
-        if (index >= 0) {
-            m_tabBar->setCurrentIndex(index);
-        }
+        m_tabBar->setCurrentTab(m_dbId);
     }
     m_dragging = false;
     QWidget::mouseReleaseEvent(event);
@@ -85,7 +80,7 @@ void DraggableTabWidget::mouseReleaseEvent(QMouseEvent* event)
 void DraggableTabWidget::enterEvent(QEnterEvent* event)
 {
     QWidget::enterEvent(event);
-    m_tabBar->setHoveredTab(m_tabBar->indexOfWidget(this));
+    m_tabBar->setHoveredTab(m_dbId);
 }
 
 void DraggableTabWidget::leaveEvent(QEvent* event)
@@ -104,7 +99,7 @@ FlowTabBar::FlowTabBar(QWidget* parent)
     setMouseTracking(true);
 }
 
-int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
+void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountColor)
 {
     TabData tab;
     tab.channel = channel;
@@ -112,7 +107,7 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     tab.accountColor = accountColor;
 
     // Container for tab button + close button
-    tab.container = new DraggableTabWidget(this, this);
+    tab.container = new DraggableTabWidget(this, dbId, this);
     QHBoxLayout* containerLayout = new QHBoxLayout(tab.container);
     containerLayout->setContentsMargins(6, 0, 2, 0);
     containerLayout->setSpacing(2);
@@ -136,7 +131,7 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     tab.button = new QPushButton(buttonArea);
     tab.button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     tab.button->setFocusPolicy(Qt::NoFocus);
-    tab.button->setAttribute(Qt::WA_TransparentForMouseEvents); // Let container handle clicks
+    tab.button->setAttribute(Qt::WA_TransparentForMouseEvents);
     buttonAreaLayout->addWidget(tab.button);
 
     // Color indicator (underline under the name)
@@ -155,137 +150,118 @@ int FlowTabBar::addTab(const Channel& channel, const QColor& accountColor)
     tab.playerButton = new QPushButton(tab.container);
     tab.playerButton->hide();
 
-    // Close button with X icon (always sized, visibility controlled by opacity)
+    // Close button with X icon
     tab.closeButton = new QPushButton(tab.container);
     tab.closeButton->setFixedSize(16, 16);
     tab.closeButton->setCursor(Qt::PointingHandCursor);
     tab.closeButton->setToolTip("Close tab");
-    tab.closeButton->setText(QString::fromUtf8("\u2715")); // X Unicode cross
+    tab.closeButton->setText(QString::fromUtf8("\u2715"));
 
     containerLayout->addWidget(tab.liveIndicator);
     containerLayout->addWidget(buttonArea);
     containerLayout->addWidget(tab.closeButton);
     tab.container->setLayout(containerLayout);
 
-    int index = m_tabs.size();
-    m_tabs.append(tab);
+    // Insert into hash and order
+    m_tabs.insert(dbId, tab);
+    m_tabOrder.append(dbId);
 
-    updateTabStyle(index);
+    updateTabStyle(dbId);
     m_layout->addWidget(tab.container);
 
     // Connect player button
-    connect(tab.playerButton, &QPushButton::clicked, this, [this]() {
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (m_tabs[i].playerButton == sender()) {
-                emit openInPlayerRequested(i);
-                break;
-            }
-        }
+    connect(tab.playerButton, &QPushButton::clicked, this, [this, dbId]() {
+        emit openInPlayerRequested(dbId);
     });
 
     // Connect close button
-    connect(tab.closeButton, &QPushButton::clicked, this, [this]() {
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (m_tabs[i].closeButton == sender()) {
-                emit tabCloseRequested(i);
-                break;
-            }
-        }
+    connect(tab.closeButton, &QPushButton::clicked, this, [this, dbId]() {
+        emit tabCloseRequested(dbId);
     });
 
     // Context menu on the container
     tab.container->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(tab.container, &QWidget::customContextMenuRequested, this, [this, index](const QPoint& pos) {
-        // Find the actual current index of this tab
-        int actualIndex = -1;
-        QWidget* senderWidget = qobject_cast<QWidget*>(sender());
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (m_tabs[i].container == senderWidget) {
-                actualIndex = i;
-                break;
-            }
-        }
-        if (actualIndex < 0) return;
+    connect(tab.container, &QWidget::customContextMenuRequested, this, [this, dbId](const QPoint& pos) {
+        if (!m_tabs.contains(dbId)) return;
 
         QMenu menu(this);
 
         QAction* renameAction = menu.addAction("Rename Tab");
-        connect(renameAction, &QAction::triggered, this, [this, actualIndex]() {
-            emit tabRenameRequested(actualIndex);
+        connect(renameAction, &QAction::triggered, this, [this, dbId]() {
+            emit tabRenameRequested(dbId);
         });
 
         QAction* hideAction = menu.addAction("Hide Tab");
-        connect(hideAction, &QAction::triggered, this, [this, actualIndex]() {
-            emit tabHideRequested(actualIndex);
+        connect(hideAction, &QAction::triggered, this, [this, dbId]() {
+            emit tabHideRequested(dbId);
         });
 
         menu.addSeparator();
 
         QAction* closeAction = menu.addAction("Close Tab");
-        connect(closeAction, &QAction::triggered, this, [this, actualIndex]() {
-            emit tabCloseRequested(actualIndex);
+        connect(closeAction, &QAction::triggered, this, [this, dbId]() {
+            emit tabCloseRequested(dbId);
         });
 
-        menu.exec(senderWidget->mapToGlobal(pos));
+        menu.exec(m_tabs[dbId].container->mapToGlobal(pos));
     });
 
-    if (m_currentIndex < 0) {
-        setCurrentIndex(0);
+    if (m_currentTabId < 0) {
+        setCurrentTab(dbId);
     }
-
-    return index;
 }
 
-void FlowTabBar::removeTab(int index)
+void FlowTabBar::removeTab(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    TabData& tab = m_tabs[index];
+    TabData& tab = m_tabs[dbId];
     m_layout->removeWidget(tab.container);
     tab.container->deleteLater();
-    m_tabs.removeAt(index);
+    m_tabs.remove(dbId);
+    m_tabOrder.removeOne(dbId);
 
-    // Update current index
-    if (m_currentIndex >= m_tabs.size()) {
-        m_currentIndex = m_tabs.size() - 1;
+    // Update current tab
+    if (m_currentTabId == dbId) {
+        m_currentTabId = m_tabOrder.isEmpty() ? -1 : m_tabOrder.last();
+        if (m_currentTabId >= 0) {
+            updateTabStyle(m_currentTabId);
+            emit currentChanged(m_currentTabId);
+        }
     }
-    if (m_currentIndex >= 0) {
-        updateTabStyle(m_currentIndex);
-        emit currentChanged(m_currentIndex);
-    }
 }
 
-void FlowTabBar::updateTab(int index, const Channel& channel)
+void FlowTabBar::updateTab(int dbId, const Channel& channel)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[index].channel = channel;
-    m_tabs[index].isFavorite = channel.isFavorite();
-    updateTabStyle(index);
+    m_tabs[dbId].channel = channel;
+    m_tabs[dbId].isFavorite = channel.isFavorite();
+    updateTabStyle(dbId);
 }
 
-void FlowTabBar::updateConnectionState(int index, ConnectionState state)
+void FlowTabBar::updateConnectionState(int dbId, ConnectionState state)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[index].connectionState = state;
-    updateTabStyle(index);
+    m_tabs[dbId].connectionState = state;
+    updateTabStyle(dbId);
 }
 
-void FlowTabBar::setTabFavorite(int index, bool favorite)
+void FlowTabBar::setTabFavorite(int dbId, bool favorite)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[index].isFavorite = favorite;
-    updateTabStyle(index);
+    m_tabs[dbId].isFavorite = favorite;
+    updateTabStyle(dbId);
 }
 
-void FlowTabBar::setTabAccountColor(int index, const QColor& color)
+void FlowTabBar::setTabAccountColor(int dbId, const QColor& color)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[index].accountColor = color;
-    TabData& tab = m_tabs[index];
+    m_tabs[dbId].accountColor = color;
+    TabData& tab = m_tabs[dbId];
 
     if (color.isValid()) {
         tab.colorIndicator->setStyleSheet(
@@ -297,34 +273,34 @@ void FlowTabBar::setTabAccountColor(int index, const QColor& color)
     }
 }
 
-void FlowTabBar::setCurrentIndex(int index)
+void FlowTabBar::setCurrentTab(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
-    if (index == m_currentIndex) return;
+    if (!m_tabs.contains(dbId)) return;
+    if (dbId == m_currentTabId) return;
 
-    int oldIndex = m_currentIndex;
-    m_currentIndex = index;
+    int oldId = m_currentTabId;
+    m_currentTabId = dbId;
 
-    if (oldIndex >= 0 && oldIndex < m_tabs.size()) {
-        updateTabStyle(oldIndex);
+    if (oldId >= 0 && m_tabs.contains(oldId)) {
+        updateTabStyle(oldId);
     }
-    updateTabStyle(index);
+    updateTabStyle(dbId);
 
-    emit currentChanged(index);
+    emit currentChanged(dbId);
 }
 
-void FlowTabBar::setHoveredTab(int index)
+void FlowTabBar::setHoveredTab(int dbId)
 {
-    if (m_hoveredIndex == index) return;
+    if (m_hoveredTabId == dbId) return;
 
-    int oldHovered = m_hoveredIndex;
-    m_hoveredIndex = index;
+    int oldHovered = m_hoveredTabId;
+    m_hoveredTabId = dbId;
 
-    if (oldHovered >= 0 && oldHovered < m_tabs.size()) {
+    if (oldHovered >= 0 && m_tabs.contains(oldHovered)) {
         updateTabStyle(oldHovered);
     }
-    if (index >= 0 && index < m_tabs.size()) {
-        updateTabStyle(index);
+    if (dbId >= 0 && m_tabs.contains(dbId)) {
+        updateTabStyle(dbId);
     }
 }
 
@@ -337,100 +313,90 @@ void FlowTabBar::setDragging(bool dragging)
     }
 }
 
-int FlowTabBar::indexOfWidget(QWidget* widget) const
+int FlowTabBar::dbIdOfWidget(QWidget* widget) const
 {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].container == widget) {
-            return i;
+    for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+        if (it.value().container == widget) {
+            return it.key();
         }
     }
     return -1;
 }
 
-void FlowTabBar::moveTab(int from, int to)
+void FlowTabBar::moveTab(int dbId, int newPosition)
 {
-    if (from < 0 || from >= m_tabs.size()) return;
-    if (to < 0 || to > m_tabs.size()) return;
-    if (from == to || from == to - 1) return;
+    int oldPos = m_tabOrder.indexOf(dbId);
+    if (oldPos < 0 || newPosition < 0 || newPosition >= m_tabOrder.size()) return;
+    if (oldPos == newPosition) return;
 
-    // Adjust 'to' if moving forward
-    int actualTo = (from < to) ? to - 1 : to;
+    m_tabOrder.move(oldPos, newPosition);
 
-    // Move in our list
-    TabData tab = m_tabs.takeAt(from);
-    m_tabs.insert(actualTo, tab);
-
-    // Rebuild the layout
+    // Rebuild the layout to match new order
     while (m_layout->count() > 0) {
         m_layout->takeAt(0);
     }
-    for (const TabData& t : m_tabs) {
-        m_layout->addWidget(t.container);
-    }
-
-    // Update current index
-    if (m_currentIndex == from) {
-        m_currentIndex = actualTo;
-    } else if (from < actualTo && m_currentIndex > from && m_currentIndex <= actualTo) {
-        m_currentIndex--;
-    } else if (from > actualTo && m_currentIndex >= actualTo && m_currentIndex < from) {
-        m_currentIndex++;
+    for (int id : m_tabOrder) {
+        m_layout->addWidget(m_tabs[id].container);
     }
 
     // Update all tab styles
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        updateTabStyle(i);
+    for (int id : m_tabOrder) {
+        updateTabStyle(id);
     }
 
-    emit tabMoved(from, actualTo);
+    emit tabMoved(dbId, newPosition);
 }
 
-int FlowTabBar::dropIndexAtPosition(const QPoint& pos) const
+int FlowTabBar::dropPositionAtPoint(const QPoint& pos) const
 {
-    if (m_tabs.isEmpty()) return 0;
+    if (m_tabOrder.isEmpty()) return 0;
 
-    // Find tabs on the same row as the cursor (by y position)
-    int firstTabInRow = -1;
-    int lastTabInRow = -1;
+    // Find tabs on the same row as the cursor
+    int firstPosInRow = -1;
+    int lastPosInRow = -1;
 
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        QRect rect = m_tabs[i].container->geometry();
+    for (int i = 0; i < m_tabOrder.size(); ++i) {
+        int id = m_tabOrder[i];
+        QRect rect = m_tabs[id].container->geometry();
 
-        // Check if this tab is on the same row as cursor
         if (pos.y() >= rect.top() && pos.y() <= rect.bottom()) {
-            if (firstTabInRow < 0) {
-                firstTabInRow = i;
+            if (firstPosInRow < 0) {
+                firstPosInRow = i;
             }
-            lastTabInRow = i;
-        } else if (firstTabInRow >= 0) {
-            // We've moved past the row, stop
+            lastPosInRow = i;
+        } else if (firstPosInRow >= 0) {
             break;
         }
     }
 
-    if (firstTabInRow < 0) {
-        // Cursor not on any row, return end
-        return m_tabs.size();
+    if (firstPosInRow < 0) {
+        return m_tabOrder.size();
     }
 
-    // Find insertion point in this row based on x position
-    // Use center of each tab as the decision boundary
-    for (int i = firstTabInRow; i <= lastTabInRow; ++i) {
-        QRect rect = m_tabs[i].container->geometry();
+    // Find insertion point based on x position
+    for (int i = firstPosInRow; i <= lastPosInRow; ++i) {
+        int id = m_tabOrder[i];
+        QRect rect = m_tabs[id].container->geometry();
 
-        // If cursor x is before this tab's center, insert before this tab
         if (pos.x() < rect.center().x()) {
             return i;
         }
     }
 
-    // Cursor is past all tabs in row, insert after last tab in row
-    return lastTabInRow + 1;
+    return lastPosInRow + 1;
+}
+
+Channel FlowTabBar::channelForTab(int dbId) const
+{
+    if (!m_tabs.contains(dbId)) {
+        return Channel();
+    }
+    return m_tabs[dbId].channel;
 }
 
 void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-flowtab-index") ||
+    if (event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
         event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
         m_isDragging = true;
@@ -439,13 +405,13 @@ void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 
 void FlowTabBar::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-flowtab-index") ||
+    if (event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
         event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
-        int newDropIndex = dropIndexAtPosition(event->position().toPoint());
+        int newDropIndex = dropPositionAtPoint(event->position().toPoint());
         if (newDropIndex != m_dropIndicatorIndex) {
             m_dropIndicatorIndex = newDropIndex;
-            update(); // Trigger repaint to show drop indicator
+            update();
         }
     }
 }
@@ -460,27 +426,31 @@ void FlowTabBar::dragLeaveEvent(QDragLeaveEvent* event)
 
 void FlowTabBar::dropEvent(QDropEvent* event)
 {
-    int fromIndex = -1;
+    int fromDbId = -1;
 
-    // Get source index from either format
-    if (event->mimeData()->hasFormat("application/x-flowtab-index")) {
-        fromIndex = event->mimeData()->data("application/x-flowtab-index").toInt();
+    if (event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
+        fromDbId = event->mimeData()->data("application/x-flowtab-dbid").toInt();
     } else if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
         QDataStream stream(&data, QIODevice::ReadOnly);
-        stream >> fromIndex;
+        stream >> fromDbId;
     } else {
         return;
     }
 
-    int toIndex = dropIndexAtPosition(event->position().toPoint());
+    int toPosition = dropPositionAtPoint(event->position().toPoint());
 
     m_dropIndicatorIndex = -1;
     m_isDragging = false;
     update();
 
-    if (fromIndex >= 0 && fromIndex < m_tabs.size() && toIndex >= 0) {
-        moveTab(fromIndex, toIndex);
+    if (fromDbId >= 0 && m_tabs.contains(fromDbId) && toPosition >= 0) {
+        // Adjust toPosition if the source is before the target
+        int fromPos = m_tabOrder.indexOf(fromDbId);
+        int actualTo = (fromPos < toPosition) ? toPosition - 1 : toPosition;
+        if (actualTo < 0) actualTo = 0;
+        if (actualTo >= m_tabOrder.size()) actualTo = m_tabOrder.size() - 1;
+        moveTab(fromDbId, actualTo);
     }
 
     event->acceptProposedAction();
@@ -499,27 +469,25 @@ void FlowTabBar::paintEvent(QPaintEvent* event)
         int top = 0;
         int bottom = height();
 
-        if (m_dropIndicatorIndex < m_tabs.size()) {
-            // Insert before this tab
-            QWidget* container = m_tabs[m_dropIndicatorIndex].container;
+        if (m_dropIndicatorIndex < m_tabOrder.size()) {
+            int id = m_tabOrder[m_dropIndicatorIndex];
+            QWidget* container = m_tabs[id].container;
             QRect rect = container->geometry();
             x = rect.left() - 3;
             top = rect.top();
             bottom = rect.bottom();
-        } else if (!m_tabs.isEmpty()) {
-            // Insert after last tab
-            QWidget* lastContainer = m_tabs.last().container;
+        } else if (!m_tabOrder.isEmpty()) {
+            int lastId = m_tabOrder.last();
+            QWidget* lastContainer = m_tabs[lastId].container;
             QRect rect = lastContainer->geometry();
             x = rect.right() + 3;
             top = rect.top();
             bottom = rect.bottom();
         }
 
-        // Draw a vertical line as drop indicator
         painter.setPen(QPen(QColor("#9147ff"), 3));
         painter.drawLine(x, top + 2, x, bottom - 2);
 
-        // Draw small triangles at top and bottom
         painter.setBrush(QColor("#9147ff"));
         painter.setPen(Qt::NoPen);
 
@@ -533,23 +501,19 @@ void FlowTabBar::paintEvent(QPaintEvent* event)
     }
 }
 
-void FlowTabBar::updateTabStyle(int index)
+void FlowTabBar::updateTabStyle(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    TabData& tab = m_tabs[index];
-    bool isSelected = (index == m_currentIndex);
-    bool isHovered = (index == m_hoveredIndex);
+    TabData& tab = m_tabs[dbId];
+    bool isSelected = (dbId == m_currentTabId);
+    bool isHovered = (dbId == m_hoveredTabId);
 
-    tab.button->setText(getTabText(index));
-
-    // Update live indicator visibility
+    tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setVisible(tab.channel.isLive());
 
-    // Close button always present for sizing, but only visible (via color) when hovered or selected
     bool showCloseButton = isSelected || isHovered;
 
-    // Container style - active tab stands out more
     QString containerStyle;
     if (isSelected) {
         containerStyle =
@@ -578,7 +542,6 @@ void FlowTabBar::updateTabStyle(int index)
     }
     tab.container->setStyleSheet(containerStyle);
 
-    // Button style - compact padding
     QString buttonStyle;
     if (isSelected) {
         buttonStyle =
@@ -605,7 +568,6 @@ void FlowTabBar::updateTabStyle(int index)
     }
     tab.button->setStyleSheet(buttonStyle);
 
-    // Close button style - compact
     QString closeStyle;
     if (showCloseButton) {
         closeStyle =
@@ -624,7 +586,6 @@ void FlowTabBar::updateTabStyle(int index)
             "   color: #efeff1; "
             "}";
     } else {
-        // Hidden state - fully transparent but still takes up space
         closeStyle =
             "QPushButton { "
             "   background-color: transparent; "
@@ -637,14 +598,13 @@ void FlowTabBar::updateTabStyle(int index)
     tab.closeButton->setStyleSheet(closeStyle);
 }
 
-QString FlowTabBar::getTabText(int index) const
+QString FlowTabBar::getTabText(int dbId) const
 {
-    if (index < 0 || index >= m_tabs.size()) return QString();
+    if (!m_tabs.contains(dbId)) return QString();
 
-    const TabData& tab = m_tabs[index];
+    const TabData& tab = m_tabs[dbId];
     QString text = tab.customName.isEmpty() ? tab.channel.displayName() : tab.customName;
 
-    // Connection state indicator
     if (tab.connectionState == ConnectionState::Error) {
         text += " !";
     }
@@ -652,18 +612,18 @@ QString FlowTabBar::getTabText(int index) const
     return text;
 }
 
-void FlowTabBar::setTabName(int index, const QString& name)
+void FlowTabBar::setTabName(int dbId, const QString& name)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[index].customName = name;
-    m_tabs[index].autoName = false;
-    updateTabStyle(index);
+    m_tabs[dbId].customName = name;
+    m_tabs[dbId].autoName = false;
+    updateTabStyle(dbId);
 }
 
-void FlowTabBar::setAutoTabName(int index, const QStringList& channelNames, int maxLength)
+void FlowTabBar::setAutoTabName(int dbId, const QStringList& channelNames, int maxLength)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
     QString newName = channelNames.join(", ");
 
@@ -671,40 +631,32 @@ void FlowTabBar::setAutoTabName(int index, const QStringList& channelNames, int 
         newName = newName.left(maxLength - 3) + "...";
     }
 
-    m_tabs[index].customName = newName;
-    m_tabs[index].autoName = true;
-    updateTabStyle(index);
+    m_tabs[dbId].customName = newName;
+    m_tabs[dbId].autoName = true;
+    updateTabStyle(dbId);
 }
 
-void FlowTabBar::clearAutoName(int index)
+void FlowTabBar::clearAutoName(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) return;
+    if (!m_tabs.contains(dbId)) return;
 
-    if (m_tabs[index].autoName) {
-        m_tabs[index].customName.clear();
-        m_tabs[index].autoName = false;
-        updateTabStyle(index);
+    if (m_tabs[dbId].autoName) {
+        m_tabs[dbId].customName.clear();
+        m_tabs[dbId].autoName = false;
+        updateTabStyle(dbId);
     }
 }
 
-bool FlowTabBar::isAutoName(int index) const
+bool FlowTabBar::isAutoName(int dbId) const
 {
-    if (index < 0 || index >= m_tabs.size()) return false;
-    return m_tabs[index].autoName;
+    if (!m_tabs.contains(dbId)) return false;
+    return m_tabs[dbId].autoName;
 }
 
-QString FlowTabBar::tabName(int index) const
+QString FlowTabBar::tabName(int dbId) const
 {
-    if (index < 0 || index >= m_tabs.size()) return QString();
+    if (!m_tabs.contains(dbId)) return QString();
 
-    const TabData& tab = m_tabs[index];
+    const TabData& tab = m_tabs[dbId];
     return tab.customName.isEmpty() ? tab.channel.displayName() : tab.customName;
-}
-
-Channel FlowTabBar::channelAt(int index) const
-{
-    if (index < 0 || index >= m_tabs.size()) {
-        return Channel();
-    }
-    return m_tabs[index].channel;
 }

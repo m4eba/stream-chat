@@ -152,13 +152,14 @@ void ChatTabManager::loadOpenTabs()
             tab.accountColor = account.color;
         }
 
-        if (tab.isHidden) {
-            // Hidden tab: subscribe to keep connection alive, but don't show in UI
-            m_tabs.append(tab);
-            int tabIndex = m_tabs.size() - 1;
-            subscribeToAllLeaves(tabIndex);
+        // Insert into hash
+        m_tabs.insert(tab.dbId, tab);
 
-            // Load emotes and mark as hidden
+        // Subscribe to keep connection alive
+        subscribeTab(tab.dbId);
+
+        if (tab.isHidden) {
+            // Hidden tab: mark accounts hidden in ChannelStore
             for (const QUuid& leafId : leaves) {
                 const SplitNodeData* node = tab.splitTree.node(leafId);
                 if (node && node->isLeaf()) {
@@ -171,24 +172,11 @@ void ChatTabManager::loadOpenTabs()
                     ChannelStore::instance()->markAccountHidden(channelKey, key.accountId, true);
                 }
             }
-
-            // Move to hidden tabs list
-            HiddenTabEntry entry;
-            entry.tab = tab;
-            entry.subscriberId = tabIndex;
-            entry.subscriptionKeys = m_tabSubscriptions.value(tabIndex);
-            m_hiddenTabs.append(entry);
-
-            // Remove from visible m_tabs (subscription stays alive)
-            m_tabs.removeAt(tabIndex);
-            m_tabSubscriptions.remove(tabIndex);
+            // Hidden tabs are NOT added to m_tabOrder
         } else {
-            // Visible tab: normal load
-            m_tabs.append(tab);
-            int tabIndex = m_tabs.size() - 1;
-            subscribeToAllLeaves(tabIndex);
+            // Visible tab: add to display order and mark accounts open
+            m_tabOrder.append(tab.dbId);
 
-            // Load channel emotes and mark accounts open
             for (const QUuid& leafId : leaves) {
                 const SplitNodeData* node = tab.splitTree.node(leafId);
                 if (node && node->isLeaf()) {
@@ -202,13 +190,13 @@ void ChatTabManager::loadOpenTabs()
                 }
             }
 
-            emit tabOpened(tabIndex);
+            emit tabOpened(tab.dbId);
         }
     }
 
-    if (!m_tabs.isEmpty()) {
-        m_activeTabIndex = 0;
-        emit activeTabChanged(0);
+    if (!m_tabOrder.isEmpty()) {
+        m_activeTabId = m_tabOrder.first();
+        emit activeTabChanged(m_activeTabId);
     }
 }
 
@@ -255,15 +243,16 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
 
     // Save tab to database
     TabRecord tabRecord;
-    tabRecord.tabOrder = m_tabs.size();
+    tabRecord.tabOrder = m_tabOrder.size();
     tabRecord.splitTree = tab.splitTree.toJson();
     tab.dbId = m_tabDao->insertTab(tabRecord);
 
-    m_tabs.append(tab);
-    int index = m_tabs.size() - 1;
+    // Insert into hash and order
+    m_tabs.insert(tab.dbId, tab);
+    m_tabOrder.append(tab.dbId);
 
     // Subscribe to connection
-    subscribeToAllLeaves(index);
+    subscribeTab(tab.dbId);
 
     // Load channel emotes
     QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
@@ -277,28 +266,28 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     }
     ChannelStore::instance()->markAccountOpen(channelKey, accountId, true);
 
-    emit tabOpened(index);
-    setActiveTabIndex(index);
+    emit tabOpened(tab.dbId);
+    setActiveTab(tab.dbId);
 
-    return index;
+    return tab.dbId;
 }
 
-void ChatTabManager::closeTab(int index)
+void ChatTabManager::closeTab(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[index];
+    ChatTab& tab = m_tabs[dbId];
 
-    // Notify ChannelStore for each connection in this tab (handles split views)
+    // Notify ChannelStore for each connection in this tab
     QList<ConnectionKey> tabKeys = tab.connectionKeys();
     for (const ConnectionKey& connKey : tabKeys) {
         if (connKey.channelId.isEmpty()) continue;
-        // Check if any other visible tab (including their split panes) has this connection
+        // Check if any other visible tab has this connection
         bool otherVisibleTabExists = false;
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (i != index && m_tabs[i].hasConnection(connKey)) {
+        for (int otherId : m_tabOrder) {
+            if (otherId != dbId && m_tabs[otherId].hasConnection(connKey)) {
                 otherVisibleTabExists = true;
                 break;
             }
@@ -309,18 +298,17 @@ void ChatTabManager::closeTab(int index)
         }
     }
 
-    // Unsubscribe from all connections in this tab
-    unsubscribeFromAllLeaves(index);
+    // Unsubscribe from all connections
+    unsubscribeTab(dbId);
 
     // Delete tab from database
-    m_tabDao->deleteTab(tab.dbId);
+    m_tabDao->deleteTab(dbId);
 
-    // Check emote cleanup for all connections in this tab
-    QList<ConnectionKey> keys = tab.connectionKeys();
-    for (const ConnectionKey& key : keys) {
+    // Check emote cleanup for all connections
+    for (const ConnectionKey& key : tabKeys) {
         bool otherTabsUseChannel = false;
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (i != index && m_tabs[i].hasConnection(key)) {
+        for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+            if (it.key() != dbId && it.value().hasConnection(key)) {
                 otherTabsUseChannel = true;
                 break;
             }
@@ -332,50 +320,40 @@ void ChatTabManager::closeTab(int index)
         }
     }
 
-    m_tabs.removeAt(index);
-    m_tabSubscriptions.remove(index);
+    // Remove from order and hash
+    m_tabOrder.removeOne(dbId);
+    m_tabSubscriptions.remove(dbId);
+    m_tabs.remove(dbId);
 
-    emit tabClosed(index);
+    emit tabClosed(dbId);
 
-    // Re-index subscriptions for shifted tabs
-    QHash<int, QSet<ConnectionKey>> newSubscriptions;
-    for (auto it = m_tabSubscriptions.begin(); it != m_tabSubscriptions.end(); ++it) {
-        int oldIndex = it.key();
-        if (oldIndex > index) {
-            newSubscriptions[oldIndex - 1] = it.value();
-        } else {
-            newSubscriptions[oldIndex] = it.value();
+    // Update active tab
+    if (m_activeTabId == dbId) {
+        m_activeTabId = m_tabOrder.isEmpty() ? -1 : m_tabOrder.last();
+        if (m_activeTabId >= 0) {
+            emit activeTabChanged(m_activeTabId);
         }
-    }
-    m_tabSubscriptions = newSubscriptions;
-
-    // Update active index
-    if (m_activeTabIndex >= m_tabs.size()) {
-        m_activeTabIndex = m_tabs.size() - 1;
-    }
-    if (m_activeTabIndex >= 0) {
-        emit activeTabChanged(m_activeTabIndex);
     }
 
     saveTabOrder();
 }
 
-void ChatTabManager::hideTab(int index)
+void ChatTabManager::hideTab(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId) || !m_tabOrder.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[index];
+    ChatTab& tab = m_tabs[dbId];
 
-    // Notify ChannelStore for each connection in this tab (handles split views)
+    // Notify ChannelStore for each connection
     QList<ConnectionKey> tabKeys = tab.connectionKeys();
     for (const ConnectionKey& connKey : tabKeys) {
         if (connKey.channelId.isEmpty()) continue;
-        // Only transition open→hidden if no other visible tab has this connection
+        // Only transition open->hidden if no other visible tab has this connection
         bool otherVisibleTabExists = false;
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (i != index && m_tabs[i].hasConnection(connKey)) {
+        for (int otherId : m_tabOrder) {
+            if (otherId != dbId && m_tabs[otherId].hasConnection(connKey)) {
                 otherVisibleTabExists = true;
                 break;
             }
@@ -387,40 +365,21 @@ void ChatTabManager::hideTab(int index)
         }
     }
 
-    // Save hidden state to DB
-    m_tabDao->updateHidden(tab.dbId, true);
+    // Mark as hidden
+    tab.isHidden = true;
+    m_tabDao->updateHidden(dbId, true);
 
-    // Store in hidden tabs list (keeping subscriptions alive)
-    HiddenTabEntry entry;
-    entry.tab = tab;
-    entry.subscriberId = index;
-    entry.subscriptionKeys = m_tabSubscriptions.value(index);
-    m_hiddenTabs.append(entry);
+    // Remove from visible order (subscription stays alive)
+    m_tabOrder.removeOne(dbId);
 
-    // Remove from visible tabs (do NOT unsubscribe - keeps connection alive)
-    m_tabs.removeAt(index);
-    m_tabSubscriptions.remove(index);
+    emit tabHidden(dbId);
 
-    emit tabHidden(index);
-
-    // Re-index subscriptions for shifted tabs
-    QHash<int, QSet<ConnectionKey>> newSubscriptions;
-    for (auto it = m_tabSubscriptions.begin(); it != m_tabSubscriptions.end(); ++it) {
-        int oldIndex = it.key();
-        if (oldIndex > index) {
-            newSubscriptions[oldIndex - 1] = it.value();
-        } else {
-            newSubscriptions[oldIndex] = it.value();
+    // Update active tab
+    if (m_activeTabId == dbId) {
+        m_activeTabId = m_tabOrder.isEmpty() ? -1 : m_tabOrder.last();
+        if (m_activeTabId >= 0) {
+            emit activeTabChanged(m_activeTabId);
         }
-    }
-    m_tabSubscriptions = newSubscriptions;
-
-    // Update active index
-    if (m_activeTabIndex >= m_tabs.size()) {
-        m_activeTabIndex = m_tabs.size() - 1;
-    }
-    if (m_activeTabIndex >= 0) {
-        emit activeTabChanged(m_activeTabIndex);
     }
 
     saveTabOrder();
@@ -429,45 +388,36 @@ void ChatTabManager::hideTab(int index)
 int ChatTabManager::showHiddenTab(const ConnectionKey& key)
 {
     // Find a hidden tab matching this connection key
-    int hiddenIndex = -1;
-    for (int i = 0; i < m_hiddenTabs.size(); ++i) {
-        if (m_hiddenTabs[i].tab.hasConnection(key)) {
-            hiddenIndex = i;
+    int foundDbId = -1;
+    for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+        if (it.value().isHidden && it.value().hasConnection(key)) {
+            foundDbId = it.key();
             break;
         }
     }
 
-    if (hiddenIndex < 0) {
+    if (foundDbId < 0) {
         return -1;
     }
 
-    HiddenTabEntry entry = m_hiddenTabs.takeAt(hiddenIndex);
-
-    // Clean up orphan subscriber IDs from connection manager
-    for (const ConnectionKey& subKey : entry.subscriptionKeys) {
-        ChatConnectionManager::instance()->unsubscribe(entry.subscriberId, subKey);
-    }
+    ChatTab& tab = m_tabs[foundDbId];
 
     // Mark as visible
-    entry.tab.isHidden = false;
-    m_tabDao->updateHidden(entry.tab.dbId, false);
+    tab.isHidden = false;
+    m_tabDao->updateHidden(foundDbId, false);
 
-    // Add back to visible tabs
-    m_tabs.append(entry.tab);
-    int newIndex = m_tabs.size() - 1;
+    // Add back to visible order
+    m_tabOrder.append(foundDbId);
 
-    // Re-subscribe with new index
-    subscribeToAllLeaves(newIndex);
-
-    // Notify ChannelStore for each connection in this tab (handles split views)
-    QList<ConnectionKey> tabKeys = entry.tab.connectionKeys();
+    // Notify ChannelStore for each connection
+    QList<ConnectionKey> tabKeys = tab.connectionKeys();
     for (const ConnectionKey& connKey : tabKeys) {
         if (connKey.channelId.isEmpty()) continue;
         ChannelKey channelKey(connKey.platform, connKey.channelId);
         // Only remove hidden state if no other hidden tabs have this connection
         bool otherHiddenTabExists = false;
-        for (const HiddenTabEntry& other : m_hiddenTabs) {
-            if (other.tab.hasConnection(connKey)) {
+        for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+            if (it.key() != foundDbId && it.value().isHidden && it.value().hasConnection(connKey)) {
                 otherHiddenTabExists = true;
                 break;
             }
@@ -478,32 +428,85 @@ int ChatTabManager::showHiddenTab(const ConnectionKey& key)
         ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, true);
     }
 
-    // Emit tabOpened so MainWindow creates the UI
-    emit tabOpened(newIndex);
-    emit tabShown(newIndex);
+    emit tabOpened(foundDbId);
+    emit tabShown(foundDbId);
 
     // Activate the shown tab
-    m_activeTabIndex = newIndex;
-    emit activeTabChanged(newIndex);
+    m_activeTabId = foundDbId;
+    emit activeTabChanged(m_activeTabId);
 
     saveTabOrder();
-    return newIndex;
+    return foundDbId;
 }
 
-bool ChatTabManager::isTabHidden(int index) const
+void ChatTabManager::moveTab(int dbId, int newPosition)
 {
-    if (index < 0 || index >= m_tabs.size()) {
-        return false;
+    int oldPos = m_tabOrder.indexOf(dbId);
+    if (oldPos < 0 || newPosition < 0 || newPosition >= m_tabOrder.size()) {
+        return;
     }
-    return m_tabs[index].isHidden;
+    if (oldPos == newPosition) {
+        return;
+    }
+
+    m_tabOrder.move(oldPos, newPosition);
+
+    emit tabMoved(dbId);
+    saveTabOrder();
+}
+
+int ChatTabManager::tabIdAtPosition(int position) const
+{
+    if (position < 0 || position >= m_tabOrder.size()) {
+        return -1;
+    }
+    return m_tabOrder.at(position);
+}
+
+int ChatTabManager::tabPositionById(int dbId) const
+{
+    return m_tabOrder.indexOf(dbId);
+}
+
+ChatTab* ChatTabManager::tab(int dbId)
+{
+    if (!m_tabs.contains(dbId)) {
+        return nullptr;
+    }
+    return &m_tabs[dbId];
+}
+
+const ChatTab* ChatTabManager::tab(int dbId) const
+{
+    auto it = m_tabs.find(dbId);
+    if (it == m_tabs.end()) {
+        return nullptr;
+    }
+    return &it.value();
+}
+
+void ChatTabManager::setActiveTab(int dbId)
+{
+    if (dbId != -1 && !m_tabOrder.contains(dbId)) {
+        return;
+    }
+    if (m_activeTabId != dbId) {
+        m_activeTabId = dbId;
+        emit activeTabChanged(dbId);
+    }
+}
+
+ChatTab* ChatTabManager::activeTab()
+{
+    return tab(m_activeTabId);
 }
 
 QList<int> ChatTabManager::findVisibleTabsForConnection(const ConnectionKey& key) const
 {
     QList<int> result;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (!m_tabs[i].isHidden && m_tabs[i].hasConnection(key)) {
-            result.append(i);
+    for (int dbId : m_tabOrder) {
+        if (m_tabs[dbId].hasConnection(key)) {
+            result.append(dbId);
         }
     }
     return result;
@@ -511,75 +514,22 @@ QList<int> ChatTabManager::findVisibleTabsForConnection(const ConnectionKey& key
 
 int ChatTabManager::findHiddenTabForConnection(const ConnectionKey& key) const
 {
-    for (int i = 0; i < m_hiddenTabs.size(); ++i) {
-        if (m_hiddenTabs[i].tab.hasConnection(key)) {
-            return i;
+    for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+        if (it.value().isHidden && it.value().hasConnection(key)) {
+            return it.key();
         }
     }
     return -1;
 }
 
-void ChatTabManager::moveTab(int from, int to)
-{
-    if (from < 0 || from >= m_tabs.size() || to < 0 || to >= m_tabs.size()) {
-        return;
-    }
-
-    m_tabs.move(from, to);
-
-    // Update active index if needed
-    if (m_activeTabIndex == from) {
-        m_activeTabIndex = to;
-    } else if (from < m_activeTabIndex && to >= m_activeTabIndex) {
-        m_activeTabIndex--;
-    } else if (from > m_activeTabIndex && to <= m_activeTabIndex) {
-        m_activeTabIndex++;
-    }
-
-    emit tabMoved(from, to);
-    saveTabOrder();
-}
-
-ChatTab* ChatTabManager::tab(int index)
-{
-    if (index < 0 || index >= m_tabs.size()) {
-        return nullptr;
-    }
-    return &m_tabs[index];
-}
-
-const ChatTab* ChatTabManager::tab(int index) const
-{
-    if (index < 0 || index >= m_tabs.size()) {
-        return nullptr;
-    }
-    return &m_tabs[index];
-}
-
-void ChatTabManager::setActiveTabIndex(int index)
-{
-    if (index < -1 || index >= m_tabs.size()) {
-        return;
-    }
-    if (m_activeTabIndex != index) {
-        m_activeTabIndex = index;
-        emit activeTabChanged(index);
-    }
-}
-
-ChatTab* ChatTabManager::activeTab()
-{
-    return tab(m_activeTabIndex);
-}
-
-void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const QString& channelName,
+void ChatTabManager::addPaneToTab(int dbId, const ConnectionKey& key, const QString& channelName,
                                    const QUuid& targetNodeId, SplitDirection direction, bool insertFirst)
 {
-    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[tabIndex];
+    ChatTab& tab = m_tabs[dbId];
 
     // Create new leaf for the connection
     QUuid newLeafId = tab.splitTree.createLeaf(key);
@@ -593,7 +543,7 @@ void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const 
     tab.splitTree.replaceNode(targetNodeId, branchId);
 
     // Subscribe to new connection
-    subscribeToLeaf(tabIndex, key, channelName);
+    subscribeToLeaf(dbId, key, channelName);
 
     // Mark account as open in ChannelStore
     if (!key.channelId.isEmpty()) {
@@ -601,7 +551,7 @@ void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const 
         ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
     }
 
-    // Cache channel info (will be updated when connection provides info)
+    // Cache channel info
     if (!m_channelCache.contains(key)) {
         Channel channel(key.channelId, channelName, channelName, key.platform);
         m_channelCache[key] = channel;
@@ -614,16 +564,16 @@ void ChatTabManager::addPaneToTab(int tabIndex, const ConnectionKey& key, const 
     // Save updated split tree to database
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
 
-    emit tabSplitChanged(tabIndex);
+    emit tabSplitChanged(dbId);
 }
 
-void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName)
+void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName)
 {
-    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[tabIndex];
+    ChatTab& tab = m_tabs[dbId];
     SplitNodeData* node = tab.splitTree.node(nodeId);
     if (!node || !node->isLeaf()) {
         return;
@@ -631,24 +581,24 @@ void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const C
 
     // Unsubscribe from old connection
     ConnectionKey oldKey = node->connectionKey;
-    unsubscribeFromLeaf(tabIndex, oldKey);
+    unsubscribeFromLeaf(dbId, oldKey);
 
-    // Update ChannelStore for old connection (check if any other pane still has it)
+    // Update ChannelStore for old connection
     if (!oldKey.channelId.isEmpty()) {
         bool otherVisibleExists = false;
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (i == tabIndex) {
-                // Check other leaves in same tab (this node already updated below)
-                QList<QUuid> leaves = m_tabs[i].splitTree.allLeaves();
+        for (int otherId : m_tabOrder) {
+            if (otherId == dbId) {
+                // Check other leaves in same tab
+                QList<QUuid> leaves = m_tabs[otherId].splitTree.allLeaves();
                 for (const QUuid& leafId : leaves) {
                     if (leafId == nodeId) continue;
-                    const SplitNodeData* leaf = m_tabs[i].splitTree.node(leafId);
+                    const SplitNodeData* leaf = m_tabs[otherId].splitTree.node(leafId);
                     if (leaf && leaf->connectionKey == oldKey) {
                         otherVisibleExists = true;
                         break;
                     }
                 }
-            } else if (m_tabs[i].hasConnection(oldKey)) {
+            } else if (m_tabs[otherId].hasConnection(oldKey)) {
                 otherVisibleExists = true;
             }
             if (otherVisibleExists) break;
@@ -663,9 +613,9 @@ void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const C
     node->connectionKey = newKey;
 
     // Subscribe to new connection
-    subscribeToLeaf(tabIndex, newKey, channelName);
+    subscribeToLeaf(dbId, newKey, channelName);
 
-    // Mark new account as open in ChannelStore
+    // Mark new account as open
     if (!newKey.channelId.isEmpty()) {
         ChannelKey channelKey(newKey.platform, newKey.channelId);
         ChannelStore::instance()->markAccountOpen(channelKey, newKey.accountId, true);
@@ -681,19 +631,19 @@ void ChatTabManager::replacePaneInTab(int tabIndex, const QUuid& nodeId, const C
     QString emoteChannelId = (newKey.platform == PlatformType::Kick) ? channelName : newKey.channelId;
     EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
 
-    // Save updated split tree to database
+    // Save updated split tree
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
 
-    emit tabSplitChanged(tabIndex);
+    emit tabSplitChanged(dbId);
 }
 
-void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
+void ChatTabManager::removePaneFromTab(int dbId, const QUuid& nodeId)
 {
-    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[tabIndex];
+    ChatTab& tab = m_tabs[dbId];
     SplitNodeData* node = tab.splitTree.node(nodeId);
     if (!node || !node->isLeaf()) {
         return;
@@ -702,24 +652,23 @@ void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
     ConnectionKey removedKey = node->connectionKey;
 
     // Unsubscribe from this connection
-    unsubscribeFromLeaf(tabIndex, removedKey);
+    unsubscribeFromLeaf(dbId, removedKey);
 
-    // Update ChannelStore if no other visible tab/pane has this connection
+    // Update ChannelStore
     if (!removedKey.channelId.isEmpty()) {
         bool otherVisibleExists = false;
-        for (int i = 0; i < m_tabs.size(); ++i) {
-            if (i == tabIndex) {
-                // Same tab: check if another leaf (not the removed one) has this connection
-                QList<QUuid> leaves = m_tabs[i].splitTree.allLeaves();
+        for (int otherId : m_tabOrder) {
+            if (otherId == dbId) {
+                QList<QUuid> leaves = m_tabs[otherId].splitTree.allLeaves();
                 for (const QUuid& leafId : leaves) {
-                    if (leafId == nodeId) continue;  // Skip the one being removed
-                    const SplitNodeData* leaf = m_tabs[i].splitTree.node(leafId);
+                    if (leafId == nodeId) continue;
+                    const SplitNodeData* leaf = m_tabs[otherId].splitTree.node(leafId);
                     if (leaf && leaf->connectionKey == removedKey) {
                         otherVisibleExists = true;
                         break;
                     }
                 }
-            } else if (m_tabs[i].hasConnection(removedKey)) {
+            } else if (m_tabs[otherId].hasConnection(removedKey)) {
                 otherVisibleExists = true;
             }
             if (otherVisibleExists) break;
@@ -735,7 +684,7 @@ void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
 
     if (parentId.isNull()) {
         // This is the root - closing last pane closes tab
-        closeTab(tabIndex);
+        closeTab(dbId);
         return;
     }
 
@@ -746,7 +695,6 @@ void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
     // Replace parent with sibling in grandparent
     QUuid grandparentId = tab.splitTree.findParent(parentId);
     if (grandparentId.isNull()) {
-        // Parent is root, sibling becomes new root
         tab.splitTree.setRootId(siblingId);
     } else {
         SplitNodeData* grandparent = tab.splitTree.node(grandparentId);
@@ -761,30 +709,25 @@ void ChatTabManager::removePaneFromTab(int tabIndex, const QUuid& nodeId)
     tab.splitTree.removeNode(nodeId);
     tab.splitTree.removeNode(parentId);
 
-    // Save updated split tree to database
+    // Save updated split tree
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
 
-    emit tabSplitChanged(tabIndex);
+    emit tabSplitChanged(dbId);
 }
 
-void ChatTabManager::setSplitTree(int tabIndex, const SplitTree& tree)
+void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
 {
-    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& tab = m_tabs[tabIndex];
+    ChatTab& tab = m_tabs[dbId];
     tab.splitTree = tree;
 
-    // Debug: print the JSON being saved
-    QJsonObject json = tab.splitTree.toJson();
-    qDebug() << "[ChatTabManager] setSplitTree: saving tree for tab" << tabIndex
-             << "dbId=" << tab.dbId;
-
     // Save to database
-    m_tabDao->updateSplitTree(tab.dbId, json);
+    m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
 
-    emit tabSplitChanged(tabIndex);
+    emit tabSplitChanged(dbId);
 }
 
 Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
@@ -792,13 +735,13 @@ Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
     return m_channelCache.value(key, Channel());
 }
 
-void ChatTabManager::setChannelFavorite(int index, bool favorite)
+void ChatTabManager::setChannelFavorite(int dbId, bool favorite)
 {
-    if (index < 0 || index >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& t = m_tabs[index];
+    ChatTab& t = m_tabs[dbId];
     ConnectionKey primaryKey = t.primaryConnectionKey();
     if (m_channelCache.contains(primaryKey)) {
         m_channelCache[primaryKey].setFavorite(favorite);
@@ -810,17 +753,17 @@ void ChatTabManager::setChannelFavorite(int index, bool favorite)
         m_channelDao->setChannelFavorite(record.id, favorite);
     }
 
-    emit tabUpdated(index);
+    emit tabUpdated(dbId);
 }
 
-void ChatTabManager::refreshChannelInfo(int index)
+void ChatTabManager::refreshChannelInfo(int dbId)
 {
-    Q_UNUSED(index)
+    Q_UNUSED(dbId)
 }
 
-void ChatTabManager::sendMessage(int tabIndex, const ConnectionKey& key, const QString& message)
+void ChatTabManager::sendMessage(int dbId, const ConnectionKey& key, const QString& message)
 {
-    ChatTab* t = tab(tabIndex);
+    ChatTab* t = tab(dbId);
     if (!t || !t->hasConnection(key)) return;
 
     ChatConnectionManager::instance()->sendMessage(key, message);
@@ -846,17 +789,17 @@ void ChatTabManager::sendMessage(int tabIndex, const ConnectionKey& key, const Q
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
             // Emit to all tabs using this connection
-            QList<int> tabIndices = findTabsByConnectionKey(key);
-            for (int idx : tabIndices) {
-                emit messageReceived(idx, key, chatMsg);
+            QList<int> tabIds = findTabsByConnectionKey(key);
+            for (int id : tabIds) {
+                emit messageReceived(id, key, chatMsg);
             }
         }
     }
 }
 
-void ChatTabManager::sendReply(int tabIndex, const ConnectionKey& key, const QString& message, const QString& replyToId)
+void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
-    ChatTab* t = tab(tabIndex);
+    ChatTab* t = tab(dbId);
     if (!t || !t->hasConnection(key)) return;
 
     ChatConnectionManager::instance()->sendReply(key, message, replyToId);
@@ -882,9 +825,9 @@ void ChatTabManager::sendReply(int tabIndex, const ConnectionKey& key, const QSt
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
-            QList<int> tabIndices = findTabsByConnectionKey(key);
-            for (int idx : tabIndices) {
-                emit messageReceived(idx, key, chatMsg);
+            QList<int> tabIds = findTabsByConnectionKey(key);
+            for (int id : tabIds) {
+                emit messageReceived(id, key, chatMsg);
             }
         }
     }
@@ -893,8 +836,8 @@ void ChatTabManager::sendReply(int tabIndex, const ConnectionKey& key, const QSt
 void ChatTabManager::saveTabOrder()
 {
     QList<QPair<int, int>> idOrderPairs;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        idOrderPairs.append(qMakePair(m_tabs[i].dbId, i));
+    for (int i = 0; i < m_tabOrder.size(); ++i) {
+        idOrderPairs.append(qMakePair(m_tabOrder[i], i));
     }
     m_tabDao->updateTabOrders(idOrderPairs);
 }
@@ -902,9 +845,9 @@ void ChatTabManager::saveTabOrder()
 QList<int> ChatTabManager::getTabsUsingAccount(int accountId) const
 {
     QList<int> result;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].accountId == accountId) {
-            result.append(i);
+    for (int dbId : m_tabOrder) {
+        if (m_tabs[dbId].accountId == accountId) {
+            result.append(dbId);
         }
     }
     return result;
@@ -912,24 +855,26 @@ QList<int> ChatTabManager::getTabsUsingAccount(int accountId) const
 
 void ChatTabManager::updateAccountColor(int accountId, const QColor& color)
 {
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].accountId == accountId) {
-            m_tabs[i].accountColor = color;
-            emit tabUpdated(i);
+    for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
+        if (it.value().accountId == accountId) {
+            it.value().accountColor = color;
+            if (m_tabOrder.contains(it.key())) {
+                emit tabUpdated(it.key());
+            }
         }
     }
 }
 
-void ChatTabManager::setTabToAnonymous(int index)
+void ChatTabManager::setTabToAnonymous(int dbId)
 {
-    if (index < 0 || index >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    ChatTab& t = m_tabs[index];
+    ChatTab& t = m_tabs[dbId];
 
     // Unsubscribe from all current connections
-    unsubscribeFromAllLeaves(index);
+    unsubscribeTab(dbId);
 
     // Update account ID
     t.accountId = 0;
@@ -948,29 +893,29 @@ void ChatTabManager::setTabToAnonymous(int index)
     m_tabDao->updateSplitTree(t.dbId, t.splitTree.toJson());
 
     // Re-subscribe with anonymous connections
-    subscribeToAllLeaves(index);
+    subscribeTab(dbId);
 
-    emit tabUpdated(index);
+    emit tabUpdated(dbId);
 }
 
 QList<int> ChatTabManager::findTabsByConnectionKey(const ConnectionKey& key) const
 {
     QList<int> result;
-    for (int i = 0; i < m_tabs.size(); ++i) {
-        if (m_tabs[i].hasConnection(key)) {
-            result.append(i);
+    for (int dbId : m_tabOrder) {
+        if (m_tabs[dbId].hasConnection(key)) {
+            result.append(dbId);
         }
     }
     return result;
 }
 
-void ChatTabManager::subscribeToAllLeaves(int tabIndex)
+void ChatTabManager::subscribeTab(int dbId)
 {
-    if (tabIndex < 0 || tabIndex >= m_tabs.size()) {
+    if (!m_tabs.contains(dbId)) {
         return;
     }
 
-    const ChatTab& tab = m_tabs[tabIndex];
+    const ChatTab& tab = m_tabs[dbId];
     QList<QUuid> leaves = tab.splitTree.allLeaves();
 
     for (const QUuid& leafId : leaves) {
@@ -978,35 +923,35 @@ void ChatTabManager::subscribeToAllLeaves(int tabIndex)
         if (node && node->isLeaf()) {
             QString channelName = m_channelCache.contains(node->connectionKey) ?
                 m_channelCache[node->connectionKey].name() : node->connectionKey.channelId;
-            subscribeToLeaf(tabIndex, node->connectionKey, channelName);
+            subscribeToLeaf(dbId, node->connectionKey, channelName);
         }
     }
 }
 
-void ChatTabManager::unsubscribeFromAllLeaves(int tabIndex)
+void ChatTabManager::unsubscribeTab(int dbId)
 {
-    if (!m_tabSubscriptions.contains(tabIndex)) {
+    if (!m_tabSubscriptions.contains(dbId)) {
         return;
     }
 
-    QSet<ConnectionKey> keys = m_tabSubscriptions[tabIndex];
+    QSet<ConnectionKey> keys = m_tabSubscriptions[dbId];
     for (const ConnectionKey& key : keys) {
-        ChatConnectionManager::instance()->unsubscribe(tabIndex, key);
+        ChatConnectionManager::instance()->unsubscribe(dbId, key);
     }
-    m_tabSubscriptions[tabIndex].clear();
+    m_tabSubscriptions[dbId].clear();
 }
 
-void ChatTabManager::subscribeToLeaf(int tabIndex, const ConnectionKey& key, const QString& channelName)
+void ChatTabManager::subscribeToLeaf(int dbId, const ConnectionKey& key, const QString& channelName)
 {
-    ChatConnectionManager::instance()->subscribe(tabIndex, key, channelName);
-    m_tabSubscriptions[tabIndex].insert(key);
+    ChatConnectionManager::instance()->subscribe(dbId, key, channelName);
+    m_tabSubscriptions[dbId].insert(key);
 }
 
-void ChatTabManager::unsubscribeFromLeaf(int tabIndex, const ConnectionKey& key)
+void ChatTabManager::unsubscribeFromLeaf(int dbId, const ConnectionKey& key)
 {
-    ChatConnectionManager::instance()->unsubscribe(tabIndex, key);
-    if (m_tabSubscriptions.contains(tabIndex)) {
-        m_tabSubscriptions[tabIndex].remove(key);
+    ChatConnectionManager::instance()->unsubscribe(dbId, key);
+    if (m_tabSubscriptions.contains(dbId)) {
+        m_tabSubscriptions[dbId].remove(key);
     }
 }
 
@@ -1017,26 +962,26 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
     parseMessageEmotes(parsedMessage, key.channelId);
     ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
-    // Emit to all tabs using this connection
-    QList<int> tabIndices = findTabsByConnectionKey(key);
-    for (int index : tabIndices) {
-        emit messageReceived(index, key, parsedMessage);
+    // Emit to all visible tabs using this connection
+    QList<int> tabIds = findTabsByConnectionKey(key);
+    for (int id : tabIds) {
+        emit messageReceived(id, key, parsedMessage);
     }
 }
 
 void ChatTabManager::onEventReceived(const ConnectionKey& key, ChatEventPtr event)
 {
-    QList<int> tabIndices = findTabsByConnectionKey(key);
-    for (int index : tabIndices) {
-        emit eventReceived(index, key, event);
+    QList<int> tabIds = findTabsByConnectionKey(key);
+    for (int id : tabIds) {
+        emit eventReceived(id, key, event);
     }
 }
 
 void ChatTabManager::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
-    QList<int> tabIndices = findTabsByConnectionKey(key);
-    for (int index : tabIndices) {
-        emit connectionStateChanged(index, key, state);
+    QList<int> tabIds = findTabsByConnectionKey(key);
+    for (int id : tabIds) {
+        emit connectionStateChanged(id, key, state);
     }
 }
 
@@ -1068,9 +1013,9 @@ void ChatTabManager::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& 
         m_channelDao->updateLiveStatus(record.id, isLive, viewerCount, record.gameName, record.streamTitle);
     }
 
-    QList<int> tabIndices = findTabsByConnectionKey(key);
-    for (int index : tabIndices) {
-        emit channelInfoUpdated(index, key, profileImageUrl, isLive, viewerCount);
+    QList<int> tabIds = findTabsByConnectionKey(key);
+    for (int id : tabIds) {
+        emit channelInfoUpdated(id, key, profileImageUrl, isLive, viewerCount);
     }
 }
 
@@ -1089,18 +1034,15 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     ChannelStore::instance()->updateChannelId(oldChannelKey, newChannelId);
 
     // Update tabs that were using the old key
-    QList<int> tabIndices = findTabsByConnectionKey(oldKey);
-    for (int index : tabIndices) {
-        // Update split tree with new channel ID
-        ChatTab& tab = m_tabs[index];
+    QList<int> tabIds = findTabsByConnectionKey(oldKey);
+    for (int id : tabIds) {
+        ChatTab& tab = m_tabs[id];
         for (const QUuid& leafId : tab.splitTree.allLeaves()) {
             SplitNodeData* leaf = tab.splitTree.node(leafId);
             if (leaf && leaf->connectionKey == oldKey) {
                 leaf->connectionKey.channelId = newChannelId;
             }
         }
-
-        // Save updated split tree to database
         m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
     }
 
@@ -1116,7 +1058,7 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     // Now load channel emotes with the correct numeric ID
     EmoteCache::instance()->loadChannelEmotes(newChannelId);
 
-    emit tabUpdated(tabIndices.isEmpty() ? -1 : tabIndices.first());
+    emit tabUpdated(tabIds.isEmpty() ? -1 : tabIds.first());
 }
 
 void ChatTabManager::onGlobalEmotesLoaded()
@@ -1132,9 +1074,9 @@ void ChatTabManager::onGlobalEmotesLoaded()
             }
         }
 
-        QList<int> tabIndices = findTabsByConnectionKey(key);
-        for (int index : tabIndices) {
-            emit messagesUpdated(index, key);
+        QList<int> tabIds = findTabsByConnectionKey(key);
+        for (int id : tabIds) {
+            emit messagesUpdated(id, key);
         }
     }
 }
@@ -1153,9 +1095,9 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
                 }
             }
 
-            QList<int> tabIndices = findTabsByConnectionKey(key);
-            for (int index : tabIndices) {
-                emit messagesUpdated(index, key);
+            QList<int> tabIds = findTabsByConnectionKey(key);
+            for (int id : tabIds) {
+                emit messagesUpdated(id, key);
             }
         }
     }

@@ -3,6 +3,7 @@
 
 #include <QWidget>
 #include <QList>
+#include <QHash>
 #include <QColor>
 #include <QPushButton>
 #include <QLabel>
@@ -18,36 +19,36 @@ class FlowTabBar : public QWidget {
 public:
     explicit FlowTabBar(QWidget* parent = nullptr);
 
-    int addTab(const Channel& channel, const QColor& accountColor = QColor());
-    void removeTab(int index);
-    void updateTab(int index, const Channel& channel);
-    void updateConnectionState(int index, ConnectionState state);
-    void setTabFavorite(int index, bool favorite);
-    void setTabAccountColor(int index, const QColor& color);
-    void setTabName(int index, const QString& name);
-    void setAutoTabName(int index, const QStringList& channelNames, int maxLength = 25);
-    void clearAutoName(int index);
-    bool isAutoName(int index) const;
-    QString tabName(int index) const;
+    void addTab(int dbId, const Channel& channel, const QColor& accountColor = QColor());
+    void removeTab(int dbId);
+    void updateTab(int dbId, const Channel& channel);
+    void updateConnectionState(int dbId, ConnectionState state);
+    void setTabFavorite(int dbId, bool favorite);
+    void setTabAccountColor(int dbId, const QColor& color);
+    void setTabName(int dbId, const QString& name);
+    void setAutoTabName(int dbId, const QStringList& channelNames, int maxLength = 25);
+    void clearAutoName(int dbId);
+    bool isAutoName(int dbId) const;
+    QString tabName(int dbId) const;
 
-    int currentIndex() const { return m_currentIndex; }
-    void setCurrentIndex(int index);
-    int count() const { return m_tabs.size(); }
+    int currentTabId() const { return m_currentTabId; }
+    void setCurrentTab(int dbId);
+    int count() const { return m_tabOrder.size(); }
 
-    int indexOfWidget(QWidget* widget) const;
-    void moveTab(int from, int to);
-    void setHoveredTab(int index);
+    int dbIdOfWidget(QWidget* widget) const;
+    void moveTab(int dbId, int newPosition);
+    void setHoveredTab(int dbId);
     void setDragging(bool dragging);
-    Channel channelAt(int index) const;
+    Channel channelForTab(int dbId) const;
 
 signals:
-    void currentChanged(int index);
-    void tabCloseRequested(int index);
-    void tabHideRequested(int index);
-    void tabRenameRequested(int index);
-    void favoriteToggled(int index, bool favorite);
-    void tabMoved(int from, int to);
-    void openInPlayerRequested(int index);
+    void currentChanged(int dbId);
+    void tabCloseRequested(int dbId);
+    void tabHideRequested(int dbId);
+    void tabRenameRequested(int dbId);
+    void favoriteToggled(int dbId, bool favorite);
+    void tabMoved(int dbId, int newPosition);
+    void openInPlayerRequested(int dbId);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -57,9 +58,9 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    void updateTabStyle(int index);
-    QString getTabText(int index) const;
-    int dropIndexAtPosition(const QPoint& pos) const;
+    void updateTabStyle(int dbId);
+    QString getTabText(int dbId) const;
+    int dropPositionAtPoint(const QPoint& pos) const;
 
     struct TabData {
         DraggableTabWidget* container;
@@ -77,9 +78,10 @@ private:
     };
 
     FlowLayout* m_layout;
-    QList<TabData> m_tabs;
-    int m_currentIndex = -1;
-    int m_hoveredIndex = -1;
+    QHash<int, TabData> m_tabs;   // keyed by dbId
+    QList<int> m_tabOrder;        // display order (dbIds)
+    int m_currentTabId = -1;
+    int m_hoveredTabId = -1;
     int m_dropIndicatorIndex = -1;
     bool m_isDragging = false;
 };
@@ -89,7 +91,8 @@ class DraggableTabWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit DraggableTabWidget(FlowTabBar* tabBar, QWidget* parent = nullptr);
+    explicit DraggableTabWidget(FlowTabBar* tabBar, int dbId, QWidget* parent = nullptr);
+    int dbId() const { return m_dbId; }
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -100,6 +103,7 @@ protected:
 
 private:
     FlowTabBar* m_tabBar;
+    int m_dbId;
     QPoint m_dragStartPos;
     bool m_dragging = false;
 };

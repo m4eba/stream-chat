@@ -40,16 +40,16 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Load existing tabs
     ChatTabManager* manager = ChatTabManager::instance();
-    for (int i = 0; i < manager->tabCount(); ++i) {
-        onTabOpened(i);
+    for (int dbId : manager->tabOrder()) {
+        onTabOpened(dbId);
     }
 
     // Set active tab - need to update both tab bar and split container
-    int activeIndex = manager->activeTabIndex();
-    if (activeIndex >= 0 && m_chatWidgets.contains(activeIndex)) {
-        m_tabBar->setCurrentIndex(activeIndex);
-        m_splitContainer->setCurrentTab(activeIndex);
-        m_sidebar->setActiveChannel(activeIndex);
+    int activeId = manager->activeTabId();
+    if (activeId >= 0 && m_chatWidgets.contains(activeId)) {
+        m_tabBar->setCurrentTab(activeId);
+        m_splitContainer->setCurrentTab(activeId);
+        m_sidebar->setActiveChannel(activeId);
     } else {
         m_splitContainer->setCurrentTab(-1); // Show empty state
     }
@@ -141,15 +141,15 @@ void MainWindow::setupConnections()
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     // Note: channelMoved signal is NOT connected to tab bar - sidebar ordering is independent
     // The sidebar uses ChannelStore for its own ordering, tabs use ChatTabManager
-    connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int tabIndex, bool isLive, int viewerCount) {
+    connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {
         // Update tab bar when sidebar fetches stream status
         ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(tabIndex);
+        const ChatTab* tab = manager->tab(dbId);
         if (tab) {
             Channel updatedChannel = manager->getChannelForConnection(tab->primaryConnectionKey());
             updatedChannel.setLive(isLive);
             updatedChannel.setViewerCount(viewerCount);
-            m_tabBar->updateTab(tabIndex, updatedChannel);
+            m_tabBar->updateTab(dbId, updatedChannel);
         }
     });
 #ifdef HAVE_MULTIMEDIA
@@ -158,8 +158,8 @@ void MainWindow::setupConnections()
         // Find channel info from ChannelStore or ChatTabManager
         ChatTabManager* manager = ChatTabManager::instance();
         // Find any tab with this channel key
-        for (int i = 0; i < manager->tabCount(); ++i) {
-            const ChatTab* tab = manager->tab(i);
+        for (int dbId : manager->tabOrder()) {
+            const ChatTab* tab = manager->tab(dbId);
             if (tab) {
                 Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
                 if (channel.platform() == key.platform && channel.id() == key.channelId) {
@@ -179,19 +179,19 @@ void MainWindow::setupConnections()
         qCDebug(lcUI) << "[Sidebar] Remove channel requested:" << key.channelId;
         ChatTabManager* manager = ChatTabManager::instance();
 
-        // Close all visible tabs for this channel
-        for (int i = manager->tabCount() - 1; i >= 0; --i) {
-            const ChatTab* tab = manager->tab(i);
+        // Close all visible tabs for this channel (iterate copy since closing modifies order)
+        QList<int> order = manager->tabOrder();
+        for (int dbId : order) {
+            const ChatTab* tab = manager->tab(dbId);
             if (tab) {
                 ConnectionKey connKey = tab->primaryConnectionKey();
                 if (connKey.platform == key.platform && connKey.channelId == key.channelId) {
-                    manager->closeTab(i);
+                    manager->closeTab(dbId);
                 }
             }
         }
 
         // Also close any hidden tabs for this channel
-        // Try all account IDs that might have hidden tabs
         const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
         if (sidebarChannel) {
             for (int accountId : sidebarChannel->hiddenAccountIds) {
@@ -199,12 +199,12 @@ void MainWindow::setupConnections()
                 connKey.platform = key.platform;
                 connKey.channelId = key.channelId;
                 connKey.accountId = accountId;
-                int hiddenIdx = manager->findHiddenTabForConnection(connKey);
-                if (hiddenIdx >= 0) {
-                    // Show it first (adds back to m_tabs), then close it
-                    int visibleIdx = manager->showHiddenTab(connKey);
-                    if (visibleIdx >= 0) {
-                        manager->closeTab(visibleIdx);
+                int hiddenDbId = manager->findHiddenTabForConnection(connKey);
+                if (hiddenDbId >= 0) {
+                    // Show it first (adds back to m_tabOrder), then close it
+                    int restoredDbId = manager->showHiddenTab(connKey);
+                    if (restoredDbId >= 0) {
+                        manager->closeTab(restoredDbId);
                     }
                 }
             }
@@ -229,22 +229,23 @@ void MainWindow::setupConnections()
         QList<int> visibleTabs = manager->findVisibleTabsForConnection(connKey);
         if (!visibleTabs.isEmpty()) {
             // Find current active tab in the list, activate the next one
-            int currentActive = manager->activeTabIndex();
+            int currentActive = manager->activeTabId();
             int currentPos = visibleTabs.indexOf(currentActive);
             int nextPos = (currentPos + 1) % visibleTabs.size();
-            manager->setActiveTabIndex(visibleTabs[nextPos]);
-            m_tabBar->setCurrentIndex(visibleTabs[nextPos]);
-            m_splitContainer->setCurrentTab(visibleTabs[nextPos]);
-            m_sidebar->setActiveChannel(visibleTabs[nextPos]);
+            int nextDbId = visibleTabs[nextPos];
+            manager->setActiveTab(nextDbId);
+            m_tabBar->setCurrentTab(nextDbId);
+            m_splitContainer->setCurrentTab(nextDbId);
+            m_sidebar->setActiveChannel(nextDbId);
             return;
         }
 
         // Scenario 2: Hidden tab exists → restore it
-        int hiddenIdx = manager->findHiddenTabForConnection(connKey);
-        if (hiddenIdx >= 0) {
-            int newIndex = manager->showHiddenTab(connKey);
-            if (newIndex >= 0) {
-                manager->setActiveTabIndex(newIndex);
+        int hiddenDbId = manager->findHiddenTabForConnection(connKey);
+        if (hiddenDbId >= 0) {
+            int restoredDbId = manager->showHiddenTab(connKey);
+            if (restoredDbId >= 0) {
+                manager->setActiveTab(restoredDbId);
                 return;
             }
         }
@@ -265,13 +266,13 @@ void MainWindow::setupConnections()
     connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
     connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
-    connect(m_tabBar, &FlowTabBar::tabRenameRequested, this, [this](int tabIndex) {
-        QString currentName = m_tabBar->tabName(tabIndex);
+    connect(m_tabBar, &FlowTabBar::tabRenameRequested, this, [this](int dbId) {
+        QString currentName = m_tabBar->tabName(dbId);
         bool ok;
         QString newName = QInputDialog::getText(this, "Rename Tab",
             "Enter new tab name:", QLineEdit::Normal, currentName, &ok);
         if (ok && !newName.isEmpty()) {
-            m_tabBar->setTabName(tabIndex, newName);
+            m_tabBar->setTabName(dbId, newName);
         }
     });
 
@@ -285,38 +286,38 @@ void MainWindow::setupConnections()
         qCDebug(lcUI) << "[Split] Split mode changed:" << splitMode;
         if (!splitMode) {
             // Exiting split mode - clear auto-generated tab name
-            int tabIndex = m_splitContainer->currentTabIndex();
-            if (tabIndex >= 0) {
-                m_tabBar->clearAutoName(tabIndex);
+            int dbId = m_splitContainer->currentTabId();
+            if (dbId >= 0) {
+                m_tabBar->clearAutoName(dbId);
             }
         }
         saveSplitLayout();
     });
     connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, [this]() {
         // Sync split tree from SplitContainer to ChatTabManager
-        int tabIndex = m_splitContainer->currentTabIndex();
-        if (tabIndex >= 0) {
-            ChatTabManager::instance()->setSplitTree(tabIndex, m_splitContainer->splitTree());
+        int dbId = m_splitContainer->currentTabId();
+        if (dbId >= 0) {
+            ChatTabManager::instance()->setSplitTree(dbId, m_splitContainer->splitTree());
         }
         saveSplitLayout();
     });
     connect(m_splitContainer, &SplitContainer::splitStructureChanged, this, [this]() {
         // Update auto-generated tab name when panes are added/removed
-        int tabIndex = m_splitContainer->currentTabIndex();
-        if (tabIndex >= 0) {
+        int dbId = m_splitContainer->currentTabId();
+        if (dbId >= 0) {
             QStringList names = m_splitContainer->paneChannelNames();
             if (names.size() > 1) {
-                m_tabBar->setAutoTabName(tabIndex, names, 25);
+                m_tabBar->setAutoTabName(dbId, names, 25);
             } else {
-                m_tabBar->clearAutoName(tabIndex);
+                m_tabBar->clearAutoName(dbId);
             }
         }
     });
 #ifdef HAVE_MULTIMEDIA
-    connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int tabIndex) {
-        qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << tabIndex;
+    connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int dbId) {
+        qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << dbId;
         ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(tabIndex);
+        const ChatTab* tab = manager->tab(dbId);
         if (!tab) {
             qCDebug(lcUI) << "[Player] Tab not found!";
             return;
@@ -335,11 +336,11 @@ void MainWindow::setupConnections()
     // Keyboard shortcut Ctrl+P to open current tab in video player
     QShortcut* playerShortcut = new QShortcut(QKeySequence("Ctrl+P"), this);
     connect(playerShortcut, &QShortcut::activated, this, [this]() {
-        int currentIndex = m_tabBar->currentIndex();
-        if (currentIndex < 0) return;
+        int currentDbId = m_tabBar->currentTabId();
+        if (currentDbId < 0) return;
 
         ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(currentIndex);
+        const ChatTab* tab = manager->tab(currentDbId);
         if (!tab) return;
 
         Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
@@ -702,24 +703,24 @@ void MainWindow::applyTheme()
         )");
 }
 
-void MainWindow::createChatWidget(int index)
+void MainWindow::createChatWidget(int dbId)
 {
-    if (m_chatWidgets.contains(index)) {
+    if (m_chatWidgets.contains(dbId)) {
         return;
     }
 
-    ChatWidget* widget = new ChatWidget(index, m_splitContainer);
+    ChatWidget* widget = new ChatWidget(dbId, m_splitContainer);
     widget->hide();  // Hide initially until shown by setCurrentTab
 
     connect(widget, &ChatWidget::messageSent, this, &MainWindow::onMessageSent);
     connect(widget, &ChatWidget::replySent, this, &MainWindow::onReplySent);
 
-    m_chatWidgets.insert(index, widget);
-    m_splitContainer->setChatWidget(index, widget);
+    m_chatWidgets.insert(dbId, widget);
+    m_splitContainer->setChatWidget(dbId, widget);
 
     // Load existing messages
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(index);
+    const ChatTab* tab = manager->tab(dbId);
     if (tab) {
         ConnectionKey key = tab->primaryConnectionKey();
         Channel channel = manager->getChannelForConnection(key);
@@ -747,152 +748,113 @@ void MainWindow::createChatWidget(int index)
     }
 }
 
-void MainWindow::onTabOpened(int index)
+void MainWindow::onTabOpened(int dbId)
 {
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(index);
+    const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
-    m_tabBar->addTab(channel, tab->accountColor);
-    m_sidebar->addChannel(index, channel, tab->accountColor);
-    createChatWidget(index);
+    m_tabBar->addTab(dbId, channel, tab->accountColor);
+    m_sidebar->addChannel(dbId, channel, tab->accountColor);
+    createChatWidget(dbId);
 }
 
-void MainWindow::onTabClosed(int index)
+void MainWindow::onTabClosed(int dbId)
 {
-    m_tabBar->removeTab(index);
-    // Note: No longer removing channel from sidebar - channels persist independently
-    // The ChannelStore is notified by ChatTabManager and will update the sidebar via signals
+    m_tabBar->removeTab(dbId);
 
-    if (m_chatWidgets.contains(index)) {
-        ChatWidget* widget = m_chatWidgets.take(index);
-        m_splitContainer->removeChatWidget(index);
+    if (m_chatWidgets.contains(dbId)) {
+        ChatWidget* widget = m_chatWidgets.take(dbId);
+        m_splitContainer->removeChatWidget(dbId);
         widget->deleteLater();
     }
-
-    // Re-map indices for widgets with higher indices
-    QHash<int, ChatWidget*> newWidgets;
-    for (auto it = m_chatWidgets.begin(); it != m_chatWidgets.end(); ++it) {
-        int oldIndex = it.key();
-        if (oldIndex > index) {
-            newWidgets.insert(oldIndex - 1, it.value());
-        } else {
-            newWidgets.insert(oldIndex, it.value());
-        }
-    }
-    m_chatWidgets = newWidgets;
 }
 
-void MainWindow::onTabMoved(int from, int to)
+void MainWindow::onTabMoved(int dbId)
 {
-    // Note: Don't call m_tabBar->moveTab() here - the tab bar already moved
-    // the tab (that's what triggered this signal chain). We only need to
-    // update our widget mapping.
-
-    // Re-map chat widgets
-    QHash<int, ChatWidget*> newWidgets;
-    for (auto it = m_chatWidgets.begin(); it != m_chatWidgets.end(); ++it) {
-        int oldIndex = it.key();
-        int newIndex = oldIndex;
-
-        if (oldIndex == from) {
-            newIndex = to;
-        } else if (from < to && oldIndex > from && oldIndex <= to) {
-            newIndex = oldIndex - 1;
-        } else if (from > to && oldIndex >= to && oldIndex < from) {
-            newIndex = oldIndex + 1;
-        }
-
-        newWidgets.insert(newIndex, it.value());
-    }
-    m_chatWidgets = newWidgets;
-
-    // Re-map split container's widget indices
-    m_splitContainer->moveChatWidget(from, to);
-
-    // Note: Sidebar ordering is independent from tabs - don't update sidebar here
+    // With dbId-based storage, no re-mapping is needed.
+    // The tab bar already moved the tab visually, and ChatTabManager
+    // updated its internal m_tabOrder. Widget hash keys are stable dbIds.
+    Q_UNUSED(dbId)
 }
 
-void MainWindow::onTabUpdated(int index)
+void MainWindow::onTabUpdated(int dbId)
 {
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(index);
+    const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
     // Update account color in tab bar and sidebar
-    m_tabBar->setTabAccountColor(index, tab->accountColor);
-    m_sidebar->updateChannelAccountColor(index, tab->accountColor);
+    m_tabBar->setTabAccountColor(dbId, tab->accountColor);
+    m_sidebar->updateChannelAccountColor(dbId, tab->accountColor);
 
     // Update anonymous state in chat widget
-    if (m_chatWidgets.contains(index)) {
-        m_chatWidgets[index]->setAnonymous(tab->accountId == 0);
+    if (m_chatWidgets.contains(dbId)) {
+        m_chatWidgets[dbId]->setAnonymous(tab->accountId == 0);
     }
 }
 
-void MainWindow::onActiveTabChanged(int index)
+void MainWindow::onActiveTabChanged(int dbId)
 {
-    if (index >= 0 && index < m_tabBar->count()) {
-        m_tabBar->setCurrentIndex(index);
-    }
+    m_tabBar->setCurrentTab(dbId);
 }
 
-void MainWindow::onMessageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message)
+void MainWindow::onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message)
 {
     Q_UNUSED(key)  // TODO: Route to specific pane in split mode
-    if (m_chatWidgets.contains(tabIndex)) {
-        m_chatWidgets[tabIndex]->addMessage(message);
+    if (m_chatWidgets.contains(dbId)) {
+        m_chatWidgets[dbId]->addMessage(message);
     }
 }
 
-void MainWindow::onEventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event)
+void MainWindow::onEventReceived(int dbId, const ConnectionKey& key, ChatEventPtr event)
 {
     Q_UNUSED(key)  // TODO: Route to specific pane in split mode
-    if (m_chatWidgets.contains(tabIndex)) {
-        m_chatWidgets[tabIndex]->handleEvent(event);
+    if (m_chatWidgets.contains(dbId)) {
+        m_chatWidgets[dbId]->handleEvent(event);
     }
 }
 
-void MainWindow::onConnectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state)
+void MainWindow::onConnectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state)
 {
     Q_UNUSED(key)  // TODO: Route to specific pane in split mode
-    m_tabBar->updateConnectionState(tabIndex, state);
-    m_sidebar->updateConnectionState(tabIndex, state);
+    m_tabBar->updateConnectionState(dbId, state);
+    m_sidebar->updateConnectionState(dbId, state);
 
-    if (m_chatWidgets.contains(tabIndex)) {
-        m_chatWidgets[tabIndex]->setConnectionState(state);
+    if (m_chatWidgets.contains(dbId)) {
+        m_chatWidgets[dbId]->setConnectionState(state);
     }
 }
 
-void MainWindow::onMessagesUpdated(int tabIndex, const ConnectionKey& key)
+void MainWindow::onMessagesUpdated(int dbId, const ConnectionKey& key)
 {
     // Emotes were loaded - refresh all messages in this tab
-    if (m_chatWidgets.contains(tabIndex)) {
-        ChatTabManager* manager = ChatTabManager::instance();
+    if (m_chatWidgets.contains(dbId)) {
         const QList<ChatMessage>& messages = ChatConnectionManager::instance()->messages(key);
-        m_chatWidgets[tabIndex]->refreshMessages(messages);
+        m_chatWidgets[dbId]->refreshMessages(messages);
     }
 }
 
-void MainWindow::onChannelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void MainWindow::onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
     // Update sidebar with channel info (profile pic, live status, viewer count)
-    m_sidebar->updateChannelInfo(tabIndex, profileImageUrl, isLive, viewerCount);
+    m_sidebar->updateChannelInfo(dbId, profileImageUrl, isLive, viewerCount);
 
     // Update tab bar with live status
     ChatTabManager* manager = ChatTabManager::instance();
     Channel channel = manager->getChannelForConnection(key);
     channel.setLive(isLive);
     channel.setViewerCount(viewerCount);
-    m_tabBar->updateTab(tabIndex, channel);
+    m_tabBar->updateTab(dbId, channel);
 }
 
-void MainWindow::onChannelSelected(int tabIndex)
+void MainWindow::onChannelSelected(int dbId)
 {
-    ChatTabManager::instance()->setActiveTabIndex(tabIndex);
-    m_tabBar->setCurrentIndex(tabIndex);
-    m_splitContainer->setCurrentTab(tabIndex);
-    m_sidebar->setActiveChannel(tabIndex);
+    ChatTabManager::instance()->setActiveTab(dbId);
+    m_tabBar->setCurrentTab(dbId);
+    m_splitContainer->setCurrentTab(dbId);
+    m_sidebar->setActiveChannel(dbId);
 }
 
 void MainWindow::onAddChannelClicked()
@@ -985,92 +947,82 @@ void MainWindow::onSettingsClicked()
         // Update sidebar
         m_sidebar->updateAccountColor(accountId, color);
         // Update tab bar
-        for (int i = 0; i < ChatTabManager::instance()->tabCount(); ++i) {
-            const ChatTab* tab = ChatTabManager::instance()->tab(i);
+        for (int dbId : ChatTabManager::instance()->tabOrder()) {
+            const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
             if (tab && tab->accountId == accountId) {
-                m_tabBar->setTabAccountColor(i, color);
+                m_tabBar->setTabAccountColor(dbId, color);
             }
         }
     });
     dialog.exec();
 }
 
-void MainWindow::onTabCloseRequested(int index)
+void MainWindow::onTabCloseRequested(int dbId)
 {
     if (SettingsManager::instance()->tabCloseHides()) {
-        ChatTabManager::instance()->hideTab(index);
+        ChatTabManager::instance()->hideTab(dbId);
     } else {
-        ChatTabManager::instance()->closeTab(index);
+        ChatTabManager::instance()->closeTab(dbId);
     }
 }
 
-void MainWindow::onTabHideRequested(int index)
+void MainWindow::onTabHideRequested(int dbId)
 {
-    ChatTabManager::instance()->hideTab(index);
+    ChatTabManager::instance()->hideTab(dbId);
 }
 
-void MainWindow::onTabHidden(int index)
+void MainWindow::onTabHidden(int dbId)
 {
     // Remove tab from tab bar (but don't destroy chat widget or unsubscribe)
-    m_tabBar->removeTab(index);
+    m_tabBar->removeTab(dbId);
 
-    if (m_chatWidgets.contains(index)) {
-        ChatWidget* widget = m_chatWidgets.take(index);
-        m_splitContainer->removeChatWidget(index);
+    if (m_chatWidgets.contains(dbId)) {
+        ChatWidget* widget = m_chatWidgets.take(dbId);
+        m_splitContainer->removeChatWidget(dbId);
         widget->deleteLater();
     }
-
-    // Re-map indices for widgets with higher indices
-    QHash<int, ChatWidget*> newWidgets;
-    for (auto it = m_chatWidgets.begin(); it != m_chatWidgets.end(); ++it) {
-        int oldIndex = it.key();
-        if (oldIndex > index) {
-            newWidgets.insert(oldIndex - 1, it.value());
-        } else {
-            newWidgets.insert(oldIndex, it.value());
-        }
-    }
-    m_chatWidgets = newWidgets;
 }
 
-void MainWindow::onTabShown(int index)
+void MainWindow::onTabShown(int dbId)
 {
     // Tab was restored from hidden state - tabOpened already handled UI creation
-    // Just ensure it's activated
-    Q_UNUSED(index)
+    Q_UNUSED(dbId)
 }
 
-void MainWindow::onFavoriteToggled(int index, bool favorite)
+void MainWindow::onFavoriteToggled(int dbId, bool favorite)
 {
-    ChatTabManager::instance()->setChannelFavorite(index, favorite);
-    m_tabBar->setTabFavorite(index, favorite);
-    m_sidebar->setChannelFavorite(index, favorite);
+    ChatTabManager::instance()->setChannelFavorite(dbId, favorite);
+    m_tabBar->setTabFavorite(dbId, favorite);
+    m_sidebar->setChannelFavorite(dbId, favorite);
 }
 
-void MainWindow::onCurrentTabChanged(int index)
+void MainWindow::onCurrentTabChanged(int dbId)
 {
-    ChatTabManager::instance()->setActiveTabIndex(index);
-    m_sidebar->setActiveChannel(index);
-    m_splitContainer->setCurrentTab(index);
+    ChatTabManager::instance()->setActiveTab(dbId);
+    m_sidebar->setActiveChannel(dbId);
+    m_splitContainer->setCurrentTab(dbId);
 }
 
 void MainWindow::onMessageSent(const QString& message)
 {
-    int index = m_tabBar->currentIndex();
+    // Find which tab this widget belongs to via its dbId
+    ChatWidget* sender = qobject_cast<ChatWidget*>(QObject::sender());
+    int dbId = sender ? sender->tabDbId() : m_tabBar->currentTabId();
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(index);
+    const ChatTab* tab = manager->tab(dbId);
     if (tab) {
-        manager->sendMessage(index, tab->primaryConnectionKey(), message);
+        manager->sendMessage(dbId, tab->primaryConnectionKey(), message);
     }
 }
 
 void MainWindow::onReplySent(const QString& message, const QString& replyToId)
 {
-    int index = m_tabBar->currentIndex();
+    ChatWidget* sender = qobject_cast<ChatWidget*>(QObject::sender());
+    int dbId = sender ? sender->tabDbId() : m_tabBar->currentTabId();
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(index);
+    const ChatTab* tab = manager->tab(dbId);
     if (tab) {
-        manager->sendReply(index, tab->primaryConnectionKey(), message, replyToId);
+        manager->sendReply(dbId, tab->primaryConnectionKey(), message, replyToId);
     }
 }
 

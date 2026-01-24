@@ -330,7 +330,7 @@ void ChannelSidebar::setupUi()
     m_mainLayout->addWidget(m_footerWidget);
 }
 
-void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QColor& accountColor)
+void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& accountColor)
 {
     ChannelKey key(channel.platform(), channel.id());
 
@@ -338,18 +338,18 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
     if (m_channelTiles.contains(key)) {
         // Update existing tile
         m_channelTiles[key]->setChannel(channel);
-        m_channelTiles[key]->setTabIndex(tabIndex);
-        m_tabIndexToKey[tabIndex] = key;
+        m_channelTiles[key]->setDbId(dbId);
+        m_dbIdToKey[dbId] = key;
         return;
     }
 
     ChannelTileWidget* tile = new ChannelTileWidget(key, channel, accountColor, m_channelContainer);
-    tile->setTabIndex(tabIndex);  // Keep legacy tabIndex for transition
+    tile->setDbId(dbId);
     connect(tile, &ChannelTileWidget::clicked, this, &ChannelSidebar::onChannelClicked);
     connect(tile, &ChannelTileWidget::clickedLegacy, this, &ChannelSidebar::onChannelClickedLegacy);
     connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
-        // Find the tabIndex for this key and emit legacy signal
-        for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+        // Find the dbId for this key and emit signal
+        for (auto it = m_dbIdToKey.begin(); it != m_dbIdToKey.end(); ++it) {
             if (it.value() == key) {
                 emit favoriteToggled(it.key(), favorite);
                 break;
@@ -357,8 +357,8 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
         }
     });
     connect(tile, &ChannelTileWidget::openPlayerClicked, this, [this](const ChannelKey& key) {
-        // Find the tabIndex for this key and emit legacy signal
-        for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+        // Find the dbId for this key and emit signal
+        for (auto it = m_dbIdToKey.begin(); it != m_dbIdToKey.end(); ++it) {
             if (it.value() == key) {
                 qCDebug(lcUI) << "[Player] ChannelSidebar received openPlayerClicked for tab" << it.key();
                 break;
@@ -376,7 +376,7 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
     // Insert before the stretch
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
     m_channelTiles[key] = tile;
-    m_tabIndexToKey[tabIndex] = key;
+    m_dbIdToKey[dbId] = key;
 
     // Update filter counts and apply filter
     updateFilterCounts();
@@ -386,20 +386,20 @@ void ChannelSidebar::addChannel(int tabIndex, const Channel& channel, const QCol
     QTimer::singleShot(500, this, &ChannelSidebar::onStreamStatusUpdate);
 }
 
-void ChannelSidebar::updateChannel(int tabIndex, const Channel& channel)
+void ChannelSidebar::updateChannel(int dbId, const Channel& channel)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey[tabIndex];
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey[dbId];
         if (m_channelTiles.contains(key)) {
             m_channelTiles[key]->setChannel(channel);
         }
     }
 }
 
-void ChannelSidebar::removeChannel(int tabIndex)
+void ChannelSidebar::removeChannel(int dbId)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey.take(tabIndex);
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey.take(dbId);
         if (m_channelTiles.contains(key)) {
             ChannelTileWidget* tile = m_channelTiles.take(key);
             m_channelLayout->removeWidget(tile);
@@ -409,59 +409,6 @@ void ChannelSidebar::removeChannel(int tabIndex)
     }
 }
 
-void ChannelSidebar::moveChannel(int from, int to)
-{
-    if (!m_tabIndexToKey.contains(from)) return;
-
-    // Re-map tab indices (same logic as MainWindow::onTabMoved)
-    QHash<int, ChannelKey> newTabIndexToKey;
-    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
-        int oldIndex = it.key();
-        int newIndex = oldIndex;
-
-        if (oldIndex == from) {
-            newIndex = to;
-        } else if (from < to && oldIndex > from && oldIndex <= to) {
-            newIndex = oldIndex - 1;
-        } else if (from > to && oldIndex >= to && oldIndex < from) {
-            newIndex = oldIndex + 1;
-        }
-
-        ChannelKey key = it.value();
-        if (m_channelTiles.contains(key)) {
-            m_channelTiles[key]->setTabIndex(newIndex);
-        }
-        newTabIndexToKey.insert(newIndex, key);
-    }
-    m_tabIndexToKey = newTabIndexToKey;
-
-    // Reorder widgets in the layout to match new indices
-    // First, collect all tiles in order by their tab index
-    QList<int> sortedIndices = m_tabIndexToKey.keys();
-    std::sort(sortedIndices.begin(), sortedIndices.end());
-
-    // Remove all tiles from layout (but keep the stretch at the end)
-    for (ChannelTileWidget* tile : m_channelTiles.values()) {
-        m_channelLayout->removeWidget(tile);
-    }
-
-    // Re-add in sorted order (insert before the stretch which is at the end)
-    for (int idx : sortedIndices) {
-        ChannelKey key = m_tabIndexToKey[idx];
-        if (m_channelTiles.contains(key)) {
-            m_channelLayout->insertWidget(m_channelLayout->count() - 1, m_channelTiles[key]);
-        }
-    }
-
-    // Update active channel indicator if needed
-    if (m_activeTabIndex == from) {
-        m_activeTabIndex = to;
-    } else if (from < to && m_activeTabIndex > from && m_activeTabIndex <= to) {
-        m_activeTabIndex--;
-    } else if (from > to && m_activeTabIndex >= to && m_activeTabIndex < from) {
-        m_activeTabIndex++;
-    }
-}
 
 void ChannelSidebar::setActiveChannel(const ChannelKey& key)
 {
@@ -478,21 +425,21 @@ void ChannelSidebar::setActiveChannel(const ChannelKey& key)
     }
 }
 
-void ChannelSidebar::setActiveChannel(int tabIndex)
+void ChannelSidebar::setActiveChannel(int dbId)
 {
-    // Legacy method: deactivate previous
-    if (m_activeTabIndex >= 0 && m_tabIndexToKey.contains(m_activeTabIndex)) {
-        ChannelKey oldKey = m_tabIndexToKey[m_activeTabIndex];
+    // Deactivate previous
+    if (m_activeDbId >= 0 && m_dbIdToKey.contains(m_activeDbId)) {
+        ChannelKey oldKey = m_dbIdToKey[m_activeDbId];
         if (m_channelTiles.contains(oldKey)) {
             m_channelTiles[oldKey]->setActive(false);
         }
     }
 
-    m_activeTabIndex = tabIndex;
+    m_activeDbId = dbId;
 
     // Activate new
-    if (tabIndex >= 0 && m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey newKey = m_tabIndexToKey[tabIndex];
+    if (dbId >= 0 && m_dbIdToKey.contains(dbId)) {
+        ChannelKey newKey = m_dbIdToKey[dbId];
         m_activeChannelKey = newKey;
         if (m_channelTiles.contains(newKey)) {
             m_channelTiles[newKey]->setActive(true);
@@ -507,20 +454,20 @@ void ChannelSidebar::updateConnectionState(const ChannelKey& key, ConnectionStat
     }
 }
 
-void ChannelSidebar::updateConnectionState(int tabIndex, ConnectionState state)
+void ChannelSidebar::updateConnectionState(int dbId, ConnectionState state)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey[tabIndex];
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey[dbId];
         if (m_channelTiles.contains(key)) {
             m_channelTiles[key]->setConnectionState(state);
         }
     }
 }
 
-void ChannelSidebar::updateChannelInfo(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void ChannelSidebar::updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey[tabIndex];
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey[dbId];
         if (m_channelTiles.contains(key)) {
             ChannelTileWidget* tile = m_channelTiles[key];
 
@@ -572,9 +519,8 @@ void ChannelSidebar::refreshAccounts()
 
 void ChannelSidebar::onChannelClicked(const ChannelKey& key)
 {
-    // New behavior: emit openChannelRequested with default account (0 for anonymous)
-    // For now, find the tab index to emit the legacy signal
-    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+    // Find the dbId for this key and emit channelSelected
+    for (auto it = m_dbIdToKey.begin(); it != m_dbIdToKey.end(); ++it) {
         if (it.value() == key) {
             emit channelSelected(it.key());
             return;
@@ -584,9 +530,9 @@ void ChannelSidebar::onChannelClicked(const ChannelKey& key)
     emit openChannelRequested(key, 0);  // 0 = anonymous/default
 }
 
-void ChannelSidebar::onChannelClickedLegacy(int tabIndex)
+void ChannelSidebar::onChannelClickedLegacy(int dbId)
 {
-    emit channelSelected(tabIndex);
+    emit channelSelected(dbId);
 }
 
 void ChannelSidebar::onDefaultAccountClicked(int accountId)
@@ -679,8 +625,8 @@ void ChannelSidebar::updateStreamStatuses()
                 }
                 it.value()->setLiveStatus(isLive, viewers);
 
-                // Emit legacy signal with tabIndex if we have one
-                for (auto tabIt = m_tabIndexToKey.begin(); tabIt != m_tabIndexToKey.end(); ++tabIt) {
+                // Emit liveStatusChanged with dbId if we have one
+                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
                     if (tabIt.value() == key) {
                         emit liveStatusChanged(tabIt.key(), isLive, viewers);
                         break;
@@ -726,8 +672,8 @@ void ChannelSidebar::updateStreamStatuses()
                 }
                 it.value()->setLiveStatus(isLive, viewers);
 
-                // Emit legacy signal with tabIndex if we have one
-                for (auto tabIt = m_tabIndexToKey.begin(); tabIt != m_tabIndexToKey.end(); ++tabIt) {
+                // Emit liveStatusChanged with dbId if we have one
+                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
                     if (tabIt.value() == key) {
                         emit liveStatusChanged(tabIt.key(), isLive, viewers);
                         break;
@@ -809,10 +755,10 @@ QString ChannelSidebar::formatViewerCount(int count)
     return QString::number(count);
 }
 
-void ChannelSidebar::setChannelFavorite(int tabIndex, bool favorite)
+void ChannelSidebar::setChannelFavorite(int dbId, bool favorite)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey[tabIndex];
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey[dbId];
         if (m_channelTiles.contains(key)) {
             m_channelTiles[key]->setFavorite(favorite);
             updateFilterCounts();
@@ -830,11 +776,11 @@ void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
 {
     // Update channel tiles that use this account
     ChatTabManager* tabManager = ChatTabManager::instance();
-    for (int i = 0; i < tabManager->tabCount(); ++i) {
-        const ChatTab* tab = tabManager->tab(i);
+    for (int dbId : tabManager->tabOrder()) {
+        const ChatTab* tab = tabManager->tab(dbId);
         if (tab && tab->accountId == accountId) {
-            if (m_tabIndexToKey.contains(i)) {
-                ChannelKey key = m_tabIndexToKey[i];
+            if (m_dbIdToKey.contains(dbId)) {
+                ChannelKey key = m_dbIdToKey[dbId];
                 if (m_channelTiles.contains(key)) {
                     m_channelTiles[key]->setAccountColor(color);
                 }
@@ -846,10 +792,10 @@ void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
     refreshAccounts();
 }
 
-void ChannelSidebar::updateChannelAccountColor(int tabIndex, const QColor& color)
+void ChannelSidebar::updateChannelAccountColor(int dbId, const QColor& color)
 {
-    if (m_tabIndexToKey.contains(tabIndex)) {
-        ChannelKey key = m_tabIndexToKey[tabIndex];
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey[dbId];
         if (m_channelTiles.contains(key)) {
             m_channelTiles[key]->setAccountColor(color);
         }
@@ -963,10 +909,10 @@ void ChannelSidebar::onChannelRemoved(const ChannelKey& key)
     m_channelLayout->removeWidget(tile);
     tile->deleteLater();
 
-    // Remove from legacy mapping
-    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+    // Remove from dbId mapping
+    for (auto it = m_dbIdToKey.begin(); it != m_dbIdToKey.end(); ++it) {
         if (it.value() == key) {
-            m_tabIndexToKey.erase(it);
+            m_dbIdToKey.erase(it);
             break;
         }
     }
@@ -1010,8 +956,8 @@ void ChannelSidebar::onChannelKeyChanged(const ChannelKey& oldKey, const Channel
     tile->setKey(newKey);
     m_channelTiles[newKey] = tile;
 
-    // Update legacy mapping
-    for (auto it = m_tabIndexToKey.begin(); it != m_tabIndexToKey.end(); ++it) {
+    // Update dbId mapping
+    for (auto it = m_dbIdToKey.begin(); it != m_dbIdToKey.end(); ++it) {
         if (it.value() == oldKey) {
             it.value() = newKey;
             break;
@@ -1587,8 +1533,8 @@ void ChannelTileWidget::mouseDoubleClickEvent(QMouseEvent* event)
             qCDebug(lcUI) << "[Player] Double-click on button, not emitting tile click";
         } else {
             emit clicked(m_key);
-            if (m_tabIndex >= 0) {
-                emit clickedLegacy(m_tabIndex);
+            if (m_dbId >= 0) {
+                emit clickedLegacy(m_dbId);
             }
         }
     }

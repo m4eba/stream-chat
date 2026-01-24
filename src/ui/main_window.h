@@ -26,28 +26,28 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private slots:
-    void onTabOpened(int index);
-    void onTabClosed(int index);
-    void onTabMoved(int from, int to);
-    void onTabUpdated(int index);
-    void onActiveTabChanged(int index);
+    void onTabOpened(int dbId);
+    void onTabClosed(int dbId);
+    void onTabMoved(int dbId);
+    void onTabUpdated(int dbId);
+    void onActiveTabChanged(int dbId);
 
-    void onMessageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message);
-    void onEventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event);
-    void onConnectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state);
-    void onMessagesUpdated(int tabIndex, const ConnectionKey& key);
-    void onChannelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message);
+    void onEventReceived(int dbId, const ConnectionKey& key, ChatEventPtr event);
+    void onConnectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state);
+    void onMessagesUpdated(int dbId, const ConnectionKey& key);
+    void onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
-    void onChannelSelected(int tabIndex);
+    void onChannelSelected(int dbId);
     void onAddChannelClicked();
     void onSettingsClicked();
 
-    void onTabCloseRequested(int index);
-    void onTabHideRequested(int index);
-    void onTabHidden(int index);
-    void onTabShown(int index);
-    void onFavoriteToggled(int index, bool favorite);
-    void onCurrentTabChanged(int index);
+    void onTabCloseRequested(int dbId);
+    void onTabHideRequested(int dbId);
+    void onTabHidden(int dbId);
+    void onTabShown(int dbId);
+    void onFavoriteToggled(int dbId, bool favorite);
+    void onCurrentTabChanged(int dbId);
 
     void onMessageSent(const QString& message);
     void onReplySent(const QString& message, const QString& replyToId);
@@ -60,7 +60,7 @@ private:
     void loadSplitLayout();
     void saveSplitLayout();
     void applyTheme();
-    void createChatWidget(int index);
+    void createChatWidget(int dbId);
 
     void lookupTwitchUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);
     void lookupKickUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);

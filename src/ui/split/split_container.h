@@ -33,15 +33,14 @@ public:
     void enterSplitMode(const ConnectionKey& firstKey, const QString& firstChannelName);
     void exitSplitMode();
 
-    // For non-split mode: set which tab to display
-    void setCurrentTab(int tabIndex);
-    int currentTabIndex() const { return m_currentTabIndex; }
+    // For non-split mode: set which tab to display (by dbId)
+    void setCurrentTab(int dbId);
+    int currentTabId() const { return m_currentTabId; }
 
-    // Access the chat widget for a tab (only valid in non-split mode)
-    void setChatWidget(int tabIndex, QWidget* widget);
-    QWidget* chatWidget(int tabIndex) const;
-    void removeChatWidget(int tabIndex);
-    void moveChatWidget(int from, int to);
+    // Access the chat widget for a tab (by dbId, only valid in non-split mode)
+    void setChatWidget(int dbId, QWidget* widget);
+    QWidget* chatWidget(int dbId) const;
+    void removeChatWidget(int dbId);
 
     // Split tree access
     const SplitTree& splitTree() const { return m_tree; }
@@ -86,15 +85,15 @@ private:
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
     bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName) const;
-    void handleDropFromChatWidget(QDropEvent* event, DropZone zone, int sourceTabIndex);
+    void handleDropFromChatWidget(QDropEvent* event, DropZone zone, int sourceDbId);
 
     // Layout
     QVBoxLayout* m_layout;
     QWidget* m_contentWidget = nullptr;
 
-    // Non-split mode
+    // Non-split mode (keyed by dbId)
     QHash<int, QWidget*> m_tabWidgets;
-    int m_currentTabIndex = -1;
+    int m_currentTabId = -1;
 
     // Split mode
     bool m_splitMode = false;

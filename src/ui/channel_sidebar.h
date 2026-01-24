@@ -43,16 +43,15 @@ public:
     void setActiveChannel(const ChannelKey& key);
     void updateConnectionState(const ChannelKey& key, ConnectionState state);
 
-    // Legacy methods (for backward compatibility during transition)
-    void addChannel(int tabIndex, const Channel& channel, const QColor& accountColor = QColor());
-    void updateChannel(int tabIndex, const Channel& channel);
-    void removeChannel(int tabIndex);
-    void moveChannel(int from, int to);
-    void setActiveChannel(int tabIndex);
-    void updateConnectionState(int tabIndex, ConnectionState state);
-    void updateChannelInfo(int tabIndex, const QUrl& profileImageUrl, bool isLive, int viewerCount);
-    void setChannelFavorite(int tabIndex, bool favorite);
-    void updateChannelAccountColor(int tabIndex, const QColor& color);
+    // Tab-based methods (map dbId → ChannelKey internally)
+    void addChannel(int dbId, const Channel& channel, const QColor& accountColor = QColor());
+    void updateChannel(int dbId, const Channel& channel);
+    void removeChannel(int dbId);
+    void setActiveChannel(int dbId);
+    void updateConnectionState(int dbId, ConnectionState state);
+    void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void setChannelFavorite(int dbId, bool favorite);
+    void updateChannelAccountColor(int dbId, const QColor& color);
 
     void refreshAccounts();
     void updateAccountColor(int accountId, const QColor& color);
@@ -64,19 +63,17 @@ signals:
     void removeChannelRequested(const ChannelKey& key);
     void openPlayerRequested(const ChannelKey& key);
 
-    // Legacy signals
-    void channelSelected(int tabIndex);
+    void channelSelected(int dbId);
     void addChannelClicked();
     void addAccountClicked();
     void settingsClicked();
-    void favoriteToggled(int tabIndex, bool favorite);
+    void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
-    void channelMoved(int from, int to);
-    void liveStatusChanged(int tabIndex, bool isLive, int viewerCount);
+    void liveStatusChanged(int dbId, bool isLive, int viewerCount);
 
 private slots:
     void onChannelClicked(const ChannelKey& key);
-    void onChannelClickedLegacy(int tabIndex);
+    void onChannelClickedLegacy(int dbId);
     void onStreamStatusUpdate();
     void onFilterChanged(ChannelFilter filter);
     void onSearchTextChanged(const QString& text);
@@ -142,10 +139,10 @@ private:
     QPushButton* m_settingsButton;
 
     QHash<ChannelKey, ChannelTileWidget*> m_channelTiles;
-    QHash<int, ChannelKey> m_tabIndexToKey;  // Legacy mapping for transition
+    QHash<int, ChannelKey> m_dbIdToKey;  // Maps tab dbId → ChannelKey
     QList<AccountTileWidget*> m_accountTiles;
     ChannelKey m_activeChannelKey;
-    int m_activeTabIndex = -1;  // Legacy, kept for transition
+    int m_activeDbId = -1;
 
     // Drag and drop
     QWidget* m_dropIndicator = nullptr;
@@ -182,8 +179,8 @@ public:
     void refreshAccounts();
     ChannelKey channelKey() const { return m_key; }
     void setKey(const ChannelKey& key) { m_key = key; }
-    int tabIndex() const { return m_tabIndex; }  // Legacy
-    void setTabIndex(int index) { m_tabIndex = index; }  // Legacy
+    int dbId() const { return m_dbId; }
+    void setDbId(int dbId) { m_dbId = dbId; }
     bool isLive() const { return m_isLive; }
     bool isFavorite() const { return m_isFavorite; }
     QString channelName() const { return m_channel.name(); }
@@ -191,7 +188,7 @@ public:
 
 signals:
     void clicked(const ChannelKey& key);
-    void clickedLegacy(int tabIndex);  // Legacy for transition
+    void clickedLegacy(int dbId);
     void favoriteClicked(const ChannelKey& key, bool favorite);
     void openPlayerClicked(const ChannelKey& key);
     void accountAvatarClicked(const ChannelKey& key, int accountId);
@@ -211,7 +208,7 @@ private:
     void setupAccountAvatars();
 
     ChannelKey m_key;
-    int m_tabIndex = -1;  // Legacy, kept for transition
+    int m_dbId = -1;
     Channel m_channel;
     QColor m_accountColor;
     bool m_isActive = false;

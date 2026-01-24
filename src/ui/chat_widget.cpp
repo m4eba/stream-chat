@@ -6,9 +6,9 @@
 #include <QMimeData>
 #include <QPainter>
 
-ChatWidget::ChatWidget(int tabIndex, QWidget* parent)
+ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
     : QWidget(parent)
-    , m_tabIndex(tabIndex)
+    , m_tabDbId(tabDbId)
     , m_layout(new QVBoxLayout(this))
     , m_chatView(new ChatPaintView(this))
     , m_chatInput(new ChatInput(this))
@@ -182,7 +182,7 @@ void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
 {
     // Accept channel drops for split view
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
         event->acceptProposedAction();
         m_dropHighlight = true;
         update();
@@ -192,7 +192,7 @@ void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
 void ChatWidget::dragMoveEvent(QDragMoveEvent* event)
 {
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-index")) {
+        event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
         event->acceptProposedAction();
     }
 }

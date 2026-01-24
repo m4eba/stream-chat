@@ -18,19 +18,19 @@ SplitContainer::SplitContainer(QWidget* parent)
     m_layout->setSpacing(0);
 }
 
-void SplitContainer::setChatWidget(int tabIndex, QWidget* widget)
+void SplitContainer::setChatWidget(int dbId, QWidget* widget)
 {
-    m_tabWidgets[tabIndex] = widget;
-    fprintf(stderr, "[SplitContainer] setChatWidget: tabIndex=%d widget=%p\n", tabIndex, (void*)widget);
+    m_tabWidgets[dbId] = widget;
+    fprintf(stderr, "[SplitContainer] setChatWidget: dbId=%d widget=%p\n", dbId, (void*)widget);
 
     // Connect to ChatWidget's drop signal for entering split mode
     ChatWidget* chatWidget = qobject_cast<ChatWidget*>(widget);
     if (chatWidget) {
-        connect(chatWidget, &ChatWidget::dropReceived, this, [this, tabIndex](QDropEvent* event, DropZone zone) {
-            fprintf(stderr, "[SplitContainer] dropReceived from ChatWidget, tabIndex=%d m_splitMode=%d zone=%d\n",
-                    tabIndex, m_splitMode, static_cast<int>(zone));
+        connect(chatWidget, &ChatWidget::dropReceived, this, [this, dbId](QDropEvent* event, DropZone zone) {
+            fprintf(stderr, "[SplitContainer] dropReceived from ChatWidget, dbId=%d m_splitMode=%d zone=%d\n",
+                    dbId, m_splitMode, static_cast<int>(zone));
             if (!m_splitMode) {
-                handleDropFromChatWidget(event, zone, tabIndex);
+                handleDropFromChatWidget(event, zone, dbId);
             } else {
                 fprintf(stderr, "[SplitContainer] Ignored drop - already in split mode\n");
             }
@@ -38,7 +38,7 @@ void SplitContainer::setChatWidget(int tabIndex, QWidget* widget)
     }
 
     // If this is the current tab, show it
-    if (tabIndex == m_currentTabIndex && !m_splitMode) {
+    if (dbId == m_currentTabId && !m_splitMode) {
         if (m_contentWidget != widget) {
             if (m_contentWidget) {
                 m_layout->removeWidget(m_contentWidget);
@@ -51,62 +51,31 @@ void SplitContainer::setChatWidget(int tabIndex, QWidget* widget)
     }
 }
 
-QWidget* SplitContainer::chatWidget(int tabIndex) const
+QWidget* SplitContainer::chatWidget(int dbId) const
 {
-    return m_tabWidgets.value(tabIndex, nullptr);
+    return m_tabWidgets.value(dbId, nullptr);
 }
 
-void SplitContainer::removeChatWidget(int tabIndex)
+void SplitContainer::removeChatWidget(int dbId)
 {
-    QWidget* widget = m_tabWidgets.take(tabIndex);
+    QWidget* widget = m_tabWidgets.take(dbId);
     if (widget && m_contentWidget == widget) {
         m_layout->removeWidget(widget);
         m_contentWidget = nullptr;
     }
-
-    // Re-index: shift higher indices down by 1
-    QHash<int, QWidget*> newMap;
-    for (auto it = m_tabWidgets.begin(); it != m_tabWidgets.end(); ++it) {
-        if (it.key() > tabIndex) {
-            newMap.insert(it.key() - 1, it.value());
-        } else {
-            newMap.insert(it.key(), it.value());
-        }
-    }
-    m_tabWidgets = newMap;
 }
 
-void SplitContainer::moveChatWidget(int from, int to)
+void SplitContainer::setCurrentTab(int dbId)
 {
-    QHash<int, QWidget*> newMap;
-    for (auto it = m_tabWidgets.begin(); it != m_tabWidgets.end(); ++it) {
-        int oldIndex = it.key();
-        int newIndex = oldIndex;
+    fprintf(stderr, "[SplitContainer] setCurrentTab: %d m_splitMode: %d\n", dbId, m_splitMode);
 
-        if (oldIndex == from) {
-            newIndex = to;
-        } else if (from < to && oldIndex > from && oldIndex <= to) {
-            newIndex = oldIndex - 1;
-        } else if (from > to && oldIndex >= to && oldIndex < from) {
-            newIndex = oldIndex + 1;
-        }
-
-        newMap.insert(newIndex, it.value());
-    }
-    m_tabWidgets = newMap;
-}
-
-void SplitContainer::setCurrentTab(int tabIndex)
-{
-    fprintf(stderr, "[SplitContainer] setCurrentTab: %d m_splitMode: %d\n", tabIndex, m_splitMode);
-
-    m_currentTabIndex = tabIndex;
+    m_currentTabId = dbId;
 
     // Get the tab's split tree from ChatTabManager
-    const ChatTab* tab = ChatTabManager::instance()->tab(tabIndex);
+    const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
     if (tab) {
         QList<QUuid> leaves = tab->splitTree.allLeaves();
-        fprintf(stderr, "[SplitContainer] Tab %d has %lld leaves\n", tabIndex, (long long)leaves.size());
+        fprintf(stderr, "[SplitContainer] Tab %d has %lld leaves\n", dbId, (long long)leaves.size());
 
         if (leaves.size() > 1) {
             // Tab has a split - load and display it
@@ -134,8 +103,8 @@ void SplitContainer::setCurrentTab(int tabIndex)
     }
 
     // Show new widget
-    m_contentWidget = m_tabWidgets.value(tabIndex, nullptr);
-    fprintf(stderr, "[SplitContainer] Widget for tab %d: %p\n", tabIndex, (void*)m_contentWidget);
+    m_contentWidget = m_tabWidgets.value(dbId, nullptr);
+    fprintf(stderr, "[SplitContainer] Widget for tab %d: %p\n", dbId, (void*)m_contentWidget);
     if (m_contentWidget) {
         m_layout->addWidget(m_contentWidget, 1);  // Stretch to fill available space
         m_contentWidget->show();
@@ -219,9 +188,9 @@ void SplitContainer::exitSplitMode()
     m_tree.clear();
 
     // Restore tab view
-    fprintf(stderr, "[SplitContainer] exitSplitMode: restoring tab view, m_currentTabIndex=%d\n", m_currentTabIndex);
-    if (m_currentTabIndex >= 0) {
-        setCurrentTab(m_currentTabIndex);
+    fprintf(stderr, "[SplitContainer] exitSplitMode: restoring tab view, m_currentTabId=%d\n", m_currentTabId);
+    if (m_currentTabId >= 0) {
+        setCurrentTab(m_currentTabId);
     }
 
     emit splitModeChanged(false);
@@ -576,15 +545,15 @@ bool SplitContainer::extractDragData(const QMimeData* mimeData, ConnectionKey& k
     QByteArray data = mimeData->data("application/x-streamchat-channel");
     QDataStream stream(&data, QIODevice::ReadOnly);
 
-    // FlowTabBar format: tabIndex << channelName << displayName << platform
-    int tabIndex;
+    // FlowTabBar format: dbId << channelName << displayName << platform
+    int dbId;
     QString name, displayName;
     int platform;
-    stream >> tabIndex >> name >> displayName >> platform;
+    stream >> dbId >> name >> displayName >> platform;
 
     // Get full connection info from tab manager
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(tabIndex);
+    const ChatTab* tab = manager->tab(dbId);
     if (!tab) {
         return false;
     }
@@ -654,8 +623,8 @@ void SplitContainer::dropEvent(QDropEvent* event)
 
 void SplitContainer::handleDropFromChatWidget(QDropEvent* event, DropZone zone, int sourceTabIndex)
 {
-    fprintf(stderr, "[SplitContainer] handleDropFromChatWidget: sourceTabIndex=%d zone=%d m_splitMode=%d m_currentTabIndex=%d\n",
-            sourceTabIndex, static_cast<int>(zone), m_splitMode, m_currentTabIndex);
+    fprintf(stderr, "[SplitContainer] handleDropFromChatWidget: sourceTabIndex=%d zone=%d m_splitMode=%d m_currentTabId=%d\n",
+            sourceTabIndex, static_cast<int>(zone), m_splitMode, m_currentTabId);
 
     // Only handle when not in split mode (entering split mode)
     if (m_splitMode) {
@@ -672,7 +641,7 @@ void SplitContainer::handleDropFromChatWidget(QDropEvent* event, DropZone zone, 
 
     // Get current tab's connection info
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* currentTab = manager->tab(m_currentTabIndex);
+    const ChatTab* currentTab = manager->tab(m_currentTabId);
     if (!currentTab) {
         return;
     }

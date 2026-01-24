@@ -17,7 +17,7 @@ class ChatWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ChatWidget(int tabIndex, QWidget* parent = nullptr);
+    explicit ChatWidget(int tabDbId, QWidget* parent = nullptr);
 
     void addMessage(const ChatMessage& message);
     void handleEvent(ChatEventPtr event);
@@ -30,7 +30,7 @@ public:
     void setAnonymous(bool anonymous);
     void setDropsEnabled(bool enabled);  // Disable drops on this widget and its chat view
 
-    int tabIndex() const { return m_tabIndex; }
+    int tabDbId() const { return m_tabDbId; }
 
 signals:
     void messageSent(const QString& message);
@@ -52,7 +52,7 @@ private:
     void updateConnectionStatus();
     DropZone detectDropZone(const QPoint& pos) const;
 
-    int m_tabIndex;
+    int m_tabDbId;
     QVBoxLayout* m_layout;
     ChatPaintView* m_chatView;
     ChatInput* m_chatInput;

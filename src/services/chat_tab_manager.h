@@ -42,68 +42,71 @@ class ChatTabManager : public QObject {
 public:
     static ChatTabManager* instance();
 
-    // Tab management
+    // Tab management - all identifiers are dbId (stable database ID)
     int openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId = 0, const QUrl& profileImageUrl = QUrl());
-    void closeTab(int index);
-    void hideTab(int index);
+    void closeTab(int dbId);
+    void hideTab(int dbId);
     int showHiddenTab(const ConnectionKey& key);
-    void moveTab(int from, int to);
+    void moveTab(int dbId, int newPosition);
 
-    int tabCount() const { return m_tabs.size(); }
-    const QList<ChatTab>& tabs() const { return m_tabs; }
-    ChatTab* tab(int index);
-    const ChatTab* tab(int index) const;
+    int tabCount() const { return m_tabOrder.size(); }
+    ChatTab* tab(int dbId);
+    const ChatTab* tab(int dbId) const;
 
-    int activeTabIndex() const { return m_activeTabIndex; }
-    void setActiveTabIndex(int index);
+    // Display order access
+    const QList<int>& tabOrder() const { return m_tabOrder; }
+    int tabIdAtPosition(int position) const;
+    int tabPositionById(int dbId) const;
+
+    int activeTabId() const { return m_activeTabId; }
+    void setActiveTab(int dbId);
     ChatTab* activeTab();
 
-    bool isTabHidden(int index) const;
     QList<int> findVisibleTabsForConnection(const ConnectionKey& key) const;
     int findHiddenTabForConnection(const ConnectionKey& key) const;
 
-    // Split operations on active/specified tab
-    void addPaneToTab(int tabIndex, const ConnectionKey& key, const QString& channelName,
+    // Split operations on specified tab (by dbId)
+    void addPaneToTab(int dbId, const ConnectionKey& key, const QString& channelName,
                       const QUuid& targetNodeId, SplitDirection direction, bool insertFirst);
-    void replacePaneInTab(int tabIndex, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName);
-    void removePaneFromTab(int tabIndex, const QUuid& nodeId);
-    void setSplitTree(int tabIndex, const SplitTree& tree);
+    void replacePaneInTab(int dbId, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName);
+    void removePaneFromTab(int dbId, const QUuid& nodeId);
+    void setSplitTree(int dbId, const SplitTree& tree);
 
     // Channel operations (operates on primary channel of tab)
-    void setChannelFavorite(int index, bool favorite);
-    void refreshChannelInfo(int index);
+    void setChannelFavorite(int dbId, bool favorite);
+    void refreshChannelInfo(int dbId);
 
     // Get channel info for a connection key
     Channel getChannelForConnection(const ConnectionKey& key) const;
 
     // Message operations (routes to correct connection based on target)
-    void sendMessage(int tabIndex, const ConnectionKey& key, const QString& message);
-    void sendReply(int tabIndex, const ConnectionKey& key, const QString& message, const QString& replyToId);
+    void sendMessage(int dbId, const ConnectionKey& key, const QString& message);
+    void sendReply(int dbId, const ConnectionKey& key, const QString& message, const QString& replyToId);
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;
-    void setTabToAnonymous(int index);
+    void setTabToAnonymous(int dbId);
     void updateAccountColor(int accountId, const QColor& color);
 
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
 signals:
-    void tabOpened(int index);
-    void tabClosed(int index);
-    void tabHidden(int index);
-    void tabShown(int index);
-    void tabMoved(int from, int to);
-    void activeTabChanged(int index);
-    void tabUpdated(int index);
-    void tabSplitChanged(int index);  // Emitted when tab's split tree changes
+    void tabOpened(int dbId);
+    void tabClosed(int dbId);
+    void tabHidden(int dbId);
+    void tabShown(int dbId);
+    void tabMoved(int dbId);
+    void activeTabChanged(int dbId);
+    void tabUpdated(int dbId);
+    void tabSplitChanged(int dbId);  // Emitted when tab's split tree changes
 
-    // Connection-specific signals (includes which connection in the tab)
-    void messageReceived(int tabIndex, const ConnectionKey& key, const ChatMessage& message);
-    void eventReceived(int tabIndex, const ConnectionKey& key, ChatEventPtr event);
-    void connectionStateChanged(int tabIndex, const ConnectionKey& key, ConnectionState state);
-    void messagesUpdated(int tabIndex, const ConnectionKey& key);
-    void channelInfoUpdated(int tabIndex, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    // Connection-specific signals (includes which tab by dbId)
+    void messageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message);
+    void eventReceived(int dbId, const ConnectionKey& key, ChatEventPtr event);
+    void connectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state);
+    void messagesUpdated(int dbId, const ConnectionKey& key);
+    void channelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
 private slots:
     void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
@@ -122,25 +125,21 @@ private:
     void parseMessageEmotes(ChatMessage& message, const QString& channelId);
     QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
-    // Subscription management
-    void subscribeToAllLeaves(int tabIndex);
-    void unsubscribeFromAllLeaves(int tabIndex);
-    void subscribeToLeaf(int tabIndex, const ConnectionKey& key, const QString& channelName);
-    void unsubscribeFromLeaf(int tabIndex, const ConnectionKey& key);
+    // Subscription management (all use dbId)
+    void subscribeTab(int dbId);
+    void unsubscribeTab(int dbId);
+    void subscribeToLeaf(int dbId, const ConnectionKey& key, const QString& channelName);
+    void unsubscribeFromLeaf(int dbId, const ConnectionKey& key);
 
     static ChatTabManager* s_instance;
-    QList<ChatTab> m_tabs;
-    int m_activeTabIndex = -1;
 
-    // Hidden tabs (connection alive, not in tab bar)
-    struct HiddenTabEntry {
-        ChatTab tab;
-        int subscriberId;  // Index it had when hidden (for unsubscribe cleanup)
-        QSet<ConnectionKey> subscriptionKeys;
-    };
-    QList<HiddenTabEntry> m_hiddenTabs;
+    // All tabs keyed by stable dbId (includes hidden tabs)
+    QHash<int, ChatTab> m_tabs;
+    // Display order of visible tabs (list of dbIds)
+    QList<int> m_tabOrder;
+    int m_activeTabId = -1;
 
-    // Track which tabs are subscribed to which connections (for cleanup)
+    // Track which tabs are subscribed to which connections (keyed by dbId)
     QHash<int, QSet<ConnectionKey>> m_tabSubscriptions;
 
     ChannelDao* m_channelDao;
