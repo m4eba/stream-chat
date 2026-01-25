@@ -164,8 +164,10 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
     return DropZone::Center;
 }
 
-bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName) const
+bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName, int& sourceTabDbId) const
 {
+    sourceTabDbId = -1;  // Default: not from a tab
+
     if (!mimeData->hasFormat("application/x-streamchat-channel")) {
         return false;
     }
@@ -173,19 +175,21 @@ bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, Q
     QByteArray data = mimeData->data("application/x-streamchat-channel");
     QDataStream stream(&data, QIODevice::ReadOnly);
 
-    // FlowTabBar format: tabIndex << channelName << displayName << platform
-    int tabIndex;
+    // FlowTabBar format: dbId << channelName << displayName << platform
+    int dbId;
     QString name, displayName;
     int platform;
-    stream >> tabIndex >> name >> displayName >> platform;
+    stream >> dbId >> name >> displayName >> platform;
 
     // Get full connection info from tab manager
     ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(tabIndex);
+    const ChatTab* tab = manager->tab(dbId);
     if (!tab) {
         return false;
     }
 
+    // Set source tab dbId for potential merge
+    sourceTabDbId = dbId;
     key = tab->primaryConnectionKey();
 
     // Get channel name from cache (more reliable than drag data)
@@ -207,7 +211,8 @@ void SplitPane::dragEnterEvent(QDragEnterEvent* event)
     fprintf(stderr, "[SplitPane] dragEnterEvent for %s\n", m_channelName.toUtf8().constData());
     ConnectionKey key;
     QString channelName;
-    if (extractDragData(event->mimeData(), key, channelName)) {
+    int sourceTabDbId;
+    if (extractDragData(event->mimeData(), key, channelName, sourceTabDbId)) {
         fprintf(stderr, "[SplitPane] Accepting drag\n");
         event->acceptProposedAction();
         m_currentDropZone = detectDropZone(event->position().toPoint());
@@ -249,24 +254,35 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
     fprintf(stderr, "[SplitPane] handleDropWithZone zone=%d\n", static_cast<int>(zone));
     ConnectionKey key;
     QString channelName;
-    if (!extractDragData(event->mimeData(), key, channelName)) {
+    int sourceTabDbId;
+    if (!extractDragData(event->mimeData(), key, channelName, sourceTabDbId)) {
         fprintf(stderr, "[SplitPane] handleDropWithZone extractDragData failed\n");
         return;
     }
-    fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s\n", channelName.toUtf8().constData());
+    fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s (sourceTab=%d)\n", channelName.toUtf8().constData(), sourceTabDbId);
 
     m_currentDropZone = DropZone::None;
     update();
 
     if (zone == DropZone::Center) {
+        // Center drop: replace this pane with source's primary connection
         fprintf(stderr, "[SplitPane] emitting replaceRequested\n");
         emit replaceRequested(m_nodeId, key, channelName);
     } else {
         SplitDirection dir = (zone == DropZone::Left || zone == DropZone::Right)
             ? SplitDirection::Horizontal : SplitDirection::Vertical;
         bool insertFirst = (zone == DropZone::Left || zone == DropZone::Top);
-        fprintf(stderr, "[SplitPane] emitting splitRequested dir=%d insertFirst=%d\n", static_cast<int>(dir), insertFirst);
-        emit splitRequested(m_nodeId, dir, key, channelName, insertFirst);
+
+        if (sourceTabDbId >= 0) {
+            // Source is a tab - merge its entire split tree
+            fprintf(stderr, "[SplitPane] emitting tabMergeRequested sourceTab=%d dir=%d insertFirst=%d\n",
+                    sourceTabDbId, static_cast<int>(dir), insertFirst);
+            emit tabMergeRequested(m_nodeId, sourceTabDbId, dir, insertFirst);
+        } else {
+            // Source is a single channel - create new leaf
+            fprintf(stderr, "[SplitPane] emitting splitRequested dir=%d insertFirst=%d\n", static_cast<int>(dir), insertFirst);
+            emit splitRequested(m_nodeId, dir, key, channelName, insertFirst);
+        }
     }
     fprintf(stderr, "[SplitPane] handleDropWithZone done, accepting\n");
 

@@ -89,6 +89,11 @@ QUuid SplitTree::createBranch(SplitDirection dir, const QUuid& childA, const QUu
     return node.id;
 }
 
+void SplitTree::insertNode(const QUuid& id, const SplitNodeData& data)
+{
+    m_nodes.insert(id, data);
+}
+
 void SplitTree::removeNode(const QUuid& id)
 {
     m_nodes.remove(id);

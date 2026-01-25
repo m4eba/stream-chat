@@ -220,6 +220,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     connect(pane, &SplitPane::closeRequested, this, &SplitContainer::onPaneCloseRequested);
     connect(pane, &SplitPane::splitRequested, this, &SplitContainer::onPaneSplitRequested);
     connect(pane, &SplitPane::replaceRequested, this, &SplitContainer::onPaneReplaceRequested);
+    connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
     connect(pane, &SplitPane::dragStarted, this, &SplitContainer::onPaneDragStarted);
 
     m_panes[nodeId] = pane;
@@ -361,6 +362,60 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
 
     emit splitLayoutChanged();
     emit splitStructureChanged();
+}
+
+void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst)
+{
+    // Get the source tab's split tree
+    ChatTabManager* manager = ChatTabManager::instance();
+    const ChatTab* sourceTab = manager->tab(sourceTabDbId);
+    if (!sourceTab || sourceTab->splitTree.isEmpty()) {
+        return;
+    }
+
+    // Deep copy the source tree into our tree
+    SplitTree& sourceTree = const_cast<SplitTree&>(sourceTab->splitTree);
+    QUuid sourceRootId = sourceTree.rootId();
+
+    // Copy all nodes from source tree to our tree
+    QList<QUuid> nodesToCopy;
+    nodesToCopy.append(sourceRootId);
+    while (!nodesToCopy.isEmpty()) {
+        QUuid id = nodesToCopy.takeFirst();
+        const SplitNodeData* srcNode = sourceTree.node(id);
+        if (!srcNode) continue;
+
+        // Create a copy in our tree
+        SplitNodeData nodeCopy = *srcNode;
+        m_tree.insertNode(id, nodeCopy);
+
+        if (!srcNode->isLeaf()) {
+            nodesToCopy.append(srcNode->childA);
+            nodesToCopy.append(srcNode->childB);
+        }
+    }
+
+    // Create a branch that combines the current node with the source tree's root
+    QUuid childA = insertFirst ? sourceRootId : nodeId;
+    QUuid childB = insertFirst ? nodeId : sourceRootId;
+    QUuid branchId = m_tree.createBranch(direction, childA, childB, 0.5);
+
+    // Replace the current node with the new branch in the parent
+    m_tree.replaceNode(nodeId, branchId);
+
+    // Rebuild
+    rebuildSplitView();
+
+    // All panes should show headers now
+    for (auto* pane : m_panes) {
+        pane->setHeaderVisible(true);
+    }
+
+    emit splitLayoutChanged();
+    emit splitStructureChanged();
+
+    // Notify that the source tab should be closed
+    emit tabConsumed(sourceTabDbId);
 }
 
 void SplitContainer::onPaneDragStarted(const QUuid& nodeId)

@@ -50,12 +50,15 @@ signals:
     void splitStructureChanged();
     // Emitted when the last pane in a tab is closed
     void lastPaneClosed(int dbId);
+    // Emitted when a tab was merged into this one (source tab should be closed)
+    void tabConsumed(int sourceDbId);
 
 private slots:
     void onPaneCloseRequested(const QUuid& nodeId);
     void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
                                const ConnectionKey& newKey, const QString& newChannelName, bool insertFirst);
     void onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName);
+    void onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void onPaneDragStarted(const QUuid& nodeId);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);
 

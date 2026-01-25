@@ -65,6 +65,7 @@ public:
     // Tree modification
     void removeNode(const QUuid& id);
     void replaceNode(const QUuid& oldId, const QUuid& newId);
+    void insertNode(const QUuid& id, const SplitNodeData& data);
 
     // Find parent of a node
     QUuid findParent(const QUuid& childId) const;

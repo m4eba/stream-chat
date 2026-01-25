@@ -286,6 +286,12 @@ void MainWindow::setupConnections()
             ChatTabManager::instance()->closeTab(dbId);
         }
     });
+    connect(m_splitContainer, &SplitContainer::tabConsumed, this, [](int sourceDbId) {
+        // Close the source tab that was merged into the current tab
+        if (sourceDbId >= 0) {
+            ChatTabManager::instance()->closeTab(sourceDbId);
+        }
+    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int dbId) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << dbId;
