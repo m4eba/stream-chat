@@ -232,6 +232,7 @@ bool Database::createTables()
             tab_order INTEGER NOT NULL,
             split_tree TEXT NOT NULL,
             is_hidden INTEGER DEFAULT 0,
+            custom_name TEXT DEFAULT '',
             created_at INTEGER DEFAULT (strftime('%s', 'now'))
         )
     )")) {
@@ -597,6 +598,18 @@ bool Database::migrate()
         }
 
         qInfo() << "Migration to version 8 complete";
+    }
+
+    // Migration to version 9: Add custom_name column to tabs table
+    if (currentVersion < 9) {
+        qInfo() << "Migrating database from version" << currentVersion << "to version 9";
+
+        if (!query.exec("ALTER TABLE tabs ADD COLUMN custom_name TEXT DEFAULT ''")) {
+            qCritical() << "Migration v9: Failed to add custom_name column:" << query.lastError().text();
+            return false;
+        }
+
+        qInfo() << "Migration to version 9 complete";
     }
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {

@@ -14,7 +14,7 @@ QList<TabRecord> TabDao::getAllTabs()
     QList<TabRecord> tabs;
     QSqlQuery query(Database::instance()->db());
 
-    query.prepare("SELECT id, tab_order, split_tree, is_hidden FROM tabs ORDER BY tab_order");
+    query.prepare("SELECT id, tab_order, split_tree, is_hidden, custom_name FROM tabs ORDER BY tab_order");
 
     if (!query.exec()) {
         qWarning() << "Failed to get all tabs:" << query.lastError().text();
@@ -30,6 +30,7 @@ QList<TabRecord> TabDao::getAllTabs()
         QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
         tab.splitTree = doc.object();
         tab.isHidden = query.value(3).toBool();
+        tab.customName = query.value(4).toString();
 
         tabs.append(tab);
     }
@@ -42,7 +43,7 @@ TabRecord TabDao::getTabById(int id)
     TabRecord tab;
     QSqlQuery query(Database::instance()->db());
 
-    query.prepare("SELECT id, tab_order, split_tree, is_hidden FROM tabs WHERE id = ?");
+    query.prepare("SELECT id, tab_order, split_tree, is_hidden, custom_name FROM tabs WHERE id = ?");
     query.addBindValue(id);
 
     if (!query.exec()) {
@@ -58,6 +59,7 @@ TabRecord TabDao::getTabById(int id)
         QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
         tab.splitTree = doc.object();
         tab.isHidden = query.value(3).toBool();
+        tab.customName = query.value(4).toString();
     }
 
     return tab;
@@ -70,10 +72,11 @@ int TabDao::insertTab(const TabRecord& tab)
     QJsonDocument doc(tab.splitTree);
     QString jsonStr = QString::fromUtf8(doc.toJson(QJsonDocument::Compact));
 
-    query.prepare("INSERT INTO tabs (tab_order, split_tree, is_hidden) VALUES (?, ?, ?)");
+    query.prepare("INSERT INTO tabs (tab_order, split_tree, is_hidden, custom_name) VALUES (?, ?, ?, ?)");
     query.addBindValue(tab.tabOrder);
     query.addBindValue(jsonStr);
     query.addBindValue(tab.isHidden ? 1 : 0);
+    query.addBindValue(tab.customName);
 
     if (!query.exec()) {
         qWarning() << "Failed to insert tab:" << query.lastError().text();
@@ -92,10 +95,11 @@ bool TabDao::updateTab(const TabRecord& tab)
     QJsonDocument doc(tab.splitTree);
     QString jsonStr = QString::fromUtf8(doc.toJson(QJsonDocument::Compact));
 
-    query.prepare("UPDATE tabs SET tab_order = ?, split_tree = ?, is_hidden = ? WHERE id = ?");
+    query.prepare("UPDATE tabs SET tab_order = ?, split_tree = ?, is_hidden = ?, custom_name = ? WHERE id = ?");
     query.addBindValue(tab.tabOrder);
     query.addBindValue(jsonStr);
     query.addBindValue(tab.isHidden ? 1 : 0);
+    query.addBindValue(tab.customName);
     query.addBindValue(tab.id);
 
     if (!query.exec()) {
@@ -168,6 +172,22 @@ bool TabDao::updateHidden(int id, bool hidden)
 
     if (!query.exec()) {
         qWarning() << "Failed to update tab hidden state:" << query.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+bool TabDao::updateCustomName(int id, const QString& name)
+{
+    QSqlQuery query(Database::instance()->db());
+
+    query.prepare("UPDATE tabs SET custom_name = ? WHERE id = ?");
+    query.addBindValue(name);
+    query.addBindValue(id);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to update tab custom name:" << query.lastError().text();
         return false;
     }
 

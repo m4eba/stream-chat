@@ -10,6 +10,7 @@ struct TabRecord {
     int tabOrder = 0;
     QJsonObject splitTree;  // JSON serialized SplitTree
     bool isHidden = false;
+    QString customName;     // User-set custom tab name (empty = use channel name)
 };
 
 class TabDao : public QObject {
@@ -28,6 +29,7 @@ public:
     bool updateTabOrder(int id, int order);
     bool updateSplitTree(int id, const QJsonObject& splitTree);
     bool updateHidden(int id, bool hidden);
+    bool updateCustomName(int id, const QString& name);
 
     // Bulk operations
     bool deleteAllTabs();

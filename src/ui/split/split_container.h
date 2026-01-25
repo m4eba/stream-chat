@@ -14,12 +14,8 @@ class FlowTabBar;
 /**
  * SplitContainer manages the split view system.
  *
- * It can display content in two modes:
- * 1. Single mode: Shows a single ChatWidget for the selected tab (no splits)
- * 2. Split mode: Shows multiple panes in a recursive split layout
- *
- * When tabs are dragged onto panes, splits are created and the tab
- * is removed from the tab bar. Headers are shown on panes when split.
+ * Every tab is displayed via its split tree (even single-channel tabs use a
+ * single-leaf tree). Headers are shown on panes only when multiple leaves exist.
  */
 class SplitContainer : public QWidget
 {
@@ -28,19 +24,12 @@ class SplitContainer : public QWidget
 public:
     explicit SplitContainer(QWidget* parent = nullptr);
 
-    // Mode management
-    bool isSplitMode() const { return m_splitMode; }
-    void enterSplitMode(const ConnectionKey& firstKey, const QString& firstChannelName);
-    void exitSplitMode();
-
-    // For non-split mode: set which tab to display (by dbId)
+    // Set which tab to display (loads the tab's split tree and rebuilds)
     void setCurrentTab(int dbId);
     int currentTabId() const { return m_currentTabId; }
 
-    // Access the chat widget for a tab (by dbId, only valid in non-split mode)
-    void setChatWidget(int dbId, QWidget* widget);
-    QWidget* chatWidget(int dbId) const;
-    void removeChatWidget(int dbId);
+    // Whether the current tree has multiple leaves (i.e. a split view)
+    bool isSplitMode() const;
 
     // Split tree access
     const SplitTree& splitTree() const { return m_tree; }
@@ -49,25 +38,18 @@ public:
     // Get channel names of all current panes
     QStringList paneChannelNames() const;
 
+    // Empty state widget (shown when no tab is selected)
+    void setEmptyStateWidget(QWidget* widget);
+
 signals:
-    // Emitted when a tab is consumed by a split (should be removed from tab bar)
-    void tabConsumedBySplit(int tabIndex, const ConnectionKey& key);
     // Emitted when a pane is closed and should return to tab bar
     void paneReturnedToTabBar(const ConnectionKey& key, const QString& channelName);
-    // Emitted when split mode changes
-    void splitModeChanged(bool splitMode);
     // Emitted when split layout changes (for persistence)
     void splitLayoutChanged();
     // Emitted when panes are added or removed (structural change)
     void splitStructureChanged();
-
-protected:
-    void dragEnterEvent(QDragEnterEvent* event) override;
-    void dragMoveEvent(QDragMoveEvent* event) override;
-    void dragLeaveEvent(QDragLeaveEvent* event) override;
-    void dropEvent(QDropEvent* event) override;
-    void paintEvent(QPaintEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
+    // Emitted when the last pane in a tab is closed
+    void lastPaneClosed(int dbId);
 
 private slots:
     void onPaneCloseRequested(const QUuid& nodeId);
@@ -84,25 +66,16 @@ private:
     SplitPane* createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName);
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
-    bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName) const;
-    void handleDropFromChatWidget(QDropEvent* event, DropZone zone, int sourceDbId);
-
     // Layout
     QVBoxLayout* m_layout;
     QWidget* m_contentWidget = nullptr;
-
-    // Non-split mode (keyed by dbId)
-    QHash<int, QWidget*> m_tabWidgets;
+    QWidget* m_emptyState = nullptr;
     int m_currentTabId = -1;
 
-    // Split mode
-    bool m_splitMode = false;
+    // Split tree (always active, even for single-leaf tabs)
     SplitTree m_tree;
     QHash<QUuid, SplitPane*> m_panes;
     QHash<QUuid, SplitNode*> m_nodes;
-
-    // Drop indicator for initial drop
-    DropZone m_dropZone = DropZone::None;
 };
 
 #endif // SPLIT_CONTAINER_H

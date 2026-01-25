@@ -64,6 +64,10 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     connect(connMgr, &ChatConnectionManager::channelInfoUpdated,
             this, &SplitPane::onChannelInfoUpdated);
 
+    // Connect to messagesUpdated for emote reload handling
+    connect(ChatTabManager::instance(), &ChatTabManager::messagesUpdated,
+            this, &SplitPane::onMessagesUpdated);
+
     // Connect chat widget signals to connection manager
     connect(m_chatWidget, &ChatWidget::messageSent, this, [this](const QString& message) {
         ChatConnectionManager::instance()->sendMessage(m_connectionKey, message);
@@ -267,6 +271,15 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
     fprintf(stderr, "[SplitPane] handleDropWithZone done, accepting\n");
 
     event->acceptProposedAction();
+}
+
+void SplitPane::onMessagesUpdated(int dbId, const ConnectionKey& key)
+{
+    Q_UNUSED(dbId)
+    if (key == m_connectionKey) {
+        const auto& messages = ChatConnectionManager::instance()->messages(key);
+        m_chatWidget->refreshMessages(messages);
+    }
 }
 
 void SplitPane::paintEvent(QPaintEvent* event)

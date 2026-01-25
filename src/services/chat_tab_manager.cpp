@@ -121,6 +121,7 @@ void ChatTabManager::loadOpenTabs()
         tab.dbId = record.id;
         tab.splitTree = SplitTree::fromJson(record.splitTree);
         tab.isHidden = record.isHidden;
+        tab.customName = record.customName;
 
         // Get primary connection to determine account
         ConnectionKey primaryKey = tab.primaryConnectionKey();
@@ -722,7 +723,37 @@ void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
     }
 
     ChatTab& tab = m_tabs[dbId];
+
+    // Find connections in old and new trees
+    QSet<ConnectionKey> oldKeys;
+    for (const QUuid& leafId : tab.splitTree.allLeaves()) {
+        const SplitNodeData* node = tab.splitTree.node(leafId);
+        if (node && node->isLeaf()) {
+            oldKeys.insert(node->connectionKey);
+        }
+    }
+
+    QSet<ConnectionKey> newKeys;
+    for (const QUuid& leafId : tree.allLeaves()) {
+        const SplitNodeData* node = tree.node(leafId);
+        if (node && node->isLeaf()) {
+            newKeys.insert(node->connectionKey);
+        }
+    }
+
     tab.splitTree = tree;
+
+    // Unsubscribe connections that were removed
+    for (const ConnectionKey& key : oldKeys - newKeys) {
+        unsubscribeFromLeaf(dbId, key);
+    }
+
+    // Subscribe connections that were added
+    for (const ConnectionKey& key : newKeys - oldKeys) {
+        QString channelName = m_channelCache.contains(key) ?
+            m_channelCache[key].name() : key.channelId;
+        subscribeToLeaf(dbId, key, channelName);
+    }
 
     // Save to database
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -733,6 +764,14 @@ void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
 Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
 {
     return m_channelCache.value(key, Channel());
+}
+
+void ChatTabManager::setTabCustomName(int dbId, const QString& name)
+{
+    if (!m_tabs.contains(dbId)) return;
+
+    m_tabs[dbId].customName = name;
+    m_tabDao->updateCustomName(dbId, name);
 }
 
 void ChatTabManager::setChannelFavorite(int dbId, bool favorite)

@@ -47,6 +47,7 @@ private slots:
     void onEventReceived(const ConnectionKey& key, ChatEventPtr event);
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void onMessagesUpdated(int dbId, const ConnectionKey& key);
 
 private:
     DropZone detectDropZone(const QPoint& pos) const;

@@ -625,6 +625,9 @@ void FlowTabBar::setAutoTabName(int dbId, const QStringList& channelNames, int m
 {
     if (!m_tabs.contains(dbId)) return;
 
+    // Don't overwrite user-set custom names
+    if (!m_tabs[dbId].autoName && !m_tabs[dbId].customName.isEmpty()) return;
+
     QString newName = channelNames.join(", ");
 
     if (newName.length() > maxLength) {

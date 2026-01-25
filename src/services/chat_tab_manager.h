@@ -21,6 +21,7 @@ struct ChatTab {
     int accountId = 0;             // Default account for this tab (0 = anonymous)
     QColor accountColor;           // Color for tab indicator
     bool isHidden = false;         // Hidden tab (connection alive, not in tab bar)
+    QString customName;            // User-set custom tab name (empty = auto-name from channels)
 
     // Helper to get all connection keys in this tab
     QList<ConnectionKey> connectionKeys() const;
@@ -71,6 +72,9 @@ public:
     void replacePaneInTab(int dbId, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName);
     void removePaneFromTab(int dbId, const QUuid& nodeId);
     void setSplitTree(int dbId, const SplitTree& tree);
+
+    // Tab naming
+    void setTabCustomName(int dbId, const QString& name);
 
     // Channel operations (operates on primary channel of tab)
     void setChannelFavorite(int dbId, bool favorite);
