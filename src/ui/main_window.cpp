@@ -146,19 +146,21 @@ void MainWindow::setupConnections()
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](const ChannelKey& key) {
         qCDebug(lcUI) << "[Player] openPlayerRequested received for channel:" << key.channelId;
-        ChatTabManager* manager = ChatTabManager::instance();
-        for (int dbId : manager->tabOrder()) {
-            const ChatTab* tab = manager->tab(dbId);
-            if (tab) {
-                Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
-                if (channel.platform() == key.platform && channel.id() == key.channelId) {
-                    qCDebug(lcUI) << "[Player] Opening player for channel:" << channel.name();
-                    StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
-                    return;
-                }
-            }
+
+        // Get channel from ChannelStore (works regardless of whether a tab is open)
+        SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
+        if (sidebarChannel) {
+            Channel channel(key.channelId, sidebarChannel->name, sidebarChannel->displayName, key.platform);
+            channel.setProfileImageUrl(sidebarChannel->profileImageUrl);
+            channel.setLive(sidebarChannel->isLive);
+            channel.setViewerCount(sidebarChannel->viewerCount);
+            channel.setFavorite(sidebarChannel->isFavorite);
+
+            qCDebug(lcUI) << "[Player] Opening player for channel:" << channel.name();
+            StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
+        } else {
+            qCDebug(lcUI) << "[Player] Channel not found in ChannelStore!";
         }
-        qCDebug(lcUI) << "[Player] Channel not found in any tab!";
     });
     qCDebug(lcUI) << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
 #endif
