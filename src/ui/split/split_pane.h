@@ -44,7 +44,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private slots:
-    void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
+    void onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message);
     void onEventReceived(const ConnectionKey& key, ChatEventPtr event);
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);

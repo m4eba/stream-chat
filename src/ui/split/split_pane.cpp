@@ -54,8 +54,8 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     connMgr->subscribe(subscriberId(), key, channelName);
     fprintf(stderr, "[SplitPane] ctor: subscribed\n");
 
-    // Connect signals
-    connect(connMgr, &ChatConnectionManager::messageReceived,
+    // Connect signals - use ChatTabManager's parsed messages (with emotes)
+    connect(ChatTabManager::instance(), &ChatTabManager::messageReceived,
             this, &SplitPane::onMessageReceived);
     connect(connMgr, &ChatConnectionManager::eventReceived,
             this, &SplitPane::onEventReceived);
@@ -115,8 +115,9 @@ void SplitPane::setHeaderVisible(bool visible)
     m_header->setVisible(visible);
 }
 
-void SplitPane::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
+void SplitPane::onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message)
 {
+    Q_UNUSED(dbId)
     if (key == m_connectionKey) {
         m_chatWidget->addMessage(message);
     }
