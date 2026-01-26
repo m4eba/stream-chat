@@ -73,6 +73,28 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
     // Finalize height
     m_height = m_currentY + m_lineHeight + MARGIN_BOTTOM;
     m_totalSelectionCount = m_selectionIndex;
+    m_needsLayout = false;
+}
+
+int MessageLayout::estimateHeight(const ChatMessage& message, int emoteSize, int fontSize)
+{
+    // Estimate height based on message content length
+    // This avoids expensive font metrics calculations during initial load
+    // Actual height will be calculated lazily when the message becomes visible
+
+    QFont font = QApplication::font();
+    font.setPointSize(fontSize);
+    int lineHeight = qMax(QFontMetrics(font).height(), emoteSize);
+
+    // Estimate number of lines based on message length
+    // Average ~60 chars per line for typical chat width
+    int messageLength = message.rawContent().length();
+    int estimatedLines = qMax(1, (messageLength + 59) / 60);
+
+    // Add margins and line spacing
+    int height = MARGIN_TOP + MARGIN_BOTTOM + (lineHeight * estimatedLines) + (LINE_SPACING * (estimatedLines - 1));
+
+    return height;
 }
 
 void MessageLayout::relayoutIfNeeded(int width)

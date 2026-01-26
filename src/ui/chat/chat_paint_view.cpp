@@ -202,15 +202,16 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
     m_messages.clear();
     m_totalHeight = 0;
 
-    // Re-add all messages with updated emotes
-    int contentWidth = width() - m_scrollBar->width();
+    // Re-add all messages with estimated heights (lazy layout)
+    // Actual layout will be calculated when messages become visible
     for (const ChatMessage& message : messages) {
         auto* layout = new MessageLayout(message);
-        layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+        int estimatedHeight = MessageLayout::estimateHeight(message, m_emoteSize, m_fontSize);
+        layout->setEstimatedHeight(estimatedHeight);
 
         m_messages.append(layout);
         m_messageMap.insert(message.id(), layout);
-        m_totalHeight += layout->height();
+        m_totalHeight += estimatedHeight;
     }
 
     updateScrollBar();
@@ -308,6 +309,8 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
     int y = -m_scrollOffset;
     int viewHeight = height();
 
+    bool heightChanged = false;
+
     for (int i = 0; i < m_messages.size(); i++) {
         MessageLayout* layout = m_messages[i];
 
@@ -320,6 +323,19 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
         // Stop if past viewport
         if (y > viewHeight) {
             break;
+        }
+
+        // Lazy layout: calculate layout for visible messages on-demand
+        if (layout->needsLayout()) {
+            int estimatedHeight = layout->height();
+            layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+            int actualHeight = layout->height();
+
+            // Adjust total height for the difference
+            if (actualHeight != estimatedHeight) {
+                m_totalHeight += (actualHeight - estimatedHeight);
+                heightChanged = true;
+            }
         }
 
         // Calculate selection for this message
@@ -353,6 +369,14 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
 
         layout->paint(painter, y, selStart, selEnd);
         y += layout->height();
+    }
+
+    // Update scrollbar and scroll position if heights changed during lazy layout
+    if (heightChanged) {
+        updateScrollBar();
+        if (m_autoScroll) {
+            scrollToBottom();
+        }
     }
 
     // Draw scroll bar area background if visible
@@ -793,13 +817,15 @@ void ChatPaintView::onBadgesLoaded()
 
 void ChatPaintView::relayoutAllMessages()
 {
-    int contentWidth = width() - 12;  // Account for scroll bar
+    // Use lazy layout - invalidate all and use estimated heights
+    // Actual layout will happen in paintEvent for visible messages
     m_totalHeight = 0;
 
     for (MessageLayout* layout : m_messages) {
-        // Force relayout with current settings
-        layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
-        m_totalHeight += layout->height();
+        layout->invalidateLayout();
+        int estimatedHeight = MessageLayout::estimateHeight(layout->message(), m_emoteSize, m_fontSize);
+        layout->setEstimatedHeight(estimatedHeight);
+        m_totalHeight += estimatedHeight;
     }
 
     updateScrollBar();

@@ -33,6 +33,18 @@ public:
     // Get total height
     int height() const { return m_height; }
 
+    // Check if layout has been calculated
+    bool needsLayout() const { return m_needsLayout; }
+
+    // Set estimated height for deferred layout
+    void setEstimatedHeight(int height) { m_height = height; }
+
+    // Invalidate layout (mark as needing recalculation)
+    void invalidateLayout() { m_needsLayout = true; }
+
+    // Calculate estimated height based on message content (static helper)
+    static int estimateHeight(const ChatMessage& message, int emoteSize, int fontSize);
+
     // Get layout width (for detecting resize)
     int layoutWidth() const { return m_layoutWidth; }
 
@@ -97,6 +109,7 @@ private:
     bool m_showTimestamp = true;
     bool m_showBadges = true;
     bool m_isDeleted = false;
+    bool m_needsLayout = true;  // True until layout() is called
 
     // Layout state during calculation
     int m_currentX = 0;
