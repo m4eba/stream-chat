@@ -31,6 +31,9 @@ public:
     // Whether the current tree has multiple leaves (i.e. a split view)
     bool isSplitMode() const;
 
+    // Whether headers should be shown (multiple panes or custom tab name)
+    bool shouldShowHeaders() const;
+
     // Split tree access
     const SplitTree& splitTree() const { return m_tree; }
     void loadSplitTree(const SplitTree& tree);
@@ -54,6 +57,7 @@ signals:
     void tabConsumed(int sourceDbId);
 
 private slots:
+    void onTabUpdated(int dbId);
     void onPaneCloseRequested(const QUuid& nodeId);
     void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
                                const ConnectionKey& newKey, const QString& newChannelName, bool insertFirst);

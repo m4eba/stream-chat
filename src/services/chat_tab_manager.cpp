@@ -772,6 +772,7 @@ void ChatTabManager::setTabCustomName(int dbId, const QString& name)
 
     m_tabs[dbId].customName = name;
     m_tabDao->updateCustomName(dbId, name);
+    emit tabUpdated(dbId);
 }
 
 void ChatTabManager::setChannelFavorite(int dbId, bool favorite)

@@ -7,6 +7,10 @@ SplitContainer::SplitContainer(QWidget* parent)
     m_layout = new QVBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
+
+    // Update header visibility when tab is renamed
+    connect(ChatTabManager::instance(), &ChatTabManager::tabUpdated,
+            this, &SplitContainer::onTabUpdated);
 }
 
 void SplitContainer::setEmptyStateWidget(QWidget* widget)
@@ -21,6 +25,12 @@ void SplitContainer::setEmptyStateWidget(QWidget* widget)
 bool SplitContainer::isSplitMode() const
 {
     return m_tree.allLeaves().size() > 1;
+}
+
+bool SplitContainer::shouldShowHeaders() const
+{
+    // Always show headers so channel name is visible
+    return true;
 }
 
 void SplitContainer::setCurrentTab(int dbId)
@@ -68,7 +78,7 @@ void SplitContainer::setCurrentTab(int dbId)
     QList<QUuid> leaves = m_tree.allLeaves();
     for (const QUuid& id : leaves) {
         if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(leaves.size() > 1);
+            m_panes[id]->setHeaderVisible(shouldShowHeaders());
         }
     }
 }
@@ -110,7 +120,7 @@ void SplitContainer::loadSplitTree(const SplitTree& tree)
     QList<QUuid> leaves = m_tree.allLeaves();
     for (const QUuid& id : leaves) {
         if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(leaves.size() > 1);
+            m_panes[id]->setHeaderVisible(shouldShowHeaders());
         }
     }
 }
@@ -237,6 +247,17 @@ SplitNode* SplitContainer::createNode(const QUuid& nodeId, SplitDirection direct
     return node;
 }
 
+void SplitContainer::onTabUpdated(int dbId)
+{
+    // Update header visibility if this is the current tab
+    if (dbId == m_currentTabId) {
+        bool showHeaders = shouldShowHeaders();
+        for (auto* pane : m_panes) {
+            pane->setHeaderVisible(showHeaders);
+        }
+    }
+}
+
 void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
 {
     SplitPane* pane = m_panes.value(nodeId, nullptr);
@@ -294,7 +315,7 @@ void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
     QList<QUuid> leaves = m_tree.allLeaves();
     for (const QUuid& id : leaves) {
         if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(leaves.size() > 1);
+            m_panes[id]->setHeaderVisible(shouldShowHeaders());
         }
     }
 
@@ -356,7 +377,7 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     QList<QUuid> leaves = m_tree.allLeaves();
     for (const QUuid& id : leaves) {
         if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(leaves.size() > 1);
+            m_panes[id]->setHeaderVisible(shouldShowHeaders());
         }
     }
 
