@@ -262,6 +262,40 @@ void MainWindow::setupConnections()
         }
     });
 
+    // Handle pane dropped to tab bar (create new tab from split pane or sidebar)
+    connect(m_tabBar, &FlowTabBar::tabCreatedFromPane, this,
+            [this](const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId) {
+        qCDebug(lcUI) << "[TabBar] tabCreatedFromPane: platform=" << static_cast<int>(key.platform)
+                      << "channelId=" << key.channelId << "accountId=" << key.accountId
+                      << "channelName=" << channelName << "position=" << position
+                      << "sourceNodeId=" << (sourceNodeId.isNull() ? "null" : sourceNodeId.toString());
+
+        ChatTabManager* manager = ChatTabManager::instance();
+
+        // Try to remove source pane BEFORE creating new tab (by nodeId for precise targeting)
+        // (only affects pane-to-tabbar drops; sidebar drops have null sourceNodeId)
+        if (!sourceNodeId.isNull()) {
+            m_splitContainer->removePaneByNodeId(sourceNodeId);
+        }
+
+        // Create new tab
+        int newDbId = manager->openTab(key.platform, key.channelId, channelName, key.accountId);
+        qCDebug(lcUI) << "[TabBar] openTab returned dbId=" << newDbId;
+
+        // Move to desired position
+        if (newDbId >= 0 && position >= 0) {
+            manager->moveTab(newDbId, position);
+        }
+
+        // Set the new tab as active
+        if (newDbId >= 0) {
+            manager->setActiveTab(newDbId);
+            m_tabBar->setCurrentTab(newDbId);
+            m_splitContainer->setCurrentTab(newDbId);
+            qCDebug(lcUI) << "[TabBar] Tab activated:" << newDbId;
+        }
+    });
+
     // Split container signals
     connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, [this](const ConnectionKey& key, const QString& channelName) {
         qCDebug(lcUI) << "[Split] Pane returned to tab bar:" << channelName;
@@ -676,7 +710,11 @@ void MainWindow::onTabClosed(int dbId)
 
 void MainWindow::onTabMoved(int dbId)
 {
-    Q_UNUSED(dbId)
+    // Sync FlowTabBar position with ChatTabManager
+    int newPos = ChatTabManager::instance()->tabPositionById(dbId);
+    if (newPos >= 0) {
+        m_tabBar->moveTab(dbId, newPos);
+    }
 }
 
 void MainWindow::onTabUpdated(int dbId)

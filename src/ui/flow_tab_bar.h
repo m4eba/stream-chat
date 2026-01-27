@@ -7,9 +7,11 @@
 #include <QColor>
 #include <QPushButton>
 #include <QLabel>
+#include <QUuid>
 #include "flow_layout.h"
 #include "core/models/channel.h"
 #include "core/models/connection_state.h"
+#include "services/chat_connection_manager.h"
 
 class DraggableTabWidget;
 
@@ -49,6 +51,10 @@ signals:
     void favoriteToggled(int dbId, bool favorite);
     void tabMoved(int dbId, int newPosition);
     void openInPlayerRequested(int dbId);
+    // Emitted when a pane is dropped to create a new tab
+    // sourceNodeId is null for sidebar drags, valid UUID for pane drags
+    void tabCreatedFromPane(const ConnectionKey& key, const QString& channelName, int position,
+                            const QUuid& sourceNodeId = QUuid());
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

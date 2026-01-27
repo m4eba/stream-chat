@@ -82,6 +82,8 @@ public:
 
     // Get channel info for a connection key
     Channel getChannelForConnection(const ConnectionKey& key) const;
+    // Cache channel info for a connection (used when creating splits from drags)
+    void cacheChannelForConnection(const ConnectionKey& key, const QString& channelName);
 
     // Message operations (routes to correct connection based on target)
     void sendMessage(int dbId, const ConnectionKey& key, const QString& message);

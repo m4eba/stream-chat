@@ -28,7 +28,7 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
 
     // Create header
     fprintf(stderr, "[SplitPane] ctor: creating header\n");
-    m_header = new SplitPaneHeader(key, channelName, this);
+    m_header = new SplitPaneHeader(nodeId, key, channelName, this);
     connect(m_header, &SplitPaneHeader::closeRequested, this, [this]() {
         emit closeRequested(m_nodeId);
     });
@@ -165,62 +165,91 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
     return DropZone::Center;
 }
 
-bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName, int& sourceTabDbId) const
+bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
+                                 int& sourceTabDbId, QUuid& sourceNodeId) const
 {
-    sourceTabDbId = -1;  // Default: not from a tab
+    sourceTabDbId = -1;      // Default: not from a tab
+    sourceNodeId = QUuid();  // Default: no source pane
 
-    if (!mimeData->hasFormat("application/x-streamchat-channel")) {
-        return false;
+    // Check for pane source (pane-to-pane drag)
+    if (mimeData->hasFormat("application/x-streamchat-pane")) {
+        QByteArray data = mimeData->data("application/x-streamchat-pane");
+        QDataStream stream(&data, QIODevice::ReadOnly);
+
+        int platform;
+        stream >> platform >> key.channelId >> key.accountId >> channelName;
+        key.platform = static_cast<PlatformType>(platform);
+
+        // Try to read source nodeId (may not be present for sidebar drags)
+        if (!stream.atEnd()) {
+            stream >> sourceNodeId;
+        }
+
+        sourceTabDbId = -1;  // Not from a tab
+        return true;
     }
 
-    QByteArray data = mimeData->data("application/x-streamchat-channel");
-    QDataStream stream(&data, QIODevice::ReadOnly);
+    // Check for tab source (tab-to-split drag)
+    if (mimeData->hasFormat("application/x-streamchat-channel")) {
+        QByteArray data = mimeData->data("application/x-streamchat-channel");
+        QDataStream stream(&data, QIODevice::ReadOnly);
 
-    // FlowTabBar format: dbId << channelName << displayName << platform
-    int dbId;
-    QString name, displayName;
-    int platform;
-    stream >> dbId >> name >> displayName >> platform;
+        // FlowTabBar format: dbId << channelName << displayName << platform
+        int dbId;
+        QString name, displayName;
+        int platform;
+        stream >> dbId >> name >> displayName >> platform;
 
-    // Get full connection info from tab manager
-    ChatTabManager* manager = ChatTabManager::instance();
-    const ChatTab* tab = manager->tab(dbId);
-    if (!tab) {
-        return false;
+        // Get full connection info from tab manager
+        ChatTabManager* manager = ChatTabManager::instance();
+        const ChatTab* tab = manager->tab(dbId);
+        if (!tab) {
+            return false;
+        }
+
+        // Set source tab dbId for potential merge
+        sourceTabDbId = dbId;
+        key = tab->primaryConnectionKey();
+
+        // Get channel name from cache (more reliable than drag data)
+        Channel channel = manager->getChannelForConnection(key);
+        if (!channel.displayName().isEmpty()) {
+            channelName = channel.displayName();
+        } else if (!channel.name().isEmpty()) {
+            channelName = channel.name();
+        } else {
+            // Fallback to drag data
+            channelName = displayName.isEmpty() ? name : displayName;
+        }
+
+        return true;
     }
 
-    // Set source tab dbId for potential merge
-    sourceTabDbId = dbId;
-    key = tab->primaryConnectionKey();
-
-    // Get channel name from cache (more reliable than drag data)
-    Channel channel = manager->getChannelForConnection(key);
-    if (!channel.displayName().isEmpty()) {
-        channelName = channel.displayName();
-    } else if (!channel.name().isEmpty()) {
-        channelName = channel.name();
-    } else {
-        // Fallback to drag data
-        channelName = displayName.isEmpty() ? name : displayName;
-    }
-
-    return true;
+    return false;
 }
 
 void SplitPane::dragEnterEvent(QDragEnterEvent* event)
 {
     fprintf(stderr, "[SplitPane] dragEnterEvent for %s\n", m_channelName.toUtf8().constData());
-    ConnectionKey key;
-    QString channelName;
-    int sourceTabDbId;
-    if (extractDragData(event->mimeData(), key, channelName, sourceTabDbId)) {
-        fprintf(stderr, "[SplitPane] Accepting drag\n");
-        event->acceptProposedAction();
-        m_currentDropZone = detectDropZone(event->position().toPoint());
-        update();
-    } else {
-        fprintf(stderr, "[SplitPane] Rejecting drag - extract failed\n");
+
+    // Quick check for acceptable MIME types before full extraction
+    if (event->mimeData()->hasFormat("application/x-streamchat-pane") ||
+        event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+
+        ConnectionKey key;
+        QString channelName;
+        int sourceTabDbId;
+        QUuid sourceNodeId;
+        if (extractDragData(event->mimeData(), key, channelName, sourceTabDbId, sourceNodeId)) {
+            fprintf(stderr, "[SplitPane] Accepting drag\n");
+            event->acceptProposedAction();
+            m_currentDropZone = detectDropZone(event->position().toPoint());
+            update();
+            return;
+        }
     }
+
+    fprintf(stderr, "[SplitPane] Rejecting drag - extract failed\n");
 }
 
 void SplitPane::dragMoveEvent(QDragMoveEvent* event)
@@ -256,11 +285,14 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
     ConnectionKey key;
     QString channelName;
     int sourceTabDbId;
-    if (!extractDragData(event->mimeData(), key, channelName, sourceTabDbId)) {
+    QUuid sourceNodeId;
+    if (!extractDragData(event->mimeData(), key, channelName, sourceTabDbId, sourceNodeId)) {
         fprintf(stderr, "[SplitPane] handleDropWithZone extractDragData failed\n");
         return;
     }
-    fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s (sourceTab=%d)\n", channelName.toUtf8().constData(), sourceTabDbId);
+    fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s (sourceTab=%d, sourceNode=%s)\n",
+            channelName.toUtf8().constData(), sourceTabDbId,
+            sourceNodeId.isNull() ? "null" : sourceNodeId.toString().toUtf8().constData());
 
     m_currentDropZone = DropZone::None;
     update();
@@ -268,7 +300,7 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
     if (zone == DropZone::Center) {
         // Center drop: replace this pane with source's primary connection
         fprintf(stderr, "[SplitPane] emitting replaceRequested\n");
-        emit replaceRequested(m_nodeId, key, channelName);
+        emit replaceRequested(m_nodeId, key, channelName, sourceNodeId);
     } else {
         SplitDirection dir = (zone == DropZone::Left || zone == DropZone::Right)
             ? SplitDirection::Horizontal : SplitDirection::Vertical;
@@ -281,8 +313,10 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
             emit tabMergeRequested(m_nodeId, sourceTabDbId, dir, insertFirst);
         } else {
             // Source is a single channel - create new leaf
-            fprintf(stderr, "[SplitPane] emitting splitRequested dir=%d insertFirst=%d\n", static_cast<int>(dir), insertFirst);
-            emit splitRequested(m_nodeId, dir, key, channelName, insertFirst);
+            fprintf(stderr, "[SplitPane] emitting splitRequested dir=%d insertFirst=%d sourceNode=%s\n",
+                    static_cast<int>(dir), insertFirst,
+                    sourceNodeId.isNull() ? "null" : sourceNodeId.toString().toUtf8().constData());
+            emit splitRequested(m_nodeId, dir, key, channelName, insertFirst, sourceNodeId);
         }
     }
     fprintf(stderr, "[SplitPane] handleDropWithZone done, accepting\n");

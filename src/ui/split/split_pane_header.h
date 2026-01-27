@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <QHBoxLayout>
 #include <QPoint>
+#include <QUuid>
 #include "services/chat_connection_manager.h"
 
 class SplitPaneHeader : public QWidget
@@ -13,8 +14,9 @@ class SplitPaneHeader : public QWidget
     Q_OBJECT
 
 public:
-    explicit SplitPaneHeader(const ConnectionKey& key, const QString& channelName, QWidget* parent = nullptr);
+    explicit SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName, QWidget* parent = nullptr);
 
+    QUuid nodeId() const { return m_nodeId; }
     ConnectionKey connectionKey() const { return m_connectionKey; }
     void setChannelName(const QString& name);
     void setConnectionState(ConnectionState state);
@@ -32,6 +34,7 @@ protected:
 private:
     void updateDisplay();
 
+    QUuid m_nodeId;
     ConnectionKey m_connectionKey;
     QString m_channelName;
     ConnectionState m_connectionState = ConnectionState::Disconnected;

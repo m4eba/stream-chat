@@ -31,8 +31,9 @@ public:
 signals:
     void closeRequested(const QUuid& nodeId);
     void splitRequested(const QUuid& nodeId, SplitDirection direction, const ConnectionKey& newKey,
-                        const QString& newChannelName, bool insertFirst);
-    void replaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName);
+                        const QString& newChannelName, bool insertFirst, const QUuid& sourceNodeId = QUuid());
+    void replaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
+                          const QUuid& sourceNodeId = QUuid());
     void tabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void dragStarted(const QUuid& nodeId);
 
@@ -52,7 +53,8 @@ private slots:
 
 private:
     DropZone detectDropZone(const QPoint& pos) const;
-    bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName, int& sourceTabDbId) const;
+    bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
+                         int& sourceTabDbId, QUuid& sourceNodeId) const;
     void handleDropWithZone(QDropEvent* event, DropZone zone);
 
     QUuid m_nodeId;

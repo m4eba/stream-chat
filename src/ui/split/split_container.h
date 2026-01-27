@@ -44,6 +44,12 @@ public:
     // Empty state widget (shown when no tab is selected)
     void setEmptyStateWidget(QWidget* widget);
 
+    // Remove pane by connection key (used when pane becomes a tab)
+    void removePaneByConnection(const ConnectionKey& key);
+
+    // Remove pane by node ID (used when specific pane is dragged to tab bar)
+    void removePaneByNodeId(const QUuid& nodeId);
+
 signals:
     // Emitted when a pane is closed and should return to tab bar
     void paneReturnedToTabBar(const ConnectionKey& key, const QString& channelName);
@@ -60,8 +66,10 @@ private slots:
     void onTabUpdated(int dbId);
     void onPaneCloseRequested(const QUuid& nodeId);
     void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
-                               const ConnectionKey& newKey, const QString& newChannelName, bool insertFirst);
-    void onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName);
+                               const ConnectionKey& newKey, const QString& newChannelName,
+                               bool insertFirst, const QUuid& sourceNodeId);
+    void onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
+                                 const QUuid& sourceNodeId);
     void onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void onPaneDragStarted(const QUuid& nodeId);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);

@@ -396,8 +396,11 @@ Channel FlowTabBar::channelForTab(int dbId) const
 
 void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 {
+    qDebug() << "[FlowTabBar] dragEnterEvent";
     if (event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        qDebug() << "[FlowTabBar] Accepting drag";
         event->acceptProposedAction();
         m_isDragging = true;
     }
@@ -406,7 +409,8 @@ void FlowTabBar::dragEnterEvent(QDragEnterEvent* event)
 void FlowTabBar::dragMoveEvent(QDragMoveEvent* event)
 {
     if (event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+        event->mimeData()->hasFormat("application/x-streamchat-channel") ||
+        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
         event->acceptProposedAction();
         int newDropIndex = dropPositionAtPoint(event->position().toPoint());
         if (newDropIndex != m_dropIndicatorIndex) {
@@ -426,6 +430,39 @@ void FlowTabBar::dragLeaveEvent(QDragLeaveEvent* event)
 
 void FlowTabBar::dropEvent(QDropEvent* event)
 {
+    qDebug() << "[FlowTabBar] dropEvent received";
+    int toPosition = dropPositionAtPoint(event->position().toPoint());
+
+    m_dropIndicatorIndex = -1;
+    m_isDragging = false;
+    update();
+
+    // Handle pane drop (create new tab from split pane)
+    if (event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        qDebug() << "[FlowTabBar] Has pane MIME, creating tab";
+        QByteArray data = event->mimeData()->data("application/x-streamchat-pane");
+        QDataStream stream(&data, QIODevice::ReadOnly);
+
+        ConnectionKey paneKey;
+        QString paneChannelName;
+        QUuid sourceNodeId;
+        int platform;
+        stream >> platform >> paneKey.channelId >> paneKey.accountId >> paneChannelName;
+        paneKey.platform = static_cast<PlatformType>(platform);
+
+        // Try to read source nodeId (may not be present for sidebar drags)
+        if (!stream.atEnd()) {
+            stream >> sourceNodeId;
+        }
+
+        qDebug() << "[FlowTabBar] Emitting tabCreatedFromPane:" << paneChannelName << "platform:" << platform
+                 << "sourceNodeId:" << (sourceNodeId.isNull() ? "null" : sourceNodeId.toString());
+        emit tabCreatedFromPane(paneKey, paneChannelName, toPosition, sourceNodeId);
+        event->acceptProposedAction();
+        return;
+    }
+
+    // Handle tab reordering
     int fromDbId = -1;
 
     if (event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
@@ -437,12 +474,6 @@ void FlowTabBar::dropEvent(QDropEvent* event)
     } else {
         return;
     }
-
-    int toPosition = dropPositionAtPoint(event->position().toPoint());
-
-    m_dropIndicatorIndex = -1;
-    m_isDragging = false;
-    update();
 
     if (fromDbId >= 0 && m_tabs.contains(fromDbId) && toPosition >= 0) {
         // Adjust toPosition if the source is before the target

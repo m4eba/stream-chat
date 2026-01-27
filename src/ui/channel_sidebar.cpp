@@ -1553,16 +1553,43 @@ void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    // Start drag operation
+    // Check if drag started on account badge - let AccountAvatarWidget handle
+    for (AccountAvatarWidget* avatar : m_accountAvatars) {
+        if (avatar->geometry().contains(m_dragStartPos)) {
+            QWidget::mouseMoveEvent(event);
+            return;
+        }
+    }
+
+    // Start drag operation - include both MIME types:
+    // - sidebar MIME for reordering within sidebar
+    // - pane MIME for creating tabs/splits
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData();
 
-    // Serialize ChannelKey for sidebar reordering (uses different MIME type to not conflict with tabs)
-    QByteArray data;
-    QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << m_key.channelId << static_cast<int>(m_key.platform);
+    // Sidebar reordering MIME
+    QByteArray sidebarData;
+    QDataStream sidebarStream(&sidebarData, QIODevice::WriteOnly);
+    sidebarStream << m_key.channelId << static_cast<int>(m_key.platform);
+    mimeData->setData("application/x-streamchat-sidebar", sidebarData);
 
-    mimeData->setData("application/x-streamchat-sidebar", data);
+    // Pane MIME for tabs/splits
+    QByteArray paneData;
+    QDataStream paneStream(&paneData, QIODevice::WriteOnly);
+
+    // Use active account for platform, or anonymous if none
+    AccountRecord activeAccount = AccountManager::instance()->getActiveAccount(m_key.platform);
+    int accountId = activeAccount.id > 0 ? activeAccount.id : 0;  // 0 = anonymous
+
+    // Format: platform, channelId, accountId, channelName
+    paneStream << static_cast<int>(m_key.platform)
+               << m_key.channelId
+               << accountId
+               << m_channel.displayName();
+
+    mimeData->setData("application/x-streamchat-pane", paneData);
+    mimeData->setText(m_channel.displayName());
+
     drag->setMimeData(mimeData);
 
     // Create drag pixmap
@@ -1651,7 +1678,7 @@ void ChannelTileWidget::refreshAccounts()
 
     // Check if anonymous (accountId 0) has connection
     if (allAccountIds.contains(0)) {
-        AccountAvatarWidget* anonAvatar = new AccountAvatarWidget(0, QUrl(), QColor(), true, m_accountAvatarsWidget);
+        AccountAvatarWidget* anonAvatar = new AccountAvatarWidget(0, m_key, QUrl(), QColor(), true, m_accountAvatarsWidget);
         anonAvatar->setOpen(m_openAccountIds.contains(0));
         anonAvatar->setHidden(!m_openAccountIds.contains(0) && m_hiddenAccountIds.contains(0));
         connect(anonAvatar, &AccountAvatarWidget::clicked, this, [this](int accountId) {
@@ -1666,7 +1693,7 @@ void ChannelTileWidget::refreshAccounts()
     for (const AccountRecord& account : accounts) {
         if (allAccountIds.contains(account.id)) {
             AccountAvatarWidget* avatar = new AccountAvatarWidget(
-                account.id, account.profileImageUrl, account.color, false, m_accountAvatarsWidget);
+                account.id, m_key, account.profileImageUrl, account.color, false, m_accountAvatarsWidget);
             avatar->setOpen(m_openAccountIds.contains(account.id));
             avatar->setHidden(!m_openAccountIds.contains(account.id) && m_hiddenAccountIds.contains(account.id));
             connect(avatar, &AccountAvatarWidget::clicked, this, [this](int accountId) {
@@ -1687,16 +1714,17 @@ void ChannelTileWidget::updateOpenAccounts(const QSet<int>& openAccountIds, cons
 
 // AccountAvatarWidget implementation
 
-AccountAvatarWidget::AccountAvatarWidget(int accountId, const QUrl& profileImageUrl,
+AccountAvatarWidget::AccountAvatarWidget(int accountId, const ChannelKey& channelKey, const QUrl& profileImageUrl,
                                           const QColor& color, bool isAnonymous, QWidget* parent)
     : QWidget(parent)
     , m_accountId(accountId)
+    , m_channelKey(channelKey)
     , m_color(color)
     , m_isAnonymous(isAnonymous)
 {
     setFixedSize(18, 18);
     setCursor(Qt::PointingHandCursor);
-    setToolTip(isAnonymous ? "Anonymous (no login)" : "Click to open with this account");
+    setToolTip(isAnonymous ? "Anonymous (no login)\nDrag to create tab" : "Click to open with this account\nDrag to create tab");
 
     // Load profile image if available
     if (!isAnonymous && profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
@@ -1788,9 +1816,64 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
 void AccountAvatarWidget::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
-        emit clicked(m_accountId);
+        m_dragStartPos = event->pos();
     }
     QWidget::mousePressEvent(event);
+}
+
+void AccountAvatarWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!(event->buttons() & Qt::LeftButton)) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
+    if ((event->pos() - m_dragStartPos).manhattanLength() < QApplication::startDragDistance()) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
+    // Get channel info from ChannelStore
+    const SidebarChannel* channel = ChannelStore::instance()->channel(m_channelKey);
+    if (!channel) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
+    // Start drag operation with specific account
+    QDrag* drag = new QDrag(this);
+    QMimeData* mimeData = new QMimeData();
+
+    // Create pane MIME data: platform, channelId, accountId, channelName
+    QByteArray channelData;
+    QDataStream stream(&channelData, QIODevice::WriteOnly);
+    stream << static_cast<int>(m_channelKey.platform)
+           << m_channelKey.channelId
+           << m_accountId
+           << channel->displayName;
+
+    mimeData->setData("application/x-streamchat-pane", channelData);
+    mimeData->setText(channel->displayName);
+
+    drag->setMimeData(mimeData);
+
+    // Create drag pixmap - scale up for visibility
+    QPixmap pixmap = grab().scaled(24, 24, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    drag->setPixmap(pixmap);
+    drag->setHotSpot(QPoint(12, 12));
+
+    drag->exec(Qt::CopyAction);
+}
+
+void AccountAvatarWidget::mouseReleaseEvent(QMouseEvent* event)
+{
+    // Only emit click if not dragged
+    if (event->button() == Qt::LeftButton) {
+        if ((event->pos() - m_dragStartPos).manhattanLength() < QApplication::startDragDistance()) {
+            emit clicked(m_accountId);
+        }
+    }
+    QWidget::mouseReleaseEvent(event);
 }
 
 void AccountAvatarWidget::enterEvent(QEnterEvent* event)

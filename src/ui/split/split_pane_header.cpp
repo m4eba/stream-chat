@@ -7,8 +7,9 @@
 #include <QStyle>
 #include <cstdio>
 
-SplitPaneHeader::SplitPaneHeader(const ConnectionKey& key, const QString& channelName, QWidget* parent)
+SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName, QWidget* parent)
     : QWidget(parent)
+    , m_nodeId(nodeId)
     , m_connectionKey(key)
     , m_channelName(channelName)
 {
@@ -99,19 +100,21 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
         if (distance >= QApplication::startDragDistance()) {
             m_isDragging = true;
 
-            // Create drag data - same format as FlowTabBar
+            // Create drag data with pane-specific MIME type
             QDrag* drag = new QDrag(this);
             QMimeData* mimeData = new QMimeData();
 
-            // Use the same MIME format as FlowTabBar for compatibility
-            QByteArray data;
-            QDataStream stream(&data, QIODevice::WriteOnly);
+            // Use dedicated pane MIME type for split pane drags
+            // Include source nodeId so we can remove the source pane after drop
+            QByteArray paneData;
+            QDataStream stream(&paneData, QIODevice::WriteOnly);
             stream << static_cast<int>(m_connectionKey.platform)
                    << m_connectionKey.channelId
                    << m_connectionKey.accountId
-                   << m_channelName;
+                   << m_channelName
+                   << m_nodeId;  // Source pane's nodeId for removal after drop
 
-            mimeData->setData("application/x-streamchat-channel", data);
+            mimeData->setData("application/x-streamchat-pane", paneData);
             mimeData->setText(m_channelName);
 
             drag->setMimeData(mimeData);

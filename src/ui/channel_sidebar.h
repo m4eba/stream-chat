@@ -240,7 +240,7 @@ class AccountAvatarWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit AccountAvatarWidget(int accountId, const QUrl& profileImageUrl,
+    explicit AccountAvatarWidget(int accountId, const ChannelKey& channelKey, const QUrl& profileImageUrl,
                                   const QColor& color, bool isAnonymous = false,
                                   QWidget* parent = nullptr);
     void setOpen(bool open);
@@ -253,17 +253,21 @@ signals:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
 
 private:
     int m_accountId;
+    ChannelKey m_channelKey;
     QColor m_color;
     bool m_isAnonymous;
     bool m_isOpen = false;
     bool m_isHidden = false;
     bool m_isHovered = false;
     QPixmap m_profilePixmap;
+    QPoint m_dragStartPos;
 };
 
 // Default account checkbox widget

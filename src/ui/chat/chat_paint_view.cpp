@@ -1102,9 +1102,10 @@ DropZone ChatPaintView::detectDropZone(const QPoint& pos) const
 void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
 {
     qDebug() << "[ChatPaintView] dragEnterEvent, acceptDrops=" << acceptDrops();
-    // Accept channel drops for split view
+    // Accept channel drops for split view (including pane drags)
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
+        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
+        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
         qDebug() << "[ChatPaintView] Accepting drag";
         event->acceptProposedAction();
         m_currentDropZone = detectDropZone(event->position().toPoint());
@@ -1117,7 +1118,8 @@ void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
 void ChatPaintView::dragMoveEvent(QDragMoveEvent* event)
 {
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
+        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
+        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
         DropZone newZone = detectDropZone(event->position().toPoint());
         if (newZone != m_currentDropZone) {
             m_currentDropZone = newZone;

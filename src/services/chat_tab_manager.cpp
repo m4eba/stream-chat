@@ -766,6 +766,14 @@ Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
     return m_channelCache.value(key, Channel());
 }
 
+void ChatTabManager::cacheChannelForConnection(const ConnectionKey& key, const QString& channelName)
+{
+    if (!m_channelCache.contains(key)) {
+        Channel channel(key.channelId, channelName, channelName, key.platform);
+        m_channelCache[key] = channel;
+    }
+}
+
 void ChatTabManager::setTabCustomName(int dbId, const QString& name)
 {
     if (!m_tabs.contains(dbId)) return;
