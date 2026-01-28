@@ -1,38 +1,121 @@
 /**
  * Kick service - handles all Kick API operations
+ * Using Kick API v1 with OAuth 2.1 client credentials flow
+ * Reference: https://docs.kick.com/
  */
 
 import { logger } from '../logger/logger.js';
 import { getCacheManager } from '../cache/cache-manager.js';
 import { getMetricsService } from '../metrics/metrics-service.js';
+import { getConfigWithRedirectUris } from '../../config/index.js';
 import type { KickUser, KickChannel, KickEmote, KickStream } from './types.js';
 
-const KICK_API_BASE = 'https://kick.com/api/v2';
+const KICK_API_BASE = 'https://api.kick.com/public/v1';
 
 export class KickService {
   private cacheManager = getCacheManager();
   private metrics = getMetricsService();
+  private appToken: string | null = null;
+  private appTokenExpires: number = 0;
 
   /**
-   * Get user by username/slug
+   * Get app access token using client credentials
+   */
+  private async getAppToken(): Promise<string> {
+    const now = Date.now();
+    // Return cached token if still valid with 5 minute buffer
+    if (this.appToken && this.appTokenExpires > now + 300000) {
+      return this.appToken;
+    }
+
+    const config = getConfigWithRedirectUris();
+    if (!config.kick?.clientId || !config.kick?.clientSecret) {
+      throw new Error('Kick credentials not configured');
+    }
+
+    const response = await fetch('https://id.kick.com/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: config.kick.clientId,
+        client_secret: config.kick.clientSecret,
+        grant_type: 'client_credentials',
+      }).toString(),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error({ status: response.status, text }, 'Failed to get Kick app token');
+      throw new Error(`Failed to get Kick app token: ${response.status}`);
+    }
+
+    const data = (await response.json()) as any;
+    const token = data.access_token as string;
+    this.appToken = token;
+    this.appTokenExpires = now + data.expires_in * 1000;
+    logger.info({ expiresIn: data.expires_in }, 'Got Kick app access token');
+    return token;
+  }
+
+  /**
+   * Call Kick API with authentication
+   */
+  private async callApi(endpoint: string, params: Record<string, any> = {}): Promise<any> {
+    const token = await this.getAppToken();
+    const config = getConfigWithRedirectUris();
+    const url = new URL(`${KICK_API_BASE}${endpoint}`);
+
+    // Add query parameters
+    for (const [key, value] of Object.entries(params)) {
+      if (Array.isArray(value)) {
+        value.forEach((v: string) => url.searchParams.append(key, v));
+      } else if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+
+    logger.debug({ endpoint, url: url.toString(), token: token.substring(0, 10) + '...' }, 'Calling Kick API');
+
+    const response = await fetch(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error({ status: response.status, endpoint, text, url: url.toString() }, 'Kick API error');
+      if (response.status === 401) {
+        this.appToken = null;
+        this.appTokenExpires = 0;
+      }
+      throw new Error(`Kick API error: ${response.status} - ${text}`);
+    }
+
+    const data = (await response.json()) as any;
+    logger.debug({ endpoint, hasData: !!(data?.data) }, 'Kick API response');
+    return data;
+  }
+
+  /**
+   * Get user by username/slug (fetches channel data)
    */
   async getUserBySlug(slug: string): Promise<KickUser | null> {
     try {
       this.metrics.kickApiCalls.labels('getUserBySlug', 'pending').inc();
 
-      const response = await fetch(`${KICK_API_BASE}/users/${slug}`);
+      // Kick API: GET /channels with slug parameter returns channel info
+      const data = await this.callApi('/channels', { slug: slug.toLowerCase() });
+      const channels = data.data || [];
 
-      if (response.status === 404) {
+      if (channels.length === 0) {
         this.metrics.kickApiCalls.labels('getUserBySlug', 'not_found').inc();
         return null;
       }
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch user: ${response.status}`);
-      }
-
-      const data = (await response.json()) as any;
-      const user = this.formatUser(data.user || data);
+      const channelData = channels[0];
+      const user = this.formatUser(channelData);
 
       this.metrics.kickApiCalls.labels('getUserBySlug', 'success').inc();
       return user;
@@ -51,7 +134,6 @@ export class KickService {
     const cached = this.cacheManager.get<KickChannel>(cacheKey);
 
     if (cached) {
-      logger.debug({ slug }, 'Returning cached channel');
       this.metrics.cacheHits.labels(cacheKey).inc();
       return cached;
     }
@@ -59,19 +141,16 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getChannelBySlug', 'pending').inc();
 
-      const response = await fetch(`${KICK_API_BASE}/channels/${slug}`);
+      // Kick API: GET /channels with slug parameter
+      const data = await this.callApi('/channels', { slug: slug.toLowerCase() });
+      const channels = data.data || [];
 
-      if (response.status === 404) {
+      if (channels.length === 0) {
         this.metrics.kickApiCalls.labels('getChannelBySlug', 'not_found').inc();
         return null;
       }
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch channel: ${response.status}`);
-      }
-
-      const data = (await response.json()) as any;
-      const channel = this.formatChannel(data);
+      const channel = this.formatChannel(channels[0]);
 
       // Cache for 5 minutes
       this.cacheManager.set(cacheKey, channel, 300000);
@@ -126,7 +205,6 @@ export class KickService {
     const cached = this.cacheManager.get<KickEmote[]>(cacheKey);
 
     if (cached) {
-      logger.debug('Returning cached global Kick emotes');
       this.metrics.cacheHits.labels(cacheKey).inc();
       return cached;
     }
@@ -134,14 +212,17 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getGlobalEmotes', 'pending').inc();
 
-      const response = await fetch(`${KICK_API_BASE}/emotes/global`);
+      const data = await this.callApi('/emote-sets');
+      const emotes: KickEmote[] = [];
+      const sets = data.data || [];
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch emotes: ${response.status}`);
+      for (const set of sets) {
+        if (set.emotes) {
+          for (const emote of set.emotes) {
+            emotes.push(this.formatEmote(emote));
+          }
+        }
       }
-
-      const data = (await response.json()) as any;
-      const emotes = (data.emotes || []).map((e: any) => this.formatEmote(e));
 
       // Cache for 1 hour
       this.cacheManager.set(cacheKey, emotes, 3600000);
@@ -163,7 +244,6 @@ export class KickService {
     const cached = this.cacheManager.get<KickEmote[]>(cacheKey);
 
     if (cached) {
-      logger.debug({ slug }, 'Returning cached channel Kick emotes');
       this.metrics.cacheHits.labels(cacheKey).inc();
       return cached;
     }
@@ -171,14 +251,19 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getChannelEmotes', 'pending').inc();
 
-      const response = await fetch(`${KICK_API_BASE}/channels/${slug}/emotes`);
+      // Channel emotes come from the channels endpoint
+      const data = await this.callApi('/channels', { slug: slug.toLowerCase() });
+      const channels = data.data || [];
+      const emotes: KickEmote[] = [];
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch emotes: ${response.status}`);
+      if (channels.length > 0) {
+        const channel = channels[0];
+        if (channel.emotes) {
+          for (const emote of channel.emotes) {
+            emotes.push(this.formatEmote(emote));
+          }
+        }
       }
-
-      const data = (await response.json()) as any;
-      const emotes = (data.emotes || []).map((e: any) => this.formatEmote(e));
 
       // Cache for 1 hour
       this.cacheManager.set(cacheKey, emotes, 3600000);
@@ -226,16 +311,16 @@ export class KickService {
   }
 
   /**
-   * Format user data from Kick API
+   * Format user data from Kick API channel response
    */
   private formatUser(data: any): KickUser {
     return {
-      id: data.id,
-      username: data.username,
-      email: data.email,
-      email_verified_at: data.email_verified_at,
-      created_at: data.created_at,
-      profile_pic: data.profile_pic || '',
+      id: data.broadcaster_user_id,
+      username: data.slug,
+      email: '',
+      email_verified_at: '',
+      created_at: new Date().toISOString(),
+      profile_pic: '',
     };
   }
 
@@ -244,33 +329,33 @@ export class KickService {
    */
   private formatChannel(data: any): KickChannel {
     return {
-      id: data.id,
-      user_id: data.user_id,
-      slug: data.slug,
-      name: data.name || '',
-      description: data.description,
+      id: data.broadcaster_user_id || 0,
+      user_id: data.broadcaster_user_id || 0,
+      slug: data.slug || '',
+      name: data.channel_description || '',
+      description: data.channel_description,
       subscribe_enabled: data.subscribe_enabled || false,
       emotes_enabled: data.emotes_enabled || false,
       chatroom: {
         id: data.chatroom?.id || 0,
         chatable_type: data.chatroom?.chatable_type || 'channel',
-        chatable_id: data.chatroom?.chatable_id || data.id,
+        chatable_id: data.chatroom?.chatable_id || data.broadcaster_user_id || 0,
         created_at: data.chatroom?.created_at || new Date().toISOString(),
       },
       user: {
-        id: data.user?.id || 0,
-        username: data.user?.username || '',
-        profile_pic: data.user?.profile_pic || '',
+        id: data.broadcaster_user_id || 0,
+        username: data.slug || '',
+        profile_pic: data.banner_picture || '',
       },
-      livestream: data.livestream
+      livestream: data.stream && data.stream.is_live
         ? {
-            id: data.livestream.id,
-            session_title: data.livestream.session_title || '',
-            is_live: data.livestream.is_live || false,
-            viewer_count: data.livestream.viewer_count || 0,
-            started_at: data.livestream.started_at || new Date().toISOString(),
-            language: data.livestream.language || '',
-            thumbnail_url: data.livestream.thumbnail_url,
+            id: data.stream.id || 0,
+            session_title: data.stream.stream_title || '',
+            is_live: data.stream.is_live || false,
+            viewer_count: data.stream.viewer_count || 0,
+            started_at: data.stream.start_time || new Date().toISOString(),
+            language: data.stream.language || '',
+            thumbnail_url: data.stream.thumbnail,
           }
         : null,
     };
