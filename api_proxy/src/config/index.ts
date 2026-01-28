@@ -89,7 +89,7 @@ function buildConfig(): Config {
     },
 
     rateLimiting: {
-      enabled: process.env.RATE_LIMITING !== 'false',
+      enabled: process.env.RATE_LIMITING || 'true',
       globalWindowMs: parseInt(process.env.RATE_LIMIT_GLOBAL_WINDOW || '60000', 10),
       globalMax: parseInt(process.env.RATE_LIMIT_GLOBAL_MAX || '100', 10),
       oauthWindowMs: parseInt(process.env.RATE_LIMIT_OAUTH_WINDOW || '300000', 10),
