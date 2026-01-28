@@ -1,11 +1,12 @@
 /**
  * Twitch service - handles all Twitch API operations
+ * Using direct Helix API calls (not twurple for app-level access)
  */
 
 import { logger } from '../logger/logger.js';
 import { getCacheManager } from '../cache/cache-manager.js';
-import { getTwitchAuthProvider } from './auth-provider.js';
 import { getMetricsService } from '../metrics/metrics-service.js';
+import { getConfigWithRedirectUris } from '../../config/index.js';
 import type {
   BadgeMap,
   TwitchEmote,
@@ -14,37 +15,130 @@ import type {
 } from './types.js';
 
 export class TwitchService {
-  private authProvider = getTwitchAuthProvider();
-  private apiClient = this.authProvider.getApiClient();
   private cacheManager = getCacheManager();
   private metrics = getMetricsService();
+  private appToken: string | null = null;
+  private appTokenExpires: number = 0;
+
+  /**
+   * Get app access token using client credentials
+   */
+  private async getAppToken(): Promise<string> {
+    const now = Date.now();
+    // Return cached token if still valid with 5 minute buffer
+    if (this.appToken && this.appTokenExpires > now + 300000) {
+      logger.debug('Using cached app token');
+      return this.appToken;
+    }
+
+    logger.info('Getting new app access token from Twitch');
+    const config = getConfigWithRedirectUris();
+
+    logger.debug('Making token request to Twitch');
+    const response = await fetch('https://id.twitch.tv/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: config.twitch.clientId,
+        client_secret: config.twitch.clientSecret,
+        grant_type: 'client_credentials',
+      }).toString(),
+    });
+
+    logger.debug({ status: response.status }, 'Token response received');
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error({ status: response.status, text }, 'Failed to get app token');
+      throw new Error(`Failed to get app token: ${response.status}`);
+    }
+
+    const data = (await response.json()) as any;
+    const token = data.access_token as string;
+    this.appToken = token;
+    this.appTokenExpires = now + data.expires_in * 1000;
+    logger.info({ expiresIn: data.expires_in }, 'Got app access token');
+    return token;
+  }
+
+  /**
+   * Call Twitch Helix API
+   */
+  private async callApi(endpoint: string, params: Record<string, any> = {}): Promise<any> {
+    logger.debug({ endpoint }, 'callApi: Getting token');
+    const token = await this.getAppToken();
+    logger.debug({ endpoint }, 'callApi: Got token, building URL');
+    const config = getConfigWithRedirectUris();
+    const url = new URL(`https://api.twitch.tv/helix${endpoint}`);
+
+    // Add query parameters
+    for (const [key, value] of Object.entries(params)) {
+      if (Array.isArray(value)) {
+        value.forEach((v: string) => url.searchParams.append(key, v));
+      } else if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+
+    logger.debug({ endpoint, url: url.toString() }, 'callApi: Making request');
+    const response = await fetch(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Client-ID': config.twitch.clientId,
+      },
+    });
+
+    logger.debug({ endpoint, status: response.status }, 'callApi: Got response');
+    if (!response.ok) {
+      const text = await response.text();
+      logger.error({ status: response.status, endpoint, text }, 'Twitch API error');
+      if (response.status === 401) {
+        this.appToken = null;
+        this.appTokenExpires = 0;
+      }
+      throw new Error(`Twitch API error: ${response.status}`);
+    }
+
+    logger.debug({ endpoint }, 'callApi: Parsing JSON');
+    const data = await response.json();
+    logger.debug({ endpoint }, 'callApi: Returning data');
+    return data;
+  }
 
   /**
    * Get global badges
    */
   async getGlobalBadges(): Promise<BadgeMap> {
     const cacheKey = 'twitch:badges:global';
+    logger.debug('getGlobalBadges called');
     const cached = this.cacheManager.get<BadgeMap>(cacheKey);
 
     if (cached) {
-      logger.debug('Returning cached global badges');
+      logger.debug('Cache hit for global badges');
       this.metrics.cacheHits.labels(cacheKey).inc();
       return cached;
     }
 
     try {
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'pending').inc();
+      logger.info('Fetching global badges from Twitch');
+      logger.debug('About to call Twitch API');
 
-      const badges = await this.apiClient.chat.getGlobalBadges();
-      const badgeMap = this.formatBadges(badges);
+      const data = await this.callApi('/chat/badges/global');
+      logger.debug({ dataLength: data.data?.length }, 'Got API response');
+      const badgeMap: BadgeMap = {};
 
-      // Cache for 1 hour
+      for (const badge of data.data || []) {
+        for (const version of badge.versions || []) {
+          badgeMap[`${badge.set_id}/${version.id}`] = version.image_url_1x;
+        }
+      }
+
+      logger.info({ count: Object.keys(badgeMap).length }, 'Cached global badges');
       this.cacheManager.set(cacheKey, badgeMap, 3600000);
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'success').inc();
-
       return badgeMap;
     } catch (err) {
-      logger.error({ error: err }, 'Failed to fetch global badges');
+      logger.error({ error: err, stack: (err as Error).stack }, 'Failed to fetch global badges');
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'error').inc();
       throw err;
     }
@@ -66,10 +160,16 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getChannelBadges', 'pending').inc();
 
-      const badges = await this.apiClient.chat.getChannelBadges(broadcasterId);
-      const badgeMap = this.formatBadges(badges);
+      const data = await this.callApi('/chat/badges', { broadcaster_id: broadcasterId });
+      const badgeMap: BadgeMap = {};
 
-      // Cache for 1 hour
+      for (const badge of data.data || []) {
+        for (const version of badge.versions || []) {
+          badgeMap[`${badge.set_id}/${version.id}`] = version.image_url_1x;
+        }
+      }
+
+      logger.info({ broadcasterId, count: Object.keys(badgeMap).length }, 'Cached channel badges');
       this.cacheManager.set(cacheKey, badgeMap, 3600000);
       this.metrics.twitchApiCalls.labels('getChannelBadges', 'success').inc();
 
@@ -97,10 +197,25 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getGlobalEmotes', 'pending').inc();
 
-      const emotes = await this.apiClient.chat.getGlobalEmotes();
-      const formatted = emotes.map((e) => this.formatEmote(e));
+      const data = await this.callApi('/emotes/global');
+      const formatted: TwitchEmote[] = [];
 
-      // Cache for 1 hour
+      for (const emote of data.data || []) {
+        formatted.push({
+          id: emote.id,
+          name: emote.name,
+          images: {
+            url_1x: emote.images['url_1x'],
+            url_2x: emote.images['url_2x'],
+            url_4x: emote.images['url_4x'],
+          },
+          format: emote.format || [],
+          scale: emote.scale || [],
+          theme_mode: emote.theme_mode || [],
+        });
+      }
+
+      logger.info({ count: formatted.length }, 'Cached global emotes');
       this.cacheManager.set(cacheKey, formatted, 3600000);
       this.metrics.twitchApiCalls.labels('getGlobalEmotes', 'success').inc();
 
@@ -128,10 +243,25 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getChannelEmotes', 'pending').inc();
 
-      const emotes = await this.apiClient.chat.getChannelEmotes(broadcasterId);
-      const formatted = emotes.map((e) => this.formatEmote(e));
+      const data = await this.callApi('/emotes', { broadcaster_id: broadcasterId });
+      const formatted: TwitchEmote[] = [];
 
-      // Cache for 1 hour
+      for (const emote of data.data || []) {
+        formatted.push({
+          id: emote.id,
+          name: emote.name,
+          images: {
+            url_1x: emote.images['url_1x'],
+            url_2x: emote.images['url_2x'],
+            url_4x: emote.images['url_4x'],
+          },
+          format: emote.format || [],
+          scale: emote.scale || [],
+          theme_mode: emote.theme_mode || [],
+        });
+      }
+
+      logger.info({ broadcasterId, count: formatted.length }, 'Cached channel emotes');
       this.cacheManager.set(cacheKey, formatted, 3600000);
       this.metrics.twitchApiCalls.labels('getChannelEmotes', 'success').inc();
 
@@ -150,10 +280,21 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getUserByName', 'pending').inc();
 
-      const user = await this.apiClient.users.getUserByName(username);
+      const data = await this.callApi('/users', { login: username });
 
-      if (user) {
-        const formatted = this.formatUser(user);
+      if (data.data && data.data.length > 0) {
+        const user = data.data[0];
+        const formatted: TwitchUser = {
+          id: user.id,
+          login: user.login,
+          display_name: user.display_name,
+          type: user.type || '',
+          broadcaster_type: user.broadcaster_type || '',
+          description: user.description || '',
+          profile_image_url: user.profile_image_url || '',
+          offline_image_url: user.offline_image_url || '',
+          created_at: user.created_at || '',
+        };
         this.metrics.twitchApiCalls.labels('getUserByName', 'success').inc();
         return formatted;
       }
@@ -174,10 +315,21 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getUserById', 'pending').inc();
 
-      const user = await this.apiClient.users.getUserById(userId);
+      const data = await this.callApi('/users', { id: userId });
 
-      if (user) {
-        const formatted = this.formatUser(user);
+      if (data.data && data.data.length > 0) {
+        const user = data.data[0];
+        const formatted: TwitchUser = {
+          id: user.id,
+          login: user.login,
+          display_name: user.display_name,
+          type: user.type || '',
+          broadcaster_type: user.broadcaster_type || '',
+          description: user.description || '',
+          profile_image_url: user.profile_image_url || '',
+          offline_image_url: user.offline_image_url || '',
+          created_at: user.created_at || '',
+        };
         this.metrics.twitchApiCalls.labels('getUserById', 'success').inc();
         return formatted;
       }
@@ -204,11 +356,36 @@ export class TwitchService {
       const batchSize = 100;
       for (let i = 0; i < usernames.length; i += batchSize) {
         const batch = usernames.slice(i, i + batchSize);
-        const streams = await this.apiClient.streams.getStreamsByUserNames(batch);
+        const data = await this.callApi('/streams', { user_login: batch });
 
+        // Create a map of login -> stream for fast lookup
+        const streamMap = new Map<string, any>();
+        for (const stream of data.data || []) {
+          streamMap.set(stream.user_login.toLowerCase(), stream);
+        }
+
+        // Map each username to its stream data
         for (const username of batch) {
-          const stream = streams.find((s) => s.userName.toLowerCase() === username.toLowerCase());
-          result[username] = stream ? this.formatStream(stream) : null;
+          const stream = streamMap.get(username.toLowerCase());
+          if (stream) {
+            result[username] = {
+              id: stream.id,
+              user_id: stream.user_id,
+              user_login: stream.user_login,
+              user_name: stream.user_name,
+              game_id: stream.game_id || '',
+              game_name: stream.game_name || '',
+              type: stream.type || 'live',
+              title: stream.title || '',
+              viewer_count: stream.viewer_count || 0,
+              started_at: stream.started_at || '',
+              language: stream.language || '',
+              thumbnail_url: stream.thumbnail_url || '',
+              is_mature: stream.is_mature || false,
+            };
+          } else {
+            result[username] = null;
+          }
         }
       }
 
@@ -228,86 +405,6 @@ export class TwitchService {
     return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${broadcasterId}-${width}x${height}.jpg`;
   }
 
-  /**
-   * Format badge data from twurple
-   */
-  private formatBadges(badges: any): BadgeMap {
-    const result: BadgeMap = {};
-
-    if (badges) {
-      for (const [badgeId, badgeSet] of Object.entries(badges)) {
-        if (badgeSet && typeof badgeSet === 'object') {
-          const set = badgeSet as any;
-          // Use the latest version if available
-          const versions = Object.keys(set).filter((k) => k !== 'versions');
-          if (versions.length > 0) {
-            const latestVersion = set[versions[versions.length - 1]];
-            if (latestVersion && latestVersion.image_url_1x) {
-              result[`${badgeId}/${versions[versions.length - 1]}`] = latestVersion.image_url_1x;
-            }
-          }
-        }
-      }
-    }
-
-    return result;
-  }
-
-  /**
-   * Format emote data from twurple
-   */
-  private formatEmote(emote: any): TwitchEmote {
-    return {
-      id: emote.id,
-      name: emote.name,
-      images: {
-        url_1x: emote.getImageUrl('1.0', 'dark'),
-        url_2x: emote.getImageUrl('2.0', 'dark'),
-        url_4x: emote.getImageUrl('3.0', 'dark'),
-      },
-      format: emote.format || [],
-      scale: emote.scale || [],
-      theme_mode: emote.themeMode || [],
-    };
-  }
-
-  /**
-   * Format user data from twurple
-   */
-  private formatUser(user: any): TwitchUser {
-    return {
-      id: user.id,
-      login: user.name,
-      display_name: user.displayName,
-      type: user.type || '',
-      broadcaster_type: user.broadcasterType || '',
-      description: user.description || '',
-      profile_image_url: user.profilePictureUrl || '',
-      offline_image_url: user.offlineImageUrl || '',
-      created_at: user.createdAt?.toISOString() || '',
-    };
-  }
-
-  /**
-   * Format stream data from twurple
-   */
-  private formatStream(stream: any): TwitchStream {
-    return {
-      id: stream.id,
-      user_id: stream.userId,
-      user_login: stream.userName,
-      user_name: stream.displayName || stream.userName,
-      game_id: stream.gameId || '',
-      game_name: stream.gameName || '',
-      type: stream.isLive ? 'live' : 'offline',
-      title: stream.title || '',
-      viewer_count: stream.viewers || 0,
-      started_at: stream.startDate?.toISOString() || '',
-      language: stream.language || '',
-      thumbnail_url: stream.thumbnailUrl || '',
-      is_mature: stream.isMature || false,
-    };
-  }
 }
 
 // Global instance
