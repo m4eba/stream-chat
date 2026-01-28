@@ -27,14 +27,10 @@ export class TwitchService {
     const now = Date.now();
     // Return cached token if still valid with 5 minute buffer
     if (this.appToken && this.appTokenExpires > now + 300000) {
-      logger.debug('Using cached app token');
       return this.appToken;
     }
 
-    logger.info('Getting new app access token from Twitch');
     const config = getConfigWithRedirectUris();
-
-    logger.debug('Making token request to Twitch');
     const response = await fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -45,7 +41,6 @@ export class TwitchService {
       }).toString(),
     });
 
-    logger.debug({ status: response.status }, 'Token response received');
     if (!response.ok) {
       const text = await response.text();
       logger.error({ status: response.status, text }, 'Failed to get app token');
@@ -64,9 +59,7 @@ export class TwitchService {
    * Call Twitch Helix API
    */
   private async callApi(endpoint: string, params: Record<string, any> = {}): Promise<any> {
-    logger.debug({ endpoint }, 'callApi: Getting token');
     const token = await this.getAppToken();
-    logger.debug({ endpoint }, 'callApi: Got token, building URL');
     const config = getConfigWithRedirectUris();
     const url = new URL(`https://api.twitch.tv/helix${endpoint}`);
 
@@ -79,7 +72,6 @@ export class TwitchService {
       }
     }
 
-    logger.debug({ endpoint, url: url.toString() }, 'callApi: Making request');
     const response = await fetch(url.toString(), {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -87,7 +79,6 @@ export class TwitchService {
       },
     });
 
-    logger.debug({ endpoint, status: response.status }, 'callApi: Got response');
     if (!response.ok) {
       const text = await response.text();
       logger.error({ status: response.status, endpoint, text }, 'Twitch API error');
@@ -98,10 +89,7 @@ export class TwitchService {
       throw new Error(`Twitch API error: ${response.status}`);
     }
 
-    logger.debug({ endpoint }, 'callApi: Parsing JSON');
-    const data = await response.json();
-    logger.debug({ endpoint }, 'callApi: Returning data');
-    return data;
+    return response.json();
   }
 
   /**
@@ -109,22 +97,16 @@ export class TwitchService {
    */
   async getGlobalBadges(): Promise<BadgeMap> {
     const cacheKey = 'twitch:badges:global';
-    logger.debug('getGlobalBadges called');
     const cached = this.cacheManager.get<BadgeMap>(cacheKey);
 
     if (cached) {
-      logger.debug('Cache hit for global badges');
       this.metrics.cacheHits.labels(cacheKey).inc();
       return cached;
     }
 
     try {
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'pending').inc();
-      logger.info('Fetching global badges from Twitch');
-      logger.debug('About to call Twitch API');
-
       const data = await this.callApi('/chat/badges/global');
-      logger.debug({ dataLength: data.data?.length }, 'Got API response');
       const badgeMap: BadgeMap = {};
 
       for (const badge of data.data || []) {
@@ -133,12 +115,11 @@ export class TwitchService {
         }
       }
 
-      logger.info({ count: Object.keys(badgeMap).length }, 'Cached global badges');
       this.cacheManager.set(cacheKey, badgeMap, 3600000);
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'success').inc();
       return badgeMap;
     } catch (err) {
-      logger.error({ error: err, stack: (err as Error).stack }, 'Failed to fetch global badges');
+      logger.error({ error: err }, 'Failed to fetch global badges');
       this.metrics.twitchApiCalls.labels('getGlobalBadges', 'error').inc();
       throw err;
     }
