@@ -783,6 +783,31 @@ void ChatTabManager::setTabCustomName(int dbId, const QString& name)
     emit tabUpdated(dbId);
 }
 
+QStringList ChatTabManager::getTabChannelNames(int dbId) const
+{
+    QStringList names;
+    if (!m_tabs.contains(dbId)) return names;
+
+    const ChatTab& tab = m_tabs[dbId];
+    for (const QUuid& leafId : tab.splitTree.allLeaves()) {
+        const SplitNodeData* leaf = tab.splitTree.node(leafId);
+        if (leaf) {
+            Channel channel = getChannelForConnection(leaf->connectionKey);
+            QString name = channel.displayName();
+            if (name.isEmpty()) {
+                name = channel.name();
+            }
+            if (name.isEmpty()) {
+                name = leaf->connectionKey.channelId;
+            }
+            if (!name.isEmpty()) {
+                names.append(name);
+            }
+        }
+    }
+    return names;
+}
+
 void ChatTabManager::setChannelFavorite(int dbId, bool favorite)
 {
     if (!m_tabs.contains(dbId)) {

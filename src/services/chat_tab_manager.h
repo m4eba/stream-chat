@@ -75,6 +75,7 @@ public:
 
     // Tab naming
     void setTabCustomName(int dbId, const QString& name);
+    QStringList getTabChannelNames(int dbId) const;
 
     // Channel operations (operates on primary channel of tab)
     void setChannelFavorite(int dbId, bool favorite);

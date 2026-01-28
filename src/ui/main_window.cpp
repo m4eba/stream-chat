@@ -694,9 +694,14 @@ void MainWindow::onTabOpened(int dbId)
     m_tabBar->addTab(dbId, channel, tab->accountColor);
     m_sidebar->addChannel(dbId, channel, tab->accountColor);
 
-    // Restore custom name if set
+    // Restore custom name if set, otherwise use auto-generated name from all channels
     if (!tab->customName.isEmpty()) {
         m_tabBar->setTabName(dbId, tab->customName);
+    } else {
+        QStringList names = manager->getTabChannelNames(dbId);
+        if (names.size() > 1) {
+            m_tabBar->setAutoTabName(dbId, names, 25);
+        }
     }
 }
 
