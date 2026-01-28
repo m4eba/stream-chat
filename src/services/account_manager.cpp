@@ -27,6 +27,10 @@ AccountManager::AccountManager(QObject* parent)
             this, &AccountManager::onTokenRefreshed);
     connect(m_twitchAuth, &TwitchAuthProvider::tokenValidated,
             this, &AccountManager::onTokenValidated);
+    connect(m_twitchAuth, &TwitchAuthProvider::errorOccurred,
+            this, &AccountManager::onTokenRefreshError);
+    connect(m_kickAuth, &KickAuthProvider::errorOccurred,
+            this, &AccountManager::onTokenRefreshError);
 
     connect(m_accountDao, &AccountDao::accountsChanged,
             this, &AccountManager::accountsChanged);
@@ -230,4 +234,23 @@ void AccountManager::onTokenValidated(bool valid, const QString& userId, const Q
     Q_UNUSED(userId)
     Q_UNUSED(username)
     // Token validation response - can be used for initial login flow
+}
+
+void AccountManager::onTokenRefreshError(const QString& error)
+{
+    AuthProvider* sender = qobject_cast<AuthProvider*>(QObject::sender());
+    if (!sender) return;
+
+    PlatformType platform = sender->platform();
+    qCWarning(lcAuth) << "Token refresh failed for platform" << static_cast<int>(platform) << ":" << error;
+
+    // Clear pending refresh state so it can be retried
+    if (m_pendingRefresh.contains(platform)) {
+        int accountId = m_pendingRefresh.take(platform);
+        m_pendingAccountRefresh.remove(accountId);
+        qCDebug(lcAuth) << "Cleared pending refresh for account ID:" << accountId;
+    }
+
+    // Emit signal so UI can notify user that re-authentication may be needed
+    emit authStateChanged(platform);
 }

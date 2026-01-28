@@ -4,9 +4,41 @@ const cors = require('cors');
 const fetch = require('node-fetch');
 const crypto = require('crypto');
 
+// Prevent crashes from unhandled errors
+process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+});
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Logging helper
+function log(level, msg, data = null) {
+    const timestamp = new Date().toISOString();
+    const prefix = `[${timestamp}] [${level.toUpperCase()}]`;
+    if (data) {
+        console.log(`${prefix} ${msg}`, typeof data === 'object' ? JSON.stringify(data) : data);
+    } else {
+        console.log(`${prefix} ${msg}`);
+    }
+}
+
+// Request logging middleware
+app.use((req, res, next) => {
+    const start = Date.now();
+    log('info', `--> ${req.method} ${req.path}`);
+
+    res.on('finish', () => {
+        const duration = Date.now() - start;
+        log('info', `<-- ${req.method} ${req.path} ${res.statusCode} (${duration}ms)`);
+    });
+
+    next();
+});
 
 const PORT = process.env.PORT || 8688;
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID;
@@ -59,9 +91,12 @@ function generateCodeChallenge(verifier) {
 async function getAppAccessToken() {
     // Return cached token if still valid (with 5 minute buffer)
     if (appAccessToken && tokenExpiresAt && Date.now() < tokenExpiresAt - 5 * 60 * 1000) {
+        const remaining = Math.round((tokenExpiresAt - Date.now()) / 1000);
+        log('debug', `Using cached app token (expires in ${remaining}s)`);
         return appAccessToken;
     }
 
+    log('info', 'Requesting new app access token from Twitch...');
     const response = await fetch('https://id.twitch.tv/oauth2/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -73,14 +108,16 @@ async function getAppAccessToken() {
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to get app access token: ${response.status}`);
+        const text = await response.text();
+        log('error', `Failed to get app access token: ${response.status}`, text);
+        throw new Error(`Failed to get app access token: ${response.status} - ${text}`);
     }
 
     const data = await response.json();
     appAccessToken = data.access_token;
     tokenExpiresAt = Date.now() + data.expires_in * 1000;
 
-    console.log(`Got new app access token, expires in ${data.expires_in} seconds`);
+    log('info', `Got new app access token, expires in ${data.expires_in} seconds`);
     return appAccessToken;
 }
 
@@ -96,6 +133,8 @@ async function twitchApiGet(endpoint, params = {}) {
         }
     }
 
+    log('debug', `Twitch API: GET ${endpoint}`, Object.keys(params).length > 0 ? params : undefined);
+
     const response = await fetch(url.toString(), {
         headers: {
             'Authorization': `Bearer ${token}`,
@@ -104,7 +143,15 @@ async function twitchApiGet(endpoint, params = {}) {
     });
 
     if (!response.ok) {
-        throw new Error(`Twitch API error: ${response.status}`);
+        const text = await response.text();
+        log('error', `Twitch API error: ${response.status} for ${endpoint}`, text);
+        // If unauthorized, invalidate cached token
+        if (response.status === 401) {
+            log('warn', 'App token rejected (401), clearing cached token');
+            appAccessToken = null;
+            tokenExpiresAt = null;
+        }
+        throw new Error(`Twitch API error: ${response.status} - ${text}`);
     }
 
     return response.json();
@@ -191,9 +238,25 @@ function buildCallbackHtml(success, message) {
 // Routes
 // ============================================
 
-// Health check
+// Health check with detailed status
 app.get('/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    const now = Date.now();
+    const appTokenStatus = appAccessToken
+        ? (tokenExpiresAt > now ? 'valid' : 'expired')
+        : 'none';
+    const appTokenExpiresIn = tokenExpiresAt ? Math.round((tokenExpiresAt - now) / 1000) : null;
+
+    res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        uptime: Math.round(process.uptime()),
+        appToken: {
+            status: appTokenStatus,
+            expiresIn: appTokenExpiresIn
+        },
+        pendingOAuthSessions: pendingOAuth.size,
+        badgeCacheSize: badgeCache.size
+    });
 });
 
 // Get OAuth authorization URL
@@ -322,10 +385,11 @@ app.post('/twitch/auth/refresh', async (req, res) => {
         const { refresh_token } = req.body;
 
         if (!refresh_token) {
+            log('warn', 'Token refresh request missing refresh_token');
             return res.status(400).json({ error: 'Missing refresh_token' });
         }
 
-        console.log('Refreshing user access token...');
+        log('info', 'Refreshing user access token...', { token_prefix: refresh_token.substring(0, 10) + '...' });
 
         const tokenResponse = await fetch('https://id.twitch.tv/oauth2/token', {
             method: 'POST',
@@ -341,14 +405,18 @@ app.post('/twitch/auth/refresh', async (req, res) => {
         const tokenData = await tokenResponse.json();
 
         if (!tokenResponse.ok) {
-            console.error('Token refresh failed:', tokenData);
+            log('error', `User token refresh failed: ${tokenResponse.status}`, {
+                error: tokenData.error,
+                message: tokenData.message,
+                status: tokenData.status
+            });
             return res.status(tokenResponse.status).json({
-                error: tokenData.message || 'Token refresh failed',
+                error: tokenData.message || tokenData.error || 'Token refresh failed',
                 status: tokenData.status
             });
         }
 
-        console.log('Token refreshed successfully');
+        log('info', `User token refreshed successfully, expires in ${tokenData.expires_in}s`);
         res.json({
             access_token: tokenData.access_token,
             refresh_token: tokenData.refresh_token,

@@ -43,6 +43,7 @@ signals:
 private slots:
     void onTokenRefreshed(const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt);
     void onTokenValidated(bool valid, const QString& userId, const QString& username);
+    void onTokenRefreshError(const QString& error);
 
 private:
     explicit AccountManager(QObject* parent = nullptr);
