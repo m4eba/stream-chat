@@ -27,7 +27,7 @@ private slots:
     void onTabUpdated(int dbId);
     void onActiveTabChanged(int dbId);
 
-    void onConnectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state);
+    void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
     void onChannelSelected(int dbId);

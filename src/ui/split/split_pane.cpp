@@ -115,9 +115,8 @@ void SplitPane::setHeaderVisible(bool visible)
     m_header->setVisible(visible);
 }
 
-void SplitPane::onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message)
+void SplitPane::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
 {
-    Q_UNUSED(dbId)
     if (key == m_connectionKey) {
         m_chatWidget->addMessage(message);
     }
@@ -324,9 +323,8 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
     event->acceptProposedAction();
 }
 
-void SplitPane::onMessagesUpdated(int dbId, const ConnectionKey& key)
+void SplitPane::onMessagesUpdated(const ConnectionKey& key)
 {
-    Q_UNUSED(dbId)
     if (key == m_connectionKey) {
         const auto& messages = ChatConnectionManager::instance()->messages(key);
         m_chatWidget->refreshMessages(messages);

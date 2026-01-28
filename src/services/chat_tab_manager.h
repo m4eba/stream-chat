@@ -107,11 +107,11 @@ signals:
     void tabUpdated(int dbId);
     void tabSplitChanged(int dbId);  // Emitted when tab's split tree changes
 
-    // Connection-specific signals (includes which tab by dbId)
-    void messageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message);
-    void eventReceived(int dbId, const ConnectionKey& key, ChatEventPtr event);
-    void connectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state);
-    void messagesUpdated(int dbId, const ConnectionKey& key);
+    // Connection-specific signals (emitted once per unique ConnectionKey)
+    void messageReceived(const ConnectionKey& key, const ChatMessage& message);
+    void eventReceived(const ConnectionKey& key, ChatEventPtr event);
+    void connectionStateChanged(const ConnectionKey& key, ConnectionState state);
+    void messagesUpdated(const ConnectionKey& key);
     void channelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
 
 private slots:

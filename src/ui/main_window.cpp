@@ -732,11 +732,14 @@ void MainWindow::onActiveTabChanged(int dbId)
     m_tabBar->setCurrentTab(dbId);
 }
 
-void MainWindow::onConnectionStateChanged(int dbId, const ConnectionKey& key, ConnectionState state)
+void MainWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
-    Q_UNUSED(key)
-    m_tabBar->updateConnectionState(dbId, state);
-    m_sidebar->updateConnectionState(dbId, state);
+    // Update all tabs that use this connection
+    ChatTabManager* manager = ChatTabManager::instance();
+    for (int dbId : manager->findVisibleTabsForConnection(key)) {
+        m_tabBar->updateConnectionState(dbId, state);
+        m_sidebar->updateConnectionState(dbId, state);
+    }
 }
 
 void MainWindow::onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)

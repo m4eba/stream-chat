@@ -836,11 +836,7 @@ void ChatTabManager::sendMessage(int dbId, const ConnectionKey& key, const QStri
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
-            // Emit to all tabs using this connection
-            QList<int> tabIds = findTabsByConnectionKey(key);
-            for (int id : tabIds) {
-                emit messageReceived(id, key, chatMsg);
-            }
+            emit messageReceived(key, chatMsg);
         }
     }
 }
@@ -873,10 +869,7 @@ void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
 
-            QList<int> tabIds = findTabsByConnectionKey(key);
-            for (int id : tabIds) {
-                emit messageReceived(id, key, chatMsg);
-            }
+            emit messageReceived(key, chatMsg);
         }
     }
 }
@@ -1010,27 +1003,18 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
     parseMessageEmotes(parsedMessage, key.channelId);
     ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
-    // Emit to all visible tabs using this connection
-    QList<int> tabIds = findTabsByConnectionKey(key);
-    for (int id : tabIds) {
-        emit messageReceived(id, key, parsedMessage);
-    }
+    // Emit once - all panes with this key will receive it
+    emit messageReceived(key, parsedMessage);
 }
 
 void ChatTabManager::onEventReceived(const ConnectionKey& key, ChatEventPtr event)
 {
-    QList<int> tabIds = findTabsByConnectionKey(key);
-    for (int id : tabIds) {
-        emit eventReceived(id, key, event);
-    }
+    emit eventReceived(key, event);
 }
 
 void ChatTabManager::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
-    QList<int> tabIds = findTabsByConnectionKey(key);
-    for (int id : tabIds) {
-        emit connectionStateChanged(id, key, state);
-    }
+    emit connectionStateChanged(key, state);
 }
 
 void ChatTabManager::onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user)
@@ -1122,10 +1106,7 @@ void ChatTabManager::onGlobalEmotesLoaded()
             }
         }
 
-        QList<int> tabIds = findTabsByConnectionKey(key);
-        for (int id : tabIds) {
-            emit messagesUpdated(id, key);
-        }
+        emit messagesUpdated(key);
     }
 }
 
@@ -1143,10 +1124,7 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
                 }
             }
 
-            QList<int> tabIds = findTabsByConnectionKey(key);
-            for (int id : tabIds) {
-                emit messagesUpdated(id, key);
-            }
+            emit messagesUpdated(key);
         }
     }
 }

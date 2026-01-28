@@ -45,11 +45,11 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private slots:
-    void onMessageReceived(int dbId, const ConnectionKey& key, const ChatMessage& message);
+    void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
     void onEventReceived(const ConnectionKey& key, ChatEventPtr event);
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
-    void onMessagesUpdated(int dbId, const ConnectionKey& key);
+    void onMessagesUpdated(const ConnectionKey& key);
 
 private:
     DropZone detectDropZone(const QPoint& pos) const;
