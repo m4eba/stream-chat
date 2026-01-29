@@ -167,7 +167,7 @@ void ChatTabManager::loadOpenTabs()
                     const ConnectionKey& key = node->connectionKey;
                     QString emoteChannelId = (key.platform == PlatformType::Kick) ?
                         m_channelCache[key].name() : key.channelId;
-                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
 
                     ChannelKey channelKey(key.platform, key.channelId);
                     ChannelStore::instance()->markAccountHidden(channelKey, key.accountId, true);
@@ -184,7 +184,7 @@ void ChatTabManager::loadOpenTabs()
                     const ConnectionKey& key = node->connectionKey;
                     QString emoteChannelId = (key.platform == PlatformType::Kick) ?
                         m_channelCache[key].name() : key.channelId;
-                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
 
                     ChannelKey channelKey(key.platform, key.channelId);
                     ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
@@ -257,7 +257,7 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
 
     // Load channel emotes
     QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, platform);
 
     // Notify ChannelStore that this account is now viewing this channel
     ChannelKey channelKey(platform, channelId);
@@ -560,7 +560,7 @@ void ChatTabManager::addPaneToTab(int dbId, const ConnectionKey& key, const QStr
 
     // Load emotes for new channel
     QString emoteChannelId = (key.platform == PlatformType::Kick) ? channelName : key.channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
 
     // Save updated split tree to database
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -630,7 +630,7 @@ void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const Conne
 
     // Load emotes for new channel
     QString emoteChannelId = (newKey.platform == PlatformType::Kick) ? channelName : newKey.channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId);
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, newKey.platform);
 
     // Save updated split tree
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -1113,7 +1113,7 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     }
 
     // Now load channel emotes with the correct numeric ID
-    EmoteCache::instance()->loadChannelEmotes(newChannelId);
+    EmoteCache::instance()->loadChannelEmotes(newChannelId, oldKey.platform);
 
     emit tabUpdated(tabIds.isEmpty() ? -1 : tabIds.first());
 }

@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QMutex>
 #include "core/models/emote.h"
+#include "core/models/platform_type.h"
 #include "betterttv_provider.h"
 #include "seventv_provider.h"
 #include "ffz_provider.h"
@@ -19,7 +20,7 @@ public:
 
     // Load emotes for a channel
     void loadGlobalEmotes();
-    void loadChannelEmotes(const QString& channelId);
+    void loadChannelEmotes(const QString& channelId, PlatformType platform = PlatformType::Twitch);
     void unloadChannelEmotes(const QString& channelId);
 
     // Disk cache management

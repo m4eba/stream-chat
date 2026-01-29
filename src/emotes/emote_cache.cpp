@@ -97,7 +97,7 @@ void EmoteCache::loadGlobalEmotes()
     m_kickProvider->fetchGlobalEmotes();
 }
 
-void EmoteCache::loadChannelEmotes(const QString& channelId)
+void EmoteCache::loadChannelEmotes(const QString& channelId, PlatformType platform)
 {
     // If already fetching, don't start another fetch
     if (m_channelLoadPending.value(channelId, 0) > 0) {
@@ -122,17 +122,35 @@ void EmoteCache::loadChannelEmotes(const QString& channelId)
         return;
     }
 
-    qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId;
-    m_channelLoadPending[channelId] = 5; // BTTV, 7TV, FFZ, Twitch, Kick
+    qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: starting fetch for channel" << channelId << "platform:" << platformDisplayName(platform);
 
-    m_bttvProvider->fetchChannelEmotes(channelId);
-    m_7tvProvider->fetchChannelEmotes(channelId);
-    m_ffzProvider->fetchChannelEmotes(channelId);
-    m_twitchProvider->fetchChannelEmotes(channelId);
-    m_kickProvider->fetchChannelEmotes(channelId);
+    // Determine which providers to use based on platform
+    int providersToLoad = 0;
+    switch (platform) {
+        case PlatformType::Twitch:
+            // Twitch channels support: BTTV, 7TV, FFZ, Twitch
+            providersToLoad = 4;
+            m_bttvProvider->fetchChannelEmotes(channelId);
+            m_7tvProvider->fetchChannelEmotes(channelId);
+            m_ffzProvider->fetchChannelEmotes(channelId);
+            m_twitchProvider->fetchChannelEmotes(channelId);
+            m_7tvProvider->subscribeToChannel(channelId);
+            break;
 
-    // Subscribe to 7TV real-time updates
-    m_7tvProvider->subscribeToChannel(channelId);
+        case PlatformType::Kick:
+            // Kick channels only support: Kick
+            providersToLoad = 1;
+            m_kickProvider->fetchChannelEmotes(channelId);
+            break;
+
+        case PlatformType::YouTube:
+            // YouTube support would go here
+            // For now, load generic emotes
+            providersToLoad = 0;
+            break;
+    }
+
+    m_channelLoadPending[channelId] = providersToLoad;
 }
 
 void EmoteCache::unloadChannelEmotes(const QString& channelId)
