@@ -342,7 +342,7 @@ async function initializeApp(): Promise<void> {
     );
 
     app.get(
-      '/kick/emotes/channel/:slug',
+      '/kick/emotes/channel/:broadcasterId',
       apiRateLimiter,
       async (req: Request, res: Response, next) => {
         try {

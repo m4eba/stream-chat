@@ -24,20 +24,20 @@ export default class KickEmotesController {
   }
 
   /**
-   * GET /kick/emotes/channel/:slug
+   * GET /kick/emotes/channel/:broadcasterId
    */
   async getChannelEmotes(req: Request, res: Response): Promise<void> {
-    const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug;
+    const broadcasterId = Array.isArray(req.params.broadcasterId) ? req.params.broadcasterId[0] : req.params.broadcasterId;
 
-    if (!slug) {
-      throw new ApiError(400, 'Channel slug is required', 'MISSING_PARAM');
+    if (!broadcasterId) {
+      throw new ApiError(400, 'Broadcaster ID is required', 'MISSING_PARAM');
     }
 
     try {
-      const emotes = await this.kickService.getChannelEmotes(slug);
+      const emotes = await this.kickService.getChannelEmotes(broadcasterId);
       res.json(emotes);
     } catch (err) {
-      logger.error({ error: err, slug }, 'Failed to get Kick channel emotes');
+      logger.error({ error: err, broadcasterId }, 'Failed to get Kick channel emotes');
       throw new ApiError(500, 'Failed to fetch channel emotes', 'KICK_API_ERROR');
     }
   }

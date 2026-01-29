@@ -127,6 +127,33 @@ export class KickService {
   }
 
   /**
+   * Get user by broadcaster ID
+   */
+  async getUserById(broadcasterId: string): Promise<KickUser | null> {
+    try {
+      this.metrics.kickApiCalls.labels('getUserById', 'pending').inc();
+
+      // Kick API: GET /channels?broadcaster_user_id=id
+      const data = await this.callApi('/channels', { broadcaster_user_id: [broadcasterId] });
+      const channels = data.data || [];
+
+      if (channels.length === 0) {
+        this.metrics.kickApiCalls.labels('getUserById', 'not_found').inc();
+        return null;
+      }
+
+      const user = this.formatUser(channels[0]);
+
+      this.metrics.kickApiCalls.labels('getUserById', 'success').inc();
+      return user;
+    } catch (err) {
+      logger.error({ error: err, broadcasterId }, 'Failed to fetch Kick user');
+      this.metrics.kickApiCalls.labels('getUserById', 'error').inc();
+      throw err;
+    }
+  }
+
+  /**
    * Get channel by slug
    */
   async getChannelBySlug(slug: string): Promise<KickChannel | null> {
@@ -165,6 +192,44 @@ export class KickService {
   }
 
   /**
+   * Get channel by broadcaster ID
+   */
+  async getChannelById(broadcasterId: string): Promise<KickChannel | null> {
+    const cacheKey = `kick:channel:${broadcasterId}`;
+    const cached = this.cacheManager.get<KickChannel>(cacheKey);
+
+    if (cached) {
+      this.metrics.cacheHits.labels(cacheKey).inc();
+      return cached;
+    }
+
+    try {
+      this.metrics.kickApiCalls.labels('getChannelById', 'pending').inc();
+
+      // Kick API: GET /channels?broadcaster_user_id=id
+      const data = await this.callApi('/channels', { broadcaster_user_id: [broadcasterId] });
+      const channels = data.data || [];
+
+      if (channels.length === 0) {
+        this.metrics.kickApiCalls.labels('getChannelById', 'not_found').inc();
+        return null;
+      }
+
+      const channel = this.formatChannel(channels[0]);
+
+      // Cache for 5 minutes
+      this.cacheManager.set(cacheKey, channel, 300000);
+      this.metrics.kickApiCalls.labels('getChannelById', 'success').inc();
+
+      return channel;
+    } catch (err) {
+      logger.error({ error: err, broadcasterId }, 'Failed to fetch Kick channel');
+      this.metrics.kickApiCalls.labels('getChannelById', 'error').inc();
+      throw err;
+    }
+  }
+
+  /**
    * Get streams by channel slugs (bulk lookup)
    */
   async getStreamsByChannelSlugs(slugs: string[]): Promise<Record<string, KickStream | null>> {
@@ -193,6 +258,39 @@ export class KickService {
     } catch (err) {
       logger.error({ error: err, count: slugs.length }, 'Failed to fetch streams');
       this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'error').inc();
+      throw err;
+    }
+  }
+
+  /**
+   * Get streams by broadcaster IDs (bulk lookup)
+   */
+  async getStreamsByBroadcasterIds(broadcasterIds: string[]): Promise<Record<string, KickStream | null>> {
+    try {
+      this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'pending').inc();
+
+      const result: Record<string, KickStream | null> = {};
+
+      // Kick doesn't have a bulk API, so fetch individually
+      for (const broadcasterId of broadcasterIds) {
+        try {
+          const channel = await this.getChannelById(broadcasterId);
+          if (channel && channel.livestream) {
+            result[broadcasterId] = this.formatStream(channel);
+          } else {
+            result[broadcasterId] = null;
+          }
+        } catch (err) {
+          logger.debug({ error: err, broadcasterId }, 'Failed to fetch stream for channel');
+          result[broadcasterId] = null;
+        }
+      }
+
+      this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'success').inc();
+      return result;
+    } catch (err) {
+      logger.error({ error: err, count: broadcasterIds.length }, 'Failed to fetch streams');
+      this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'error').inc();
       throw err;
     }
   }
@@ -237,10 +335,10 @@ export class KickService {
   }
 
   /**
-   * Get channel emotes by channel slug
+   * Get channel emotes by broadcaster ID
    */
-  async getChannelEmotes(slug: string): Promise<KickEmote[]> {
-    const cacheKey = `kick:emotes:channel:${slug}`;
+  async getChannelEmotes(broadcasterId: string): Promise<KickEmote[]> {
+    const cacheKey = `kick:emotes:channel:${broadcasterId}`;
     const cached = this.cacheManager.get<KickEmote[]>(cacheKey);
 
     if (cached) {
@@ -252,16 +350,20 @@ export class KickService {
       this.metrics.kickApiCalls.labels('getChannelEmotes', 'pending').inc();
 
       // Channel emotes come from the channels endpoint
-      const data = await this.callApi('/channels', { slug: slug.toLowerCase() });
+      const data = await this.callApi('/channels', { broadcaster_user_id: [broadcasterId] });
       const channels = data.data || [];
-      const emotes: KickEmote[] = [];
 
-      if (channels.length > 0) {
-        const channel = channels[0];
-        if (channel.emotes) {
-          for (const emote of channel.emotes) {
-            emotes.push(this.formatEmote(emote));
-          }
+      if (channels.length === 0) {
+        this.metrics.kickApiCalls.labels('getChannelEmotes', 'not_found').inc();
+        return [];
+      }
+
+      const emotes: KickEmote[] = [];
+      const channel = channels[0];
+
+      if (channel.emotes) {
+        for (const emote of channel.emotes) {
+          emotes.push(this.formatEmote(emote));
         }
       }
 
@@ -271,7 +373,7 @@ export class KickService {
 
       return emotes;
     } catch (err) {
-      logger.error({ error: err, slug }, 'Failed to fetch Kick channel emotes');
+      logger.error({ error: err, broadcasterId }, 'Failed to fetch Kick channel emotes');
       this.metrics.kickApiCalls.labels('getChannelEmotes', 'error').inc();
       throw err;
     }
