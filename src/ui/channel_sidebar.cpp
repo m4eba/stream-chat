@@ -37,6 +37,9 @@ ChannelSidebar::ChannelSidebar(QWidget* parent)
     m_streamStatusTimer->start(60000);
 
     refreshAccounts();
+
+    // Check stream status immediately on startup
+    QTimer::singleShot(0, this, &ChannelSidebar::onStreamStatusUpdate);
 }
 
 void ChannelSidebar::initialize()
@@ -618,10 +621,13 @@ void ChannelSidebar::updateStreamStatuses()
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
                 int viewers = 0;
+
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
                     viewers = stream["viewer_count"].toInt();
                     isLive = true;
+                } else {
+                    // Channel not found in streams (offline)
                 }
                 it.value()->setLiveStatus(isLive, viewers);
 
@@ -665,10 +671,13 @@ void ChannelSidebar::updateStreamStatuses()
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
                 int viewers = 0;
+
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
                     viewers = stream["viewer_count"].toInt();
                     isLive = true;
+                } else {
+                    // Channel not found in streams (offline)
                 }
                 it.value()->setLiveStatus(isLive, viewers);
 

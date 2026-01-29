@@ -331,6 +331,13 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'pending').inc();
 
+      const cacheKey = `twitch:streams:${usernames.map(u => u.toLowerCase()).sort().join(',')}`;
+      const cached = this.cacheManager.get<Record<string, TwitchStream | null>>(cacheKey);
+      if (cached) {
+        this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'cache_hit').inc();
+        return cached;
+      }
+
       const result: Record<string, TwitchStream | null> = {};
 
       // Process in batches to avoid hitting rate limits
@@ -371,6 +378,8 @@ export class TwitchService {
       }
 
       this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'success').inc();
+      // Cache for 30 seconds since streams change frequently
+      this.cacheManager.set(cacheKey, result, 30000);
       return result;
     } catch (err) {
       logger.error({ error: err, count: usernames.length }, 'Failed to fetch streams');

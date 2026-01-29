@@ -236,6 +236,13 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'pending').inc();
 
+      const cacheKey = `kick:streams:${slugs.map(s => s.toLowerCase()).sort().join(',')}`;
+      const cached = this.cacheManager.get<Record<string, KickStream | null>>(cacheKey);
+      if (cached) {
+        this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'cache_hit').inc();
+        return cached;
+      }
+
       const result: Record<string, KickStream | null> = {};
 
       // Kick doesn't have a bulk API, so fetch individually
@@ -254,6 +261,8 @@ export class KickService {
       }
 
       this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'success').inc();
+      // Cache for 30 seconds since streams change frequently
+      this.cacheManager.set(cacheKey, result, 30000);
       return result;
     } catch (err) {
       logger.error({ error: err, count: slugs.length }, 'Failed to fetch streams');
@@ -268,6 +277,13 @@ export class KickService {
   async getStreamsByBroadcasterIds(broadcasterIds: string[]): Promise<Record<string, KickStream | null>> {
     try {
       this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'pending').inc();
+
+      const cacheKey = `kick:streams:id:${broadcasterIds.sort().join(',')}`;
+      const cached = this.cacheManager.get<Record<string, KickStream | null>>(cacheKey);
+      if (cached) {
+        this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'cache_hit').inc();
+        return cached;
+      }
 
       const result: Record<string, KickStream | null> = {};
 
@@ -287,6 +303,8 @@ export class KickService {
       }
 
       this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'success').inc();
+      // Cache for 30 seconds since streams change frequently
+      this.cacheManager.set(cacheKey, result, 30000);
       return result;
     } catch (err) {
       logger.error({ error: err, count: broadcasterIds.length }, 'Failed to fetch streams');

@@ -27,8 +27,12 @@ export default class TwitchStreamsController {
         throw new ApiError(400, 'At least one login is required', 'INVALID_PARAM');
       }
 
-      const streams = await this.twitchService.getStreamsByUserNames(usernames);
-      res.json(streams);
+      const allStreams = await this.twitchService.getStreamsByUserNames(usernames);
+      // Filter out null entries (offline users)
+      const streams = Object.fromEntries(
+        Object.entries(allStreams).filter(([_, stream]) => stream !== null)
+      );
+      res.json({ streams });
     } catch (err) {
       logger.error({ error: err, logins }, 'Failed to get streams');
       throw new ApiError(500, 'Failed to fetch streams', 'TWITCH_API_ERROR');

@@ -27,8 +27,12 @@ export default class KickStreamsController {
         throw new ApiError(400, 'At least one slug is required', 'INVALID_PARAM');
       }
 
-      const streams = await this.kickService.getStreamsByChannelSlugs(channelSlugs);
-      res.json(streams);
+      const allStreams = await this.kickService.getStreamsByChannelSlugs(channelSlugs);
+      // Filter out null entries (offline channels)
+      const streams = Object.fromEntries(
+        Object.entries(allStreams).filter(([_, stream]) => stream !== null)
+      );
+      res.json({ streams });
     } catch (err) {
       logger.error({ error: err, slugs }, 'Failed to get Kick streams');
       throw new ApiError(500, 'Failed to fetch streams', 'KICK_API_ERROR');
