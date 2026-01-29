@@ -178,7 +178,7 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getGlobalEmotes', 'pending').inc();
 
-      const data = await this.callApi('/emotes/global');
+      const data = await this.callApi('/chat/emotes/global');
       const formatted: TwitchEmote[] = [];
 
       for (const emote of data.data || []) {
@@ -224,7 +224,7 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getChannelEmotes', 'pending').inc();
 
-      const data = await this.callApi('/emotes', { broadcaster_id: broadcasterId });
+      const data = await this.callApi('/chat/emotes', { broadcaster_id: broadcasterId });
       const formatted: TwitchEmote[] = [];
 
       for (const emote of data.data || []) {
