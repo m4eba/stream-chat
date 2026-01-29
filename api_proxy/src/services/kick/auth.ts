@@ -60,7 +60,7 @@ export class KickAuthService {
       code_challenge_method: 'S256',
     });
 
-    return `https://kick.com/oauth2/authorize?${params.toString()}`;
+    return `https://id.kick.com/oauth/authorize?${params.toString()}`;
   }
 
   /**
@@ -68,7 +68,7 @@ export class KickAuthService {
    */
   async exchangeCode(code: string, codeVerifier: string): Promise<KickAuthToken> {
     try {
-      const response = await fetch('https://kick.com/api/v2/oauth2/token', {
+      const response = await fetch('https://id.kick.com/oauth/token', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -107,7 +107,7 @@ export class KickAuthService {
    */
   async refreshToken(refreshToken: string): Promise<KickAuthToken> {
     try {
-      const response = await fetch('https://kick.com/api/v2/oauth2/token', {
+      const response = await fetch('https://id.kick.com/oauth/token', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
