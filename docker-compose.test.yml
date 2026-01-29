@@ -1,0 +1,137 @@
+# Complete Docker Compose configuration for stream-chat-qt testing
+# Includes all mock servers and the test runner container
+# Usage: docker-compose -f docker-compose.test.yml up
+
+version: '3.8'
+
+services:
+  # Twitch IRC Mock Server
+  mock-twitch-irc:
+    build:
+      context: ./mock-servers/mock-twitch-irc
+      dockerfile: Dockerfile
+    container_name: stream-chat-test-twitch-irc
+    ports:
+      - "9001:9001"  # WebSocket IRC
+      - "9100:9100"  # Injection API
+    environment:
+      - IRC_PORT=9001
+      - API_PORT=9100
+      - NODE_ENV=production
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9100/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Kick Pusher Mock Server
+  mock-kick-pusher:
+    build:
+      context: ./mock-servers/mock-kick-pusher
+      dockerfile: Dockerfile
+    container_name: stream-chat-test-kick-pusher
+    ports:
+      - "9002:9002"  # WebSocket Pusher
+      - "9101:9101"  # Injection API
+    environment:
+      - PUSHER_PORT=9002
+      - API_PORT=9101
+      - NODE_ENV=production
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+    depends_on:
+      mock-twitch-irc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9101/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Emote APIs Mock Server (BTTV, 7TV, FFZ)
+  mock-emote-apis:
+    build:
+      context: ./mock-servers/mock-emote-apis
+      dockerfile: Dockerfile
+    container_name: stream-chat-test-emote-apis
+    ports:
+      - "9300:9300"  # BTTV API
+      - "9301:9301"  # 7TV HTTP API
+      - "9302:9302"  # FFZ API
+      - "9303:9303"  # 7TV WebSocket Events
+    environment:
+      - BTTV_PORT=9300
+      - SEVENTV_PORT=9301
+      - FFZ_PORT=9302
+      - SEVENTV_WS_PORT=9303
+      - NODE_ENV=production
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+    depends_on:
+      mock-twitch-irc:
+        condition: service_healthy
+      mock-kick-pusher:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9300/3/cached/emotes/global"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Test Runner Container
+  test-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: stream-chat-test-runner
+    environment:
+      # Chat Server URLs (internal container network)
+      - STREAMCHAT_TWITCH_IRC_URL=ws://mock-twitch-irc:9001
+      - STREAMCHAT_TWITCH_API_URL=http://mock-twitch-irc:9100
+      - STREAMCHAT_KICK_WS_URL=ws://mock-kick-pusher:9002
+      - STREAMCHAT_KICK_API_URL=http://mock-kick-pusher:9101
+      # Emote API URLs
+      - STREAMCHAT_BTTV_API_URL=http://mock-emote-apis:9300/3
+      - STREAMCHAT_7TV_API_URL=http://mock-emote-apis:9301/v3
+      - STREAMCHAT_7TV_WS_URL=ws://mock-emote-apis:9303
+      - STREAMCHAT_FFZ_API_URL=http://mock-emote-apis:9302/v1
+      # Qt Configuration
+      - QT_QPA_PLATFORM=offscreen
+      - QT_DEBUG_PLUGINS=0
+    depends_on:
+      mock-twitch-irc:
+        condition: service_healthy
+      mock-kick-pusher:
+        condition: service_healthy
+      mock-emote-apis:
+        condition: service_healthy
+    networks:
+      - stream-chat-testing
+    volumes:
+      # Mount build output for test results
+      - ./build:/workspace/build
+      - ./test-results:/workspace/test-results
+    working_dir: /workspace
+    # Run all tests by default
+    # Override with: docker-compose -f docker-compose.test.yml run test-runner bash
+    stdin_open: true
+    tty: true
+
+networks:
+  stream-chat-testing:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  test-results:
+    driver: local

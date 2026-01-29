@@ -1,0 +1,87 @@
+# Dockerfile for stream-chat-qt test runner
+# Provides complete environment for building and running tests with all dependencies
+
+FROM ubuntu:22.04
+
+# Avoid interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    # Build tools
+    build-essential \
+    cmake \
+    ninja-build \
+    git \
+    pkg-config \
+    \
+    # Qt6 development
+    qt6-base-dev \
+    qt6-base-private-dev \
+    qt6-declarative-dev \
+    libqt6network6 \
+    libqt6websockets6 \
+    qt6-websockets-dev \
+    libqt6sql6 \
+    libqt6test6 \
+    qt6-tools-dev \
+    \
+    # OpenSSL for network
+    libssl-dev \
+    \
+    # cURL for HTTP (for curl-impersonate if needed)
+    libcurl4-openssl-dev \
+    \
+    # Python for optional test scripts
+    python3 \
+    python3-pip \
+    \
+    # Node.js for mock servers
+    nodejs \
+    npm \
+    \
+    # Utilities
+    wget \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /workspace
+
+# Copy the entire project
+COPY . /workspace/
+
+# Build mock servers dependencies
+WORKDIR /workspace/mock-servers
+RUN npm install --omit=dev
+
+# Create build directory and configure tests
+WORKDIR /workspace
+RUN mkdir -p build && cd build && \
+    cmake .. \
+    -DBUILD_TESTING=ON \
+    -DENABLE_TEST_MODE=ON \
+    -DCMAKE_BUILD_TYPE=Release \
+    -GNinja
+
+# Build tests
+RUN cd build && ninja
+
+# Set up environment variables for test mode
+ENV STREAMCHAT_TWITCH_IRC_URL="ws://mock-twitch-irc:9001"
+ENV STREAMCHAT_TWITCH_API_URL="http://mock-twitch-irc:9100"
+ENV STREAMCHAT_KICK_WS_URL="ws://mock-kick-pusher:9002"
+ENV STREAMCHAT_KICK_API_URL="http://mock-kick-pusher:9101"
+ENV STREAMCHAT_BTTV_API_URL="http://mock-emote-apis:9300/3"
+ENV STREAMCHAT_7TV_API_URL="http://mock-emote-apis:9301/v3"
+ENV STREAMCHAT_7TV_WS_URL="ws://mock-emote-apis:9303"
+ENV STREAMCHAT_FFZ_API_URL="http://mock-emote-apis:9302/v1"
+ENV QT_QPA_PLATFORM=offscreen
+
+# Expose test results directory
+VOLUME ["/workspace/build/test-results"]
+
+# Default command runs all tests
+CMD ["bash", "-c", "cd /workspace/build && ctest --output-on-failure --verbose"]
