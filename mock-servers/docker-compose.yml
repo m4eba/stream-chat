@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  mock-twitch-irc:
+    build:
+      context: ./mock-twitch-irc
+      dockerfile: Dockerfile
+    ports:
+      - "9001:9001"  # WebSocket IRC
+      - "9100:9100"  # Injection API
+    environment:
+      - IRC_PORT=9001
+      - API_PORT=9100
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+
+  mock-kick-pusher:
+    build:
+      context: ./mock-kick-pusher
+      dockerfile: Dockerfile
+    ports:
+      - "9002:9002"  # WebSocket Pusher
+      - "9101:9101"  # Injection API
+    environment:
+      - PUSHER_PORT=9002
+      - API_PORT=9101
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+    depends_on:
+      - mock-twitch-irc
+
+  mock-emote-apis:
+    build:
+      context: ./mock-emote-apis
+      dockerfile: Dockerfile
+    ports:
+      - "9300:9300"  # BTTV API
+      - "9301:9301"  # 7TV HTTP API
+      - "9302:9302"  # FFZ API
+      - "9303:9303"  # 7TV WebSocket Events
+    environment:
+      - BTTV_PORT=9300
+      - SEVENTV_PORT=9301
+      - FFZ_PORT=9302
+      - SEVENTV_WS_PORT=9303
+    restart: unless-stopped
+    networks:
+      - stream-chat-testing
+    depends_on:
+      - mock-twitch-irc
+      - mock-kick-pusher
+
+networks:
+  stream-chat-testing:
+    driver: bridge

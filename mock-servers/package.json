@@ -1,0 +1,19 @@
+{
+  "name": "stream-chat-mock-servers",
+  "version": "1.0.0",
+  "description": "Mock servers for stream-chat-qt testing",
+  "private": true,
+  "scripts": {
+    "install-all": "npm install && npm --prefix mock-twitch-irc install && npm --prefix mock-kick-pusher install",
+    "start": "npm --prefix mock-twitch-irc start & npm --prefix mock-kick-pusher start",
+    "start:twitch": "npm --prefix mock-twitch-irc start",
+    "start:kick": "npm --prefix mock-kick-pusher start",
+    "dev:twitch": "npm --prefix mock-twitch-irc run dev",
+    "dev:kick": "npm --prefix mock-kick-pusher run dev"
+  },
+  "workspaces": [
+    "mock-twitch-irc",
+    "mock-kick-pusher",
+    "mock-emote-apis"
+  ]
+}
