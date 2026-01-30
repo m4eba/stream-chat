@@ -4,8 +4,18 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QProcessEnvironment>
 
-const QString FFZProvider::API_BASE_URL = "https://api.frankerfacez.com/v1";
+// Initialize URL with environment variable support for test mode
+const QString FFZProvider::API_BASE_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_FFZ_API_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("https://api.frankerfacez.com/v1");
+}();
 
 FFZProvider::FFZProvider(QObject* parent)
     : EmoteProviderInterface(parent)

@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.16)
+
+set(CMAKE_AUTOMOC ON)
+
+# GUI tests
+
+add_streamchat_test(test_drag_drop_panes
+    test_drag_drop_panes.cpp
+)
+
+add_streamchat_test(test_flow_tab_bar_ui
+    test_flow_tab_bar_ui.cpp
+)
+
+add_streamchat_test(test_chat_input_widget
+    test_chat_input_widget.cpp
+)
+
+add_streamchat_test(test_channel_sidebar_ui
+    test_channel_sidebar_ui.cpp
+)
+
+add_streamchat_test(test_settings_ui
+    test_settings_ui.cpp
+)
+
+# New comprehensive UI tests
+add_streamchat_test(test_chat_features
+    test_chat_features.cpp
+)
+
+add_streamchat_test(test_split_pane_advanced
+    test_split_pane_advanced.cpp
+)

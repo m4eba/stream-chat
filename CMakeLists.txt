@@ -287,6 +287,22 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CURL_INCLUDE_DIR}
 )
 
+# Testing configuration
+option(BUILD_TESTING "Build the testing tree" ON)
+option(ENABLE_TEST_MODE "Enable test mode with configurable server URLs" OFF)
+
+if(ENABLE_TEST_MODE)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE ENABLE_TEST_MODE)
+    message(STATUS "Test mode enabled - Server URLs configurable via environment")
+endif()
+
+if(BUILD_TESTING)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_subdirectory(tests)
+    message(STATUS "Testing enabled - use 'ctest' to run tests")
+endif()
+
 # Platform-specific settings
 if(WIN32)
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)

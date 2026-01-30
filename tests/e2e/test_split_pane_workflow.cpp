@@ -35,7 +35,7 @@ void TestSplitPaneWorkflow::initTestCase() {
     m_app = new QApplication(argc, argv);
   }
 
-  m_dbHelper = new DatabaseTestHelper(this);
+  m_dbHelper = new DatabaseTestHelper();
   m_dbHelper->initialize();
 }
 
@@ -50,9 +50,7 @@ void TestSplitPaneWorkflow::test_create_horizontal_split() {
   // 2. Drag "shroud" to bottom half
   // 3. Verify horizontal split created with both channels
 
-  MockChatProvider provider1(this), provider2(this);
-  provider1.setPlatformType(PlatformType::Twitch);
-  provider2.setPlatformType(PlatformType::Twitch);
+  MockChatProvider provider1(PlatformType::Twitch, this), provider2(PlatformType::Twitch, this);
 
   // Connect both channels
   provider1.connectToChannel("xqc", "xqc");
@@ -81,7 +79,7 @@ void TestSplitPaneWorkflow::test_create_horizontal_split() {
 
 void TestSplitPaneWorkflow::test_create_vertical_split() {
   // Simulate vertical (side-by-side) split creation
-  MockChatProvider provider1(this), provider2(this);
+  MockChatProvider provider1(PlatformType::Twitch, this), provider2(PlatformType::Twitch, this);
 
   provider1.connectToChannel("ludwig", "ludwig");
   provider1.simulateConnectionStateChange(ConnectionState::Connected);
@@ -114,7 +112,7 @@ void TestSplitPaneWorkflow::test_close_split_pane() {
   // 3. Return to single pane
   // 4. Verify message flow continues
 
-  MockChatProvider provider1(this), provider2(this);
+  MockChatProvider provider1(PlatformType::Twitch, this), provider2(PlatformType::Twitch, this);
 
   provider1.connectToChannel("channel1", "channel1");
   provider1.simulateConnectionStateChange(ConnectionState::Connected);
@@ -153,7 +151,7 @@ void TestSplitPaneWorkflow::test_drag_drop_channel_to_split() {
   // 3. New horizontal split created with "valorant" in bottom pane
   // 4. Both panes receive independent messages
 
-  MockChatProvider xqc(this), valorant(this);
+  MockChatProvider xqc(PlatformType::Twitch, this), valorant(PlatformType::Twitch, this);
 
   xqc.connectToChannel("xqc", "xqc");
   xqc.simulateConnectionStateChange(ConnectionState::Connected);
@@ -198,7 +196,7 @@ void TestSplitPaneWorkflow::test_multiple_split_levels() {
   // 3. Bottom: "channel3"
   // 4. Verify all three channels receive independent messages
 
-  MockChatProvider p1(this), p2(this), p3(this);
+  MockChatProvider p1(PlatformType::Twitch, this), p2(PlatformType::Twitch, this), p3(PlatformType::Twitch, this);
 
   p1.connectToChannel("ch1", "ch1");
   p1.simulateConnectionStateChange(ConnectionState::Connected);
@@ -252,7 +250,7 @@ void TestSplitPaneWorkflow::test_split_persistence_across_restart() {
   // 4. Verify all panes still receive messages
 
   // First session: Create split layout
-  MockChatProvider session1_p1(this), session1_p2(this);
+  MockChatProvider session1_p1(PlatformType::Twitch, this), session1_p2(PlatformType::Twitch, this);
 
   session1_p1.connectToChannel("persistent1", "persistent1");
   session1_p1.simulateConnectionStateChange(ConnectionState::Connected);
@@ -271,7 +269,7 @@ void TestSplitPaneWorkflow::test_split_persistence_across_restart() {
   QCOMPARE(session1_spy2.count(), 1);
 
   // Second session: Verify layout restored and continues receiving messages
-  MockChatProvider session2_p1(this), session2_p2(this);
+  MockChatProvider session2_p1(PlatformType::Twitch, this), session2_p2(PlatformType::Twitch, this);
 
   session2_p1.connectToChannel("persistent1", "persistent1");
   session2_p1.simulateConnectionStateChange(ConnectionState::Connected);

@@ -33,7 +33,7 @@ void TestAccountWorkflow::initTestCase() {
     m_app = new QApplication(argc, argv);
   }
 
-  m_dbHelper = new DatabaseTestHelper(this);
+  m_dbHelper = new DatabaseTestHelper();
   m_dbHelper->initialize();
 }
 
@@ -51,8 +51,7 @@ void TestAccountWorkflow::test_add_twitch_account() {
   // 5. User's followed channels appear in sidebar
 
   // Simulate OAuth completion with account token
-  MockChatProvider provider(this);
-  provider.setPlatformType(PlatformType::Twitch);
+  MockChatProvider provider(PlatformType::Twitch, this);
 
   // Account details
   QString accountId = "twitch_123456";
@@ -166,9 +165,7 @@ void TestAccountWorkflow::test_account_isolation() {
   // 4. Verify Twitch channels only visible when Twitch is active
   // 5. Verify Kick channels only visible when Kick is active
 
-  MockChatProvider twitchProvider(this), kickProvider(this);
-  twitchProvider.setPlatformType(PlatformType::Twitch);
-  kickProvider.setPlatformType(PlatformType::Kick);
+  MockChatProvider twitchProvider(PlatformType::Twitch, this), kickProvider(PlatformType::Kick, this);
 
   // Connect Twitch channels
   twitchProvider.connectToChannel("twitch_channel_1", "twitch_channel_1");

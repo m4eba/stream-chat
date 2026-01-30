@@ -32,7 +32,7 @@ void TestSettingsPersistenceWorkflow::initTestCase() {
     m_app = new QApplication(argc, argv);
   }
 
-  m_dbHelper = new DatabaseTestHelper(this);
+  m_dbHelper = new DatabaseTestHelper();
   m_dbHelper->initialize();
 }
 

@@ -1,0 +1,102 @@
+cmake_minimum_required(VERSION 3.16)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+# Application source files needed for fixtures
+set(APP_SOURCES
+    # Core models
+    ${CMAKE_SOURCE_DIR}/src/core/models/chat_message.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/chat_user.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/emote.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/channel.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/platform_type.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/chat_event.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/connection_state.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/auth_state.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/logging.cpp
+
+    # Database
+    ${CMAKE_SOURCE_DIR}/src/database/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/account_dao.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/channel_dao.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/tab_dao.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/message_dao.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/emote_dao.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/emote_usage_dao.cpp
+
+    # Providers (needed for MockChatProvider)
+    ${CMAKE_SOURCE_DIR}/src/providers/chat_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/auth_provider.cpp
+
+    # Services
+    ${CMAKE_SOURCE_DIR}/src/services/settings_manager.cpp
+)
+
+# Test helpers library
+add_library(test_helpers STATIC
+    ${APP_SOURCES}
+    helpers/qt_test_helpers.cpp
+    helpers/database_test_helper.cpp
+    helpers/mock_chat_provider.cpp
+    helpers/signal_spy_helpers.cpp
+    fixtures/message_fixtures.cpp
+    fixtures/channel_fixtures.cpp
+    fixtures/emote_fixtures.cpp
+    fixtures/database_fixtures.cpp
+)
+
+target_link_libraries(test_helpers PUBLIC
+    Qt6::Core
+    Qt6::Test
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::WebSockets
+    Qt6::Sql
+)
+
+target_include_directories(test_helpers PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src
+    ${CURL_INCLUDE_DIR}
+)
+
+# Function to create test executables
+function(add_streamchat_test test_name source_file)
+    add_executable(${test_name} ${source_file} ${ARGN})
+
+    target_link_libraries(${test_name} PRIVATE
+        Qt6::Test
+        Qt6::Core
+        Qt6::Widgets
+        Qt6::Network
+        Qt6::WebSockets
+        Qt6::Sql
+        test_helpers
+        curl-impersonate-lib
+    )
+
+    target_include_directories(${test_name} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CURL_INCLUDE_DIR}
+    )
+
+    add_test(NAME ${test_name} COMMAND ${test_name})
+
+    # Run tests with offscreen platform
+    set_tests_properties(${test_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endfunction()
+
+# Unit tests
+add_subdirectory(unit)
+
+# Integration tests
+add_subdirectory(integration)
+
+# GUI tests
+add_subdirectory(ui)
+
+# E2E tests
+add_subdirectory(e2e)

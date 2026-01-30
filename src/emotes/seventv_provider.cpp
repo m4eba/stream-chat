@@ -5,10 +5,30 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QTimer>
+#include <QProcessEnvironment>
 
-const QString SevenTVProvider::API_BASE_URL = "https://7tv.io/v3";
+// Initialize URLs with environment variable support for test mode
+const QString SevenTVProvider::API_BASE_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_7TV_API_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("https://7tv.io/v3");
+}();
+
 const QString SevenTVProvider::CDN_BASE_URL = "https://cdn.7tv.app/emote";
-const QString SevenTVProvider::EVENTS_URL = "wss://events.7tv.io/v3";
+
+const QString SevenTVProvider::EVENTS_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_7TV_WS_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("wss://events.7tv.io/v3");
+}();
 
 SevenTVProvider::SevenTVProvider(QObject* parent)
     : EmoteProviderInterface(parent)

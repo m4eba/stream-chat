@@ -36,10 +36,9 @@ void TestChannelConnectionWorkflow::initTestCase() {
     m_app = new QApplication(argc, argv);
   }
 
-  m_provider = new MockChatProvider(this);
-  m_provider->setPlatformType(PlatformType::Twitch);
+  m_provider = new MockChatProvider(PlatformType::Twitch, this);
 
-  m_dbHelper = new DatabaseTestHelper(this);
+  m_dbHelper = new DatabaseTestHelper();
   m_dbHelper->initialize();
 }
 
@@ -87,8 +86,7 @@ void TestChannelConnectionWorkflow::test_twitch_channel_connection_flow() {
 
 void TestChannelConnectionWorkflow::test_kick_channel_connection_flow() {
   // Setup for Kick platform
-  MockChatProvider kickProvider(this);
-  kickProvider.setPlatformType(PlatformType::Kick);
+  MockChatProvider kickProvider(PlatformType::Kick, this);
 
   QSignalSpy connectionSpy(&kickProvider,
                            SIGNAL(connectionStateChanged(ConnectionState)));
@@ -115,7 +113,7 @@ void TestChannelConnectionWorkflow::test_kick_channel_connection_flow() {
 
 void TestChannelConnectionWorkflow::test_multiple_channel_connections() {
   // Simulate multiple channels (in real app, each would have own connection)
-  MockChatProvider provider1(this), provider2(this);
+  MockChatProvider provider1(PlatformType::Twitch, this), provider2(PlatformType::Twitch, this);
 
   QSignalSpy spy1(&provider1, SIGNAL(messageReceived(ChatMessage)));
   QSignalSpy spy2(&provider2, SIGNAL(messageReceived(ChatMessage)));
@@ -147,12 +145,15 @@ void TestChannelConnectionWorkflow::test_multiple_channel_connections() {
 }
 
 void TestChannelConnectionWorkflow::test_channel_disconnection_and_cleanup() {
+  // Ensure we start in a disconnected state
+  m_provider->disconnectFromChannel();
+  m_provider->simulateConnectionStateChange(ConnectionState::Disconnected);
+
   QSignalSpy connectionSpy(m_provider,
                           SIGNAL(connectionStateChanged(ConnectionState)));
 
   // Connect to channel
   m_provider->connectToChannel("test_channel", "test_channel");
-  m_provider->simulateConnectionStateChange(ConnectionState::Connected);
 
   QVERIFY(m_provider->isConnected());
 
@@ -196,9 +197,7 @@ void TestChannelConnectionWorkflow::test_connection_error_handling() {
 
 void TestChannelConnectionWorkflow::test_channel_message_isolation() {
   // Create two providers for message isolation test
-  MockChatProvider provider1(this), provider2(this);
-  provider1.setPlatformType(PlatformType::Twitch);
-  provider2.setPlatformType(PlatformType::Kick);
+  MockChatProvider provider1(PlatformType::Twitch, this), provider2(PlatformType::Twitch, this);
 
   QSignalSpy spy1(&provider1, SIGNAL(messageReceived(ChatMessage)));
   QSignalSpy spy2(&provider2, SIGNAL(messageReceived(ChatMessage)));

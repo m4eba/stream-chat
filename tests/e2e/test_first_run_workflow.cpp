@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QRegularExpression>
 #include "fixtures/message_fixtures.h"
 #include "fixtures/channel_fixtures.h"
 #include "helpers/mock_chat_provider.h"
@@ -36,10 +37,9 @@ void TestFirstRunWorkflow::initTestCase() {
     m_app = new QApplication(argc, argv);
   }
 
-  m_provider = new MockChatProvider(this);
-  m_provider->setPlatformType(PlatformType::Twitch);
+  m_provider = new MockChatProvider(PlatformType::Twitch, this);
 
-  m_dbHelper = new DatabaseTestHelper(this);
+  m_dbHelper = new DatabaseTestHelper();
   m_dbHelper->initialize();
 }
 
@@ -82,8 +82,8 @@ void TestFirstRunWorkflow::test_channel_input_acceptance() {
   QVERIFY(channelName.length() <= 25);  // Typical channel name limit
 
   // Channel name should be validated
-  QRegExp channelPattern("^[a-zA-Z0-9_]+$");
-  QVERIFY(channelPattern.exactMatch(channelName));
+  QRegularExpression channelPattern("^[a-zA-Z0-9_]+$");
+  QVERIFY(channelPattern.match(channelName).hasMatch());
 }
 
 void TestFirstRunWorkflow::test_first_channel_connection() {

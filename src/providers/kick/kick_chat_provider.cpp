@@ -13,9 +13,28 @@
 #include <QNetworkReply>
 #include <QSqlQuery>
 #include <QSqlError>
+#include <QProcessEnvironment>
 
-const QString KickChatProvider::PUSHER_URL = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
-const QString KickChatProvider::PROXY_URL = "http://localhost:8688";
+// Initialize URLs with environment variable support for test mode
+const QString KickChatProvider::PUSHER_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_KICK_WS_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false");
+}();
+
+const QString KickChatProvider::PROXY_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_API_PROXY_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("http://localhost:8688");
+}();
 
 KickChatProvider::KickChatProvider(QObject* parent)
     : ChatProvider(parent)

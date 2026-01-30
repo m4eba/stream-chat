@@ -4,8 +4,19 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QProcessEnvironment>
 
-const QString BetterTTVProvider::API_BASE_URL = "https://api.betterttv.net/3";
+// Initialize URLs with environment variable support for test mode
+const QString BetterTTVProvider::API_BASE_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_BTTV_API_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("https://api.betterttv.net/3");
+}();
+
 const QString BetterTTVProvider::CDN_BASE_URL = "https://cdn.betterttv.net/emote";
 
 BetterTTVProvider::BetterTTVProvider(QObject* parent)

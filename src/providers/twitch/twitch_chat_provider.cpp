@@ -4,8 +4,18 @@
 #include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QUuid>
+#include <QProcessEnvironment>
 
-const QString TwitchChatProvider::IRC_URL = "wss://irc-ws.chat.twitch.tv:443";
+// Initialize IRC_URL with environment variable support for test mode
+const QString TwitchChatProvider::IRC_URL = []() {
+#ifdef ENABLE_TEST_MODE
+    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_TWITCH_IRC_URL");
+    if (!envUrl.isEmpty()) {
+        return envUrl;
+    }
+#endif
+    return QString("wss://irc-ws.chat.twitch.tv:443");
+}();
 
 TwitchChatProvider::TwitchChatProvider(QObject* parent)
     : ChatProvider(parent)
