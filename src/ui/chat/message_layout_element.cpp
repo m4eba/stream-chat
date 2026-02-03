@@ -228,7 +228,9 @@ UsernameLayoutElement::UsernameLayoutElement(const QString& username,
 {
     m_displayText = displayName.isEmpty() ? username : displayName;
     if (withColon) {
-        m_displayText += ": ";  // Include trailing space
+        m_displayText += ": ";
+    } else {
+        m_displayText += " ";
     }
     m_selectionCount = m_displayText.length();
 }

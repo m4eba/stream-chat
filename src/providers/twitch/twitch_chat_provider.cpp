@@ -336,9 +336,12 @@ ChatMessage TwitchChatProvider::parsePrivMsg(const QString& raw, const QHash<QSt
         msg.setTimestamp(QDateTime::fromMSecsSinceEpoch(tmiSent.toLongLong()));
     }
 
-    // Check for action message (/me)
-    if (raw.startsWith("\x01ACTION ") && raw.endsWith("\x01")) {
+    // Check for action message (/me) — strip \x01ACTION ...\x01 wrapper
+    bool isAction = raw.startsWith("\x01" "ACTION ") && raw.endsWith("\x01");
+    if (isAction) {
         msg.setMessageType(MessageType::Action);
+        QString stripped = raw.mid(8, raw.length() - 9);  // remove "\x01" "ACTION " prefix and "\x01" suffix
+        msg.setRawContent(stripped);
     }
 
     // Check for first message
@@ -362,6 +365,9 @@ ChatMessage TwitchChatProvider::parsePrivMsg(const QString& raw, const QHash<QSt
     QString emotesTag = tags.value("emotes");
     if (!emotesTag.isEmpty()) {
         QList<NativeEmotePosition> nativeEmotes;
+        // Emote positions reference the original raw text. For ACTION messages,
+        // we stripped the 8-char "\x01" "ACTION " prefix, so shift positions back.
+        int offset = isAction ? 8 : 0;
         // Format: emote_id:start-end,start-end/emote_id:start-end
         QStringList emoteParts = emotesTag.split('/');
         for (const QString& part : emoteParts) {
@@ -375,8 +381,8 @@ ChatMessage TwitchChatProvider::parsePrivMsg(const QString& raw, const QHash<QSt
                     if (range.size() == 2) {
                         NativeEmotePosition ep;
                         ep.emoteId = emoteId;
-                        ep.startPos = range[0].toInt();
-                        ep.endPos = range[1].toInt();
+                        ep.startPos = range[0].toInt() - offset;
+                        ep.endPos = range[1].toInt() - offset;
                         nativeEmotes.append(ep);
                     }
                 }

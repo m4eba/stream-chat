@@ -103,6 +103,7 @@ public:
 
     void setTimestamp(const QDateTime& dt) { m_timestamp = dt; }
     void setMessageType(MessageType type) { m_messageType = type; }
+    void setRawContent(const QString& content) { m_rawContent = content; }
     void setFragments(const std::vector<MessageFragment>& fragments) { m_fragments = fragments; }
     void addFragment(const MessageFragment& fragment) { m_fragments.push_back(fragment); }
     void setDeleted(bool deleted) { m_isDeleted = deleted; }
