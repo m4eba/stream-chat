@@ -324,46 +324,6 @@ async function initializeApp(): Promise<void> {
       }
     });
 
-    // Kick Emotes
-    const KickEmotesController = (await import('./controllers/kick/emotes-controller.js'))
-      .default;
-    const kickEmotesController = new KickEmotesController();
-
-    app.get(
-      '/kick/emotes/global',
-      apiRateLimiter,
-      async (req: Request, res: Response, next) => {
-        try {
-          return await kickEmotesController.getGlobalEmotes(req, res);
-        } catch (err) {
-          next(err);
-        }
-      },
-    );
-
-    app.get(
-      '/kick/emotes/channel/:broadcasterId',
-      apiRateLimiter,
-      async (req: Request, res: Response, next) => {
-        try {
-          return await kickEmotesController.getChannelEmotes(req, res);
-        } catch (err) {
-          next(err);
-        }
-      },
-    );
-
-    // Kick Chat
-    const KickChatController = (await import('./controllers/kick/chat-controller.js')).default;
-    const kickChatController = new KickChatController();
-
-    app.post('/kick/chat/message', apiRateLimiter, async (req: Request, res: Response, next) => {
-      try {
-        return await kickChatController.sendMessage(req, res);
-      } catch (err) {
-        next(err);
-      }
-    });
   }
 
   // 404 handler

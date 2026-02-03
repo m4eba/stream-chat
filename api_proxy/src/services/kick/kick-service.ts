@@ -8,7 +8,7 @@ import { logger } from '../logger/logger.js';
 import { getCacheManager } from '../cache/cache-manager.js';
 import { getMetricsService } from '../metrics/metrics-service.js';
 import { getConfigWithRedirectUris } from '../../config/index.js';
-import type { KickUser, KickChannel, KickEmote, KickStream } from './types.js';
+import type { KickUser, KickChannel, KickStream } from './types.js';
 
 const KICK_API_BASE = 'https://api.kick.com/public/v1';
 
@@ -314,123 +314,6 @@ export class KickService {
   }
 
   /**
-   * Get global emotes
-   */
-  async getGlobalEmotes(): Promise<KickEmote[]> {
-    const cacheKey = 'kick:emotes:global';
-    const cached = this.cacheManager.get<KickEmote[]>(cacheKey);
-
-    if (cached) {
-      this.metrics.cacheHits.labels(cacheKey).inc();
-      return cached;
-    }
-
-    try {
-      this.metrics.kickApiCalls.labels('getGlobalEmotes', 'pending').inc();
-
-      const data = await this.callApi('/emote-sets');
-      const emotes: KickEmote[] = [];
-      const sets = data.data || [];
-
-      for (const set of sets) {
-        if (set.emotes) {
-          for (const emote of set.emotes) {
-            emotes.push(this.formatEmote(emote));
-          }
-        }
-      }
-
-      // Cache for 1 hour
-      this.cacheManager.set(cacheKey, emotes, 3600000);
-      this.metrics.kickApiCalls.labels('getGlobalEmotes', 'success').inc();
-
-      return emotes;
-    } catch (err) {
-      logger.error({ error: err }, 'Failed to fetch Kick global emotes');
-      this.metrics.kickApiCalls.labels('getGlobalEmotes', 'error').inc();
-      throw err;
-    }
-  }
-
-  /**
-   * Get channel emotes by broadcaster ID
-   */
-  async getChannelEmotes(broadcasterId: string): Promise<KickEmote[]> {
-    const cacheKey = `kick:emotes:channel:${broadcasterId}`;
-    const cached = this.cacheManager.get<KickEmote[]>(cacheKey);
-
-    if (cached) {
-      this.metrics.cacheHits.labels(cacheKey).inc();
-      return cached;
-    }
-
-    try {
-      this.metrics.kickApiCalls.labels('getChannelEmotes', 'pending').inc();
-
-      // Channel emotes come from the channels endpoint
-      const data = await this.callApi('/channels', { broadcaster_user_id: [broadcasterId] });
-      const channels = data.data || [];
-
-      if (channels.length === 0) {
-        this.metrics.kickApiCalls.labels('getChannelEmotes', 'not_found').inc();
-        return [];
-      }
-
-      const emotes: KickEmote[] = [];
-      const channel = channels[0];
-
-      if (channel.emotes) {
-        for (const emote of channel.emotes) {
-          emotes.push(this.formatEmote(emote));
-        }
-      }
-
-      // Cache for 1 hour
-      this.cacheManager.set(cacheKey, emotes, 3600000);
-      this.metrics.kickApiCalls.labels('getChannelEmotes', 'success').inc();
-
-      return emotes;
-    } catch (err) {
-      logger.error({ error: err, broadcasterId }, 'Failed to fetch Kick channel emotes');
-      this.metrics.kickApiCalls.labels('getChannelEmotes', 'error').inc();
-      throw err;
-    }
-  }
-
-  /**
-   * Send chat message (requires user auth token)
-   */
-  async sendChatMessage(
-    chatroomId: number,
-    content: string,
-    accessToken: string,
-  ): Promise<boolean> {
-    try {
-      this.metrics.kickApiCalls.labels('sendChatMessage', 'pending').inc();
-
-      const response = await fetch(`${KICK_API_BASE}/chatrooms/${chatroomId}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ content }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to send message: ${response.status}`);
-      }
-
-      this.metrics.kickApiCalls.labels('sendChatMessage', 'success').inc();
-      return true;
-    } catch (err) {
-      logger.error({ error: err, chatroomId }, 'Failed to send Kick chat message');
-      this.metrics.kickApiCalls.labels('sendChatMessage', 'error').inc();
-      throw err;
-    }
-  }
-
-  /**
    * Format user data from Kick API channel response
    */
   private formatUser(data: any): KickUser {
@@ -455,7 +338,6 @@ export class KickService {
       name: data.channel_description || '',
       description: data.channel_description,
       subscribe_enabled: data.subscribe_enabled || false,
-      emotes_enabled: data.emotes_enabled || false,
       chatroom: {
         id: data.chatroom?.id || 0,
         chatable_type: data.chatroom?.chatable_type || 'channel',
@@ -502,22 +384,6 @@ export class KickService {
     };
   }
 
-  /**
-   * Format emote data from Kick API
-   */
-  private formatEmote(data: any): KickEmote {
-    return {
-      id: data.id,
-      name: data.name,
-      liked: data.liked || false,
-      source: data.source || 'kick',
-      urls: {
-        url_1x: data.urls?.url_1x || data.url_1x || '',
-        url_2x: data.urls?.url_2x || data.url_2x || '',
-        url_4x: data.urls?.url_4x || data.url_4x || '',
-      },
-    };
-  }
 }
 
 // Global instance

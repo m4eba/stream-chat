@@ -18,7 +18,6 @@ export interface KickChannel {
   name: string;
   description?: string;
   subscribe_enabled: boolean;
-  emotes_enabled: boolean;
   chatroom: {
     id: number;
     chatable_type: string;
@@ -39,18 +38,6 @@ export interface KickChannel {
     language: string;
     thumbnail_url?: string;
   } | null;
-}
-
-export interface KickEmote {
-  id: number;
-  name: string;
-  liked: boolean;
-  source: string;
-  urls: {
-    url_1x: string;
-    url_2x: string;
-    url_4x: string;
-  };
 }
 
 export interface KickStream {
