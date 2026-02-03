@@ -71,3 +71,11 @@ add_streamchat_test(test_message_processing
 add_streamchat_test(test_data_persistence
     test_data_persistence.cpp
 )
+
+add_streamchat_test(test_kick_chat_send
+    test_kick_chat_send.cpp
+)
+
+add_streamchat_test(test_oauth_flow
+    test_oauth_flow.cpp
+)
