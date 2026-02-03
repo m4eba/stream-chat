@@ -7,6 +7,7 @@
 #include "player/stream_player_window.h"
 #endif
 #include "services/chat_tab_manager.h"
+#include "services/account_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/curl_multi_handler.h"
@@ -126,11 +127,11 @@ void MainWindow::setupConnections()
     connect(m_sidebar, &ChannelSidebar::addChannelClicked, this, &MainWindow::onAddChannelClicked);
     connect(m_sidebar, &ChannelSidebar::addAccountClicked, this, [this]() {
         AddAccountDialog dialog(this);
-        connect(&dialog, &AddAccountDialog::accountAdded, this, [this]() {
-            m_sidebar->refreshAccounts();
-        });
         dialog.exec();
     });
+    // Refresh sidebar accounts whenever any account is added/updated/deleted
+    connect(AccountManager::instance(), &AccountManager::accountsChanged,
+            m_sidebar, &ChannelSidebar::refreshAccounts);
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {

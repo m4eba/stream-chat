@@ -5,7 +5,6 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
 import { getTwitchAuthProvider } from '../../services/twitch/auth-provider.js';
-import { getTwitchService } from '../../services/twitch/twitch-service.js';
 import { getCacheManager } from '../../services/cache/cache-manager.js';
 import { ApiError } from '../../middleware/error-handler.js';
 import { logger } from '../../services/logger/logger.js';
@@ -87,16 +86,50 @@ export default class TwitchAuthController {
       // Exchange code for tokens
       const tokenData = await this.authProvider.exchangeCode(code);
 
-      // Get user info from Twitch using the token
-      const twitchService = getTwitchService();
-      const user = await twitchService.getUserByName(code); // This will fail, we need user info
-
       logger.info({ state }, 'OAuth authorization successful');
 
-      // Update session with tokens
+      // Fetch user info using the new access token
+      let userInfo: { user_id: string; login: string; display_name: string; profile_image_url: string } = {
+        user_id: '',
+        login: '',
+        display_name: '',
+        profile_image_url: '',
+      };
+
+      try {
+        const userResponse = await fetch('https://api.twitch.tv/helix/users', {
+          headers: {
+            Authorization: `Bearer ${tokenData.access_token}`,
+            'Client-Id': this.authProvider.getClientId(),
+          },
+        });
+
+        if (userResponse.ok) {
+          const userData = (await userResponse.json()) as any;
+          const user = userData.data?.[0];
+          if (user) {
+            userInfo = {
+              user_id: user.id || '',
+              login: user.login || '',
+              display_name: user.display_name || '',
+              profile_image_url: user.profile_image_url || '',
+            };
+            logger.info({ userId: userInfo.user_id, login: userInfo.login }, 'Twitch user info fetched');
+          }
+        } else {
+          logger.warn({ status: userResponse.status }, 'Failed to fetch Twitch user info');
+        }
+      } catch (userErr) {
+        logger.warn({ error: userErr }, 'Failed to fetch Twitch user info');
+      }
+
+      // Update session with tokens and user info
       const updatedSession = {
         ...session,
-        tokenData,
+        tokenData: {
+          ...tokenData,
+          ...userInfo,
+        },
       };
 
       this.cacheManager.set(`oauth:${state}`, updatedSession, 600000);

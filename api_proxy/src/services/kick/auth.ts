@@ -48,7 +48,7 @@ export class KickAuthService {
    * Get the OAuth authorization URL for Kick
    */
   getAuthUrl(state: string, codeChallenge: string, scopes?: string[]): string {
-    const authScopes = scopes || ['user:read', 'channel:read'];
+    const authScopes = scopes || ['user:read', 'channel:read', 'chat:write'];
 
     const params = new URLSearchParams({
       client_id: this.clientId,

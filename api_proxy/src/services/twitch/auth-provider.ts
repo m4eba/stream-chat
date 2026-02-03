@@ -36,6 +36,13 @@ export class TwitchAuthProvider {
   }
 
   /**
+   * Get the client ID
+   */
+  getClientId(): string {
+    return this.clientId;
+  }
+
+  /**
    * Get the OAuth authorization URL for user authentication
    */
   getAuthUrl(state: string, scopes?: string[]): string {

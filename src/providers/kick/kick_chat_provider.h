@@ -40,6 +40,7 @@ private:
     void setConnectionState(ConnectionState state);
     void fetchChannelInfo();
     void subscribeToChatroom();
+    void sendChatRequest(const QString& message, const QString& replyToId);
     void parseMessage(const QJsonObject& data);
     void parseEvent(const QString& event, const QJsonObject& data);
     QUrl getBadgeImageUrl(const QString& badgeType, int count = 0);

@@ -278,7 +278,8 @@ void AddAccountDialog::onCopyUrlClicked()
         }
 
         QNetworkRequest request{QUrl(PROXY_URL + endpoint)};
-        QNetworkReply* reply = m_networkManager->get(request);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
 
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             reply->deleteLater();
@@ -344,7 +345,8 @@ void AddAccountDialog::startOAuth()
     }
 
     QNetworkRequest request{QUrl(PROXY_URL + endpoint)};
-    QNetworkReply* reply = m_networkManager->get(request);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
@@ -420,7 +422,7 @@ void AddAccountDialog::checkOAuthStatus()
         QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject obj = doc.object();
 
-        if (obj["status"].toString() == "complete") {
+        if (obj["status"].toString() == "success") {
             m_pollTimer->stop();
 
             QJsonObject authData = obj["data"].toObject();

@@ -86,10 +86,46 @@ export default class KickAuthController {
 
       logger.info({ state }, 'Kick OAuth authorization successful');
 
-      // Update session with tokens
+      // Fetch user info using the new access token
+      let userInfo: { user_id: string; login: string; display_name: string; profile_image_url: string } = {
+        user_id: '',
+        login: '',
+        display_name: '',
+        profile_image_url: '',
+      };
+
+      try {
+        const userResponse = await fetch('https://api.kick.com/public/v1/users', {
+          headers: {
+            Authorization: `Bearer ${tokenData.access_token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (userResponse.ok) {
+          const userData = (await userResponse.json()) as any;
+          const user = userData.data?.[0] || userData.data || userData;
+          userInfo = {
+            user_id: String(user.user_id || user.id || ''),
+            login: user.slug || user.username || '',
+            display_name: user.name || user.slug || user.username || '',
+            profile_image_url: user.profile_pic || user.profile_picture || '',
+          };
+          logger.info({ userId: userInfo.user_id, login: userInfo.login }, 'Kick user info fetched');
+        } else {
+          logger.warn({ status: userResponse.status }, 'Failed to fetch Kick user info');
+        }
+      } catch (userErr) {
+        logger.warn({ error: userErr }, 'Failed to fetch Kick user info');
+      }
+
+      // Update session with tokens and user info
       const updatedSession = {
         ...session,
-        tokenData,
+        tokenData: {
+          ...tokenData,
+          ...userInfo,
+        },
       };
 
       this.cacheManager.set(`oauth:${state}`, updatedSession, 600000);

@@ -229,6 +229,16 @@ void KickChatProvider::reconnectToChannel()
 
 void KickChatProvider::sendMessage(const QString& message)
 {
+    sendChatRequest(message, QString());
+}
+
+void KickChatProvider::sendReply(const QString& message, const QString& replyToId)
+{
+    sendChatRequest(message, replyToId);
+}
+
+void KickChatProvider::sendChatRequest(const QString& message, const QString& replyToId)
+{
     if (!m_authState || !m_authState->isAuthenticated()) {
         emit errorOccurred("Sending messages requires authentication");
         return;
@@ -253,7 +263,7 @@ void KickChatProvider::sendMessage(const QString& message)
 
     qCDebug(lcKick) << "[Kick] Sending message to broadcaster:" << m_broadcasterUserId;
 
-    // Send directly to Kick API
+    // Kick Official API: POST /public/v1/chat
     QUrl url("https://api.kick.com/public/v1/chat");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
@@ -262,13 +272,17 @@ void KickChatProvider::sendMessage(const QString& message)
     QJsonObject body;
     body["broadcaster_user_id"] = m_broadcasterUserId.toInt();
     body["content"] = message;
-    body["type"] = "user";
+    body["type"] = "bot";
+
+    if (!replyToId.isEmpty()) {
+        body["reply_to_message_id"] = replyToId;
+    }
 
     QByteArray postData = QJsonDocument(body).toJson();
 
     QNetworkReply* reply = m_networkManager->post(request, postData);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, message]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
 
         QByteArray responseData = reply->readAll();
@@ -283,21 +297,16 @@ void KickChatProvider::sendMessage(const QString& message)
         QJsonDocument doc = QJsonDocument::fromJson(responseData);
         QJsonObject obj = doc.object();
 
-        if (obj.contains("error")) {
-            qCDebug(lcKick) << "[Kick] Send message error:" << obj["error"].toString();
-            emit errorOccurred("Failed to send message: " + obj["error"].toString());
+        // Check response: { "data": { "is_sent": true, "message_id": "..." }, "message": "OK" }
+        QJsonObject data = obj["data"].toObject();
+        if (!data["is_sent"].toBool(true)) {
+            qCDebug(lcKick) << "[Kick] Send message rejected:" << obj["message"].toString();
+            emit errorOccurred("Message rejected: " + obj["message"].toString());
             return;
         }
 
         qCDebug(lcKick) << "[Kick] Message sent successfully";
     });
-}
-
-void KickChatProvider::sendReply(const QString& message, const QString& replyToId)
-{
-    // Kick API doesn't have a specific reply endpoint - just send as regular message
-    Q_UNUSED(replyToId)
-    sendMessage(message);
 }
 
 void KickChatProvider::setConnectionState(ConnectionState state)
