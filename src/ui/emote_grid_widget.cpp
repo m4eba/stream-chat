@@ -51,23 +51,7 @@ void EmoteGridWidget::setEmotes(const QList<Emote>& emotes)
     m_needsLayout = true;
     layoutEmotes();
 
-    // Start loading images
-    for (int i = 0; i < m_cells.size(); ++i) {
-        loadEmoteImage(m_cells[i]);
-    }
-
-    // Start animation timer if we have animated emotes
-    bool hasAnimated = false;
-    for (const auto& cell : m_cells) {
-        if (cell.emote.isAnimated()) {
-            hasAnimated = true;
-            break;
-        }
-    }
-    if (hasAnimated && !m_animationTimer->isActive()) {
-        m_animationTimer->start(33);  // ~30fps
-    }
-
+    // Images are lazy-loaded in paintEvent when cells become visible
     update();
 }
 
@@ -105,23 +89,7 @@ void EmoteGridWidget::setEmotesWithSections(const QList<Emote>& channelEmotes, c
     m_needsLayout = true;
     layoutEmotes();
 
-    // Start loading images
-    for (int i = 0; i < m_cells.size(); ++i) {
-        loadEmoteImage(m_cells[i]);
-    }
-
-    // Start animation timer if we have animated emotes
-    bool hasAnimated = false;
-    for (const auto& cell : m_cells) {
-        if (cell.emote.isAnimated()) {
-            hasAnimated = true;
-            break;
-        }
-    }
-    if (hasAnimated && !m_animationTimer->isActive()) {
-        m_animationTimer->start(33);
-    }
-
+    // Images are lazy-loaded in paintEvent when cells become visible
     update();
 }
 
@@ -261,7 +229,13 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    // Draw section headers
+    // Calculate visible area (widget is inside QScrollArea)
+    QRect visibleRect = visibleRegion().boundingRect();
+    if (visibleRect.isEmpty()) {
+        visibleRect = rect();
+    }
+
+    // Draw section headers (only visible ones)
     painter.setPen(QColor(150, 150, 150));
     QFont headerFont = painter.font();
     headerFont.setPointSize(9);
@@ -269,12 +243,27 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
     painter.setFont(headerFont);
 
     for (const SectionHeader& header : m_headers) {
-        painter.drawText(header.rect, Qt::AlignLeft | Qt::AlignVCenter, header.title);
+        if (header.rect.intersects(visibleRect)) {
+            painter.drawText(header.rect, Qt::AlignLeft | Qt::AlignVCenter, header.title);
+        }
     }
 
-    // Draw emotes
+    // Draw emotes - only process visible cells
+    bool hasRunningAnimations = false;
+
     for (int i = 0; i < m_cells.size(); ++i) {
         EmoteCell& cell = m_cells[i];
+
+        // Skip cells outside visible area
+        if (!cell.rect.intersects(visibleRect)) {
+            continue;
+        }
+
+        // Lazy load: trigger loading for newly visible cells
+        if (!cell.loadRequested) {
+            loadEmoteImage(cell);
+            cell.loadRequested = true;
+        }
 
         // Draw hover highlight
         if (i == m_hoveredIndex) {
@@ -291,6 +280,7 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
         }
 
         if (cell.movie && cell.movie->state() == QMovie::Running) {
+            hasRunningAnimations = true;
             // Animated emote - get current frame
             int currentFrame = cell.movie->currentFrameNumber();
             if (currentFrame != cell.lastFrameNumber || cell.scaledFrame.isNull()) {
@@ -317,6 +307,11 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
             int drawY = cell.rect.y() + (cell.rect.height() - pixmap.height()) / 2;
             painter.drawPixmap(drawX, drawY, pixmap);
         }
+    }
+
+    // Start animation timer if visible cells have running animations
+    if (hasRunningAnimations && !m_animationTimer->isActive()) {
+        m_animationTimer->start(33);
     }
 
     // Trigger relayout if needed (deferred to avoid layout during paint)

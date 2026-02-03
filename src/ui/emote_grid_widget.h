@@ -19,6 +19,7 @@ struct EmoteCell {
     QPointer<QMovie> movie;  // Weak ref - auto-nulls when movie deleted
     int lastFrameNumber = -1;
     QPixmap scaledFrame;
+    bool loadRequested = false;
 };
 
 // Section header in the grid
