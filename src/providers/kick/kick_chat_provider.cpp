@@ -272,13 +272,15 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
     QJsonObject body;
     body["broadcaster_user_id"] = m_broadcasterUserId.toInt();
     body["content"] = message;
-    body["type"] = "bot";
+    body["type"] = "user";
 
     if (!replyToId.isEmpty()) {
         body["reply_to_message_id"] = replyToId;
     }
 
-    QByteArray postData = QJsonDocument(body).toJson();
+    QByteArray postData = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    qCDebug(lcKick) << "[Kick] Chat request body:" << postData;
+    qCDebug(lcKick) << "[Kick] Auth token (first 20):" << accessToken.left(20) + "...";
 
     QNetworkReply* reply = m_networkManager->post(request, postData);
 
@@ -286,10 +288,13 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
         reply->deleteLater();
 
         QByteArray responseData = reply->readAll();
+        int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+        qCDebug(lcKick) << "[Kick] Chat response status:" << statusCode;
+        qCDebug(lcKick) << "[Kick] Chat response body:" << responseData;
 
         if (reply->error() != QNetworkReply::NoError) {
             qCDebug(lcKick) << "[Kick] Send message failed:" << reply->errorString();
-            qCDebug(lcKick) << "[Kick] Response:" << responseData;
             emit errorOccurred("Failed to send message: " + reply->errorString());
             return;
         }
@@ -305,7 +310,7 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
             return;
         }
 
-        qCDebug(lcKick) << "[Kick] Message sent successfully";
+        qCDebug(lcKick) << "[Kick] Message sent successfully, id:" << data["message_id"].toString();
     });
 }
 
