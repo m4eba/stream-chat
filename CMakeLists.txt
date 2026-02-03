@@ -108,6 +108,7 @@ set(SOURCES
     src/services/account_manager.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
+    src/services/chat_logger.cpp
     src/services/channel_store.cpp
     src/services/settings_manager.cpp
     src/services/image_cache.cpp

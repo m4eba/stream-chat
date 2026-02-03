@@ -1,5 +1,6 @@
 #include "settings_manager.h"
 #include <QApplication>
+#include <QStandardPaths>
 
 SettingsManager* SettingsManager::s_instance = nullptr;
 
@@ -146,12 +147,42 @@ void SettingsManager::setEnableChatLogging(bool enable)
 
 QString SettingsManager::chatLogPath() const
 {
-    return m_settings.value("chat/logPath", QString()).toString();
+    QString path = m_settings.value("chat/logPath").toString();
+    if (path.isEmpty()) {
+        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/logs";
+    }
+    return path;
 }
 
 void SettingsManager::setChatLogPath(const QString& path)
 {
     m_settings.setValue("chat/logPath", path);
+    emit settingsChanged();
+}
+
+bool SettingsManager::enableRawLogging() const
+{
+    return m_settings.value("chat/enableRawLogging", false).toBool();
+}
+
+void SettingsManager::setEnableRawLogging(bool enable)
+{
+    m_settings.setValue("chat/enableRawLogging", enable);
+    emit settingsChanged();
+}
+
+QString SettingsManager::rawLogPath() const
+{
+    QString path = m_settings.value("chat/rawLogPath").toString();
+    if (path.isEmpty()) {
+        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/raw-logs";
+    }
+    return path;
+}
+
+void SettingsManager::setRawLogPath(const QString& path)
+{
+    m_settings.setValue("chat/rawLogPath", path);
     emit settingsChanged();
 }
 

@@ -218,6 +218,7 @@ void TwitchChatProvider::onTextMessageReceived(const QString& message)
 {
     QStringList lines = message.split("\r\n", Qt::SkipEmptyParts);
     for (const QString& line : lines) {
+        emit rawMessageReceived(line);
         parseIrcMessage(line);
     }
 }

@@ -369,6 +369,8 @@ void KickChatProvider::onError(QAbstractSocket::SocketError error)
 
 void KickChatProvider::onTextMessageReceived(const QString& message)
 {
+    emit rawMessageReceived(message);
+
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     QJsonObject obj = doc.object();
 

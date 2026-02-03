@@ -60,6 +60,12 @@ public:
     QString chatLogPath() const;
     void setChatLogPath(const QString& path);
 
+    bool enableRawLogging() const;
+    void setEnableRawLogging(bool enable);
+
+    QString rawLogPath() const;
+    void setRawLogPath(const QString& path);
+
     // Connection rate limiting
     int kickConnectionDelayMs() const;
     void setKickConnectionDelayMs(int ms);

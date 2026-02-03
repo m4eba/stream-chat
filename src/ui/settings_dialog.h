@@ -59,6 +59,8 @@ private:
     QCheckBox* m_autoScrollCheck;
     QCheckBox* m_enableLoggingCheck;
     QLineEdit* m_logPathEdit;
+    QCheckBox* m_enableRawLoggingCheck;
+    QLineEdit* m_rawLogPathEdit;
 
     // Connection settings
     QSpinBox* m_kickDelaySpinBox;

@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
 
     // Set application metadata
-    QCoreApplication::setOrganizationName("StreamChat");
+    QCoreApplication::setOrganizationName("");
     QCoreApplication::setApplicationName("StreamChat");
     QCoreApplication::setApplicationVersion("1.0.0");
 

@@ -139,6 +139,25 @@ QWidget* SettingsDialog::createChatTab()
         }
     });
 
+    // Raw logging
+    m_enableRawLoggingCheck = new QCheckBox("Enable raw logging (IRC/JSON)", loggingGroup);
+    loggingLayout->addWidget(m_enableRawLoggingCheck);
+
+    QHBoxLayout* rawPathLayout = new QHBoxLayout();
+    m_rawLogPathEdit = new QLineEdit(loggingGroup);
+    m_rawLogPathEdit->setPlaceholderText("Raw log directory...");
+    QPushButton* rawBrowseButton = new QPushButton("Browse...", loggingGroup);
+    rawPathLayout->addWidget(m_rawLogPathEdit, 1);
+    rawPathLayout->addWidget(rawBrowseButton);
+    loggingLayout->addLayout(rawPathLayout);
+
+    connect(rawBrowseButton, &QPushButton::clicked, this, [this]() {
+        QString dir = QFileDialog::getExistingDirectory(this, "Select Raw Log Directory");
+        if (!dir.isEmpty()) {
+            m_rawLogPathEdit->setText(dir);
+        }
+    });
+
     layout->addWidget(loggingGroup);
 
     // Connection rate limiting
@@ -438,6 +457,8 @@ void SettingsDialog::loadSettings()
     m_autoScrollCheck->setChecked(settings->scrollOnNewMessage());
     m_enableLoggingCheck->setChecked(settings->enableChatLogging());
     m_logPathEdit->setText(settings->chatLogPath());
+    m_enableRawLoggingCheck->setChecked(settings->enableRawLogging());
+    m_rawLogPathEdit->setText(settings->rawLogPath());
 
     // Connection
     m_kickDelaySpinBox->setValue(settings->kickConnectionDelayMs());
@@ -467,6 +488,8 @@ void SettingsDialog::saveSettings()
     settings->setScrollOnNewMessage(m_autoScrollCheck->isChecked());
     settings->setEnableChatLogging(m_enableLoggingCheck->isChecked());
     settings->setChatLogPath(m_logPathEdit->text());
+    settings->setEnableRawLogging(m_enableRawLoggingCheck->isChecked());
+    settings->setRawLogPath(m_rawLogPathEdit->text());
 
     // Connection
     settings->setKickConnectionDelayMs(m_kickDelaySpinBox->value());

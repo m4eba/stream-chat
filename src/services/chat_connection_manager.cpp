@@ -1,5 +1,6 @@
 #include "chat_connection_manager.h"
 #include "account_manager.h"
+#include "chat_logger.h"
 #include "settings_manager.h"
 #include "core/logging.h"
 #include "database/account_dao.h"
@@ -105,6 +106,12 @@ void ChatConnectionManager::startConnection(int tabId, const ConnectionKey& key,
                 this, &ChatConnectionManager::onChannelInfoUpdated);
         connect(conn.provider, &ChatProvider::channelIdResolved,
                 this, &ChatConnectionManager::onChannelIdResolved);
+
+        // Connect raw logging signal
+        connect(conn.provider, &ChatProvider::rawMessageReceived,
+                this, [platform = key.platform, channelName](const QString& rawData) {
+            ChatLogger::instance()->logRaw(platform, channelName, rawData);
+        });
 
         // Track connection timing
         m_connectingCount++;
@@ -343,6 +350,9 @@ void ChatConnectionManager::onMessageReceived(const ChatMessage& message)
     ConnectionKey key = findKeyByProvider(provider);
 
     if (!key.channelId.isEmpty()) {
+        // Log message to file
+        ChatLogger::instance()->logMessage(key.platform, m_connections[key].channelName, message);
+
         // Cache user info if this message is from the logged-in account
         if (key.accountId > 0) {
             AccountDao accountDao;
@@ -365,6 +375,9 @@ void ChatConnectionManager::onEventReceived(ChatEventPtr event)
 
     if (!key.channelId.isEmpty()) {
         ChatConnection& conn = m_connections[key];
+
+        // Log event to file
+        ChatLogger::instance()->logEvent(key.platform, conn.channelName, event);
 
         // Handle timeout/ban tracking
         if (event->type() == ChatEventType::Timeout || event->type() == ChatEventType::Ban) {

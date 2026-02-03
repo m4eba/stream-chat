@@ -36,6 +36,7 @@ signals:
     void connectionStateChanged(ConnectionState state);
     void messageReceived(const ChatMessage& message);
     void eventReceived(ChatEventPtr event);
+    void rawMessageReceived(const QString& rawData);  // Raw protocol data (IRC line / JSON) for logging
     void errorOccurred(const QString& error);
     void selfUserUpdated(const ChatUser& user);  // Emitted when we receive info about our own user (badges, color)
     void channelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);  // Emitted when channel info is available
