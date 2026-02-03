@@ -12,5 +12,6 @@
         <file>icons/star-outline.svg</file>
         <file>icons/clock.svg</file>
         <file>icons/smile.svg</file>
+        <file>icons/image.svg</file>
     </qresource>
 </RCC>
