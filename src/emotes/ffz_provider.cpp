@@ -89,7 +89,9 @@ Emote FFZProvider::parseEmote(const QJsonObject& obj)
     QString id = QString::number(obj["id"].toInt());
     QString name = obj["name"].toString();
 
-    QJsonObject urls = obj["urls"].toObject();
+    // Use animated URLs if available, otherwise static
+    bool animated = obj["animated"].toObject().contains("1");
+    QJsonObject urls = animated ? obj["animated"].toObject() : obj["urls"].toObject();
 
     QUrl url1x, url2x, url4x;
 
@@ -105,9 +107,6 @@ Emote FFZProvider::parseEmote(const QJsonObject& obj)
         QString urlStr = urls["4"].toString();
         url4x = QUrl(urlStr.startsWith("http") ? urlStr : "https:" + urlStr);
     }
-
-    // Check for animated emotes (FFZ supports them via animated property)
-    bool animated = obj["animated"].toObject().contains("1");
 
     // FFZ modifier/zero-width emotes have the "modifier" flag
     bool zeroWidth = obj["modifier"].toBool();
