@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QTimer>
 #include <QSet>
+#include <QPointer>
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "ui/split/split_tree.h"
@@ -143,7 +144,9 @@ private:
     // Animation support
     QTimer* m_animationTimer;
     QSet<QString> m_activeAnimationUrls;  // URLs of active animations (safe against movie eviction)
+    QHash<QString, QPointer<QMovie>> m_animationMovieCache;  // Cached movie pointers (avoids mutex per frame)
     QHash<QString, int> m_lastFrameNumbers;  // Track frame changes by URL to avoid unnecessary repaints
+    int m_animationFrameCount = 0;  // Counter for periodic updateAnimations() calls
 
     // Batching support
     QList<ChatMessage> m_pendingMessages;
