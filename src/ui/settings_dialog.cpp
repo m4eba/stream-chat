@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QColorDialog>
 #include <QMessageBox>
+#include <QScrollArea>
 
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent)
@@ -89,6 +90,10 @@ QWidget* SettingsDialog::createAppearanceTab()
 
 QWidget* SettingsDialog::createChatTab()
 {
+    QScrollArea* scrollArea = new QScrollArea();
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
 
@@ -183,7 +188,8 @@ QWidget* SettingsDialog::createChatTab()
     layout->addWidget(connectionGroup);
     layout->addStretch();
 
-    return widget;
+    scrollArea->setWidget(widget);
+    return scrollArea;
 }
 
 QWidget* SettingsDialog::createAccountsTab()
