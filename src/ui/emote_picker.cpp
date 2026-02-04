@@ -69,20 +69,18 @@ void EmotePicker::setupUi()
     )");
     connect(m_searchInput, &QLineEdit::textChanged, this, &EmotePicker::onSearchTextChanged);
 
-    QPushButton* closeButton = new QPushButton("x", this);
+    QPushButton* closeButton = new QPushButton(this);
+    closeButton->setIcon(QIcon(":/icons/close.svg"));
+    closeButton->setIconSize(QSize(16, 16));
     closeButton->setFixedSize(28, 28);
     closeButton->setStyleSheet(R"(
         QPushButton {
             background-color: transparent;
             border: none;
-            color: #adadb8;
-            font-size: 18px;
-            font-weight: bold;
             border-radius: 4px;
         }
         QPushButton:hover {
             background-color: rgba(255, 255, 255, 0.1);
-            color: #efeff1;
         }
     )");
     connect(closeButton, &QPushButton::clicked, this, &QWidget::hide);
