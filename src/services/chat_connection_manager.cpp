@@ -24,6 +24,10 @@ ChatConnectionManager::ChatConnectionManager(QObject* parent)
     m_connectionTimer->setInterval(100);
     connect(m_connectionTimer, &QTimer::timeout, this, &ChatConnectionManager::processConnectionQueue);
     m_connectionTimer->start();
+
+    // Update provider auth states when tokens are refreshed
+    connect(AccountManager::instance(), &AccountManager::authStateChanged,
+            this, &ChatConnectionManager::onAuthStateChanged);
 }
 
 void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const QString& channelName)
@@ -470,5 +474,23 @@ void ChatConnectionManager::onChannelIdResolved(const QString& numericId)
 
         // Emit signal so ChatTabManager can update the database
         emit channelIdResolved(oldKey, numericId);
+    }
+}
+
+void ChatConnectionManager::onAuthStateChanged(PlatformType platform)
+{
+    // Update auth state on all active connections for this platform
+    AccountDao accountDao;
+    for (auto it = m_connections.begin(); it != m_connections.end(); ++it) {
+        const ConnectionKey& key = it.key();
+        ChatConnection& conn = it.value();
+        if (key.platform == platform && key.accountId > 0 && conn.provider) {
+            AccountRecord account = accountDao.getAccountById(key.accountId);
+            if (account.id > 0) {
+                qCDebug(lcChat) << "[ConnectionManager] Updating auth state for"
+                                << key.channelId << "account:" << key.accountId;
+                conn.provider->setAuthState(accountDao.toAuthState(account));
+            }
+        }
     }
 }

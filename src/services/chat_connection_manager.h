@@ -115,6 +115,7 @@ private slots:
     void onSelfUserUpdated(const ChatUser& user);
     void onChannelInfoUpdated(const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void onChannelIdResolved(const QString& numericId);
+    void onAuthStateChanged(PlatformType platform);
 
 private slots:
     void processConnectionQueue();

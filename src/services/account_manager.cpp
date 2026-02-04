@@ -29,6 +29,10 @@ AccountManager::AccountManager(QObject* parent)
             this, &AccountManager::onTokenValidated);
     connect(m_twitchAuth, &TwitchAuthProvider::errorOccurred,
             this, &AccountManager::onTokenRefreshError);
+    connect(m_kickAuth, &KickAuthProvider::tokenRefreshed,
+            this, &AccountManager::onTokenRefreshed);
+    connect(m_kickAuth, &KickAuthProvider::tokenValidated,
+            this, &AccountManager::onTokenValidated);
     connect(m_kickAuth, &KickAuthProvider::errorOccurred,
             this, &AccountManager::onTokenRefreshError);
 
