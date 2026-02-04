@@ -412,6 +412,16 @@ void ChannelSidebar::removeChannel(int dbId)
     }
 }
 
+void ChannelSidebar::clearTabMapping(int dbId)
+{
+    if (m_dbIdToKey.contains(dbId)) {
+        ChannelKey key = m_dbIdToKey.take(dbId);
+        if (m_channelTiles.contains(key)) {
+            m_channelTiles[key]->setDbId(-1);
+        }
+    }
+}
+
 
 void ChannelSidebar::setActiveChannel(const ChannelKey& key)
 {
@@ -529,8 +539,9 @@ void ChannelSidebar::onChannelClicked(const ChannelKey& key)
             return;
         }
     }
-    // If no tab exists, emit the new signal
-    emit openChannelRequested(key, 0);  // 0 = anonymous/default
+    // If no tab exists, open with the default account for this platform
+    AccountRecord active = AccountManager::instance()->getActiveAccount(key.platform);
+    emit openChannelRequested(key, active.id);
 }
 
 void ChannelSidebar::onChannelClickedLegacy(int dbId)

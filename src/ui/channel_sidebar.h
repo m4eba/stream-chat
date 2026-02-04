@@ -52,6 +52,7 @@ public:
     void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void setChannelFavorite(int dbId, bool favorite);
     void updateChannelAccountColor(int dbId, const QColor& color);
+    void clearTabMapping(int dbId);
 
     void refreshAccounts();
     void updateAccountColor(int accountId, const QColor& color);

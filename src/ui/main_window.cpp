@@ -709,6 +709,7 @@ void MainWindow::onTabOpened(int dbId)
 void MainWindow::onTabClosed(int dbId)
 {
     m_tabBar->removeTab(dbId);
+    m_sidebar->clearTabMapping(dbId);
 
     // If this was the current tab, SplitContainer will be updated
     // when the active tab changes (via onActiveTabChanged/onCurrentTabChanged)
