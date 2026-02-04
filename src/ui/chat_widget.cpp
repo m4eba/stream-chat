@@ -45,9 +45,12 @@ ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
 
     // Chat input area with border
     m_inputContainer = new QWidget(this);
+    m_inputContainer->setObjectName("chatInputContainer");
     m_inputContainer->setStyleSheet(
-        "background-color: #0e0e10; "
-        "border-top: 1px solid #26262c;"
+        "#chatInputContainer { "
+        "  background-color: #0e0e10; "
+        "  border-top: 1px solid #26262c; "
+        "}"
     );
     QVBoxLayout* inputLayout = new QVBoxLayout(m_inputContainer);
     inputLayout->setContentsMargins(12, 12, 12, 12);
