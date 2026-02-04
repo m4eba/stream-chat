@@ -1301,8 +1301,10 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
     m_avatarLabel = new QLabel(avatarContainer);
     m_avatarLabel->setFixedSize(36, 36);
     m_avatarLabel->setAlignment(Qt::AlignCenter);
+    QString platformBorderColor = (key.platform == PlatformType::Kick) ? "#53fc18" : "#9147ff";
     m_avatarLabel->setStyleSheet(
-        "background-color: #3f3f46; border-radius: 18px; color: #efeff1; font-weight: bold;"
+        QString("background-color: #3f3f46; border-radius: 18px; color: #efeff1; font-weight: bold; "
+                "border: 2px solid %1;").arg(platformBorderColor)
     );
     QString initial = channel.displayName().isEmpty() ? "?" : channel.displayName().left(1).toUpper();
     m_avatarLabel->setText(initial);
@@ -1503,15 +1505,16 @@ void ChannelTileWidget::loadProfileImage(const QUrl& url)
             QByteArray data = reply->readAll();
             QPixmap pixmap;
             if (pixmap.loadFromData(data)) {
-                // Create circular mask
-                QPixmap rounded(36, 36);
+                // Create circular mask (32x32 to fit inside 2px border)
+                int imgSize = 32;
+                QPixmap rounded(imgSize, imgSize);
                 rounded.fill(Qt::transparent);
                 QPainter painter(&rounded);
                 painter.setRenderHint(QPainter::Antialiasing);
                 QPainterPath path;
-                path.addEllipse(0, 0, 36, 36);
+                path.addEllipse(0, 0, imgSize, imgSize);
                 painter.setClipPath(path);
-                painter.drawPixmap(0, 0, pixmap.scaled(36, 36, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+                painter.drawPixmap(0, 0, pixmap.scaled(imgSize, imgSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
                 m_avatarLabel->setPixmap(rounded);
                 m_avatarLabel->setText("");
             }
