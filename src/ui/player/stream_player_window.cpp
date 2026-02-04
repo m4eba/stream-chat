@@ -136,6 +136,8 @@ void StreamPlayerWindow::setupUi()
     m_gridWidget->setObjectName("gridWidget");
     m_gridWidget->setStyleSheet("#gridWidget { background: #18181b; border-radius: 8px; }");
 
+    m_gridWidget->setCursor(Qt::ArrowCursor);
+
     m_gridLayout = new QGridLayout(m_gridWidget);
     m_gridLayout->setContentsMargins(2, 2, 2, 2);
     m_gridLayout->setSpacing(2);
