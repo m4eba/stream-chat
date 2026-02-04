@@ -88,7 +88,9 @@ public:
 
     // Message operations (routes to correct connection based on target)
     void sendMessage(int dbId, const ConnectionKey& key, const QString& message);
+    void sendMessage(const ConnectionKey& key, const QString& message);
     void sendReply(int dbId, const ConnectionKey& key, const QString& message, const QString& replyToId);
+    void sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId);
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;

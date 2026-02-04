@@ -68,12 +68,12 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     connect(ChatTabManager::instance(), &ChatTabManager::messagesUpdated,
             this, &SplitPane::onMessagesUpdated);
 
-    // Connect chat widget signals to connection manager
+    // Connect chat widget signals — route through ChatTabManager for local echo
     connect(m_chatWidget, &ChatWidget::messageSent, this, [this](const QString& message) {
-        ChatConnectionManager::instance()->sendMessage(m_connectionKey, message);
+        ChatTabManager::instance()->sendMessage(m_connectionKey, message);
     });
     connect(m_chatWidget, &ChatWidget::replySent, this, [this](const QString& message, const QString& replyToId) {
-        ChatConnectionManager::instance()->sendReply(m_connectionKey, message, replyToId);
+        ChatTabManager::instance()->sendReply(m_connectionKey, message, replyToId);
     });
 
     // Forward drops from ChatWidget to SplitPane's handler

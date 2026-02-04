@@ -838,10 +838,14 @@ void ChatTabManager::sendMessage(int dbId, const ConnectionKey& key, const QStri
 {
     ChatTab* t = tab(dbId);
     if (!t || !t->hasConnection(key)) return;
+    sendMessage(key, message);
+}
 
+void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& message)
+{
     ChatConnectionManager::instance()->sendMessage(key, message);
 
-    // Display sent message locally for Twitch (IRC doesn't echo back)
+    // Local echo for Twitch (IRC doesn't support echo-message cap)
     if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
         AccountRecord account = accountDao.getAccountById(key.accountId);
@@ -860,7 +864,6 @@ void ChatTabManager::sendMessage(int dbId, const ConnectionKey& key, const QStri
             parseMessageEmotes(chatMsg, key.channelId);
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-
             emit messageReceived(key, chatMsg);
         }
     }
@@ -870,10 +873,14 @@ void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString
 {
     ChatTab* t = tab(dbId);
     if (!t || !t->hasConnection(key)) return;
+    sendReply(key, message, replyToId);
+}
 
+void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
+{
     ChatConnectionManager::instance()->sendReply(key, message, replyToId);
 
-    // Display sent message locally for Twitch
+    // Local echo for Twitch
     if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
         AccountRecord account = accountDao.getAccountById(key.accountId);
@@ -893,7 +900,6 @@ void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString
             parseMessageEmotes(chatMsg, key.channelId);
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-
             emit messageReceived(key, chatMsg);
         }
     }
@@ -1161,7 +1167,7 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
 
     // Handle /me action messages
     QString processText = text;
-    if (processText.startsWith("\x01ACTION ") && processText.endsWith("\x01")) {
+    if (processText.startsWith("\x01" "ACTION ") && processText.endsWith("\x01")) {
         processText = processText.mid(8, processText.length() - 9);
     }
 
