@@ -101,8 +101,6 @@ void TwitchChatProvider::disconnectFromChannel()
 
 void TwitchChatProvider::reconnectToChannel()
 {
-    qCDebug(lcTwitch) << "[Twitch] reconnectToChannel - attempt" << (m_reconnectAttempts + 1) << "of" << MAX_RECONNECT_ATTEMPTS;
-
     if (m_reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         qCDebug(lcTwitch) << "[Twitch] Max reconnect attempts reached, giving up";
         setConnectionState(ConnectionState::Error);
@@ -113,10 +111,22 @@ void TwitchChatProvider::reconnectToChannel()
     m_reconnectAttempts++;
     setConnectionState(ConnectionState::Reconnecting);
 
-    // Exponential backoff
+    // Close existing connection
+    m_pingTimer->stop();
+    m_reconnectTimer->stop();
+    if (m_webSocket->state() != QAbstractSocket::UnconnectedState) {
+        m_webSocket->close();
+    }
+
+    // Reopen websocket after exponential backoff
     int delay = qMin(1000 * (1 << m_reconnectAttempts), 30000);
-    qCDebug(lcTwitch) << "[Twitch] Scheduling reconnect in" << delay << "ms";
-    m_reconnectTimer->start(delay);
+    qCDebug(lcTwitch) << "[Twitch] Reconnecting in" << delay << "ms (attempt"
+                      << m_reconnectAttempts << "/" << MAX_RECONNECT_ATTEMPTS << ")";
+    QTimer::singleShot(delay, this, [this]() {
+        if (m_connectionState == ConnectionState::Reconnecting) {
+            m_webSocket->open(QUrl(IRC_URL));
+        }
+    });
 }
 
 void TwitchChatProvider::sendMessage(const QString& message)

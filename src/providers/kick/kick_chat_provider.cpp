@@ -210,8 +210,6 @@ void KickChatProvider::disconnectFromChannel()
 
 void KickChatProvider::reconnectToChannel()
 {
-    qCDebug(lcKick) << "[Kick] reconnectToChannel - attempt" << (m_reconnectAttempts + 1) << "of" << MAX_RECONNECT_ATTEMPTS;
-
     if (m_reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         qCDebug(lcKick) << "[Kick] Max reconnect attempts reached, giving up";
         setConnectionState(ConnectionState::Error);
@@ -222,9 +220,21 @@ void KickChatProvider::reconnectToChannel()
     m_reconnectAttempts++;
     setConnectionState(ConnectionState::Reconnecting);
 
+    // Close existing connection
+    m_reconnectTimer->stop();
+    if (m_webSocket->state() != QAbstractSocket::UnconnectedState) {
+        m_webSocket->close();
+    }
+
+    // Reopen websocket after exponential backoff
     int delay = qMin(1000 * (1 << m_reconnectAttempts), 30000);
-    qCDebug(lcKick) << "[Kick] Scheduling reconnect in" << delay << "ms";
-    m_reconnectTimer->start(delay);
+    qCDebug(lcKick) << "[Kick] Reconnecting in" << delay << "ms (attempt"
+                    << m_reconnectAttempts << "/" << MAX_RECONNECT_ATTEMPTS << ")";
+    QTimer::singleShot(delay, this, [this]() {
+        if (m_connectionState == ConnectionState::Reconnecting) {
+            m_webSocket->open(QUrl(PUSHER_URL));
+        }
+    });
 }
 
 void KickChatProvider::sendMessage(const QString& message)

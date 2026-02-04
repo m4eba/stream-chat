@@ -226,7 +226,8 @@ void ChatConnectionManager::reconnect(const ConnectionKey& key)
 {
     ChatConnection* conn = getConnection(key);
     if (conn && conn->provider) {
-        conn->provider->reconnectToChannel();
+        conn->provider->disconnectFromChannel();
+        conn->provider->connectToChannel(key.channelId, conn->channelName);
     }
 }
 

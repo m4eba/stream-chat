@@ -1,4 +1,5 @@
 #include "flow_tab_bar.h"
+#include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QMouseEvent>
@@ -194,6 +195,16 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
         QAction* hideAction = menu.addAction("Hide Tab");
         connect(hideAction, &QAction::triggered, this, [this, dbId]() {
             emit tabHideRequested(dbId);
+        });
+
+        QAction* reconnectAction = menu.addAction("Reconnect");
+        connect(reconnectAction, &QAction::triggered, this, [dbId]() {
+            const ChatTab* t = ChatTabManager::instance()->tab(dbId);
+            if (!t) return;
+            auto* connMgr = ChatConnectionManager::instance();
+            for (const ConnectionKey& key : t->connectionKeys()) {
+                connMgr->reconnect(key);
+            }
         });
 
         menu.addSeparator();
