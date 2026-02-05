@@ -236,6 +236,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     SplitPane* pane = new SplitPane(nodeId, key, channelName, this);
 
     connect(pane, &SplitPane::closeRequested, this, &SplitContainer::onPaneCloseRequested);
+    connect(pane, &SplitPane::playRequested, this, &SplitContainer::openInPlayerRequested);
     connect(pane, &SplitPane::splitRequested, this, &SplitContainer::onPaneSplitRequested);
     connect(pane, &SplitPane::replaceRequested, this, &SplitContainer::onPaneReplaceRequested);
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
@@ -243,6 +244,15 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
 
     m_panes[nodeId] = pane;
     return pane;
+}
+
+void SplitContainer::updatePaneLiveStatus(const ConnectionKey& key, bool isLive)
+{
+    for (auto* pane : m_panes) {
+        if (pane->connectionKey() == key) {
+            pane->setLive(isLive);
+        }
+    }
 }
 
 SplitNode* SplitContainer::createNode(const QUuid& nodeId, SplitDirection direction)

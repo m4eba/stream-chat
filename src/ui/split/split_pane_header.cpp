@@ -5,6 +5,7 @@
 #include <QMimeData>
 #include <QApplication>
 #include <QStyle>
+#include <QIcon>
 #include <cstdio>
 
 SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName, QWidget* parent)
@@ -23,6 +24,19 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_titleLabel = new QLabel(this);
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
+
+    m_playButton = new QPushButton(this);
+    m_playButton->setFixedSize(20, 20);
+    m_playButton->setFlat(true);
+    m_playButton->setIcon(QIcon(":/icons/play.svg"));
+    m_playButton->setIconSize(QSize(14, 14));
+    m_playButton->setToolTip("Open in player");
+    m_playButton->setStyleSheet(
+        "QPushButton { border: none; padding: 2px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
+    );
+    connect(m_playButton, &QPushButton::clicked, this, &SplitPaneHeader::playRequested);
+    layout->addWidget(m_playButton);
 
     layout->addStretch();
 
@@ -65,11 +79,6 @@ void SplitPaneHeader::updateDisplay()
 {
     QString text = m_channelName;
 
-    // Add live indicator
-    if (m_isLive) {
-        text = QString::fromUtf8("\u25CF ") + text; // Red dot
-    }
-
     // Add connection state indicator
     if (m_connectionState == ConnectionState::Connecting) {
         text += " ...";
@@ -78,6 +87,7 @@ void SplitPaneHeader::updateDisplay()
     }
 
     m_titleLabel->setText(text);
+    m_playButton->setVisible(m_isLive);
 }
 
 void SplitPaneHeader::mousePressEvent(QMouseEvent* event)

@@ -354,6 +354,37 @@ void ChannelSidebar::setupUi()
     footerLayout->addWidget(m_settingsButton);
 
     m_mainLayout->addWidget(m_footerWidget);
+
+    // Icons-only footer (shown only in IconsOnly state)
+    m_iconsOnlyFooter = new QWidget(this);
+    m_iconsOnlyFooter->setStyleSheet("background-color: #1f1f23; border-top: 1px solid #2f2f35;");
+    auto* iconsFooterLayout = new QVBoxLayout(m_iconsOnlyFooter);
+    iconsFooterLayout->setContentsMargins(4, 4, 4, 4);
+    iconsFooterLayout->setSpacing(4);
+
+    QString compactBtnStyle =
+        "QPushButton { background: transparent; border: none; border-radius: 4px; "
+        "color: #a1a1aa; font-size: 16px; padding: 4px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); color: #efeff1; }";
+
+    auto* addBtnCompact = new QPushButton("+", m_iconsOnlyFooter);
+    addBtnCompact->setFixedSize(36, 36);
+    addBtnCompact->setCursor(Qt::PointingHandCursor);
+    addBtnCompact->setToolTip("Add Channel");
+    addBtnCompact->setStyleSheet(compactBtnStyle);
+    connect(addBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::addChannelClicked);
+    iconsFooterLayout->addWidget(addBtnCompact, 0, Qt::AlignHCenter);
+
+    auto* settingsBtnCompact = new QPushButton(QString::fromUtf8("\u2699"), m_iconsOnlyFooter);
+    settingsBtnCompact->setFixedSize(36, 36);
+    settingsBtnCompact->setCursor(Qt::PointingHandCursor);
+    settingsBtnCompact->setToolTip("Settings");
+    settingsBtnCompact->setStyleSheet(compactBtnStyle);
+    connect(settingsBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::settingsClicked);
+    iconsFooterLayout->addWidget(settingsBtnCompact, 0, Qt::AlignHCenter);
+
+    m_iconsOnlyFooter->hide();
+    m_mainLayout->addWidget(m_iconsOnlyFooter);
 }
 
 void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& accountColor)
@@ -658,14 +689,17 @@ void ChannelSidebar::updateStreamStatuses()
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
                 int viewers = 0;
+                QString gameName, streamTitle;
 
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
                     viewers = stream["viewer_count"].toInt();
+                    gameName = stream["game_name"].toString();
+                    streamTitle = stream["title"].toString();
                     isLive = true;
-                } else {
-                    // Channel not found in streams (offline)
                 }
+                // Update ChannelStore (persists to DB)
+                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle);
                 it.value()->setLiveStatus(isLive, viewers);
 
                 // Emit liveStatusChanged with dbId if we have one
@@ -708,14 +742,17 @@ void ChannelSidebar::updateStreamStatuses()
                 QString channelName = it.value()->channelName().toLower();
                 bool isLive = false;
                 int viewers = 0;
+                QString gameName, streamTitle;
 
                 if (streams.contains(channelName)) {
                     QJsonObject stream = streams[channelName].toObject();
                     viewers = stream["viewer_count"].toInt();
+                    gameName = stream["game_name"].toString();
+                    streamTitle = stream["title"].toString();
                     isLive = true;
-                } else {
-                    // Channel not found in streams (offline)
                 }
+                // Update ChannelStore (persists to DB)
+                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle);
                 it.value()->setLiveStatus(isLive, viewers);
 
                 // Emit liveStatusChanged with dbId if we have one
@@ -844,6 +881,7 @@ void ChannelSidebar::enterFullState()
     m_accountsWidget->show();
     m_footerWidget->show();
     m_addButton->show();
+    m_iconsOnlyFooter->hide();
 
     // Restore tiles to full mode
     for (auto* tile : m_channelTiles)
@@ -877,6 +915,7 @@ void ChannelSidebar::enterIconsOnlyState()
     m_accountsWidget->hide();
     m_footerWidget->hide();
     m_addButton->hide();
+    m_iconsOnlyFooter->show();
 
     // Switch tiles to icons-only
     for (auto* tile : m_channelTiles)
@@ -1593,6 +1632,7 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         m_statusLabel->hide();
         m_favoriteButton->hide();
         if (m_playerButton) m_playerButton->hide();
+        if (m_liveIndicator) m_liveIndicator->hide();
         m_accountAvatarsWidget->hide();
         if (m_accountColorIndicator) m_accountColorIndicator->hide();
         layout()->setContentsMargins(6, 6, 6, 6);
@@ -1602,6 +1642,7 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         m_nameLabel->show();
         m_statusLabel->show();
         m_favoriteButton->show();
+        if (m_liveIndicator && m_isLive) m_liveIndicator->show();
         m_accountAvatarsWidget->show();
         if (m_accountColorIndicator) m_accountColorIndicator->show();
         layout()->setContentsMargins(12, 6, 8, 6);
@@ -1631,10 +1672,10 @@ void ChannelTileWidget::updateDisplay()
 {
     m_nameLabel->setText(m_channel.displayName());
 
-    // Update live indicator and player button - only visible when live
+    // Update live indicator and player button - only visible when live and not in icons-only mode
     if (m_isLive) {
-        m_liveIndicator->setVisible(true);
-        m_playerButton->setVisible(true);
+        m_liveIndicator->setVisible(!m_iconsOnly);
+        m_playerButton->setVisible(!m_iconsOnly);
         // Format viewer count
         QString viewerText;
         if (m_viewerCount >= 1000000) {

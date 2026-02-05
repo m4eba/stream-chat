@@ -32,6 +32,9 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     connect(m_header, &SplitPaneHeader::closeRequested, this, [this]() {
         emit closeRequested(m_nodeId);
     });
+    connect(m_header, &SplitPaneHeader::playRequested, this, [this]() {
+        emit playRequested(m_connectionKey, m_channelName);
+    });
     connect(m_header, &SplitPaneHeader::dragStarted, this, [this]() {
         emit dragStarted(m_nodeId);
     });
@@ -61,8 +64,10 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
             this, &SplitPane::onEventReceived);
     connect(connMgr, &ChatConnectionManager::connectionStateChanged,
             this, &SplitPane::onConnectionStateChanged);
-    connect(connMgr, &ChatConnectionManager::channelInfoUpdated,
-            this, &SplitPane::onChannelInfoUpdated);
+    connect(ChatTabManager::instance(), &ChatTabManager::channelInfoUpdated,
+            this, [this](int /*dbId*/, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount) {
+                onChannelInfoUpdated(key, profileImageUrl, isLive, viewerCount);
+            });
 
     // Connect to messagesUpdated for emote reload handling
     connect(ChatTabManager::instance(), &ChatTabManager::messagesUpdated,
@@ -88,12 +93,14 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     fprintf(stderr, "[SplitPane] ctor: got %d messages\n", messages.size());
     m_chatWidget->refreshMessages(messages);
 
-    // Set initial connection state
+    // Set initial connection state and live status
     const ChatConnection* conn = connMgr->getConnection(key);
     if (conn) {
         m_chatWidget->setConnectionState(conn->state);
         m_header->setConnectionState(conn->state);
     }
+    bool isLive = ChatTabManager::instance()->isChannelLive(key);
+    m_header->setLive(isLive);
     fprintf(stderr, "[SplitPane] ctor: done\n");
 }
 
@@ -113,6 +120,11 @@ void SplitPane::setHeaderVisible(bool visible)
 {
     m_headerVisible = visible;
     m_header->setVisible(visible);
+}
+
+void SplitPane::setLive(bool live)
+{
+    m_header->setLive(live);
 }
 
 void SplitPane::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)

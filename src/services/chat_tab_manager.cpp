@@ -766,6 +766,12 @@ Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
     return m_channelCache.value(key, Channel());
 }
 
+bool ChatTabManager::isChannelLive(const ConnectionKey& key) const
+{
+    ChannelRecord record = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
+    return record.isLive;
+}
+
 void ChatTabManager::cacheChannelForConnection(const ConnectionKey& key, const QString& channelName)
 {
     if (!m_channelCache.contains(key)) {

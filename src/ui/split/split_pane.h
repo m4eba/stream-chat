@@ -24,12 +24,14 @@ public:
     ChatWidget* chatWidget() const { return m_chatWidget; }
 
     void setHeaderVisible(bool visible);
+    void setLive(bool live);
 
     // Generate unique subscriber ID from node UUID
     int subscriberId() const;
 
 signals:
     void closeRequested(const QUuid& nodeId);
+    void playRequested(const ConnectionKey& key, const QString& channelName);
     void splitRequested(const QUuid& nodeId, SplitDirection direction, const ConnectionKey& newKey,
                         const QString& newChannelName, bool insertFirst, const QUuid& sourceNodeId = QUuid());
     void replaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,

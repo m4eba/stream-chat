@@ -83,6 +83,8 @@ public:
 
     // Get channel info for a connection key
     Channel getChannelForConnection(const ConnectionKey& key) const;
+    // Check if a channel is currently live (reads from database)
+    bool isChannelLive(const ConnectionKey& key) const;
     // Cache channel info for a connection (used when creating splits from drags)
     void cacheChannelForConnection(const ConnectionKey& key, const QString& channelName);
 

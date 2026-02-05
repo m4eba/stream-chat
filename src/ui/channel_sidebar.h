@@ -175,6 +175,7 @@ private:
     SidebarState m_state = SidebarState::Full;
     QPushButton* m_collapseButton;
     QLabel* m_channelsLabel;
+    QWidget* m_iconsOnlyFooter = nullptr;
     int m_savedFullWidth = 250;
 
     static const QString PROXY_URL;

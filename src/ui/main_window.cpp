@@ -151,6 +151,7 @@ void MainWindow::setupConnections()
             updatedChannel.setLive(isLive);
             updatedChannel.setViewerCount(viewerCount);
             m_tabBar->updateTab(dbId, updatedChannel);
+            m_splitContainer->updatePaneLiveStatus(tab->primaryConnectionKey(), isLive);
         }
     });
 #ifdef HAVE_MULTIMEDIA
@@ -339,6 +340,16 @@ void MainWindow::setupConnections()
         }
     });
 #ifdef HAVE_MULTIMEDIA
+    connect(m_splitContainer, &SplitContainer::openInPlayerRequested, this, [this](const ConnectionKey& key, const QString& channelName) {
+        qCDebug(lcUI) << "[Player] openInPlayerRequested from pane header for" << channelName;
+        Channel channel = ChatTabManager::instance()->getChannelForConnection(key);
+        if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
+            QMessageBox::information(this, "Video Player",
+                "Video player is currently only supported for Twitch and Kick channels.");
+            return;
+        }
+        StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
+    });
     connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int dbId) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << dbId;
         ChatTabManager* manager = ChatTabManager::instance();

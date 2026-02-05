@@ -24,6 +24,7 @@ public:
 
 signals:
     void closeRequested();
+    void playRequested();
     void dragStarted(const ConnectionKey& key, const QString& channelName);
 
 protected:
@@ -41,6 +42,7 @@ private:
     bool m_isLive = false;
 
     QLabel* m_titleLabel;
+    QPushButton* m_playButton;
     QPushButton* m_closeButton;
 
     QPoint m_dragStartPos;

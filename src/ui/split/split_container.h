@@ -50,6 +50,9 @@ public:
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
+    // Update live status on panes matching the given connection key
+    void updatePaneLiveStatus(const ConnectionKey& key, bool isLive);
+
 signals:
     // Emitted when a pane is closed and should return to tab bar
     void paneReturnedToTabBar(const ConnectionKey& key, const QString& channelName);
@@ -61,6 +64,8 @@ signals:
     void lastPaneClosed(int dbId);
     // Emitted when a tab was merged into this one (source tab should be closed)
     void tabConsumed(int sourceDbId);
+    // Emitted when play button is clicked on a pane header
+    void openInPlayerRequested(const ConnectionKey& key, const QString& channelName);
 
 private slots:
     void onTabUpdated(int dbId);
