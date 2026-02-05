@@ -98,6 +98,50 @@ FlowTabBar::FlowTabBar(QWidget* parent)
     setLayout(m_layout);
     setAcceptDrops(true);
     setMouseTracking(true);
+
+    // Sidebar collapsed buttons (hidden by default)
+    QString btnStyle = R"(
+        QPushButton {
+            background: transparent;
+            border: none;
+            border-radius: 4px;
+            padding: 4px;
+        }
+        QPushButton:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+    )";
+
+    m_expandButton = new QPushButton(this);
+    m_expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_expandButton->setIconSize(QSize(16, 16));
+    m_expandButton->setFixedSize(28, 28);
+    m_expandButton->setCursor(Qt::PointingHandCursor);
+    m_expandButton->setToolTip("Expand sidebar");
+    m_expandButton->setStyleSheet(btnStyle);
+    m_expandButton->hide();
+    connect(m_expandButton, &QPushButton::clicked, this, &FlowTabBar::expandSidebarClicked);
+
+    m_settingsButton = new QPushButton(QString::fromUtf8("\u2699"), this);
+    m_settingsButton->setFixedSize(28, 28);
+    m_settingsButton->setCursor(Qt::PointingHandCursor);
+    m_settingsButton->setToolTip("Settings");
+    m_settingsButton->setStyleSheet(
+        "QPushButton { background: transparent; border: none; border-radius: 4px; "
+        "color: #a1a1aa; font-size: 16px; padding: 4px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); color: #efeff1; }"
+    );
+    m_settingsButton->hide();
+    connect(m_settingsButton, &QPushButton::clicked, this, &FlowTabBar::settingsClicked);
+
+    m_layout->addWidget(m_expandButton);
+    m_layout->addWidget(m_settingsButton);
+}
+
+void FlowTabBar::setCollapsedButtonsVisible(bool visible)
+{
+    m_expandButton->setVisible(visible);
+    m_settingsButton->setVisible(visible);
 }
 
 void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountColor)

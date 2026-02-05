@@ -30,6 +30,12 @@ enum class ChannelFilter {
     Favorites
 };
 
+enum class SidebarState {
+    Full,
+    IconsOnly,
+    Collapsed
+};
+
 class ChannelSidebar : public QWidget {
     Q_OBJECT
 
@@ -58,6 +64,10 @@ public:
     void updateAccountColor(int accountId, const QColor& color);
     void saveSplitterState();
 
+    // Sidebar collapse state
+    SidebarState state() const { return m_state; }
+    void setState(SidebarState state);
+
 signals:
     // New signals using ChannelKey
     void openChannelRequested(const ChannelKey& key, int accountId);
@@ -71,6 +81,7 @@ signals:
     void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
     void liveStatusChanged(int dbId, bool isLive, int viewerCount);
+    void stateChanged(SidebarState state);
 
 private slots:
     void onChannelClicked(const ChannelKey& key);
@@ -105,6 +116,10 @@ private:
     int getDropIndex(const QPoint& pos) const;
     void updateDropIndicator(int index);
     ChannelTileWidget* getTileAtPosition(const QPoint& pos) const;
+    void enterFullState();
+    void enterIconsOnlyState();
+    void enterCollapsedState();
+    void updateIconsOnlyWidth();
 
     QVBoxLayout* m_mainLayout;
 
@@ -156,6 +171,12 @@ private:
     QSet<QString> m_pendingProfileImageRequests;  // Uses channelId string for tracking
     bool m_initialProfileFetchDone = false;
 
+    // Sidebar collapse
+    SidebarState m_state = SidebarState::Full;
+    QPushButton* m_collapseButton;
+    QLabel* m_channelsLabel;
+    int m_savedFullWidth = 250;
+
     static const QString PROXY_URL;
 };
 
@@ -178,6 +199,7 @@ public:
     void loadProfileImage(const QUrl& url);
     void updateOpenAccounts(const QSet<int>& openAccountIds, const QSet<int>& hiddenAccountIds);
     void refreshAccounts();
+    void setIconsOnly(bool iconsOnly);
     ChannelKey channelKey() const { return m_key; }
     void setKey(const ChannelKey& key) { m_key = key; }
     int dbId() const { return m_dbId; }
@@ -222,6 +244,7 @@ private:
     QSet<int> m_openAccountIds;
     QSet<int> m_hiddenAccountIds;
 
+    bool m_iconsOnly = false;
     QLabel* m_avatarLabel;
     QWidget* m_liveIndicator;
     QLabel* m_nameLabel;

@@ -58,6 +58,7 @@ private:
     SplitContainer* m_splitContainer;
     QWidget* m_emptyState;
 
+
     QNetworkAccessManager* m_networkManager;
 
     static const QString PROXY_URL;

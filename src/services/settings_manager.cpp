@@ -301,3 +301,13 @@ void SettingsManager::setSplitLayoutData(const QByteArray& data)
 {
     m_settings.setValue("split/layout", data);
 }
+
+int SettingsManager::sidebarState() const
+{
+    return m_settings.value("window/sidebarState", 0).toInt();
+}
+
+void SettingsManager::setSidebarState(int state)
+{
+    m_settings.setValue("window/sidebarState", state);
+}

@@ -13,5 +13,7 @@
         <file>icons/clock.svg</file>
         <file>icons/smile.svg</file>
         <file>icons/image.svg</file>
+        <file>icons/chevron-left.svg</file>
+        <file>icons/chevron-right.svg</file>
     </qresource>
 </RCC>

@@ -37,6 +37,9 @@ public:
     void setCurrentTab(int dbId);
     int count() const { return m_tabOrder.size(); }
 
+    // Sidebar collapsed buttons (embedded in tab bar, like Chatterino)
+    void setCollapsedButtonsVisible(bool visible);
+
     int dbIdOfWidget(QWidget* widget) const;
     void moveTab(int dbId, int newPosition);
     void setHoveredTab(int dbId);
@@ -55,6 +58,8 @@ signals:
     // sourceNodeId is null for sidebar drags, valid UUID for pane drags
     void tabCreatedFromPane(const ConnectionKey& key, const QString& channelName, int position,
                             const QUuid& sourceNodeId = QUuid());
+    void expandSidebarClicked();
+    void settingsClicked();
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -90,6 +95,10 @@ private:
     int m_hoveredTabId = -1;
     int m_dropIndicatorIndex = -1;
     bool m_isDragging = false;
+
+    // Sidebar collapsed buttons
+    QPushButton* m_expandButton = nullptr;
+    QPushButton* m_settingsButton = nullptr;
 };
 
 // Draggable container widget for tabs

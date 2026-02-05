@@ -22,6 +22,7 @@
 #include <QIcon>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QScrollBar>
 
 const QString ChannelSidebar::PROXY_URL = "http://localhost:8688";
 
@@ -109,10 +110,28 @@ void ChannelSidebar::setupUi()
     QHBoxLayout* channelsHeaderLayout = new QHBoxLayout(channelsHeader);
     channelsHeaderLayout->setContentsMargins(16, 8, 16, 4);
 
-    QLabel* channelsLabel = new QLabel("CHANNELS", channelsHeader);
-    channelsLabel->setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold; letter-spacing: 1px; background: transparent; border: none;");
-    channelsHeaderLayout->addWidget(channelsLabel);
+    m_channelsLabel = new QLabel("CHANNELS", channelsHeader);
+    m_channelsLabel->setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold; letter-spacing: 1px; background: transparent; border: none;");
+    channelsHeaderLayout->addWidget(m_channelsLabel);
     channelsHeaderLayout->addStretch();
+
+    m_collapseButton = new QPushButton(channelsHeader);
+    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
+    m_collapseButton->setIconSize(QSize(16, 16));
+    m_collapseButton->setFixedSize(24, 24);
+    m_collapseButton->setCursor(Qt::PointingHandCursor);
+    m_collapseButton->setToolTip("Collapse sidebar");
+    m_collapseButton->setStyleSheet(
+        "QPushButton { background: transparent; border: none; border-radius: 4px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
+    );
+    channelsHeaderLayout->addWidget(m_collapseButton);
+    connect(m_collapseButton, &QPushButton::clicked, this, [this]() {
+        if (m_state == SidebarState::Full)
+            setState(SidebarState::IconsOnly);
+        else if (m_state == SidebarState::IconsOnly)
+            setState(SidebarState::Collapsed);
+    });
 
     m_mainLayout->addWidget(channelsHeader);
 
@@ -235,6 +254,10 @@ void ChannelSidebar::setupUi()
 
     m_channelScrollArea->setWidget(m_channelContainer);
     channelsSectionLayout->addWidget(m_channelScrollArea, 1);
+
+    // Adjust icons-only width when scrollbar visibility changes
+    connect(m_channelScrollArea->verticalScrollBar(), &QScrollBar::rangeChanged,
+            this, [this]() { updateIconsOnlyWidth(); });
 
     // Add Channel button
     m_addButton = new QPushButton("+ Add Channel", channelsSection);
@@ -380,6 +403,9 @@ void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& 
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
     m_channelTiles[key] = tile;
     m_dbIdToKey[dbId] = key;
+
+    if (m_state == SidebarState::IconsOnly)
+        tile->setIconsOnly(true);
 
     // Update filter counts and apply filter
     updateFilterCounts();
@@ -792,6 +818,122 @@ void ChannelSidebar::saveSplitterState()
     SettingsManager::instance()->setSidebarSplitterState(m_sidebarSplitter->saveState());
 }
 
+void ChannelSidebar::setState(SidebarState state)
+{
+    if (m_state == state) return;
+    m_state = state;
+
+    switch (state) {
+    case SidebarState::Full:       enterFullState(); break;
+    case SidebarState::IconsOnly:  enterIconsOnlyState(); break;
+    case SidebarState::Collapsed:  enterCollapsedState(); break;
+    }
+
+    SettingsManager::instance()->setSidebarState(static_cast<int>(state));
+    emit stateChanged(state);
+}
+
+void ChannelSidebar::enterFullState()
+{
+    setMinimumWidth(200);
+    setMaximumWidth(400);
+
+    // Show all sections
+    m_channelsLabel->show();
+    m_filterWidget->show();
+    m_accountsWidget->show();
+    m_footerWidget->show();
+    m_addButton->show();
+
+    // Restore tiles to full mode
+    for (auto* tile : m_channelTiles)
+        tile->setIconsOnly(false);
+
+    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
+    m_collapseButton->setToolTip("Collapse sidebar");
+    show();
+
+    // Force splitter to restore saved width and re-enable handle
+    if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
+        QList<int> sizes = splitter->sizes();
+        if (sizes.size() >= 2) {
+            int total = sizes[0] + sizes[1];
+            splitter->setSizes({m_savedFullWidth, total - m_savedFullWidth});
+        }
+        if (auto* handle = splitter->handle(1)) {
+            handle->setEnabled(true);
+            handle->setCursor(Qt::SplitHCursor);
+        }
+    }
+}
+
+void ChannelSidebar::enterIconsOnlyState()
+{
+    m_savedFullWidth = width();
+
+    // Hide non-essential sections
+    m_channelsLabel->hide();
+    m_filterWidget->hide();
+    m_accountsWidget->hide();
+    m_footerWidget->hide();
+    m_addButton->hide();
+
+    // Switch tiles to icons-only
+    for (auto* tile : m_channelTiles)
+        tile->setIconsOnly(true);
+
+    // Set initial width based on scrollbar, then lock splitter
+    bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
+    int w = hasScrollbar ? 56 : 48;
+    setMinimumWidth(w);
+    setMaximumWidth(w);
+
+    if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
+        QList<int> sizes = splitter->sizes();
+        if (sizes.size() >= 2) {
+            int total = sizes[0] + sizes[1];
+            splitter->setSizes({w, total - w});
+        }
+    }
+
+    // Disable splitter handle so sidebar is not resizable
+    if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
+        if (auto* handle = splitter->handle(1)) {
+            handle->setEnabled(false);
+            handle->setCursor(Qt::ArrowCursor);
+        }
+    }
+
+    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
+    m_collapseButton->setToolTip("Hide sidebar");
+    show();
+}
+
+void ChannelSidebar::enterCollapsedState()
+{
+    hide();
+}
+
+void ChannelSidebar::updateIconsOnlyWidth()
+{
+    if (m_state != SidebarState::IconsOnly) return;
+
+    bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
+    int w = hasScrollbar ? 56 : 48;
+
+    if (minimumWidth() == w) return;
+
+    setMinimumWidth(w);
+    setMaximumWidth(w);
+    if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
+        QList<int> sizes = splitter->sizes();
+        if (sizes.size() >= 2) {
+            int total = sizes[0] + sizes[1];
+            splitter->setSizes({w, total - w});
+        }
+    }
+}
+
 void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
 {
     // Update channel tiles that use this account
@@ -914,6 +1056,9 @@ void ChannelSidebar::onChannelAdded(const ChannelKey& key)
 
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
     m_channelTiles[key] = tile;
+
+    if (m_state == SidebarState::IconsOnly)
+        tile->setIconsOnly(true);
 
     updateFilterCounts();
     applyFilter();
@@ -1438,6 +1583,33 @@ void ChannelTileWidget::setFavorite(bool favorite)
             : "QPushButton { background: transparent; border: none; }"
               "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
+}
+
+void ChannelTileWidget::setIconsOnly(bool iconsOnly)
+{
+    m_iconsOnly = iconsOnly;
+    if (iconsOnly) {
+        m_nameLabel->hide();
+        m_statusLabel->hide();
+        m_favoriteButton->hide();
+        if (m_playerButton) m_playerButton->hide();
+        m_accountAvatarsWidget->hide();
+        if (m_accountColorIndicator) m_accountColorIndicator->hide();
+        layout()->setContentsMargins(6, 6, 6, 6);
+        setFixedWidth(48);
+        setToolTip(m_channel.displayName());
+    } else {
+        m_nameLabel->show();
+        m_statusLabel->show();
+        m_favoriteButton->show();
+        m_accountAvatarsWidget->show();
+        if (m_accountColorIndicator) m_accountColorIndicator->show();
+        layout()->setContentsMargins(12, 6, 8, 6);
+        setMaximumWidth(QWIDGETSIZE_MAX);
+        setMinimumWidth(0);
+        setToolTip("");
+    }
+    update();
 }
 
 void ChannelTileWidget::setAccountColor(const QColor& color)

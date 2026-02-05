@@ -133,6 +133,15 @@ void MainWindow::setupConnections()
     connect(AccountManager::instance(), &AccountManager::accountsChanged,
             m_sidebar, &ChannelSidebar::refreshAccounts);
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
+
+    // Sidebar collapse/expand (buttons embedded in tab bar)
+    connect(m_sidebar, &ChannelSidebar::stateChanged, this, [this](SidebarState state) {
+        m_tabBar->setCollapsedButtonsVisible(state == SidebarState::Collapsed);
+    });
+    connect(m_tabBar, &FlowTabBar::expandSidebarClicked, this, [this]() {
+        m_sidebar->setState(SidebarState::Full);
+    });
+    connect(m_tabBar, &FlowTabBar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {
         ChatTabManager* manager = ChatTabManager::instance();
@@ -391,6 +400,12 @@ void MainWindow::loadWindowState()
     if (!splitterState.isEmpty()) {
         m_splitter->restoreState(splitterState);
     }
+
+    // Restore sidebar collapse state
+    int sidebarState = settings->sidebarState();
+    if (sidebarState > 0 && sidebarState <= 2) {
+        m_sidebar->setState(static_cast<SidebarState>(sidebarState));
+    }
 }
 
 void MainWindow::saveWindowState()
@@ -398,7 +413,8 @@ void MainWindow::saveWindowState()
     SettingsManager* settings = SettingsManager::instance();
     settings->setWindowGeometry(saveGeometry());
     settings->setWindowState(saveState());
-    settings->setMainSplitterState(m_splitter->saveState());
+    if (m_sidebar->state() == SidebarState::Full)
+        settings->setMainSplitterState(m_splitter->saveState());
     m_sidebar->saveSplitterState();
 }
 
