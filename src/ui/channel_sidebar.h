@@ -82,6 +82,8 @@ signals:
     void defaultAccountChanged(int accountId);
     void liveStatusChanged(int dbId, bool isLive, int viewerCount);
     void stateChanged(SidebarState state);
+    // Emitted when a channel tile is dropped outside all windows
+    void channelDroppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
 
 private slots:
     void onChannelClicked(const ChannelKey& key);
@@ -217,6 +219,7 @@ signals:
     void openPlayerClicked(const ChannelKey& key);
     void accountAvatarClicked(const ChannelKey& key, int accountId);
     void removeRequested(const ChannelKey& key);
+    void droppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

@@ -19,6 +19,7 @@
 #include <QMimeData>
 #include <QDataStream>
 #include <QApplication>
+#include <QCursor>
 #include <QIcon>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -81,6 +82,7 @@ void ChannelSidebar::initialize()
         connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
             emit removeChannelRequested(key);
         });
+        connect(tile, &ChannelTileWidget::droppedOutside, this, &ChannelSidebar::channelDroppedOutside);
 
         // Set open accounts from store
         tile->updateOpenAccounts(sidebarChannel.openAccountIds, sidebarChannel.hiddenAccountIds);
@@ -429,6 +431,7 @@ void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& 
     connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
         emit removeChannelRequested(key);
     });
+    connect(tile, &ChannelTileWidget::droppedOutside, this, &ChannelSidebar::channelDroppedOutside);
 
     // Insert before the stretch
     m_channelLayout->insertWidget(m_channelLayout->count() - 1, tile);
@@ -1089,6 +1092,7 @@ void ChannelSidebar::onChannelAdded(const ChannelKey& key)
     connect(tile, &ChannelTileWidget::removeRequested, this, [this](const ChannelKey& key) {
         emit removeChannelRequested(key);
     });
+    connect(tile, &ChannelTileWidget::droppedOutside, this, &ChannelSidebar::channelDroppedOutside);
 
     // Set open accounts from store
     tile->updateOpenAccounts(sidebarChannel->openAccountIds, sidebarChannel->hiddenAccountIds);
@@ -1843,7 +1847,23 @@ void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
     drag->setPixmap(pixmap);
     drag->setHotSpot(event->pos());
 
-    drag->exec(Qt::CopyAction);
+    Qt::DropAction result = drag->exec(Qt::CopyAction);
+
+    // If drag was ignored (dropped outside all valid drop targets), emit signal
+    if (result == Qt::IgnoreAction) {
+        QPoint globalPos = QCursor::pos();
+        // Check if cursor is outside all application windows
+        bool insideAnyWindow = false;
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (w->isVisible() && w->geometry().contains(globalPos)) {
+                insideAnyWindow = true;
+                break;
+            }
+        }
+        if (!insideAnyWindow) {
+            emit droppedOutside(m_key, accountId, m_channel.displayName(), globalPos);
+        }
+    }
 }
 
 void ChannelTileWidget::enterEvent(QEnterEvent* event)

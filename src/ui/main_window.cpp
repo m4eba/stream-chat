@@ -11,6 +11,8 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/curl_multi_handler.h"
+#include "services/window_manager.h"
+#include "chat_window.h"
 #include "core/models/channel_key.h"
 #include "database/database.h"
 #include <QVBoxLayout>
@@ -48,11 +50,10 @@ MainWindow::MainWindow(QWidget* parent)
     // Set active tab
     int activeId = manager->activeTabId();
     if (activeId >= 0) {
-        m_tabBar->setCurrentTab(activeId);
-        m_splitContainer->setCurrentTab(activeId);
+        m_tabChatWidget->setCurrentTab(activeId);
         m_sidebar->setActiveChannel(activeId);
     } else {
-        m_splitContainer->setCurrentTab(-1);
+        m_tabChatWidget->setCurrentTab(-1);
     }
 }
 
@@ -74,28 +75,9 @@ void MainWindow::setupUi()
     m_sidebar = new ChannelSidebar(m_splitter);
     m_splitter->addWidget(m_sidebar);
 
-    // Chat area
-    m_chatArea = new QWidget(m_splitter);
-    QVBoxLayout* chatLayout = new QVBoxLayout(m_chatArea);
-    chatLayout->setContentsMargins(0, 0, 0, 0);
-    chatLayout->setSpacing(0);
-
-    // Tab bar
-    m_tabBar = new FlowTabBar(m_chatArea);
-    chatLayout->addWidget(m_tabBar);
-
-    // Split container
-    m_splitContainer = new SplitContainer(m_chatArea);
-    chatLayout->addWidget(m_splitContainer, 1);
-
-    // Empty state (shown when no tab is selected)
-    m_emptyState = new QLabel("No channels open.\nClick '+ Join Channel' to get started.", m_splitContainer);
-    qobject_cast<QLabel*>(m_emptyState)->setAlignment(Qt::AlignCenter);
-    m_emptyState->setStyleSheet("color: #888888; font-size: 14px;");
-    m_splitContainer->setEmptyStateWidget(m_emptyState);
-
-    m_chatArea->setLayout(chatLayout);
-    m_splitter->addWidget(m_chatArea);
+    // Tab chat widget (tabbar + split container)
+    m_tabChatWidget = new TabChatWidget("main", true, m_splitter);
+    m_splitter->addWidget(m_tabChatWidget);
 
     // Set splitter sizes
     m_splitter->setSizes({200, 600});
@@ -136,12 +118,12 @@ void MainWindow::setupConnections()
 
     // Sidebar collapse/expand (buttons embedded in tab bar)
     connect(m_sidebar, &ChannelSidebar::stateChanged, this, [this](SidebarState state) {
-        m_tabBar->setCollapsedButtonsVisible(state == SidebarState::Collapsed);
+        m_tabChatWidget->tabBar()->setCollapsedButtonsVisible(state == SidebarState::Collapsed);
     });
-    connect(m_tabBar, &FlowTabBar::expandSidebarClicked, this, [this]() {
+    connect(m_tabChatWidget->tabBar(), &FlowTabBar::expandSidebarClicked, this, [this]() {
         m_sidebar->setState(SidebarState::Full);
     });
-    connect(m_tabBar, &FlowTabBar::settingsClicked, this, &MainWindow::onSettingsClicked);
+    connect(m_tabChatWidget->tabBar(), &FlowTabBar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
     connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {
         ChatTabManager* manager = ChatTabManager::instance();
@@ -150,8 +132,8 @@ void MainWindow::setupConnections()
             Channel updatedChannel = manager->getChannelForConnection(tab->primaryConnectionKey());
             updatedChannel.setLive(isLive);
             updatedChannel.setViewerCount(viewerCount);
-            m_tabBar->updateTab(dbId, updatedChannel);
-            m_splitContainer->updatePaneLiveStatus(tab->primaryConnectionKey(), isLive);
+            m_tabChatWidget->updateTab(dbId, updatedChannel);
+            m_tabChatWidget->splitContainer()->updatePaneLiveStatus(tab->primaryConnectionKey(), isLive);
         }
     });
 #ifdef HAVE_MULTIMEDIA
@@ -212,6 +194,19 @@ void MainWindow::setupConnections()
         ChannelStore::instance()->removeChannel(key);
     });
 
+    // Handle channel dropped outside all windows (create new ChatWindow)
+    connect(m_sidebar, &ChannelSidebar::channelDroppedOutside, this,
+            [](const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos) {
+        qCDebug(lcUI) << "[Sidebar] Channel dropped outside, creating new ChatWindow at" << globalPos;
+        ConnectionKey connKey;
+        connKey.platform = key.platform;
+        connKey.channelId = key.channelId;
+        connKey.accountId = accountId;
+        auto* window = WindowManager::instance()->createWindow(globalPos);
+        window->openChannel(connKey, channelName);
+        window->show();
+    });
+
     // Handle opening channel with specific account
     connect(m_sidebar, &ChannelSidebar::openChannelRequested, this, [this](const ChannelKey& key, int accountId) {
         qCDebug(lcUI) << "[Sidebar] Open channel requested:" << key.channelId << "with account:" << accountId;
@@ -230,8 +225,7 @@ void MainWindow::setupConnections()
             int nextPos = (currentPos + 1) % visibleTabs.size();
             int nextDbId = visibleTabs[nextPos];
             manager->setActiveTab(nextDbId);
-            m_tabBar->setCurrentTab(nextDbId);
-            m_splitContainer->setCurrentTab(nextDbId);
+            m_tabChatWidget->setCurrentTab(nextDbId);
             m_sidebar->setActiveChannel(nextDbId);
             return;
         }
@@ -256,27 +250,27 @@ void MainWindow::setupConnections()
         manager->openTab(key.platform, key.channelId, sidebarChannel->displayName, accountId, sidebarChannel->profileImageUrl);
     });
 
-    // Tab bar signals
-    connect(m_tabBar, &FlowTabBar::tabCloseRequested, this, &MainWindow::onTabCloseRequested);
-    connect(m_tabBar, &FlowTabBar::tabHideRequested, this, &MainWindow::onTabHideRequested);
-    connect(m_tabBar, &FlowTabBar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
-    connect(m_tabBar, &FlowTabBar::currentChanged, this, &MainWindow::onCurrentTabChanged);
-    connect(m_tabBar, &FlowTabBar::tabMoved, manager, &ChatTabManager::moveTab);
-    connect(m_tabBar, &FlowTabBar::tabRenameRequested, this, [this](int dbId) {
-        QString currentName = m_tabBar->tabName(dbId);
+    // Tab bar signals (via TabChatWidget forwarded signals)
+    connect(m_tabChatWidget, &TabChatWidget::tabCloseRequested, this, &MainWindow::onTabCloseRequested);
+    connect(m_tabChatWidget, &TabChatWidget::tabHideRequested, this, &MainWindow::onTabHideRequested);
+    connect(m_tabChatWidget, &TabChatWidget::favoriteToggled, this, &MainWindow::onFavoriteToggled);
+    connect(m_tabChatWidget, &TabChatWidget::currentTabChanged, this, &MainWindow::onCurrentTabChanged);
+    connect(m_tabChatWidget, &TabChatWidget::tabMoved, manager, &ChatTabManager::moveTab);
+    connect(m_tabChatWidget, &TabChatWidget::tabRenameRequested, this, [this](int dbId) {
+        QString currentName = m_tabChatWidget->tabBar()->tabName(dbId);
         bool ok;
         QString newName = QInputDialog::getText(this, "Rename Tab",
             "Enter new tab name:", QLineEdit::Normal, currentName, &ok);
         if (ok && !newName.isEmpty()) {
-            m_tabBar->setTabName(dbId, newName);
+            m_tabChatWidget->setTabName(dbId, newName);
             ChatTabManager::instance()->setTabCustomName(dbId, newName);
         }
     });
 
     // Handle pane dropped to tab bar (create new tab from split pane or sidebar)
-    connect(m_tabBar, &FlowTabBar::tabCreatedFromPane, this,
+    connect(m_tabChatWidget, &TabChatWidget::tabCreatedFromDrop, this,
             [this](const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId) {
-        qCDebug(lcUI) << "[TabBar] tabCreatedFromPane: platform=" << static_cast<int>(key.platform)
+        qCDebug(lcUI) << "[TabBar] tabCreatedFromDrop: platform=" << static_cast<int>(key.platform)
                       << "channelId=" << key.channelId << "accountId=" << key.accountId
                       << "channelName=" << channelName << "position=" << position
                       << "sourceNodeId=" << (sourceNodeId.isNull() ? "null" : sourceNodeId.toString());
@@ -286,7 +280,7 @@ void MainWindow::setupConnections()
         // Try to remove source pane BEFORE creating new tab (by nodeId for precise targeting)
         // (only affects pane-to-tabbar drops; sidebar drops have null sourceNodeId)
         if (!sourceNodeId.isNull()) {
-            m_splitContainer->removePaneByNodeId(sourceNodeId);
+            m_tabChatWidget->splitContainer()->removePaneByNodeId(sourceNodeId);
         }
 
         // Create new tab
@@ -301,46 +295,95 @@ void MainWindow::setupConnections()
         // Set the new tab as active
         if (newDbId >= 0) {
             manager->setActiveTab(newDbId);
-            m_tabBar->setCurrentTab(newDbId);
-            m_splitContainer->setCurrentTab(newDbId);
+            m_tabChatWidget->setCurrentTab(newDbId);
             qCDebug(lcUI) << "[TabBar] Tab activated:" << newDbId;
         }
     });
 
-    // Split container signals
-    connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, [this](const ConnectionKey& key, const QString& channelName) {
-        qCDebug(lcUI) << "[Split] Pane returned to tab bar:" << channelName;
-    });
-    connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, [this]() {
-        // Sync split tree from SplitContainer to ChatTabManager
-        int dbId = m_splitContainer->currentTabId();
-        if (dbId >= 0) {
-            ChatTabManager::instance()->setSplitTree(dbId, m_splitContainer->splitTree());
+    // Handle tab dropped from another window (cross-window drag)
+    connect(m_tabChatWidget, &TabChatWidget::tabDroppedFromOtherWindow, this,
+            [this](int sourceDbId, const ConnectionKey& key, const QString& channelName, int position, bool isCopy) {
+        qCDebug(lcUI) << "[TabBar] Tab dropped from other window: sourceDbId=" << sourceDbId
+                      << "channelName=" << channelName << "isCopy=" << isCopy;
+
+        ChatTabManager* manager = ChatTabManager::instance();
+
+        // Create new tab in this window
+        int newDbId = manager->openTab(key.platform, key.channelId, channelName, key.accountId);
+
+        // Move to desired position
+        if (newDbId >= 0 && position >= 0) {
+            manager->moveTab(newDbId, position);
+        }
+
+        // Set the new tab as active and update live status from cache
+        if (newDbId >= 0) {
+            manager->setActiveTab(newDbId);
+            m_tabChatWidget->setCurrentTab(newDbId);
+
+            // Query and apply current live status from cache
+            Channel channel = manager->getChannelForConnection(key);
+            if (channel.isLive()) {
+                m_tabChatWidget->updateTab(newDbId, channel);
+            }
+        }
+
+        // If not copy (i.e., move), close the source tab
+        if (!isCopy && sourceDbId >= 0) {
+            manager->closeTab(sourceDbId);
         }
     });
-    connect(m_splitContainer, &SplitContainer::splitStructureChanged, this, [this]() {
-        // Update auto-generated tab name from current pane channel names
-        int dbId = m_splitContainer->currentTabId();
+
+    // Split container signals (via TabChatWidget forwarded signals and direct access)
+    connect(m_tabChatWidget, &TabChatWidget::paneReturnedToTabBar, this, [](const ConnectionKey& key, const QString& channelName) {
+        Q_UNUSED(key)
+        qCDebug(lcUI) << "[Split] Pane returned to tab bar:" << channelName;
+    });
+    connect(m_tabChatWidget, &TabChatWidget::splitLayoutChanged, this, [this]() {
+        // Sync split tree from SplitContainer to ChatTabManager
+        int dbId = m_tabChatWidget->currentTabId();
         if (dbId >= 0) {
-            QStringList names = m_splitContainer->paneChannelNames();
+            ChatTabManager::instance()->setSplitTree(dbId, m_tabChatWidget->splitContainer()->splitTree());
+        }
+    });
+    connect(m_tabChatWidget, &TabChatWidget::splitStructureChanged, this, [this]() {
+        // Update auto-generated tab name from current pane channel names
+        int dbId = m_tabChatWidget->currentTabId();
+        if (dbId >= 0) {
+            QStringList names = m_tabChatWidget->paneChannelNames();
             if (!names.isEmpty()) {
-                m_tabBar->setAutoTabName(dbId, names, 25);
+                m_tabChatWidget->setAutoTabName(dbId, names, 25);
             }
         }
     });
-    connect(m_splitContainer, &SplitContainer::lastPaneClosed, this, [this](int dbId) {
+    connect(m_tabChatWidget, &TabChatWidget::lastPaneClosed, this, [](int dbId) {
         if (dbId >= 0) {
             ChatTabManager::instance()->closeTab(dbId);
         }
     });
-    connect(m_splitContainer, &SplitContainer::tabConsumed, this, [](int sourceDbId) {
+
+    // Handle tab dropped outside all windows (create new ChatWindow) - this is a MOVE
+    connect(m_tabChatWidget, &TabChatWidget::tabDroppedOutside, this,
+            [](int sourceDbId, const ConnectionKey& key, const QString& channelName, const QPoint& globalPos) {
+        qCDebug(lcUI) << "[TabBar] Tab dropped outside, creating new ChatWindow at" << globalPos;
+        auto* window = WindowManager::instance()->createWindow(globalPos);
+        window->openChannel(key, channelName);
+        window->show();
+
+        // Close the source tab (move, not copy)
+        if (sourceDbId >= 0) {
+            ChatTabManager::instance()->closeTab(sourceDbId);
+        }
+    });
+
+    connect(m_tabChatWidget->splitContainer(), &SplitContainer::tabConsumed, this, [](int sourceDbId) {
         // Close the source tab that was merged into the current tab
         if (sourceDbId >= 0) {
             ChatTabManager::instance()->closeTab(sourceDbId);
         }
     });
 #ifdef HAVE_MULTIMEDIA
-    connect(m_splitContainer, &SplitContainer::openInPlayerRequested, this, [this](const ConnectionKey& key, const QString& channelName) {
+    connect(m_tabChatWidget->splitContainer(), &SplitContainer::openInPlayerRequested, this, [this](const ConnectionKey& key, const QString& channelName) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from pane header for" << channelName;
         Channel channel = ChatTabManager::instance()->getChannelForConnection(key);
         if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
@@ -350,7 +393,7 @@ void MainWindow::setupConnections()
         }
         StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
     });
-    connect(m_tabBar, &FlowTabBar::openInPlayerRequested, this, [this](int dbId) {
+    connect(m_tabChatWidget, &TabChatWidget::openInPlayerRequested, this, [this](int dbId) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from tab bar for tab" << dbId;
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(dbId);
@@ -372,7 +415,7 @@ void MainWindow::setupConnections()
     // Keyboard shortcut Ctrl+P to open current tab in video player
     QShortcut* playerShortcut = new QShortcut(QKeySequence("Ctrl+P"), this);
     connect(playerShortcut, &QShortcut::activated, this, [this]() {
-        int currentDbId = m_tabBar->currentTabId();
+        int currentDbId = m_tabChatWidget->currentTabId();
         if (currentDbId < 0) return;
 
         ChatTabManager* manager = ChatTabManager::instance();
@@ -390,6 +433,13 @@ void MainWindow::setupConnections()
         StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
     });
 #endif
+
+    // Keyboard shortcut Ctrl+N to open new ChatWindow
+    QShortcut* newWindowShortcut = new QShortcut(QKeySequence::New, this);
+    connect(newWindowShortcut, &QShortcut::activated, this, []() {
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+    });
 
     // Initialize sidebar with channels from store (after all connections are set up)
     m_sidebar->initialize();
@@ -719,23 +769,23 @@ void MainWindow::onTabOpened(int dbId)
     if (!tab) return;
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
-    m_tabBar->addTab(dbId, channel, tab->accountColor);
+    m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
     m_sidebar->addChannel(dbId, channel, tab->accountColor);
 
     // Restore custom name if set, otherwise use auto-generated name from all channels
     if (!tab->customName.isEmpty()) {
-        m_tabBar->setTabName(dbId, tab->customName);
+        m_tabChatWidget->setTabName(dbId, tab->customName);
     } else {
         QStringList names = manager->getTabChannelNames(dbId);
         if (names.size() > 1) {
-            m_tabBar->setAutoTabName(dbId, names, 25);
+            m_tabChatWidget->setAutoTabName(dbId, names, 25);
         }
     }
 }
 
 void MainWindow::onTabClosed(int dbId)
 {
-    m_tabBar->removeTab(dbId);
+    m_tabChatWidget->removeTab(dbId);
     m_sidebar->clearTabMapping(dbId);
 
     // If this was the current tab, SplitContainer will be updated
@@ -747,7 +797,7 @@ void MainWindow::onTabMoved(int dbId)
     // Sync FlowTabBar position with ChatTabManager
     int newPos = ChatTabManager::instance()->tabPositionById(dbId);
     if (newPos >= 0) {
-        m_tabBar->moveTab(dbId, newPos);
+        m_tabChatWidget->moveTab(dbId, newPos);
     }
 }
 
@@ -757,13 +807,13 @@ void MainWindow::onTabUpdated(int dbId)
     const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
-    m_tabBar->setTabAccountColor(dbId, tab->accountColor);
+    m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
     m_sidebar->updateChannelAccountColor(dbId, tab->accountColor);
 }
 
 void MainWindow::onActiveTabChanged(int dbId)
 {
-    m_tabBar->setCurrentTab(dbId);
+    m_tabChatWidget->setCurrentTab(dbId);
 }
 
 void MainWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
@@ -771,27 +821,23 @@ void MainWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionSt
     // Update all tabs that use this connection
     ChatTabManager* manager = ChatTabManager::instance();
     for (int dbId : manager->findVisibleTabsForConnection(key)) {
-        m_tabBar->updateConnectionState(dbId, state);
+        m_tabChatWidget->updateConnectionState(dbId, state);
         m_sidebar->updateConnectionState(dbId, state);
     }
 }
 
 void MainWindow::onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    m_sidebar->updateChannelInfo(dbId, profileImageUrl, isLive, viewerCount);
+    Q_UNUSED(key)
 
-    ChatTabManager* manager = ChatTabManager::instance();
-    Channel channel = manager->getChannelForConnection(key);
-    channel.setLive(isLive);
-    channel.setViewerCount(viewerCount);
-    m_tabBar->updateTab(dbId, channel);
+    // Update sidebar (tab updates are handled by TabChatWidget)
+    m_sidebar->updateChannelInfo(dbId, profileImageUrl, isLive, viewerCount);
 }
 
 void MainWindow::onChannelSelected(int dbId)
 {
     ChatTabManager::instance()->setActiveTab(dbId);
-    m_tabBar->setCurrentTab(dbId);
-    m_splitContainer->setCurrentTab(dbId);
+    m_tabChatWidget->setCurrentTab(dbId);
     m_sidebar->setActiveChannel(dbId);
 }
 
@@ -883,7 +929,7 @@ void MainWindow::onSettingsClicked()
         for (int dbId : ChatTabManager::instance()->tabOrder()) {
             const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
             if (tab && tab->accountId == accountId) {
-                m_tabBar->setTabAccountColor(dbId, color);
+                m_tabChatWidget->setTabAccountColor(dbId, color);
             }
         }
     });
@@ -906,7 +952,7 @@ void MainWindow::onTabHideRequested(int dbId)
 
 void MainWindow::onTabHidden(int dbId)
 {
-    m_tabBar->removeTab(dbId);
+    m_tabChatWidget->removeTab(dbId);
 }
 
 void MainWindow::onTabShown(int dbId)
@@ -917,7 +963,7 @@ void MainWindow::onTabShown(int dbId)
 void MainWindow::onFavoriteToggled(int dbId, bool favorite)
 {
     ChatTabManager::instance()->setChannelFavorite(dbId, favorite);
-    m_tabBar->setTabFavorite(dbId, favorite);
+    m_tabChatWidget->setTabFavorite(dbId, favorite);
     m_sidebar->setChannelFavorite(dbId, favorite);
 }
 
@@ -925,13 +971,12 @@ void MainWindow::onCurrentTabChanged(int dbId)
 {
     ChatTabManager::instance()->setActiveTab(dbId);
     m_sidebar->setActiveChannel(dbId);
-    m_splitContainer->setCurrentTab(dbId);
 
     // Update auto-name to reflect the current tree's channels
     if (dbId >= 0) {
-        QStringList names = m_splitContainer->paneChannelNames();
+        QStringList names = m_tabChatWidget->paneChannelNames();
         if (!names.isEmpty()) {
-            m_tabBar->setAutoTabName(dbId, names, 25);
+            m_tabChatWidget->setAutoTabName(dbId, names, 25);
         }
     }
 }
@@ -939,6 +984,11 @@ void MainWindow::onCurrentTabChanged(int dbId)
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     saveWindowState();
+
+    // Save and close all chat windows so they can be restored on next start
+    WindowManager::instance()->saveAllWindows();
+    WindowManager::instance()->closeAllWindows();
+
 #ifdef HAVE_MULTIMEDIA
     StreamPlayerManager::instance()->closeAllWindows();
 #endif

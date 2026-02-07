@@ -6,6 +6,8 @@
 #include "services/chat_tab_manager.h"
 #include "services/channel_store.h"
 #include "services/image_cache.h"
+#include "services/window_manager.h"
+#include "core/single_instance.h"
 #include "ui/main_window.h"
 
 int main(int argc, char *argv[])
@@ -16,6 +18,14 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName("");
     QCoreApplication::setApplicationName("StreamChat");
     QCoreApplication::setApplicationVersion("1.0.0");
+
+    // Check for single instance
+    SingleInstance instance("StreamChat");
+    if (!instance.tryStart()) {
+        // Another instance is running - raise its main window and exit
+        instance.sendMessage("raise");
+        return 0;
+    }
 
     // Initialize database
     if (!Database::instance()->initialize()) {
@@ -31,10 +41,23 @@ int main(int argc, char *argv[])
     ImageCache::instance();
 
     // Create and show main window
-    MainWindow window;
-    window.show();
+    MainWindow mainWindow;
+    mainWindow.show();
+
+    // Restore any saved ChatWindows
+    WindowManager::instance()->restoreWindows();
+
+    // Handle messages from secondary instances
+    QObject::connect(&instance, &SingleInstance::messageReceived, [&mainWindow](const QString& msg) {
+        if (msg == "raise") {
+            mainWindow.raise();
+            mainWindow.activateWindow();
+        }
+    });
 
     int result = app.exec();
+
+    // Note: ChatWindows are saved and closed in MainWindow::closeEvent
 
     // Cleanup
     Database::instance()->close();

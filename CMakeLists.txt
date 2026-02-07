@@ -63,6 +63,7 @@ set(SOURCES
 
     # Core
     src/core/logging.cpp
+    src/core/single_instance.cpp
 
     # Core models
     src/core/models/platform_type.cpp
@@ -114,9 +115,12 @@ set(SOURCES
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/curl_multi_handler.cpp
+    src/services/window_manager.cpp
 
     # UI
     src/ui/main_window.cpp
+    src/ui/chat_window.cpp
+    src/ui/tab_chat_widget.cpp
     src/ui/chat_widget.cpp
     src/ui/chat_message_widget.cpp
     src/ui/chat_input.cpp
@@ -151,6 +155,7 @@ set(SOURCES
 set(HEADERS
     # Core
     src/core/logging.h
+    src/core/single_instance.h
 
     # Core models
     src/core/models/platform_type.h
@@ -202,9 +207,12 @@ set(HEADERS
     src/services/image_cache.h
     src/services/badge_cache.h
     src/services/curl_multi_handler.h
+    src/services/window_manager.h
 
     # UI
     src/ui/main_window.h
+    src/ui/chat_window.h
+    src/ui/tab_chat_widget.h
     src/ui/chat_widget.h
     src/ui/chat_message_widget.h
     src/ui/chat_input.h

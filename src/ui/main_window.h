@@ -5,8 +5,7 @@
 #include <QSplitter>
 #include <QNetworkAccessManager>
 #include "channel_sidebar.h"
-#include "flow_tab_bar.h"
-#include "split/split_container.h"
+#include "tab_chat_widget.h"
 #include "core/models/connection_state.h"
 #include "services/chat_connection_manager.h"  // For ConnectionKey
 
@@ -53,11 +52,7 @@ private:
 
     QSplitter* m_splitter;
     ChannelSidebar* m_sidebar;
-    QWidget* m_chatArea;
-    FlowTabBar* m_tabBar;
-    SplitContainer* m_splitContainer;
-    QWidget* m_emptyState;
-
+    TabChatWidget* m_tabChatWidget;
 
     QNetworkAccessManager* m_networkManager;
 

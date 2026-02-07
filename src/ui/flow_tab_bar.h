@@ -46,6 +46,13 @@ public:
     void setDragging(bool dragging);
     Channel channelForTab(int dbId) const;
 
+    // ConnectionKey for cross-window drag/drop
+    void setTabConnectionKey(int dbId, const ConnectionKey& key);
+    ConnectionKey connectionKeyForTab(int dbId) const;
+
+    // Get all tab IDs
+    QList<int> tabIds() const { return m_tabOrder; }
+
 signals:
     void currentChanged(int dbId);
     void tabCloseRequested(int dbId);
@@ -58,6 +65,12 @@ signals:
     // sourceNodeId is null for sidebar drags, valid UUID for pane drags
     void tabCreatedFromPane(const ConnectionKey& key, const QString& channelName, int position,
                             const QUuid& sourceNodeId = QUuid());
+    // Emitted when a tab from another window is dropped here
+    // sourceDbId is the original tab's dbId, isCopy=true means Shift was held (keep source)
+    void tabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName,
+                                   int position, bool isCopy);
+    // Emitted when a tab is dropped outside all windows (create new ChatWindow)
+    void tabDroppedOutside(int dbId, const QPoint& globalPos);
     void expandSidebarClicked();
     void settingsClicked();
 
@@ -81,6 +94,7 @@ private:
         QPushButton* playerButton;
         QPushButton* closeButton;
         Channel channel;
+        ConnectionKey connectionKey;  // For cross-window drag/drop
         ConnectionState connectionState = ConnectionState::Disconnected;
         bool isFavorite = false;
         QColor accountColor;
