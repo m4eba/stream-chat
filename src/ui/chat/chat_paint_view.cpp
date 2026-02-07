@@ -384,36 +384,34 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
         painter.fillRect(contentWidth, 0, m_scrollBar->width(), height(), QColor("#0e0e10"));
     }
 
-    // Draw drop zone indicator
+    // Draw drop zone indicator - full half-zones for cleaner look
     if (m_currentDropZone != DropZone::None) {
         int w = width();
         int h = height();
-        int edgeX = w / 5;
-        int edgeY = h / 4;
 
         QRect zoneRect;
         switch (m_currentDropZone) {
             case DropZone::Left:
-                zoneRect = QRect(0, 0, edgeX, h);
+                zoneRect = QRect(0, 0, w / 2, h);
                 break;
             case DropZone::Right:
-                zoneRect = QRect(w - edgeX, 0, edgeX, h);
+                zoneRect = QRect(w / 2, 0, w / 2, h);
                 break;
             case DropZone::Top:
-                zoneRect = QRect(0, 0, w, edgeY);
+                zoneRect = QRect(0, 0, w, h / 2);
                 break;
             case DropZone::Bottom:
-                zoneRect = QRect(0, h - edgeY, w, edgeY);
+                zoneRect = QRect(0, h / 2, w, h / 2);
                 break;
             case DropZone::Center:
-                zoneRect = rect().adjusted(edgeX, edgeY, -edgeX, -edgeY);
+                zoneRect = rect();
                 break;
             default:
                 break;
         }
 
         if (!zoneRect.isEmpty()) {
-            QColor highlightColor(100, 149, 237, 100);
+            QColor highlightColor(100, 149, 237, 120);
             painter.fillRect(zoneRect, highlightColor);
             painter.setPen(QPen(QColor(100, 149, 237), 2));
             painter.drawRect(zoneRect.adjusted(1, 1, -1, -1));
@@ -1126,15 +1124,12 @@ DropZone ChatPaintView::detectDropZone(const QPoint& pos) const
 {
     int w = width();
     int h = height();
+    int edgeSize = qMin(w, h) / 4;
 
-    // Edge zones: 20% on sides, 25% on top/bottom
-    int edgeX = w / 5;
-    int edgeY = h / 4;
-
-    if (pos.x() < edgeX) return DropZone::Left;
-    if (pos.x() > w - edgeX) return DropZone::Right;
-    if (pos.y() < edgeY) return DropZone::Top;
-    if (pos.y() > h - edgeY) return DropZone::Bottom;
+    if (pos.x() < edgeSize) return DropZone::Left;
+    if (pos.x() > w - edgeSize) return DropZone::Right;
+    if (pos.y() < edgeSize) return DropZone::Top;
+    if (pos.y() > h - edgeSize) return DropZone::Bottom;
 
     return DropZone::Center;
 }
@@ -1142,10 +1137,11 @@ DropZone ChatPaintView::detectDropZone(const QPoint& pos) const
 void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
 {
     qDebug() << "[ChatPaintView] dragEnterEvent, acceptDrops=" << acceptDrops();
-    // Accept channel drops for split view (including pane drags)
+    // Accept channel drops for split view (including pane and video drags)
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
         event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
+        event->mimeData()->hasFormat("application/x-streamchat-video")) {
         qDebug() << "[ChatPaintView] Accepting drag";
         event->acceptProposedAction();
         m_currentDropZone = detectDropZone(event->position().toPoint());
@@ -1159,7 +1155,8 @@ void ChatPaintView::dragMoveEvent(QDragMoveEvent* event)
 {
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
         event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
+        event->mimeData()->hasFormat("application/x-streamchat-video")) {
         DropZone newZone = detectDropZone(event->position().toPoint());
         if (newZone != m_currentDropZone) {
             m_currentDropZone = newZone;

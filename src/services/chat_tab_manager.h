@@ -99,6 +99,9 @@ public:
     void setTabToAnonymous(int dbId);
     void updateAccountColor(int accountId, const QColor& color);
 
+    // Tab lookup
+    QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
+
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
@@ -134,7 +137,6 @@ private:
     void loadOpenTabs();
     void saveTabOrder();
     void parseMessageEmotes(ChatMessage& message, const QString& channelId);
-    QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);

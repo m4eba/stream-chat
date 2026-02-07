@@ -212,7 +212,7 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
         if (channelName.isEmpty()) {
             channelName = data->connectionKey.channelId;
         }
-        return createPane(nodeId, data->connectionKey, channelName);
+        return createPane(nodeId, data->connectionKey, channelName, data->contentType);
     } else {
         SplitNode* node = createNode(nodeId, data->direction);
 
@@ -231,9 +231,10 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
     }
 }
 
-SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName)
+SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
+                                       PaneContentType contentType)
 {
-    SplitPane* pane = new SplitPane(nodeId, key, channelName, this);
+    SplitPane* pane = new SplitPane(nodeId, key, channelName, contentType, this);
 
     connect(pane, &SplitPane::closeRequested, this, &SplitContainer::onPaneCloseRequested);
     connect(pane, &SplitPane::playRequested, this, &SplitContainer::openInPlayerRequested);
@@ -241,6 +242,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     connect(pane, &SplitPane::replaceRequested, this, &SplitContainer::onPaneReplaceRequested);
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
     connect(pane, &SplitPane::dragStarted, this, &SplitContainer::onPaneDragStarted);
+    connect(pane, &SplitPane::dragCompletedWithMove, this, &SplitContainer::onPaneDragCompletedWithMove);
 
     m_panes[nodeId] = pane;
     return pane;
@@ -343,13 +345,15 @@ void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
 
 void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
                                            const ConnectionKey& newKey, const QString& newChannelName,
-                                           bool insertFirst, const QUuid& sourceNodeId)
+                                           bool insertFirst, const QUuid& sourceNodeId,
+                                           PaneContentType contentType)
 {
     // If source pane exists, remove it first (pane-to-pane drag)
     if (!sourceNodeId.isNull() && m_panes.contains(sourceNodeId)) {
         qCDebug(lcSplit) << "Removing source pane before split:" << sourceNodeId.toString();
         // Use close logic but don't emit paneReturnedToTabBar
         SplitPane* sourcePane = m_panes.value(sourceNodeId);
+        Q_UNUSED(sourcePane);
         QUuid parentId = m_tree.findParent(sourceNodeId);
 
         if (parentId.isNull()) {
@@ -380,8 +384,8 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
     // Cache channel info for lookup during rebuild
     ChatTabManager::instance()->cacheChannelForConnection(newKey, newChannelName);
 
-    // Create new leaf for the dropped content
-    QUuid newLeafId = m_tree.createLeaf(newKey);
+    // Create new leaf for the dropped content with content type
+    QUuid newLeafId = m_tree.createLeaf(newKey, contentType);
 
     // Create new branch
     QUuid childA = insertFirst ? newLeafId : nodeId;
@@ -404,7 +408,7 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
 }
 
 void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
-                                             const QUuid& sourceNodeId)
+                                             const QUuid& sourceNodeId, PaneContentType contentType)
 {
     SplitPane* oldPane = m_panes.value(nodeId, nullptr);
     if (!oldPane) {
@@ -447,6 +451,7 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     SplitNodeData* data = m_tree.node(nodeId);
     if (data) {
         data->connectionKey = newKey;
+        data->contentType = contentType;
     }
 
     // Emit signal to return old pane to tab bar
@@ -524,6 +529,13 @@ void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId,
 void SplitContainer::onPaneDragStarted(const QUuid& nodeId)
 {
     Q_UNUSED(nodeId)
+}
+
+void SplitContainer::onPaneDragCompletedWithMove(const QUuid& nodeId)
+{
+    // Pane was successfully moved to another window - remove it from this container
+    qCDebug(lcSplit) << "Pane drag completed with move:" << nodeId.toString();
+    removePaneByNodeId(nodeId);
 }
 
 void SplitContainer::onSplitRatioChanged(const QUuid& nodeId, double ratio)

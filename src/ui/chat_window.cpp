@@ -35,8 +35,16 @@ ChatWindow::ChatWindow(const QString& windowId, QWidget* parent)
 
 ChatWindow::~ChatWindow()
 {
-    // Disconnect ALL signals to/from this object to prevent crashes during destruction
-    // This must happen before any other cleanup
+    // Disconnect signals FROM child widgets TO this object first
+    // disconnect() alone only disconnects signals where 'this' is the sender
+    if (m_tabChatWidget) {
+        m_tabChatWidget->disconnect(this);
+        if (m_tabChatWidget->splitContainer()) {
+            m_tabChatWidget->splitContainer()->disconnect(this);
+        }
+    }
+
+    // Disconnect signals where 'this' is the sender
     disconnect();
 
     // Unsubscribe from all chat connections
@@ -44,6 +52,11 @@ ChatWindow::~ChatWindow()
     for (int i = 0; i < m_tabs.size(); ++i) {
         connMgr->unsubscribe(subscriberIdForTab(i), m_tabs[i].key);
     }
+
+    // Explicitly delete TabChatWidget before base class destructor runs
+    // This prevents signals from being emitted during QMainWindow's child cleanup
+    delete m_tabChatWidget;
+    m_tabChatWidget = nullptr;
 }
 
 void ChatWindow::setupUi()
@@ -60,6 +73,12 @@ void ChatWindow::setupConnections()
     connect(m_tabChatWidget, &TabChatWidget::tabCreatedFromDrop, this, &ChatWindow::onTabCreatedFromDrop);
     connect(m_tabChatWidget, &TabChatWidget::tabDroppedFromOtherWindow, this, &ChatWindow::onTabDroppedFromOtherWindow);
     connect(m_tabChatWidget, &TabChatWidget::lastPaneClosed, this, &ChatWindow::onLastPaneClosed);
+
+    // Tab drag completed with move - remove the source tab
+    connect(m_tabChatWidget, &TabChatWidget::tabDragCompletedWithMove, this, [this](int tabId) {
+        qDebug() << "[ChatWindow] tabDragCompletedWithMove: removing tab" << tabId;
+        onTabCloseRequested(tabId);
+    });
 
     // Tab reordering (signal is actually tabId, newPosition despite parameter names)
     connect(m_tabChatWidget, &TabChatWidget::tabMoved, this, [this](int tabId, int newPosition) {
@@ -79,7 +98,32 @@ void ChatWindow::setupConnections()
     // Save split tree when structure changes
     connect(m_tabChatWidget, &TabChatWidget::splitStructureChanged, this, [this]() {
         if (m_activeTabId >= 0) {
-            m_splitTrees[m_activeTabId] = m_tabChatWidget->splitContainer()->splitTree();
+            SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
+            m_splitTrees[m_activeTabId] = tree;
+
+            // Also sync to ChatTabManager database if we have a database tab ID
+            for (const auto& tab : m_tabs) {
+                if (tab.id == m_activeTabId && tab.dbTabId >= 0) {
+                    ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
+                    break;
+                }
+            }
+        }
+    });
+
+    // Also sync split tree on layout changes (pane modifications)
+    connect(m_tabChatWidget, &TabChatWidget::splitLayoutChanged, this, [this]() {
+        if (m_activeTabId >= 0) {
+            SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
+            m_splitTrees[m_activeTabId] = tree;
+
+            // Also sync to ChatTabManager database if we have a database tab ID
+            for (const auto& tab : m_tabs) {
+                if (tab.id == m_activeTabId && tab.dbTabId >= 0) {
+                    ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
+                    break;
+                }
+            }
         }
     });
 
@@ -107,13 +151,17 @@ void ChatWindow::setupConnections()
 
 void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelName)
 {
-    // Always create a new tab (same channel can be open in multiple tabs)
+    // Check if there's an existing tab in ChatTabManager with this connection key
+    // This preserves split trees (including video panes) across restarts
+    QList<int> existingTabIds = ChatTabManager::instance()->findTabsByConnectionKey(key);
+    int dbTabId = existingTabIds.isEmpty() ? -1 : existingTabIds.first();
 
-    // Create new tab
+    // Create new local tab
     LocalTab tab;
     tab.id = m_nextTabId++;
     tab.key = key;
     tab.channelName = channelName;
+    tab.dbTabId = dbTabId;  // Store database tab ID for split tree lookup
 
     // Get account color if available
     for (const auto& account : AccountManager::instance()->getAllAccounts()) {
@@ -141,16 +189,27 @@ void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelNam
     // Cache channel info for SplitContainer to look up
     ChatTabManager::instance()->cacheChannelForConnection(key, channelName);
 
-    // Create a split tree with a single pane for this channel
+    // Get or create split tree
     SplitTree tree;
-    QUuid leafId = tree.createLeaf(key);
-    tree.setRootId(leafId);
+    if (dbTabId >= 0) {
+        // Use existing split tree from ChatTabManager (preserves video panes)
+        const ChatTab* existingTab = ChatTabManager::instance()->tab(dbTabId);
+        if (existingTab && existingTab->splitTree.hasRoot()) {
+            tree = existingTab->splitTree;
+        }
+    }
+
+    if (!tree.hasRoot()) {
+        // Create a new split tree with a single pane for this channel
+        QUuid leafId = tree.createLeaf(key);
+        tree.setRootId(leafId);
+    }
     m_splitTrees[tab.id] = tree;
 
     // Set as active
     m_tabChatWidget->setCurrentTab(tab.id);
 
-    // Load the split tree (SplitContainer::setCurrentTab won't find it in ChatTabManager)
+    // Load the split tree
     m_tabChatWidget->splitContainer()->loadSplitTree(tree);
 
     m_activeTabId = tab.id;
@@ -319,9 +378,10 @@ void ChatWindow::saveState()
     // Save geometry
     settings.setValue(prefix + "geometry", saveGeometry());
 
-    // Save tabs
+    // Save tabs with their split trees
     QStringList tabKeys;
     QStringList tabNames;
+    QStringList tabSplitTrees;
     for (const auto& tab : m_tabs) {
         // Serialize ConnectionKey as "platform:channelId:accountId"
         QString keyStr = QString("%1:%2:%3")
@@ -330,10 +390,21 @@ void ChatWindow::saveState()
             .arg(tab.key.accountId);
         tabKeys.append(keyStr);
         tabNames.append(tab.channelName);
-        qCDebug(lcChatWindow) << "  Saving tab:" << tab.channelName << "key:" << keyStr;
+
+        // Serialize split tree as JSON
+        if (m_splitTrees.contains(tab.id)) {
+            QJsonDocument doc(m_splitTrees[tab.id].toJson());
+            tabSplitTrees.append(QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+        } else {
+            tabSplitTrees.append(QString());
+        }
+
+        qCDebug(lcChatWindow) << "  Saving tab:" << tab.channelName << "key:" << keyStr
+                              << "hasTree:" << m_splitTrees.contains(tab.id);
     }
     settings.setValue(prefix + "tabKeys", tabKeys);
     settings.setValue(prefix + "tabNames", tabNames);
+    settings.setValue(prefix + "tabSplitTrees", tabSplitTrees);
     settings.setValue(prefix + "activeTabId", m_activeTabId);
     settings.sync();  // Ensure settings are written to disk
 }
@@ -348,6 +419,7 @@ void ChatWindow::restoreState()
     // Restore tabs
     QStringList tabKeys = settings.value(prefix + "tabKeys").toStringList();
     QStringList tabNames = settings.value(prefix + "tabNames").toStringList();
+    QStringList tabSplitTrees = settings.value(prefix + "tabSplitTrees").toStringList();
 
     qCDebug(lcChatWindow) << "  Found" << tabKeys.size() << "saved tabs";
 
@@ -361,6 +433,23 @@ void ChatWindow::restoreState()
             key.accountId = parts[2].toInt();
 
             openChannel(key, tabNames[i]);
+
+            // Restore saved split tree if available (overrides the default single-pane tree)
+            if (i < tabSplitTrees.size() && !tabSplitTrees[i].isEmpty()) {
+                QJsonDocument doc = QJsonDocument::fromJson(tabSplitTrees[i].toUtf8());
+                if (!doc.isNull()) {
+                    SplitTree tree = SplitTree::fromJson(doc.object());
+                    if (tree.hasRoot()) {
+                        // Find the tab we just created (it's the last one)
+                        if (!m_tabs.isEmpty()) {
+                            int tabId = m_tabs.last().id;
+                            m_splitTrees[tabId] = tree;
+                            qCDebug(lcChatWindow) << "    Restored split tree with"
+                                                  << tree.allLeaves().size() << "leaves";
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -378,13 +467,24 @@ void ChatWindow::restoreState()
         }
     }
 
-    // Restore active tab
+    // Restore active tab and load its split tree
     int activeId = settings.value(prefix + "activeTabId", -1).toInt();
-    if (activeId >= 0) {
-        m_tabChatWidget->setCurrentTab(activeId);
-        // Also load the split tree for the active tab
-        if (m_splitTrees.contains(activeId)) {
-            m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[activeId]);
+    if (activeId >= 0 && activeId <= m_tabs.size()) {
+        // Map saved activeId (1-based index from previous session) to current tab
+        // The tabs are restored in order, so we can use the index
+        if (activeId <= m_tabs.size() && activeId > 0) {
+            int tabId = m_tabs[activeId - 1].id;
+            m_tabChatWidget->setCurrentTab(tabId);
+            if (m_splitTrees.contains(tabId)) {
+                m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
+            }
+        }
+    } else if (!m_tabs.isEmpty()) {
+        // Default to first tab
+        int tabId = m_tabs.first().id;
+        m_tabChatWidget->setCurrentTab(tabId);
+        if (m_splitTrees.contains(tabId)) {
+            m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
         }
     }
 

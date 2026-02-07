@@ -72,18 +72,21 @@ private slots:
     void onPaneCloseRequested(const QUuid& nodeId);
     void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
                                const ConnectionKey& newKey, const QString& newChannelName,
-                               bool insertFirst, const QUuid& sourceNodeId);
+                               bool insertFirst, const QUuid& sourceNodeId,
+                               PaneContentType contentType = PaneContentType::Chat);
     void onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
-                                 const QUuid& sourceNodeId);
+                                 const QUuid& sourceNodeId, PaneContentType contentType = PaneContentType::Chat);
     void onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void onPaneDragStarted(const QUuid& nodeId);
+    void onPaneDragCompletedWithMove(const QUuid& nodeId);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);
 
 private:
     QWidget* buildWidgetForNode(const QUuid& nodeId);
     void rebuildSplitView();
     void clearSplitWidgets();
-    SplitPane* createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName);
+    SplitPane* createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
+                          PaneContentType contentType = PaneContentType::Chat);
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
     // Layout

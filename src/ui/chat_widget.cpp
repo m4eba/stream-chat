@@ -183,10 +183,11 @@ void ChatWidget::setDropsEnabled(bool enabled)
 
 void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
 {
-    // Accept channel drops for split view (including pane drags)
+    // Accept channel drops for split view (including pane and video drags)
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
         event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
+        event->mimeData()->hasFormat("application/x-streamchat-video")) {
         event->acceptProposedAction();
         m_dropHighlight = true;
         update();
@@ -197,7 +198,8 @@ void ChatWidget::dragMoveEvent(QDragMoveEvent* event)
 {
     if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
         event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane")) {
+        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
+        event->mimeData()->hasFormat("application/x-streamchat-video")) {
         event->acceptProposedAction();
     }
 }

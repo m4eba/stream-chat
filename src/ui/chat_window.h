@@ -75,6 +75,7 @@ private:
     // Local tab tracking (independent from ChatTabManager)
     struct LocalTab {
         int id;  // Local tab ID (not database ID)
+        int dbTabId = -1;  // Database tab ID from ChatTabManager (for split tree lookup)
         ConnectionKey key;
         QString channelName;
         QColor accountColor;

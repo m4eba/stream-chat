@@ -278,6 +278,8 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/empty_cell_widget.h
         src/ui/player/opengl_video_widget.cpp
         src/ui/player/opengl_video_widget.h
+        src/ui/split/embedded_player_widget.cpp
+        src/ui/split/embedded_player_widget.h
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE
         Qt6::Multimedia

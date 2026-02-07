@@ -75,6 +75,7 @@ signals:
     void tabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName,
                                    int position, bool isCopy);
     void tabDroppedOutside(int sourceDbId, const ConnectionKey& key, const QString& channelName, const QPoint& globalPos);
+    void tabDragCompletedWithMove(int tabId);
 
     // Split container events
     void splitLayoutChanged();

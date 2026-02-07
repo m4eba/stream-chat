@@ -22,6 +22,11 @@ enum class DropZone {
     Center
 };
 
+enum class PaneContentType {
+    Chat,   // ChatWidget - displays chat messages
+    Video   // EmbeddedPlayerWidget - displays video stream
+};
+
 struct SplitNodeData {
     QUuid id;
     SplitDirection direction = SplitDirection::None;
@@ -33,6 +38,7 @@ struct SplitNodeData {
 
     // For leaf nodes (direction == None)
     ConnectionKey connectionKey;
+    PaneContentType contentType = PaneContentType::Chat;
 
     bool isLeaf() const { return direction == SplitDirection::None; }
     bool isBranch() const { return direction != SplitDirection::None; }
@@ -59,7 +65,7 @@ public:
     const SplitNodeData* node(const QUuid& id) const;
 
     // Node creation
-    QUuid createLeaf(const ConnectionKey& key);
+    QUuid createLeaf(const ConnectionKey& key, PaneContentType contentType = PaneContentType::Chat);
     QUuid createBranch(SplitDirection dir, const QUuid& childA, const QUuid& childB, double ratio = 0.5);
 
     // Tree modification

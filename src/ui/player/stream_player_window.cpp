@@ -192,6 +192,11 @@ void StreamPlayerWindow::addStream(const Channel& channel, PlatformType platform
         removeCell(cell->gridRow(), cell->gridCol());
     });
 
+    connect(cell, &PlayerCellWidget::draggedOut, this, [this, cell]() {
+        qCDebug(lcPlayer) << "[Player] Cell dragged out, removing from grid";
+        removeCell(cell->gridRow(), cell->gridCol());
+    });
+
     m_cells[row][col] = cell;
     m_gridLayout->addWidget(cell, row, col);
 

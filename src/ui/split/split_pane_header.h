@@ -8,16 +8,19 @@
 #include <QPoint>
 #include <QUuid>
 #include "services/chat_connection_manager.h"
+#include "split_tree.h"
 
 class SplitPaneHeader : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName, QWidget* parent = nullptr);
+    explicit SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
+                              PaneContentType contentType = PaneContentType::Chat, QWidget* parent = nullptr);
 
     QUuid nodeId() const { return m_nodeId; }
     ConnectionKey connectionKey() const { return m_connectionKey; }
+    PaneContentType contentType() const { return m_contentType; }
     void setChannelName(const QString& name);
     void setConnectionState(ConnectionState state);
     void setLive(bool live);
@@ -26,6 +29,7 @@ signals:
     void closeRequested();
     void playRequested();
     void dragStarted(const ConnectionKey& key, const QString& channelName);
+    void dragCompletedWithMove(const QUuid& nodeId);  // Emitted when pane was moved to another window
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -38,6 +42,7 @@ private:
     QUuid m_nodeId;
     ConnectionKey m_connectionKey;
     QString m_channelName;
+    PaneContentType m_contentType;
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     bool m_isLive = false;
 

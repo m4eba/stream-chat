@@ -51,6 +51,8 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     // Also add channel data for split view drops
     Channel ch = m_tabBar->channelForTab(m_dbId);
     ConnectionKey connKey = m_tabBar->connectionKeyForTab(m_dbId);
+    qDebug() << "[DraggableTabWidget] Starting drag: dbId=" << m_dbId
+             << "channel=" << ch.name() << "connKey.channelId=" << connKey.channelId;
     if (!ch.name().isEmpty()) {
         QByteArray channelData;
         QDataStream stream(&channelData, QIODevice::WriteOnly);
@@ -58,6 +60,8 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
         stream << m_dbId << ch.name() << ch.displayName() << static_cast<int>(ch.platform())
                << connKey.channelId << connKey.accountId;
         mimeData->setData("application/x-streamchat-channel", channelData);
+    } else {
+        qDebug() << "[DraggableTabWidget] Channel name empty, not adding channel MIME data";
     }
 
     drag->setMimeData(mimeData);
@@ -85,6 +89,17 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
         }
         if (!insideAnyWindow) {
             emit m_tabBar->tabDroppedOutside(m_dbId, globalPos);
+        }
+    } else if (result == Qt::MoveAction) {
+        // Drop was accepted with move action
+        // Check if drop was on this same tab bar (reorder) - if so, don't remove
+        QPoint globalPos = QCursor::pos();
+        QPoint localPos = m_tabBar->mapFromGlobal(globalPos);
+        bool droppedOnSameBar = m_tabBar->rect().contains(localPos);
+
+        if (!droppedOnSameBar) {
+            // Tab was moved to another location - signal for removal
+            emit m_tabBar->tabDragCompletedWithMove(m_dbId);
         }
     }
 }
@@ -600,12 +615,18 @@ void FlowTabBar::dropEvent(QDropEvent* event)
         // Check if Shift is held for copy (otherwise move)
         bool isCopy = (event->modifiers() & Qt::ShiftModifier);
 
+        qDebug() << "[FlowTabBar] Cross-window drop check: fromDbId=" << fromDbId
+                 << "channelName=" << channelName << "connectionKey.channelId=" << connectionKey.channelId;
+
         // Use ConnectionKey from MIME data (works for both MainWindow and ChatWindow tabs)
         // If not in MIME data, try to get from ChatTabManager (fallback for MainWindow tabs)
         if (connectionKey.channelId.isEmpty()) {
             const ChatTab* sourceTab = ChatTabManager::instance()->tab(fromDbId);
             if (sourceTab) {
                 connectionKey = sourceTab->primaryConnectionKey();
+                qDebug() << "[FlowTabBar] Fallback to ChatTabManager, got channelId=" << connectionKey.channelId;
+            } else {
+                qDebug() << "[FlowTabBar] ChatTabManager has no tab with dbId=" << fromDbId;
             }
         }
 

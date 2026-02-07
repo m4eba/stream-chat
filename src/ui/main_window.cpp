@@ -382,6 +382,14 @@ void MainWindow::setupConnections()
             ChatTabManager::instance()->closeTab(sourceDbId);
         }
     });
+
+    // Handle tab drag completed with move (tab dragged to another window)
+    connect(m_tabChatWidget, &TabChatWidget::tabDragCompletedWithMove, this, [](int tabId) {
+        qCDebug(lcUI) << "[TabBar] Tab drag completed with move, closing source tab:" << tabId;
+        if (tabId >= 0) {
+            ChatTabManager::instance()->closeTab(tabId);
+        }
+    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_tabChatWidget->splitContainer(), &SplitContainer::openInPlayerRequested, this, [this](const ConnectionKey& key, const QString& channelName) {
         qCDebug(lcUI) << "[Player] openInPlayerRequested from pane header for" << channelName;

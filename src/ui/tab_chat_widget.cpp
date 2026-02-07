@@ -51,6 +51,7 @@ void TabChatWidget::setupConnections()
     // Tab bar drag-drop
     connect(m_tabBar, &FlowTabBar::tabCreatedFromPane, this, &TabChatWidget::tabCreatedFromDrop);
     connect(m_tabBar, &FlowTabBar::tabDroppedFromOtherWindow, this, &TabChatWidget::tabDroppedFromOtherWindow);
+    connect(m_tabBar, &FlowTabBar::tabDragCompletedWithMove, this, &TabChatWidget::tabDragCompletedWithMove);
     connect(m_tabBar, &FlowTabBar::tabDroppedOutside, this, [this](int dbId, const QPoint& globalPos) {
         // Get connection info for this tab
         const ChatTab* tab = ChatTabManager::instance()->tab(dbId);

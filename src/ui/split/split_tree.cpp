@@ -12,6 +12,7 @@ QJsonObject SplitNodeData::toJson() const
         obj["platform"] = static_cast<int>(connectionKey.platform);
         obj["channelId"] = connectionKey.channelId;
         obj["accountId"] = connectionKey.accountId;
+        obj["contentType"] = (contentType == PaneContentType::Video) ? "video" : "chat";
     } else {
         obj["type"] = "branch";
         obj["direction"] = (direction == SplitDirection::Horizontal) ? "horizontal" : "vertical";
@@ -34,6 +35,8 @@ SplitNodeData SplitNodeData::fromJson(const QJsonObject& json)
         node.connectionKey.platform = static_cast<PlatformType>(json["platform"].toInt());
         node.connectionKey.channelId = json["channelId"].toString();
         node.connectionKey.accountId = json["accountId"].toInt();
+        QString contentTypeStr = json["contentType"].toString("chat");
+        node.contentType = (contentTypeStr == "video") ? PaneContentType::Video : PaneContentType::Chat;
     } else {
         QString dir = json["direction"].toString();
         node.direction = (dir == "horizontal") ? SplitDirection::Horizontal : SplitDirection::Vertical;
@@ -65,12 +68,13 @@ const SplitNodeData* SplitTree::node(const QUuid& id) const
     return nullptr;
 }
 
-QUuid SplitTree::createLeaf(const ConnectionKey& key)
+QUuid SplitTree::createLeaf(const ConnectionKey& key, PaneContentType contentType)
 {
     SplitNodeData node;
     node.id = QUuid::createUuid();
     node.direction = SplitDirection::None;
     node.connectionKey = key;
+    node.contentType = contentType;
 
     m_nodes.insert(node.id, node);
     return node.id;

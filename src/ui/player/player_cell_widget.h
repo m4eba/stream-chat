@@ -37,10 +37,14 @@ public:
     bool isInAutoMuteGroup() const { return m_inAutoMuteGroup; }
     void setInAutoMuteGroup(bool inGroup);
 
-    // Grid position
+    // Grid position (for floating player windows)
     int gridRow() const { return m_gridRow; }
     int gridCol() const { return m_gridCol; }
     void setGridPosition(int row, int col, int totalRows = -1, int totalCols = -1);
+
+    // Embedded mode (for split panes - disables drop zones, hides top bar)
+    void setEmbeddedMode(bool embedded);
+    bool isEmbedded() const { return m_embedded; }
 
     // Playback control
     void play();
@@ -50,6 +54,7 @@ public:
 signals:
     void closeRequested();
     void muteAllOthersRequested();
+    void draggedOut();  // Emitted when cell is dragged to a split pane
 
 protected:
     void enterEvent(QEnterEvent* event) override;
@@ -60,6 +65,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* obj, QEvent* event) override;
 
     // Drop zone detection
     enum class DropZone { None, Replace, Right, Bottom, Left, Top };
@@ -125,6 +131,8 @@ private:
     QTimer* m_hideControlsTimer;
     bool m_controlsVisible = false;
     bool m_inAutoMuteGroup = true;
+    bool m_embedded = false;
+    QPoint m_dragStartPos;  // For channel label drag
 
     // Drop zone overlay
     QWidget* m_dropZoneOverlay = nullptr;

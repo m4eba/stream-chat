@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QStyle>
 #include <QApplication>
+#include <QDrag>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QDataStream>
@@ -132,6 +133,8 @@ void PlayerCellWidget::setupUi()
     topLayout->setContentsMargins(8, 4, 8, 4);
 
     m_channelLabel = new QLabel(m_channel.displayName());
+    m_channelLabel->setCursor(Qt::OpenHandCursor);
+    m_channelLabel->installEventFilter(this);  // For drag initiation
     topLayout->addWidget(m_channelLabel);
     topLayout->addStretch();
 
@@ -495,6 +498,22 @@ void PlayerCellWidget::onQualityChanged(int index)
     }
 }
 
+void PlayerCellWidget::setEmbeddedMode(bool embedded)
+{
+    m_embedded = embedded;
+    if (embedded) {
+        // Hide the top bar (SplitPaneHeader will handle channel name/close)
+        m_topBar->hide();
+        m_closeButton->hide();
+        // Disable drops - SplitPane handles drop zones
+        setAcceptDrops(false);
+    } else {
+        m_topBar->show();
+        m_closeButton->show();
+        setAcceptDrops(true);
+    }
+}
+
 void PlayerCellWidget::hideControls()
 {
     m_controlsVisible = false;
@@ -540,6 +559,52 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
     m_persistentMuteIndicator->raise();
 }
 
+bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
+{
+    // Handle drag from channel label
+    if (obj == m_channelLabel) {
+        if (event->type() == QEvent::MouseButtonPress) {
+            QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                m_dragStartPos = mouseEvent->pos();
+            }
+        } else if (event->type() == QEvent::MouseMove) {
+            QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
+            if (mouseEvent->buttons() & Qt::LeftButton) {
+                int distance = (mouseEvent->pos() - m_dragStartPos).manhattanLength();
+                if (distance >= QApplication::startDragDistance()) {
+                    // Start drag
+                    QDrag* drag = new QDrag(this);
+                    QMimeData* mimeData = new QMimeData;
+
+                    // Serialize video data: platform, channelId, accountId, channelName
+                    QByteArray data;
+                    QDataStream stream(&data, QIODevice::WriteOnly);
+                    stream << static_cast<int>(m_platform)
+                           << m_channel.id()
+                           << 0  // accountId (not used for video playback)
+                           << m_channel.displayName();
+
+                    mimeData->setData("application/x-streamchat-video", data);
+                    drag->setMimeData(mimeData);
+
+                    m_channelLabel->setCursor(Qt::ClosedHandCursor);
+                    Qt::DropAction result = drag->exec(Qt::MoveAction | Qt::CopyAction);
+                    m_channelLabel->setCursor(Qt::OpenHandCursor);
+
+                    // If dropped on a valid target, emit signal to remove this cell
+                    if (result == Qt::MoveAction) {
+                        qCDebug(lcPlayer) << "[Player] Drag completed with MoveAction, emitting draggedOut";
+                        emit draggedOut();
+                    }
+                    return true;
+                }
+            }
+        }
+    }
+    return QWidget::eventFilter(obj, event);
+}
+
 void PlayerCellWidget::paintEvent(QPaintEvent* event)
 {
     Q_UNUSED(event)
@@ -549,6 +614,12 @@ void PlayerCellWidget::paintEvent(QPaintEvent* event)
 
 void PlayerCellWidget::dragEnterEvent(QDragEnterEvent* event)
 {
+    // In embedded mode, let the parent SplitPane handle drops
+    if (m_embedded) {
+        event->ignore();
+        return;
+    }
+
     if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
         updateDropZoneOverlay(event->position().toPoint());
@@ -557,6 +628,11 @@ void PlayerCellWidget::dragEnterEvent(QDragEnterEvent* event)
 
 void PlayerCellWidget::dragMoveEvent(QDragMoveEvent* event)
 {
+    if (m_embedded) {
+        event->ignore();
+        return;
+    }
+
     if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
         event->acceptProposedAction();
         updateDropZoneOverlay(event->position().toPoint());

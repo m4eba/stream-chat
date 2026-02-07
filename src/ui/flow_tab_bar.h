@@ -71,6 +71,8 @@ signals:
                                    int position, bool isCopy);
     // Emitted when a tab is dropped outside all windows (create new ChatWindow)
     void tabDroppedOutside(int dbId, const QPoint& globalPos);
+    // Emitted when a tab drag completed with move action (remove source tab)
+    void tabDragCompletedWithMove(int dbId);
     void expandSidebarClicked();
     void settingsClicked();
 

@@ -8,11 +8,13 @@
 #include <QIcon>
 #include <cstdio>
 
-SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName, QWidget* parent)
+SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
+                                   PaneContentType contentType, QWidget* parent)
     : QWidget(parent)
     , m_nodeId(nodeId)
     , m_connectionKey(key)
     , m_channelName(channelName)
+    , m_contentType(contentType)
 {
     setFixedHeight(28);
     setMouseTracking(true);
@@ -53,6 +55,11 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
         emit closeRequested();
     });
     layout->addWidget(m_closeButton);
+
+    // Hide play button for video panes (they already show video)
+    if (m_contentType == PaneContentType::Video) {
+        m_playButton->hide();
+    }
 
     updateDisplay();
 }
@@ -122,7 +129,8 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
                    << m_connectionKey.channelId
                    << m_connectionKey.accountId
                    << m_channelName
-                   << m_nodeId;  // Source pane's nodeId for removal after drop
+                   << m_nodeId  // Source pane's nodeId for removal after drop
+                   << static_cast<int>(m_contentType);  // Content type for proper widget creation
 
             mimeData->setData("application/x-streamchat-pane", paneData);
             mimeData->setText(m_channelName);
@@ -146,7 +154,15 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
 
             emit dragStarted(m_connectionKey, m_channelName);
 
-            drag->exec(Qt::MoveAction);
+            Qt::DropAction result = drag->exec(Qt::MoveAction);
+
+            // If drag was accepted (moved), notify that this pane should be removed
+            // This handles cross-window drops where the target window doesn't have access
+            // to our SplitContainer
+            if (result == Qt::MoveAction) {
+                emit dragCompletedWithMove(m_nodeId);
+            }
+
             m_isDragging = false;
         }
     }

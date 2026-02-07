@@ -8,6 +8,9 @@
 #include "split_tree.h"
 #include "split_pane_header.h"
 #include "ui/chat_widget.h"
+#ifdef HAVE_MULTIMEDIA
+#include "embedded_player_widget.h"
+#endif
 
 class SplitPane : public QWidget
 {
@@ -15,13 +18,21 @@ class SplitPane : public QWidget
 
 public:
     explicit SplitPane(const QUuid& nodeId, const ConnectionKey& key,
-                       const QString& channelName, QWidget* parent = nullptr);
+                       const QString& channelName,
+                       PaneContentType contentType = PaneContentType::Chat,
+                       QWidget* parent = nullptr);
     ~SplitPane();
 
     QUuid nodeId() const { return m_nodeId; }
     ConnectionKey connectionKey() const { return m_connectionKey; }
     QString channelName() const { return m_channelName; }
-    ChatWidget* chatWidget() const { return m_chatWidget; }
+    PaneContentType contentType() const { return m_contentType; }
+
+    // Content widget accessors (returns nullptr if wrong type)
+    ChatWidget* chatWidget() const;
+#ifdef HAVE_MULTIMEDIA
+    EmbeddedPlayerWidget* embeddedPlayerWidget() const;
+#endif
 
     void setHeaderVisible(bool visible);
     void setLive(bool live);
@@ -33,11 +44,13 @@ signals:
     void closeRequested(const QUuid& nodeId);
     void playRequested(const ConnectionKey& key, const QString& channelName);
     void splitRequested(const QUuid& nodeId, SplitDirection direction, const ConnectionKey& newKey,
-                        const QString& newChannelName, bool insertFirst, const QUuid& sourceNodeId = QUuid());
+                        const QString& newChannelName, bool insertFirst, const QUuid& sourceNodeId = QUuid(),
+                        PaneContentType contentType = PaneContentType::Chat);
     void replaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
-                          const QUuid& sourceNodeId = QUuid());
+                          const QUuid& sourceNodeId = QUuid(), PaneContentType contentType = PaneContentType::Chat);
     void tabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void dragStarted(const QUuid& nodeId);
+    void dragCompletedWithMove(const QUuid& nodeId);  // Pane was moved to another window
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -54,17 +67,22 @@ private slots:
     void onMessagesUpdated(const ConnectionKey& key);
 
 private:
+    void setupChatContent();
+#ifdef HAVE_MULTIMEDIA
+    void setupVideoContent();
+#endif
     DropZone detectDropZone(const QPoint& pos) const;
     bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
-                         int& sourceTabDbId, QUuid& sourceNodeId) const;
+                         int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType) const;
     void handleDropWithZone(QDropEvent* event, DropZone zone);
 
     QUuid m_nodeId;
     ConnectionKey m_connectionKey;
     QString m_channelName;
+    PaneContentType m_contentType;
 
     SplitPaneHeader* m_header;
-    ChatWidget* m_chatWidget;
+    QWidget* m_contentWidget;  // ChatWidget or EmbeddedPlayerWidget
     QVBoxLayout* m_layout;
 
     DropZone m_currentDropZone = DropZone::None;
