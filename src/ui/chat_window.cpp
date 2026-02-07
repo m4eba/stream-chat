@@ -3,7 +3,11 @@
 #include "services/account_manager.h"
 #include "services/settings_manager.h"
 #include "core/models/channel.h"
+#ifdef HAVE_MULTIMEDIA
+#include "player/stream_player_window.h"
+#endif
 #include <QCloseEvent>
+#include <QMessageBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -84,6 +88,21 @@ void ChatWindow::setupConnections()
             this, &ChatWindow::onConnectionStateChanged);
 
     // Note: Live status updates are handled by TabChatWidget
+
+#ifdef HAVE_MULTIMEDIA
+    // Play button in pane header
+    connect(m_tabChatWidget->splitContainer(), &SplitContainer::openInPlayerRequested,
+            this, [this](const ConnectionKey& key, const QString& channelName) {
+        Q_UNUSED(channelName)
+        Channel channel = ChatTabManager::instance()->getChannelForConnection(key);
+        if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
+            QMessageBox::information(this, "Video Player",
+                "Video player is currently only supported for Twitch and Kick channels.");
+            return;
+        }
+        StreamPlayerManager::instance()->openPlayer(channel, channel.platform());
+    });
+#endif
 }
 
 void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelName)
