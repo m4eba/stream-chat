@@ -7,38 +7,52 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# Build curl-impersonate as external project
-include(ExternalProject)
+# Detect mobile build
+option(MOBILE_BUILD "Build for mobile (Android/iOS)" OFF)
+if(ANDROID)
+    set(MOBILE_BUILD ON)
+endif()
 
-set(CURL_IMPERSONATE_INSTALL_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-install)
+if(MOBILE_BUILD)
+    message(STATUS "Building for MOBILE platform")
+    add_definitions(-DMOBILE_BUILD)
+else()
+    message(STATUS "Building for DESKTOP platform")
+endif()
 
-ExternalProject_Add(curl-impersonate
-    SOURCE_DIR ${CMAKE_SOURCE_DIR}/deps/curl-impersonate
-    BINARY_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build
-    INSTALL_DIR ${CURL_IMPERSONATE_INSTALL_DIR}
-    CONFIGURE_COMMAND <SOURCE_DIR>/configure --prefix=<INSTALL_DIR>
-    BUILD_COMMAND make build
-    INSTALL_COMMAND make install
-    BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
-)
+# Build curl-impersonate as external project (desktop only)
+if(NOT MOBILE_BUILD)
+    include(ExternalProject)
 
-# Curl headers from the submodule build
-set(CURL_INCLUDE_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build/curl-8_17_0/include)
-file(MAKE_DIRECTORY ${CURL_INCLUDE_DIR})
+    set(CURL_IMPERSONATE_INSTALL_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-install)
 
-# Create imported target for curl-impersonate
-add_library(curl-impersonate-lib SHARED IMPORTED)
-set_target_properties(curl-impersonate-lib PROPERTIES
-    IMPORTED_LOCATION ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
-    INTERFACE_INCLUDE_DIRECTORIES ${CURL_INCLUDE_DIR}
-)
-add_dependencies(curl-impersonate-lib curl-impersonate)
+    ExternalProject_Add(curl-impersonate
+        SOURCE_DIR ${CMAKE_SOURCE_DIR}/deps/curl-impersonate
+        BINARY_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build
+        INSTALL_DIR ${CURL_IMPERSONATE_INSTALL_DIR}
+        CONFIGURE_COMMAND <SOURCE_DIR>/configure --prefix=<INSTALL_DIR>
+        BUILD_COMMAND make build
+        INSTALL_COMMAND make install
+        BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+    )
 
-# Find Qt packages
+    # Curl headers from the submodule build
+    set(CURL_INCLUDE_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build/curl-8_17_0/include)
+    file(MAKE_DIRECTORY ${CURL_INCLUDE_DIR})
+
+    # Create imported target for curl-impersonate
+    add_library(curl-impersonate-lib SHARED IMPORTED)
+    set_target_properties(curl-impersonate-lib PROPERTIES
+        IMPORTED_LOCATION ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+        INTERFACE_INCLUDE_DIRECTORIES ${CURL_INCLUDE_DIR}
+    )
+    add_dependencies(curl-impersonate-lib curl-impersonate)
+endif()
+
+# Find Qt packages (common)
 find_package(Qt6 REQUIRED COMPONENTS
     Core
     Gui
-    Widgets
     Network
     WebSockets
     Sql
@@ -46,24 +60,34 @@ find_package(Qt6 REQUIRED COMPONENTS
     Svg
 )
 
-# Find optional multimedia packages for video player
-find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
-if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND AND Qt6OpenGLWidgets_FOUND)
-    set(HAVE_MULTIMEDIA TRUE)
-    message(STATUS "Qt6 Multimedia found - video player enabled")
+# Platform-specific Qt packages
+if(MOBILE_BUILD)
+    find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2)
+    find_package(Qt6 COMPONENTS Multimedia OpenGL QUIET)
+    if(Qt6Multimedia_FOUND AND Qt6OpenGL_FOUND)
+        set(HAVE_MULTIMEDIA TRUE)
+        message(STATUS "Qt6 Multimedia found - video player enabled")
+    else()
+        set(HAVE_MULTIMEDIA FALSE)
+        message(STATUS "Qt6 Multimedia not found - video player disabled")
+    endif()
 else()
-    set(HAVE_MULTIMEDIA FALSE)
-    message(STATUS "Qt6 Multimedia or OpenGLWidgets not found - video player disabled")
-    message(STATUS "To enable video player, install: qt6-multimedia-dev libqt6opengl6-dev")
+    find_package(Qt6 REQUIRED COMPONENTS Widgets)
+    find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
+    if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND AND Qt6OpenGLWidgets_FOUND)
+        set(HAVE_MULTIMEDIA TRUE)
+        message(STATUS "Qt6 Multimedia found - video player enabled")
+    else()
+        set(HAVE_MULTIMEDIA FALSE)
+        message(STATUS "Qt6 Multimedia or OpenGLWidgets not found - video player disabled")
+        message(STATUS "To enable video player, install: qt6-multimedia-dev libqt6opengl6-dev")
+    endif()
 endif()
 
-# Source files
-set(SOURCES
-    src/main.cpp
-
+# Core source files (shared between desktop and mobile)
+set(CORE_SOURCES
     # Core
     src/core/logging.cpp
-    src/core/single_instance.cpp
 
     # Core models
     src/core/models/platform_type.cpp
@@ -90,10 +114,8 @@ set(SOURCES
     src/providers/twitch/twitch_chat_provider.cpp
     src/providers/twitch/twitch_auth_provider.cpp
     src/providers/twitch/twitch_api.cpp
-    src/providers/twitch/twitch_video_api.cpp
     src/providers/kick/kick_chat_provider.cpp
     src/providers/kick/kick_auth_provider.cpp
-    src/providers/kick/kick_video_api.cpp
 
     # Emotes
     src/emotes/emote_provider.cpp
@@ -114,10 +136,69 @@ set(SOURCES
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
+    src/services/sync_manager.cpp
+)
+
+set(CORE_HEADERS
+    # Core
+    src/core/logging.h
+
+    # Core models
+    src/core/models/platform_type.h
+    src/core/models/auth_state.h
+    src/core/models/chat_message.h
+    src/core/models/chat_user.h
+    src/core/models/channel.h
+    src/core/models/emote.h
+    src/core/models/chat_event.h
+    src/core/models/connection_state.h
+    src/core/color_utils.h
+
+    # Database
+    src/database/database.h
+    src/database/account_dao.h
+    src/database/channel_dao.h
+    src/database/tab_dao.h
+    src/database/message_dao.h
+    src/database/emote_dao.h
+    src/database/emote_usage_dao.h
+
+    # Providers
+    src/providers/chat_provider.h
+    src/providers/auth_provider.h
+    src/providers/twitch/twitch_chat_provider.h
+    src/providers/twitch/twitch_auth_provider.h
+    src/providers/twitch/twitch_api.h
+    src/providers/kick/kick_chat_provider.h
+    src/providers/kick/kick_auth_provider.h
+
+    # Emotes
+    src/emotes/emote_provider.h
+    src/emotes/emote_cache.h
+    src/emotes/betterttv_provider.h
+    src/emotes/seventv_provider.h
+    src/emotes/ffz_provider.h
+    src/emotes/twitch_emote_provider.h
+    src/emotes/twemoji.h
+
+    # Services
+    src/services/account_manager.h
+    src/services/chat_tab_manager.h
+    src/services/chat_connection_manager.h
+    src/services/settings_manager.h
+    src/services/image_cache.h
+    src/services/badge_cache.h
+    src/services/sync_manager.h
+)
+
+# Desktop-only sources
+set(DESKTOP_SOURCES
+    src/main.cpp
+    src/core/single_instance.cpp
     src/services/curl_multi_handler.cpp
     src/services/window_manager.cpp
 
-    # UI
+    # UI - Widgets
     src/ui/main_window.cpp
     src/ui/chat_window.cpp
     src/ui/tab_chat_widget.cpp
@@ -149,63 +230,10 @@ set(SOURCES
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
-
 )
 
-set(HEADERS
-    # Core
-    src/core/logging.h
+set(DESKTOP_HEADERS
     src/core/single_instance.h
-
-    # Core models
-    src/core/models/platform_type.h
-    src/core/models/auth_state.h
-    src/core/models/chat_message.h
-    src/core/models/chat_user.h
-    src/core/models/channel.h
-    src/core/models/emote.h
-    src/core/models/chat_event.h
-    src/core/models/connection_state.h
-
-    # Core utils
-    src/core/color_utils.h
-
-    # Database
-    src/database/database.h
-    src/database/account_dao.h
-    src/database/channel_dao.h
-    src/database/tab_dao.h
-    src/database/message_dao.h
-    src/database/emote_dao.h
-    src/database/emote_usage_dao.h
-
-    # Providers
-    src/providers/chat_provider.h
-    src/providers/auth_provider.h
-    src/providers/twitch/twitch_chat_provider.h
-    src/providers/twitch/twitch_auth_provider.h
-    src/providers/twitch/twitch_api.h
-    src/providers/twitch/twitch_video_api.h
-    src/providers/kick/kick_chat_provider.h
-    src/providers/kick/kick_auth_provider.h
-    src/providers/kick/kick_video_api.h
-
-    # Emotes
-    src/emotes/emote_provider.h
-    src/emotes/emote_cache.h
-    src/emotes/betterttv_provider.h
-    src/emotes/seventv_provider.h
-    src/emotes/ffz_provider.h
-    src/emotes/twitch_emote_provider.h
-    src/emotes/twemoji.h
-
-    # Services
-    src/services/account_manager.h
-    src/services/chat_tab_manager.h
-    src/services/chat_connection_manager.h
-    src/services/settings_manager.h
-    src/services/image_cache.h
-    src/services/badge_cache.h
     src/services/curl_multi_handler.h
     src/services/window_manager.h
 
@@ -241,7 +269,24 @@ set(HEADERS
     src/ui/split/split_pane.h
     src/ui/split/split_node.h
     src/ui/split/split_container.h
+)
 
+# Mobile-only sources
+set(MOBILE_SOURCES
+    src/mobile/main_mobile.cpp
+    src/mobile/http_client.cpp
+    src/mobile/qml_bridge.cpp
+    src/mobile/chat_message_model.cpp
+    src/mobile/channel_list_model.cpp
+    src/mobile/account_list_model.cpp
+)
+
+set(MOBILE_HEADERS
+    src/mobile/http_client.h
+    src/mobile/qml_bridge.h
+    src/mobile/chat_message_model.h
+    src/mobile/channel_list_model.h
+    src/mobile/account_list_model.h
 )
 
 # Resources
@@ -249,74 +294,170 @@ set(RESOURCES
     resources/resources.qrc
 )
 
-# Create executable
-add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS} ${RESOURCES})
-
-# Link Qt libraries and curl-impersonate
-target_link_libraries(${PROJECT_NAME} PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Network
-    Qt6::WebSockets
-    Qt6::Sql
-    Qt6::Concurrent
-    Qt6::Svg
-    curl-impersonate-lib
-)
-
-# Add video player sources and link multimedia if available
-if(HAVE_MULTIMEDIA)
-    target_sources(${PROJECT_NAME} PRIVATE
-        src/providers/twitch/twitch_video_api.cpp
-        src/providers/twitch/twitch_video_api.h
-        src/ui/player/stream_player_window.cpp
-        src/ui/player/stream_player_window.h
-        src/ui/player/player_cell_widget.cpp
-        src/ui/player/player_cell_widget.h
-        src/ui/player/empty_cell_widget.cpp
-        src/ui/player/empty_cell_widget.h
-        src/ui/player/opengl_video_widget.cpp
-        src/ui/player/opengl_video_widget.h
-        src/ui/split/embedded_player_widget.cpp
-        src/ui/split/embedded_player_widget.h
+if(MOBILE_BUILD)
+    # Mobile executable with QML
+    qt_add_executable(${PROJECT_NAME}
+        ${CORE_SOURCES}
+        ${CORE_HEADERS}
+        ${MOBILE_SOURCES}
+        ${MOBILE_HEADERS}
+        ${RESOURCES}
     )
+
+    # Add QML module
+    qt_add_qml_module(${PROJECT_NAME}
+        URI StreamChat
+        VERSION 1.0
+        QML_FILES
+            src/qml/main.qml
+            src/qml/components/TopBar.qml
+            src/qml/components/TabStrip.qml
+            src/qml/components/TabItem.qml
+            src/qml/components/TabGrid.qml
+            src/qml/components/ChannelList.qml
+            src/qml/components/ChannelListItem.qml
+            src/qml/components/SplitContainer.qml
+            src/qml/components/ChatPane.qml
+            src/qml/components/VideoPane.qml
+            src/qml/components/PaneHeader.qml
+            src/qml/components/MessageDelegate.qml
+            src/qml/components/ChatInputBar.qml
+            src/qml/components/EmotePicker.qml
+            src/qml/components/DropZoneOverlay.qml
+            src/qml/pages/ChatPage.qml
+            src/qml/pages/SettingsPage.qml
+            src/qml/pages/SyncPage.qml
+            src/qml/pages/AccountsPage.qml
+        RESOURCES
+            resources/icons/menu.svg
+            resources/icons/settings.svg
+            resources/icons/send.svg
+            resources/icons/emoji.svg
+            resources/icons/close.svg
+            resources/icons/play.svg
+            resources/icons/pip.svg
+    )
+
     target_link_libraries(${PROJECT_NAME} PRIVATE
-        Qt6::Multimedia
-        Qt6::MultimediaWidgets
-        Qt6::OpenGLWidgets
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Network
+        Qt6::WebSockets
+        Qt6::Sql
+        Qt6::Concurrent
+        Qt6::Svg
+        Qt6::Quick
+        Qt6::QuickControls2
     )
-    target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+
+    target_compile_definitions(${PROJECT_NAME} PRIVATE MOBILE_BUILD)
+
+    # Video player for mobile
+    if(HAVE_MULTIMEDIA)
+        target_sources(${PROJECT_NAME} PRIVATE
+            src/providers/twitch/twitch_video_api.cpp
+            src/providers/twitch/twitch_video_api.h
+            src/providers/kick/kick_video_api.cpp
+            src/providers/kick/kick_video_api.h
+            src/mobile/video_player.cpp
+            src/mobile/video_player.h
+        )
+        target_link_libraries(${PROJECT_NAME} PRIVATE
+            Qt6::Multimedia
+            Qt6::OpenGL
+        )
+        target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+    endif()
+
+    # Android-specific
+    if(ANDROID)
+        set_target_properties(${PROJECT_NAME} PROPERTIES
+            QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_SOURCE_DIR}/android
+        )
+    endif()
+
+else()
+    # Desktop executable with Widgets
+    add_executable(${PROJECT_NAME}
+        ${CORE_SOURCES}
+        ${CORE_HEADERS}
+        ${DESKTOP_SOURCES}
+        ${DESKTOP_HEADERS}
+        ${RESOURCES}
+    )
+
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Network
+        Qt6::WebSockets
+        Qt6::Sql
+        Qt6::Concurrent
+        Qt6::Svg
+        curl-impersonate-lib
+    )
+
+    # Ensure curl-impersonate is built before StreamChat
+    add_dependencies(${PROJECT_NAME} curl-impersonate)
+
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        ${CURL_INCLUDE_DIR}
+    )
+
+    # Video player for desktop
+    if(HAVE_MULTIMEDIA)
+        target_sources(${PROJECT_NAME} PRIVATE
+            src/providers/twitch/twitch_video_api.cpp
+            src/providers/twitch/twitch_video_api.h
+            src/providers/kick/kick_video_api.cpp
+            src/providers/kick/kick_video_api.h
+            src/ui/player/stream_player_window.cpp
+            src/ui/player/stream_player_window.h
+            src/ui/player/player_cell_widget.cpp
+            src/ui/player/player_cell_widget.h
+            src/ui/player/empty_cell_widget.cpp
+            src/ui/player/empty_cell_widget.h
+            src/ui/player/opengl_video_widget.cpp
+            src/ui/player/opengl_video_widget.h
+            src/ui/split/embedded_player_widget.cpp
+            src/ui/split/embedded_player_widget.h
+        )
+        target_link_libraries(${PROJECT_NAME} PRIVATE
+            Qt6::Multimedia
+            Qt6::MultimediaWidgets
+            Qt6::OpenGLWidgets
+        )
+        target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+    endif()
 endif()
 
-# Ensure curl-impersonate is built before StreamChat
-add_dependencies(${PROJECT_NAME} curl-impersonate)
-
-# Include directories
+# Include directories (common)
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/src
-    ${CURL_INCLUDE_DIR}
 )
 
-# Testing configuration
-option(BUILD_TESTING "Build the testing tree" ON)
-option(ENABLE_TEST_MODE "Enable test mode with configurable server URLs" OFF)
+# Testing configuration (desktop only)
+if(NOT MOBILE_BUILD)
+    option(BUILD_TESTING "Build the testing tree" ON)
+    option(ENABLE_TEST_MODE "Enable test mode with configurable server URLs" OFF)
 
-if(ENABLE_TEST_MODE)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE ENABLE_TEST_MODE)
-    message(STATUS "Test mode enabled - Server URLs configurable via environment")
-endif()
+    if(ENABLE_TEST_MODE)
+        target_compile_definitions(${PROJECT_NAME} PRIVATE ENABLE_TEST_MODE)
+        message(STATUS "Test mode enabled - Server URLs configurable via environment")
+    endif()
 
-if(BUILD_TESTING)
-    enable_testing()
-    find_package(Qt6 REQUIRED COMPONENTS Test)
-    add_subdirectory(tests)
-    message(STATUS "Testing enabled - use 'ctest' to run tests")
-endif()
+    if(BUILD_TESTING)
+        enable_testing()
+        find_package(Qt6 REQUIRED COMPONENTS Test)
+        add_subdirectory(tests)
+        message(STATUS "Testing enabled - use 'ctest' to run tests")
+    endif()
 
-# Platform-specific settings
-if(WIN32)
-    set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+    # Platform-specific settings
+    if(WIN32)
+        set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
 endif()
 
 # Install rules

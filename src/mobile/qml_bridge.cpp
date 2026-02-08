@@ -1,0 +1,440 @@
+#include "qml_bridge.h"
+#include "chat_message_model.h"
+#include "channel_list_model.h"
+#include "account_list_model.h"
+#include <QDesktopServices>
+#include <QUrl>
+
+QmlBridge* QmlBridge::s_instance = nullptr;
+
+QmlBridge* QmlBridge::create(QQmlEngine* qmlEngine, QJSEngine* jsEngine)
+{
+    Q_UNUSED(qmlEngine)
+    Q_UNUSED(jsEngine)
+    return instance();
+}
+
+QmlBridge* QmlBridge::instance()
+{
+    if (!s_instance) {
+        s_instance = new QmlBridge();
+    }
+    return s_instance;
+}
+
+QmlBridge::QmlBridge(QObject* parent)
+    : QObject(parent)
+    , m_channelListModel(new ChannelListModel(this))
+    , m_accountListModel(new AccountListModel(this))
+{
+    setupConnections();
+
+    // Set initial tab if available
+    if (ChatTabManager::instance()->tabCount() > 0) {
+        m_currentTabId = ChatTabManager::instance()->activeTabId();
+    }
+}
+
+void QmlBridge::setupConnections()
+{
+    auto* tabManager = ChatTabManager::instance();
+
+    connect(tabManager, &ChatTabManager::tabOpened, this, [this](int) {
+        emit tabsChanged();
+    });
+
+    connect(tabManager, &ChatTabManager::tabClosed, this, [this](int tabId) {
+        // Clean up message model
+        if (m_messageModels.contains(tabId)) {
+            m_messageModels[tabId]->deleteLater();
+            m_messageModels.remove(tabId);
+        }
+        emit tabsChanged();
+    });
+
+    connect(tabManager, &ChatTabManager::activeTabChanged, this, [this](int tabId) {
+        m_currentTabId = tabId;
+        emit currentTabChanged();
+    });
+
+    connect(tabManager, &ChatTabManager::messageReceived, this,
+            [this](const ConnectionKey& key, const ChatMessage& msg) {
+        QVariantMap msgMap = messageToVariant(msg);
+        // Find tabs with this connection
+        auto tabs = ChatTabManager::instance()->findTabsByConnectionKey(key);
+        for (int tabId : tabs) {
+            emit messageReceived(tabId, msgMap);
+        }
+    });
+
+    connect(tabManager, &ChatTabManager::connectionStateChanged, this,
+            [this](const ConnectionKey& key, ConnectionState state) {
+        QString stateStr;
+        switch (state) {
+            case ConnectionState::Disconnected: stateStr = "disconnected"; break;
+            case ConnectionState::Connecting: stateStr = "connecting"; break;
+            case ConnectionState::Connected: stateStr = "connected"; break;
+            case ConnectionState::Reconnecting: stateStr = "reconnecting"; break;
+            case ConnectionState::Error: stateStr = "error"; break;
+        }
+        auto tabs = ChatTabManager::instance()->findTabsByConnectionKey(key);
+        for (int tabId : tabs) {
+            emit connectionStateChanged(tabId, stateStr);
+        }
+    });
+
+    // Account changes
+    connect(AccountManager::instance(), &AccountManager::accountsChanged, this, [this]() {
+        m_accountListModel->refresh();
+        emit accountsChanged();
+    });
+
+    // Channel changes
+    connect(ChannelStore::instance(), &ChannelStore::channelAdded, this, [this](const ChannelKey&) {
+        m_channelListModel->refresh();
+        emit channelsChanged();
+    });
+    connect(ChannelStore::instance(), &ChannelStore::channelRemoved, this, [this](const ChannelKey&) {
+        m_channelListModel->refresh();
+        emit channelsChanged();
+    });
+    connect(ChannelStore::instance(), &ChannelStore::channelUpdated, this, [this](const ChannelKey&) {
+        m_channelListModel->refresh();
+        emit channelsChanged();
+    });
+
+    // Sync
+    connect(SyncManager::instance(), &SyncManager::importCompleted, this, &QmlBridge::syncCompleted);
+    connect(SyncManager::instance(), &SyncManager::importFailed, this, &QmlBridge::syncFailed);
+}
+
+void QmlBridge::setCurrentTabId(int tabId)
+{
+    if (m_currentTabId != tabId) {
+        m_currentTabId = tabId;
+        ChatTabManager::instance()->setActiveTab(tabId);
+        emit currentTabChanged();
+    }
+}
+
+int QmlBridge::tabCount() const
+{
+    return ChatTabManager::instance()->tabCount();
+}
+
+QVariantList QmlBridge::tabs() const
+{
+    QVariantList result;
+    const auto& order = ChatTabManager::instance()->tabOrder();
+    for (int tabId : order) {
+        const ChatTab* tab = ChatTabManager::instance()->tab(tabId);
+        if (tab) {
+            result.append(tabToVariant(*tab));
+        }
+    }
+    return result;
+}
+
+void QmlBridge::setFullscreenMode(bool fullscreen)
+{
+    if (m_fullscreenMode != fullscreen) {
+        m_fullscreenMode = fullscreen;
+        emit fullscreenModeChanged();
+    }
+}
+
+void QmlBridge::setSidebarOpen(bool open)
+{
+    if (m_sidebarOpen != open) {
+        m_sidebarOpen = open;
+        emit sidebarOpenChanged();
+    }
+}
+
+void QmlBridge::openChannel(const QString& platform, const QString& channelId,
+                            const QString& channelName, int accountId)
+{
+    PlatformType plt = platformTypeFromString(platform);
+    ChatTabManager::instance()->openTab(plt, channelId, channelName, accountId);
+}
+
+void QmlBridge::closeTab(int tabId)
+{
+    ChatTabManager::instance()->closeTab(tabId);
+}
+
+void QmlBridge::switchToTab(int tabId)
+{
+    setCurrentTabId(tabId);
+}
+
+void QmlBridge::nextTab()
+{
+    const auto& order = ChatTabManager::instance()->tabOrder();
+    if (order.isEmpty()) return;
+
+    int currentPos = order.indexOf(m_currentTabId);
+    int nextPos = (currentPos + 1) % order.size();
+    setCurrentTabId(order[nextPos]);
+}
+
+void QmlBridge::prevTab()
+{
+    const auto& order = ChatTabManager::instance()->tabOrder();
+    if (order.isEmpty()) return;
+
+    int currentPos = order.indexOf(m_currentTabId);
+    int prevPos = (currentPos - 1 + order.size()) % order.size();
+    setCurrentTabId(order[prevPos]);
+}
+
+void QmlBridge::splitPane(int tabId, const QString& nodeId, const QString& direction,
+                          const QString& platform, const QString& channelId,
+                          const QString& channelName)
+{
+    QUuid uuid = QUuid::fromString(nodeId);
+    SplitDirection dir = (direction == "horizontal") ? SplitDirection::Horizontal : SplitDirection::Vertical;
+    ConnectionKey key = parseConnectionKey(platform, channelId, 0);
+
+    ChatTabManager::instance()->addPaneToTab(tabId, key, channelName, uuid, dir, false);
+}
+
+void QmlBridge::removePane(int tabId, const QString& nodeId)
+{
+    QUuid uuid = QUuid::fromString(nodeId);
+    ChatTabManager::instance()->removePaneFromTab(tabId, uuid);
+}
+
+void QmlBridge::addVideoToPane(int tabId, const QString& nodeId)
+{
+    // TODO: Implement video pane
+    Q_UNUSED(tabId)
+    Q_UNUSED(nodeId)
+}
+
+void QmlBridge::sendMessage(int tabId, const QString& message)
+{
+    ChatTab* tab = ChatTabManager::instance()->tab(tabId);
+    if (tab) {
+        ConnectionKey key = tab->primaryConnectionKey();
+        ChatTabManager::instance()->sendMessage(key, message);
+    }
+}
+
+void QmlBridge::sendMessageToConnection(const QString& platform, const QString& channelId,
+                                         int accountId, const QString& message)
+{
+    ConnectionKey key = parseConnectionKey(platform, channelId, accountId);
+    ChatTabManager::instance()->sendMessage(key, message);
+}
+
+QVariantList QmlBridge::getAccounts() const
+{
+    QVariantList result;
+    auto accounts = AccountManager::instance()->getAllAccounts();
+    for (const auto& acc : accounts) {
+        QVariantMap map;
+        map["id"] = acc.id;
+        map["platform"] = platformTypeToString(acc.platform);
+        map["username"] = acc.username;
+        map["displayName"] = acc.displayName;
+        map["profileImageUrl"] = acc.profileImageUrl.toString();
+        map["isActive"] = acc.isActive;
+        result.append(map);
+    }
+    return result;
+}
+
+void QmlBridge::startOAuth(const QString& platform)
+{
+    PlatformType plt = platformTypeFromString(platform);
+    AuthProvider* provider = AccountManager::instance()->getAuthProvider(plt);
+    if (provider) {
+        QString url = provider->getAuthUrl();
+        // Open in system browser
+        QDesktopServices::openUrl(QUrl(url));
+        emit oauthRequired(url);
+    }
+}
+
+void QmlBridge::removeAccount(int accountId)
+{
+    AccountManager::instance()->deleteAccount(accountId);
+}
+
+QVariantList QmlBridge::getChannels() const
+{
+    QVariantList result;
+    const auto& channels = ChannelStore::instance()->channels();
+    for (const auto& ch : channels) {
+        QVariantMap map;
+        map["platform"] = platformTypeToString(ch.key.platform);
+        map["channelId"] = ch.key.channelId;
+        map["name"] = ch.name;
+        map["displayName"] = ch.displayName;
+        map["profileImageUrl"] = ch.profileImageUrl.toString();
+        map["isFavorite"] = ch.isFavorite;
+        map["isLive"] = ch.isLive;
+        map["viewerCount"] = ch.viewerCount;
+        map["gameName"] = ch.gameName;
+        map["streamTitle"] = ch.streamTitle;
+        result.append(map);
+    }
+    return result;
+}
+
+void QmlBridge::addChannel(const QString& platform, const QString& channelId,
+                           const QString& channelName)
+{
+    ChannelKey key(platformTypeFromString(platform), channelId);
+    ChannelStore::instance()->addChannel(key, channelName, channelName);
+}
+
+void QmlBridge::removeChannel(const QString& platform, const QString& channelId)
+{
+    ChannelKey key(platformTypeFromString(platform), channelId);
+    ChannelStore::instance()->removeChannel(key);
+}
+
+void QmlBridge::setChannelFavorite(const QString& platform, const QString& channelId, bool favorite)
+{
+    ChannelKey key(platformTypeFromString(platform), channelId);
+    ChannelStore::instance()->setFavorite(key, favorite);
+}
+
+bool QmlBridge::importSyncPayload(const QString& qrData)
+{
+    SyncPayload payload = SyncManager::instance()->parseSyncPayload(qrData.toUtf8());
+    if (!payload.isValid()) {
+        emit syncFailed("Invalid QR code data");
+        return false;
+    }
+    return SyncManager::instance()->importPayload(payload);
+}
+
+int QmlBridge::syncAccountCount() const
+{
+    return SyncManager::instance()->accountCount();
+}
+
+int QmlBridge::syncChannelCount() const
+{
+    return SyncManager::instance()->channelCount();
+}
+
+QVariant QmlBridge::getSetting(const QString& key) const
+{
+    SettingsManager* settings = SettingsManager::instance();
+
+    if (key == "chatFontSize") return settings->chatFontSize();
+    if (key == "emoteSize") return static_cast<int>(settings->emoteSize());
+    if (key == "timestampFormat") return static_cast<int>(settings->timestampFormat());
+    if (key == "showBadges") return settings->showBadges();
+    if (key == "showDeletedMessages") return settings->showDeletedMessages();
+    if (key == "messageHistoryLimit") return settings->messageHistoryLimit();
+    if (key == "scrollOnNewMessage") return settings->scrollOnNewMessage();
+
+    return QVariant();
+}
+
+void QmlBridge::setSetting(const QString& key, const QVariant& value)
+{
+    SettingsManager* settings = SettingsManager::instance();
+
+    if (key == "chatFontSize") settings->setChatFontSize(value.toInt());
+    else if (key == "emoteSize") settings->setEmoteSize(static_cast<EmoteSize>(value.toInt()));
+    else if (key == "timestampFormat") settings->setTimestampFormat(static_cast<TimestampFormat>(value.toInt()));
+    else if (key == "showBadges") settings->setShowBadges(value.toBool());
+    else if (key == "showDeletedMessages") settings->setShowDeletedMessages(value.toBool());
+    else if (key == "messageHistoryLimit") settings->setMessageHistoryLimit(value.toInt());
+    else if (key == "scrollOnNewMessage") settings->setScrollOnNewMessage(value.toBool());
+}
+
+ChatMessageModel* QmlBridge::messagesForTab(int tabId)
+{
+    if (!m_messageModels.contains(tabId)) {
+        ChatTab* tab = ChatTabManager::instance()->tab(tabId);
+        if (tab) {
+            m_messageModels[tabId] = new ChatMessageModel(tab->primaryConnectionKey(), this);
+        }
+    }
+    return m_messageModels.value(tabId, nullptr);
+}
+
+ConnectionKey QmlBridge::parseConnectionKey(const QString& platform, const QString& channelId, int accountId) const
+{
+    ConnectionKey key;
+    key.platform = platformTypeFromString(platform);
+    key.channelId = channelId;
+    key.accountId = accountId;
+    return key;
+}
+
+QVariantMap QmlBridge::tabToVariant(const ChatTab& tab) const
+{
+    QVariantMap map;
+    map["id"] = tab.dbId;
+    map["accountId"] = tab.accountId;
+    map["isHidden"] = tab.isHidden;
+    map["customName"] = tab.customName;
+
+    // Get channel names for display
+    QStringList names = ChatTabManager::instance()->getTabChannelNames(tab.dbId);
+    map["displayName"] = names.isEmpty() ? "Unknown" : names.join(" + ");
+
+    // Primary connection info
+    ConnectionKey primaryKey = tab.primaryConnectionKey();
+    map["platform"] = platformTypeToString(primaryKey.platform);
+    map["channelId"] = primaryKey.channelId;
+
+    // Check if live
+    map["isLive"] = ChatTabManager::instance()->isChannelLive(primaryKey);
+
+    // Get split tree structure for UI
+    QVariantList panes;
+    // TODO: Serialize split tree to QML-friendly format
+    map["panes"] = panes;
+
+    return map;
+}
+
+QVariantMap QmlBridge::messageToVariant(const ChatMessage& msg) const
+{
+    QVariantMap map;
+    map["id"] = msg.id;
+    map["userId"] = msg.userId;
+    map["username"] = msg.username;
+    map["displayName"] = msg.displayName;
+    map["message"] = msg.message;
+    map["timestamp"] = msg.timestamp;
+    map["usernameColor"] = msg.usernameColor.name();
+    map["isAction"] = msg.isAction;
+    map["isFirstMessage"] = msg.isFirstMessage;
+    map["isReturningChatter"] = msg.isReturningChatter;
+
+    // Badges
+    QVariantList badges;
+    for (const auto& badge : msg.badges) {
+        QVariantMap badgeMap;
+        badgeMap["id"] = badge.id;
+        badgeMap["version"] = badge.version;
+        badgeMap["url"] = badge.url.toString();
+        badges.append(badgeMap);
+    }
+    map["badges"] = badges;
+
+    // Emotes
+    QVariantList emotes;
+    for (const auto& emote : msg.emotes) {
+        QVariantMap emoteMap;
+        emoteMap["id"] = emote.id;
+        emoteMap["code"] = emote.code;
+        emoteMap["url"] = emote.url.toString();
+        emoteMap["start"] = emote.position.first;
+        emoteMap["end"] = emote.position.second;
+        emotes.append(emoteMap);
+    }
+    map["emotes"] = emotes;
+
+    return map;
+}
