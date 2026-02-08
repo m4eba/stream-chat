@@ -361,6 +361,8 @@ if(MOBILE_BUILD)
             src/providers/kick/kick_video_api.h
             src/mobile/video_player.cpp
             src/mobile/video_player.h
+            src/mobile/opengl_video_widget_es.cpp
+            src/mobile/opengl_video_widget_es.h
         )
         target_link_libraries(${PROJECT_NAME} PRIVATE
             Qt6::Multimedia
