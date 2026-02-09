@@ -20,6 +20,18 @@ Rectangle {
     color: isActive ? "#2f2f33" : "transparent"
     radius: 4
 
+    // Tab click area (excludes close button)
+    MouseArea {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: closeBtn.visible ? closeBtn.left : parent.right
+        anchors.rightMargin: closeBtn.visible ? 4 : 0
+
+        onClicked: root.clicked()
+        onPressAndHold: root.longPressed()
+    }
+
     RowLayout {
         id: contentRow
         anchors.centerIn: parent
@@ -34,14 +46,6 @@ Rectangle {
             color: "#eb0400"
         }
 
-        // Platform icon (optional)
-        // Image {
-        //     visible: platform !== ""
-        //     source: "qrc:/icons/platform_" + platform + ".svg"
-        //     width: 14
-        //     height: 14
-        // }
-
         // Tab name
         Label {
             text: root.text
@@ -52,35 +56,28 @@ Rectangle {
         }
 
         // Close button (only on active tab)
-        ToolButton {
+        Rectangle {
+            id: closeBtn
             visible: isActive
             width: 20
             height: 20
-            padding: 0
+            color: closeBtnArea.pressed ? "#53535f" : (closeBtnArea.containsMouse ? "#43434f" : "transparent")
+            radius: 2
 
-            contentItem: Text {
+            Text {
+                anchors.centerIn: parent
                 text: "\u00D7"
                 font.pixelSize: 16
                 color: "#adadb8"
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
             }
 
-            background: Rectangle {
-                color: parent.hovered ? "#53535f" : "transparent"
-                radius: 2
+            MouseArea {
+                id: closeBtnArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.closeClicked()
             }
-
-            onClicked: root.closeClicked()
         }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        propagateComposedEvents: true
-
-        onClicked: root.clicked()
-        onPressAndHold: root.longPressed()
     }
 
     // Active indicator
