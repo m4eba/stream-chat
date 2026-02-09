@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
@@ -21,7 +21,7 @@ Page {
 
     header: ToolBar {
         height: 56
-        Material.background: "#18181b"
+        background: Rectangle { color: "#18181b" }
 
         RowLayout {
             anchors.fill: parent

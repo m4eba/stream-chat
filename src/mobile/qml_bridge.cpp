@@ -2,6 +2,7 @@
 #include "chat_message_model.h"
 #include "channel_list_model.h"
 #include "account_list_model.h"
+#include "core/models/chat_message.h"
 #include <QDesktopServices>
 #include <QUrl>
 
@@ -250,10 +251,11 @@ void QmlBridge::startOAuth(const QString& platform)
     PlatformType plt = platformTypeFromString(platform);
     AuthProvider* provider = AccountManager::instance()->getAuthProvider(plt);
     if (provider) {
-        QString url = provider->getAuthUrl();
+        QString state = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QUrl url = provider->getAuthorizationUrl(state);
         // Open in system browser
-        QDesktopServices::openUrl(QUrl(url));
-        emit oauthRequired(url);
+        QDesktopServices::openUrl(url);
+        emit oauthRequired(url.toString());
     }
 }
 
@@ -401,38 +403,44 @@ QVariantMap QmlBridge::tabToVariant(const ChatTab& tab) const
 QVariantMap QmlBridge::messageToVariant(const ChatMessage& msg) const
 {
     QVariantMap map;
-    map["id"] = msg.id;
-    map["userId"] = msg.userId;
-    map["username"] = msg.username;
-    map["displayName"] = msg.displayName;
-    map["message"] = msg.message;
-    map["timestamp"] = msg.timestamp;
-    map["usernameColor"] = msg.usernameColor.name();
-    map["isAction"] = msg.isAction;
-    map["isFirstMessage"] = msg.isFirstMessage;
-    map["isReturningChatter"] = msg.isReturningChatter;
+    const ChatUser& user = msg.user();
+
+    map["id"] = msg.id();
+    map["userId"] = user.id();
+    map["username"] = user.username();
+    map["displayName"] = user.displayName();
+    map["message"] = msg.rawContent();
+    map["timestamp"] = msg.timestamp();
+    map["usernameColor"] = user.color().name();
+    map["isAction"] = (msg.messageType() == MessageType::Action);
+    map["isFirstMessage"] = msg.isFirstMessage();
+    map["isHighlighted"] = msg.isHighlighted();
 
     // Badges
     QVariantList badges;
-    for (const auto& badge : msg.badges) {
+    for (const auto& badge : user.badges()) {
         QVariantMap badgeMap;
         badgeMap["id"] = badge.id;
-        badgeMap["version"] = badge.version;
-        badgeMap["url"] = badge.url.toString();
+        badgeMap["name"] = badge.name;
+        badgeMap["url"] = badge.imageUrl.toString();
         badges.append(badgeMap);
     }
     map["badges"] = badges;
 
-    // Emotes
+    // Emotes (extract from fragments)
     QVariantList emotes;
-    for (const auto& emote : msg.emotes) {
-        QVariantMap emoteMap;
-        emoteMap["id"] = emote.id;
-        emoteMap["code"] = emote.code;
-        emoteMap["url"] = emote.url.toString();
-        emoteMap["start"] = emote.position.first;
-        emoteMap["end"] = emote.position.second;
-        emotes.append(emoteMap);
+    int pos = 0;
+    for (const auto& fragment : msg.fragments()) {
+        if (fragment.type == FragmentType::Emote) {
+            QVariantMap emoteMap;
+            emoteMap["id"] = fragment.emote.id();
+            emoteMap["code"] = fragment.emote.code();
+            emoteMap["url"] = fragment.emote.bestUrl().toString();
+            emoteMap["start"] = pos;
+            emoteMap["end"] = pos + fragment.text.length();
+            emotes.append(emoteMap);
+        }
+        pos += fragment.text.length();
     }
     map["emotes"] = emotes;
 

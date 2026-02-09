@@ -47,12 +47,20 @@ bool Database::initialize(const QString& path)
     QSqlQuery query(m_db);
     query.exec("PRAGMA foreign_keys = ON");
 
+    // Check if this is a fresh database before creating tables
+    bool isFreshDatabase = (schemaVersion() == 0);
+
     if (!createTables()) {
         qCritical() << "Failed to create tables";
         return false;
     }
 
-    if (!migrate()) {
+    // For fresh databases, set schema version to current since tables are created
+    // with the final schema - no migrations needed
+    if (isFreshDatabase) {
+        setSchemaVersion(CURRENT_SCHEMA_VERSION);
+        qInfo() << "Fresh database created with schema version" << CURRENT_SCHEMA_VERSION;
+    } else if (!migrate()) {
         qCritical() << "Failed to migrate database";
         return false;
     }

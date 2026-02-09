@@ -7,6 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
+
 # Detect mobile build
 option(MOBILE_BUILD "Build for mobile (Android/iOS)" OFF)
 if(ANDROID)
@@ -71,6 +72,10 @@ if(MOBILE_BUILD)
         set(HAVE_MULTIMEDIA FALSE)
         message(STATUS "Qt6 Multimedia not found - video player disabled")
     endif()
+
+    # Qt 6.5+ project setup - enables QTP0001 policy for proper QML import paths
+    # This sets the default resource prefix to /qt/qml/ so modules are found correctly
+    qt_standard_project_setup(REQUIRES 6.5)
 else()
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
@@ -137,6 +142,14 @@ set(CORE_SOURCES
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/sync_manager.cpp
+    src/services/http_handler.cpp
+
+    # Split tree (data structure, shared between desktop and mobile)
+    src/ui/split/split_tree.cpp
+
+    # Message layout (shared - uses QPainter which works on both desktop and mobile)
+    src/ui/chat/message_layout_element.cpp
+    src/ui/chat/message_layout.cpp
 )
 
 set(CORE_HEADERS
@@ -189,6 +202,14 @@ set(CORE_HEADERS
     src/services/image_cache.h
     src/services/badge_cache.h
     src/services/sync_manager.h
+    src/services/http_handler.h
+
+    # Split tree (data structure, shared)
+    src/ui/split/split_tree.h
+
+    # Message layout (shared)
+    src/ui/chat/message_layout_element.h
+    src/ui/chat/message_layout.h
 )
 
 # Desktop-only sources
@@ -219,13 +240,10 @@ set(DESKTOP_SOURCES
     src/ui/badge_widget.cpp
     src/ui/user_badge_widget.cpp
 
-    # UI - Custom painted chat view
-    src/ui/chat/message_layout_element.cpp
-    src/ui/chat/message_layout.cpp
+    # UI - Custom painted chat view (message_layout is in CORE_SOURCES)
     src/ui/chat/chat_paint_view.cpp
 
-    # UI - Split view
-    src/ui/split/split_tree.cpp
+    # UI - Split view (split_tree is in CORE)
     src/ui/split/split_pane_header.cpp
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
@@ -258,35 +276,24 @@ set(DESKTOP_HEADERS
     src/ui/badge_widget.h
     src/ui/user_badge_widget.h
 
-    # UI - Custom painted chat view
-    src/ui/chat/message_layout_element.h
-    src/ui/chat/message_layout.h
+    # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
     src/ui/chat/chat_paint_view.h
 
-    # UI - Split view
-    src/ui/split/split_tree.h
+    # UI - Split view (split_tree is in CORE)
     src/ui/split/split_pane_header.h
     src/ui/split/split_pane.h
     src/ui/split/split_node.h
     src/ui/split/split_container.h
 )
 
-# Mobile-only sources
+# Mobile-only sources (non-QML types only, QML types go in qt_add_qml_module)
 set(MOBILE_SOURCES
     src/mobile/main_mobile.cpp
     src/mobile/http_client.cpp
-    src/mobile/qml_bridge.cpp
-    src/mobile/chat_message_model.cpp
-    src/mobile/channel_list_model.cpp
-    src/mobile/account_list_model.cpp
 )
 
 set(MOBILE_HEADERS
     src/mobile/http_client.h
-    src/mobile/qml_bridge.h
-    src/mobile/chat_message_model.h
-    src/mobile/channel_list_model.h
-    src/mobile/account_list_model.h
 )
 
 # Resources
@@ -304,10 +311,25 @@ if(MOBILE_BUILD)
         ${RESOURCES}
     )
 
-    # Add QML module
+    # Add QML module with C++ types
     qt_add_qml_module(${PROJECT_NAME}
         URI StreamChat
         VERSION 1.0
+        SOURCES
+            src/mobile/qml_bridge.cpp
+            src/mobile/qml_bridge.h
+            src/mobile/chat_message_model.cpp
+            src/mobile/chat_message_model.h
+            src/mobile/channel_list_model.cpp
+            src/mobile/channel_list_model.h
+            src/mobile/account_list_model.cpp
+            src/mobile/account_list_model.h
+            src/mobile/video_player.cpp
+            src/mobile/video_player.h
+            src/mobile/opengl_video_widget_es.cpp
+            src/mobile/opengl_video_widget_es.h
+            src/mobile/message_painted_item.cpp
+            src/mobile/message_painted_item.h
         QML_FILES
             src/qml/main.qml
             src/qml/components/TopBar.qml
@@ -352,17 +374,13 @@ if(MOBILE_BUILD)
 
     target_compile_definitions(${PROJECT_NAME} PRIVATE MOBILE_BUILD)
 
-    # Video player for mobile
+    # Video player for mobile (video_player and opengl_video_widget_es are in qt_add_qml_module SOURCES)
     if(HAVE_MULTIMEDIA)
         target_sources(${PROJECT_NAME} PRIVATE
             src/providers/twitch/twitch_video_api.cpp
             src/providers/twitch/twitch_video_api.h
             src/providers/kick/kick_video_api.cpp
             src/providers/kick/kick_video_api.h
-            src/mobile/video_player.cpp
-            src/mobile/video_player.h
-            src/mobile/opengl_video_widget_es.cpp
-            src/mobile/opengl_video_widget_es.h
         )
         target_link_libraries(${PROJECT_NAME} PRIVATE
             Qt6::Multimedia
@@ -373,9 +391,15 @@ if(MOBILE_BUILD)
 
     # Android-specific
     if(ANDROID)
+        # OpenSSL libraries for SSL/TLS support (required for WebSocket wss://)
+        set(OPENSSL_ROOT_DIR ${CMAKE_SOURCE_DIR}/android/libs/${ANDROID_ABI})
         set_target_properties(${PROJECT_NAME} PROPERTIES
             QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_SOURCE_DIR}/android
+            QT_ANDROID_EXTRA_LIBS
+                "${OPENSSL_ROOT_DIR}/libcrypto_3.so;${OPENSSL_ROOT_DIR}/libssl_3.so"
         )
+        # Import QML plugins to ensure they are linked and deployed
+        qt_import_qml_plugins(${PROJECT_NAME})
     endif()
 
 else()
@@ -439,6 +463,13 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/src
 )
 
+if(MOBILE_BUILD)
+    # Add mobile headers dir for QML type registration to find headers
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/mobile
+    )
+endif()
+
 # Testing configuration (desktop only)
 if(NOT MOBILE_BUILD)
     option(BUILD_TESTING "Build the testing tree" ON)
@@ -462,8 +493,10 @@ if(NOT MOBILE_BUILD)
     endif()
 endif()
 
-# Install rules
-install(TARGETS ${PROJECT_NAME}
-    BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+# Install rules (not for Android - uses APK packaging)
+if(NOT ANDROID)
+    install(TARGETS ${PROJECT_NAME}
+        BUNDLE DESTINATION .
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()

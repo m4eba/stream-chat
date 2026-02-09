@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 
 Rectangle {
@@ -90,7 +90,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - 8
         height: 2
-        color: Material.accent
+        color: "#9147ff"
         radius: 1
     }
 }

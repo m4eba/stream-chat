@@ -1,5 +1,15 @@
 #include "chat_message_model.h"
 #include "services/chat_tab_manager.h"
+#include "core/models/chat_message.h"
+
+ChatMessageModel::ChatMessageModel(QObject* parent)
+    : QAbstractListModel(parent)
+{
+    auto* tabManager = ChatTabManager::instance();
+    connect(tabManager, &ChatTabManager::messageReceived, this, &ChatMessageModel::onMessageReceived);
+    connect(tabManager, &ChatTabManager::connectionStateChanged, this, &ChatMessageModel::onConnectionStateChanged);
+    connect(tabManager, &ChatTabManager::messagesUpdated, this, &ChatMessageModel::onMessagesUpdated);
+}
 
 ChatMessageModel::ChatMessageModel(const ConnectionKey& key, QObject* parent)
     : QAbstractListModel(parent)
@@ -34,51 +44,56 @@ QVariant ChatMessageModel::data(const QModelIndex& index, int role) const
     if (!conn || index.row() >= conn->messages.size()) return QVariant();
 
     const ChatMessage& msg = conn->messages.at(index.row());
+    const ChatUser& user = msg.user();
 
     switch (role) {
     case IdRole:
-        return msg.id;
+        return msg.id();
     case UserIdRole:
-        return msg.userId;
+        return user.id();
     case UsernameRole:
-        return msg.username;
+        return user.username();
     case DisplayNameRole:
-        return msg.displayName;
+        return user.displayName();
     case MessageRole:
-        return msg.message;
+        return msg.rawContent();
     case TimestampRole:
-        return msg.timestamp;
+        return msg.timestamp();
     case UsernameColorRole:
-        return msg.usernameColor.name();
+        return user.color().name();
     case IsActionRole:
-        return msg.isAction;
+        return msg.messageType() == MessageType::Action;
     case IsFirstMessageRole:
-        return msg.isFirstMessage;
+        return msg.isFirstMessage();
     case IsReturningChatterRole:
-        return msg.isReturningChatter;
+        return false; // Not tracked in current model
     case IsDeletedRole:
-        return msg.isDeleted;
+        return msg.isDeleted();
     case BadgesRole: {
         QVariantList badges;
-        for (const auto& badge : msg.badges) {
+        for (const auto& badge : user.badges()) {
             QVariantMap map;
             map["id"] = badge.id;
-            map["version"] = badge.version;
-            map["url"] = badge.url.toString();
+            map["name"] = badge.name;
+            map["url"] = badge.imageUrl.toString();
             badges.append(map);
         }
         return badges;
     }
     case EmotesRole: {
         QVariantList emotes;
-        for (const auto& emote : msg.emotes) {
-            QVariantMap map;
-            map["id"] = emote.id;
-            map["code"] = emote.code;
-            map["url"] = emote.url.toString();
-            map["start"] = emote.position.first;
-            map["end"] = emote.position.second;
-            emotes.append(map);
+        int pos = 0;
+        for (const auto& fragment : msg.fragments()) {
+            if (fragment.type == FragmentType::Emote) {
+                QVariantMap map;
+                map["id"] = fragment.emote.id();
+                map["code"] = fragment.emote.code();
+                map["url"] = fragment.emote.bestUrl().toString();
+                map["start"] = pos;
+                map["end"] = pos + fragment.text.length();
+                emotes.append(map);
+            }
+            pos += fragment.text.length();
         }
         return emotes;
     }
@@ -121,6 +136,36 @@ QString ChatMessageModel::connectionState() const
     }
 }
 
+QString ChatMessageModel::connectionKey() const
+{
+    return m_connectionKey.toString();
+}
+
+void ChatMessageModel::setConnectionKey(const QString& key)
+{
+    ConnectionKey newKey = ConnectionKey::fromString(key);
+    if (newKey == m_connectionKey) return;
+
+    beginResetModel();
+    m_connectionKey = newKey;
+
+    // Get initial state and count
+    auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
+    if (conn) {
+        m_state = conn->state;
+        m_lastKnownCount = conn->messages.size();
+    } else {
+        m_state = ConnectionState::Disconnected;
+        m_lastKnownCount = 0;
+    }
+
+    endResetModel();
+
+    emit connectionKeyChanged();
+    emit countChanged();
+    emit connectionStateChanged();
+}
+
 void ChatMessageModel::scrollToBottom()
 {
     // This is handled by QML ListView
@@ -139,12 +184,25 @@ void ChatMessageModel::onMessageReceived(const ConnectionKey& key, const ChatMes
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
     if (!conn) return;
 
-    int newRow = conn->messages.size() - 1;
-    beginInsertRows(QModelIndex(), newRow, newRow);
-    endInsertRows();
+    int actualCount = conn->messages.size();
+    int modelCount = m_lastKnownCount;
 
-    emit countChanged();
-    emit newMessageReceived();
+    if (actualCount > modelCount) {
+        // Insert all new rows
+        beginInsertRows(QModelIndex(), modelCount, actualCount - 1);
+        m_lastKnownCount = actualCount;
+        endInsertRows();
+
+        emit countChanged();
+        emit newMessageReceived();
+    } else if (actualCount < modelCount) {
+        // Messages were removed - do a full reset
+        beginResetModel();
+        m_lastKnownCount = actualCount;
+        endResetModel();
+        emit countChanged();
+    }
+    // If equal, nothing changed
 }
 
 void ChatMessageModel::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
@@ -160,6 +218,8 @@ void ChatMessageModel::onMessagesUpdated(const ConnectionKey& key)
     if (key != m_connectionKey) return;
 
     beginResetModel();
+    auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
+    m_lastKnownCount = conn ? conn->messages.size() : 0;
     endResetModel();
     emit countChanged();
 }
@@ -168,46 +228,31 @@ QVariantList ChatMessageModel::parseMessageElements(const ChatMessage& msg) cons
 {
     QVariantList elements;
 
-    // Build a map of emote positions
-    QMap<int, const ParsedEmote*> emoteStarts;
-    for (const auto& emote : msg.emotes) {
-        emoteStarts[emote.position.first] = &emote;
-    }
-
-    int pos = 0;
-    QString text = msg.message;
-
-    while (pos < text.length()) {
-        if (emoteStarts.contains(pos)) {
-            const ParsedEmote* emote = emoteStarts[pos];
-
-            QVariantMap elem;
+    for (const auto& fragment : msg.fragments()) {
+        QVariantMap elem;
+        switch (fragment.type) {
+        case FragmentType::Text:
+            elem["type"] = "text";
+            elem["text"] = fragment.text;
+            break;
+        case FragmentType::Emote:
             elem["type"] = "emote";
-            elem["id"] = emote->id;
-            elem["code"] = emote->code;
-            elem["url"] = emote->url.toString();
-            elements.append(elem);
-
-            pos = emote->position.second + 1;
-        } else {
-            // Find next emote or end of string
-            int nextEmote = text.length();
-            for (auto it = emoteStarts.begin(); it != emoteStarts.end(); ++it) {
-                if (it.key() > pos && it.key() < nextEmote) {
-                    nextEmote = it.key();
-                }
-            }
-
-            QString textPart = text.mid(pos, nextEmote - pos);
-            if (!textPart.isEmpty()) {
-                QVariantMap elem;
-                elem["type"] = "text";
-                elem["text"] = textPart;
-                elements.append(elem);
-            }
-
-            pos = nextEmote;
+            elem["id"] = fragment.emote.id();
+            elem["code"] = fragment.emote.code();
+            elem["url"] = fragment.emote.bestUrl().toString();
+            break;
+        case FragmentType::Mention:
+            elem["type"] = "mention";
+            elem["text"] = fragment.text;
+            elem["userId"] = fragment.userId;
+            break;
+        case FragmentType::Link:
+            elem["type"] = "link";
+            elem["text"] = fragment.text;
+            elem["url"] = fragment.url;
+            break;
         }
+        elements.append(elem);
     }
 
     return elements;

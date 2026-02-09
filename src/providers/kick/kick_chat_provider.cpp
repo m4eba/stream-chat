@@ -3,7 +3,7 @@
 #include "core/logging.h"
 #include "core/models/auth_state.h"
 #include "database/database.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -103,20 +103,20 @@ void KickChatProvider::fetchChannelInfo()
 
     qCDebug(lcKick) << "[Kick]" << m_channelName << "No cache, fetching from API...";
 
-    // Use Kick web API with curl-impersonate to bypass bot detection
+    // Use Kick web API with browser impersonation to bypass bot detection
     QString url = "https://kick.com/api/v2/channels/" + m_channelName;
 
-    CurlMultiHandler::instance()->getImpersonated(url, [this](CURLcode code, const std::string& response) {
-        if (code != CURLE_OK) {
-            qCDebug(lcKick) << "[Kick]" << m_channelName << "CURL error:" << curl_easy_strerror(code);
-            emit errorOccurred("Failed to fetch channel info: " + QString(curl_easy_strerror(code)));
+    HttpHandler::instance()->getImpersonated(url, [this](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcKick) << "[Kick]" << m_channelName << "HTTP error";
+            emit errorOccurred("Failed to fetch channel info");
             setConnectionState(ConnectionState::Error);
             return;
         }
 
         qCDebug(lcKick) << "[Kick]" << m_channelName << "response size:" << response.size();
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         if (doc.isNull() || !doc.isObject()) {
             qCDebug(lcKick) << "[Kick]" << m_channelName << "Invalid JSON";
             emit errorOccurred("Invalid JSON response from Kick API");

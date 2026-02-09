@@ -1,6 +1,9 @@
 #ifndef CURL_MULTI_HANDLER_H
 #define CURL_MULTI_HANDLER_H
 
+// Curl is only available on desktop builds
+#ifndef MOBILE_BUILD
+
 #include <QObject>
 #include <QTimer>
 #include <QSocketNotifier>
@@ -53,5 +56,7 @@ private:
 
     static CurlMultiHandler* s_instance;
 };
+
+#endif // MOBILE_BUILD
 
 #endif // CURL_MULTI_HANDLER_H

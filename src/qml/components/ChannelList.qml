@@ -1,13 +1,15 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
 Item {
     id: root
 
-    signal channelSelected(string platform, string channelId, string channelName)
+    property var model: null
+
+    signal channelSelected(string platform, string channelId, string displayName)
     signal closeRequested()
 
     ColumnLayout {
@@ -82,7 +84,7 @@ Item {
             Layout.fillHeight: true
             clip: true
 
-            model: channelModel
+            model: root.model
 
             delegate: ChannelListItem {
                 width: channelListView.width
@@ -95,7 +97,7 @@ Item {
                 isFavorite: model.isFavorite
 
                 onClicked: root.channelSelected(model.platform, model.channelId, model.displayName)
-                onFavoriteClicked: channelModel.setFavorite(index, !model.isFavorite)
+                onFavoriteClicked: root.model.setFavorite(index, !model.isFavorite)
             }
 
             // Pull to refresh
@@ -104,7 +106,7 @@ Item {
             onContentYChanged: {
                 if (contentY < -80 && !refreshing) {
                     refreshing = true
-                    channelModel.refresh()
+                    if (root.model) root.model.refresh()
                     refreshTimer.start()
                 }
             }
@@ -130,7 +132,7 @@ Item {
             Layout.fillWidth: true
             Layout.margins: 12
             text: "Add Channel"
-            Material.background: Material.accent
+            background: Rectangle { color: "#9147ff" }
 
             onClicked: addChannelDialog.open()
         }
@@ -165,7 +167,7 @@ Item {
             if (channelNameField.text.trim() !== "") {
                 let platform = platformCombo.currentText.toLowerCase()
                 let channelName = channelNameField.text.trim()
-                bridge.addChannel(platform, channelName, channelName)
+                Bridge.addChannel(platform, channelName, channelName)
                 channelNameField.text = ""
             }
         }

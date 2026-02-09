@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
@@ -15,7 +15,7 @@ Page {
 
     header: ToolBar {
         height: 56
-        Material.background: "#18181b"
+        background: Rectangle { color: "#18181b" }
 
         RowLayout {
             anchors.fill: parent
@@ -58,7 +58,7 @@ Page {
                         id: fontSizeCombo
                         model: ["Small (10pt)", "Medium (12pt)", "Large (14pt)", "Extra Large (16pt)"]
                         currentIndex: {
-                            let size = bridge.getSetting("chatFontSize")
+                            let size = Bridge.getSetting("chatFontSize")
                             if (size === 10) return 0
                             if (size === 12) return 1
                             if (size === 14) return 2
@@ -66,7 +66,7 @@ Page {
                         }
                         onCurrentIndexChanged: {
                             let sizes = [10, 12, 14, 16]
-                            bridge.setSetting("chatFontSize", sizes[currentIndex])
+                            Bridge.setSetting("chatFontSize", sizes[currentIndex])
                         }
                     }
                 }
@@ -78,8 +78,8 @@ Page {
                     ComboBox {
                         id: emoteSizeCombo
                         model: ["Small (18px)", "Medium (28px)", "Large (48px)"]
-                        currentIndex: bridge.getSetting("emoteSize") || 1
-                        onCurrentIndexChanged: bridge.setSetting("emoteSize", currentIndex)
+                        currentIndex: Bridge.getSetting("emoteSize") || 1
+                        onCurrentIndexChanged: Bridge.setSetting("emoteSize", currentIndex)
                     }
                 }
 
@@ -87,8 +87,8 @@ Page {
                     text: "Show Badges"
 
                     Switch {
-                        checked: bridge.getSetting("showBadges") !== false
-                        onCheckedChanged: bridge.setSetting("showBadges", checked)
+                        checked: Bridge.getSetting("showBadges") !== false
+                        onCheckedChanged: Bridge.setSetting("showBadges", checked)
                     }
                 }
 
@@ -96,8 +96,8 @@ Page {
                     text: "Show Deleted Messages"
 
                     Switch {
-                        checked: bridge.getSetting("showDeletedMessages") === true
-                        onCheckedChanged: bridge.setSetting("showDeletedMessages", checked)
+                        checked: Bridge.getSetting("showDeletedMessages") === true
+                        onCheckedChanged: Bridge.setSetting("showDeletedMessages", checked)
                     }
                 }
             }
@@ -192,7 +192,7 @@ Page {
                 text: title
                 font.pixelSize: 13
                 font.bold: true
-                color: Material.accent
+                color: "#9147ff"
             }
         }
 

@@ -1,6 +1,6 @@
 #include "ffz_provider.h"
 #include "core/logging.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -27,14 +27,13 @@ void FFZProvider::fetchGlobalEmotes()
     QString url = API_BASE_URL + "/set/global";
     qCDebug(lcEmotesFFZ) << "FFZ: Fetching global emotes from" << url;
 
-    CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
-        if (result != CURLE_OK) {
-            QString error = QString::fromStdString(curl_easy_strerror(result));
-            emit errorOccurred("FFZ global emotes: " + error);
+    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            emit errorOccurred("FFZ global emotes: network error");
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonObject obj = doc.object();
 
         QList<Emote> emotes;
@@ -59,13 +58,13 @@ void FFZProvider::fetchChannelEmotes(const QString& channelId)
 {
     QString url = API_BASE_URL + "/room/id/" + channelId;
 
-    CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
-        if (result != CURLE_OK) {
+    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonObject obj = doc.object();
 
         QList<Emote> emotes;

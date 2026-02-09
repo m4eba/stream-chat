@@ -76,24 +76,7 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="StreamChat" />
-            <meta-data
-                android:name="android.app.arguments"
-                android:value="" />
-            <meta-data
-                android:name="android.app.extract_android_style"
-                android:value="minimal" />
         </activity>
-
-        <!-- Background service for notifications -->
-        <service
-            android:name=".NotificationService"
-            android:enabled="true"
-            android:exported="false" />
-
-        <!-- Notification channel -->
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="streamchat_live" />
 
     </application>
 

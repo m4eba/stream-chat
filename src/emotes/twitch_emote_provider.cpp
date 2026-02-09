@@ -1,6 +1,6 @@
 #include "twitch_emote_provider.h"
 #include "core/logging.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -17,16 +17,15 @@ void TwitchEmoteProvider::fetchGlobalEmotes()
     QString url = PROXY_URL + "/twitch/emotes/global";
     qWarning() << "TwitchEmoteProvider: Fetching global emotes from" << url;
 
-    CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
-        if (result != CURLE_OK) {
-            QString error = QString::fromStdString(curl_easy_strerror(result));
-            qCDebug(lcEmotes) << "Twitch: Global emotes ERROR:" << error;
-            emit errorOccurred("Twitch global emotes: " + error);
+    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcEmotes) << "Twitch: Global emotes ERROR";
+            emit errorOccurred("Twitch global emotes: network error");
             emit globalEmotesLoaded(QList<Emote>());
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonArray arr;
 
         // Handle both direct array and {data: [...]} format
@@ -47,13 +46,13 @@ void TwitchEmoteProvider::fetchChannelEmotes(const QString& channelId)
     QString url = PROXY_URL + "/twitch/emotes/channel/" + channelId;
     qCDebug(lcEmotes) << "Twitch: Fetching channel emotes from" << url;
 
-    CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
-        if (result != CURLE_OK) {
+    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonArray arr;
 
         if (doc.isArray()) {

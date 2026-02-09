@@ -16,6 +16,7 @@ class ChatMessageModel : public QAbstractListModel {
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString connectionKey READ connectionKey WRITE setConnectionKey NOTIFY connectionKeyChanged)
 
 public:
     enum Roles {
@@ -36,7 +37,11 @@ public:
     };
     Q_ENUM(Roles)
 
+    explicit ChatMessageModel(QObject* parent = nullptr);
     explicit ChatMessageModel(const ConnectionKey& key, QObject* parent = nullptr);
+
+    QString connectionKey() const;
+    void setConnectionKey(const QString& key);
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -51,6 +56,7 @@ public:
 signals:
     void countChanged();
     void connectionStateChanged();
+    void connectionKeyChanged();
     void newMessageReceived();
 
 private slots:
@@ -63,6 +69,7 @@ private:
 
     ConnectionKey m_connectionKey;
     ConnectionState m_state = ConnectionState::Disconnected;
+    int m_lastKnownCount = 0;
 };
 
 #endif // CHAT_MESSAGE_MODEL_H

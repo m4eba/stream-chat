@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import StreamChat
 
 Rectangle {
@@ -8,10 +7,15 @@ Rectangle {
     height: 44
     color: "#18181b"
 
+    // Properties passed from parent
+    property var tabs: []
+    property int currentTabId: -1
+
+    // Signals
     signal swipeDown()
     signal swipeUp()
-
-    property int currentTabId: bridge.currentTabId
+    signal tabSelected(int tabId)
+    signal tabClosed(int tabId)
 
     // Swipe gesture detection
     property real startY: 0
@@ -31,16 +35,16 @@ Rectangle {
             height: parent.height
 
             Repeater {
-                model: bridge.tabs
+                model: root.tabs
 
                 TabItem {
-                    text: modelData.displayName
-                    isActive: modelData.id === currentTabId
-                    isLive: modelData.isLive
-                    platform: modelData.platform
+                    text: modelData.displayName || "Chat"
+                    isActive: modelData.id === root.currentTabId
+                    isLive: modelData.isLive || false
+                    platform: modelData.platform || "twitch"
 
-                    onClicked: bridge.switchToTab(modelData.id)
-                    onCloseClicked: bridge.closeTab(modelData.id)
+                    onClicked: root.tabSelected(modelData.id)
+                    onCloseClicked: root.tabClosed(modelData.id)
                     onLongPressed: {
                         // Enter move mode after 3 second hold
                         // TODO: Implement tab move mode
@@ -55,12 +59,12 @@ Rectangle {
         anchors.fill: parent
         propagateComposedEvents: true
 
-        onPressed: (mouse) => {
+        onPressed: function(mouse) {
             startY = mouse.y
             mouse.accepted = false
         }
 
-        onReleased: (mouse) => {
+        onReleased: function(mouse) {
             let dy = mouse.y - startY
             if (dy > 30) {
                 root.swipeDown()

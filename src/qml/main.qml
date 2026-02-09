@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import StreamChat
+import "components"
+import "pages"
 
 ApplicationWindow {
     id: root
@@ -10,129 +12,143 @@ ApplicationWindow {
     width: 400
     height: 800
     title: "StreamChat"
+    color: "#0e0e10"
 
-    // Material theme
-    Material.theme: Material.Dark
-    Material.accent: Material.Purple
-    Material.primary: Material.BlueGrey
+    property bool fullscreenMode: Bridge.fullscreenMode
+    property var currentTab: Bridge.tabCount > 0 ? Bridge.tabs[findTabIndex(Bridge.currentTabId)] : null
 
-    // App state
-    property bool fullscreenMode: bridge.fullscreenMode
-    property int currentTabId: bridge.currentTabId
+    function findTabIndex(tabId) {
+        var tabs = Bridge.tabs
+        for (var i = 0; i < tabs.length; i++) {
+            if (tabs[i].id === tabId) return i
+        }
+        return 0
+    }
 
-    // Handle fullscreen mode changes
-    onFullscreenModeChanged: bridge.fullscreenMode = fullscreenMode
-
-    // Main content
+    // Main layout
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Top bar (hidden in fullscreen)
+        // Top bar (hideable in fullscreen)
         TopBar {
             id: topBar
             Layout.fillWidth: true
             visible: !fullscreenMode
-            height: visible ? 48 : 0
+            Layout.preferredHeight: visible ? 48 : 0
 
-            onMenuClicked: sidebar.open()
+            onMenuClicked: channelDrawer.open()
             onSettingsClicked: settingsDrawer.open()
         }
 
-        // Tab strip (hidden in fullscreen)
+        // Tab strip (hideable in fullscreen)
         TabStrip {
             id: tabStrip
             Layout.fillWidth: true
-            visible: !fullscreenMode
-            height: visible ? 44 : 0
+            visible: !fullscreenMode && Bridge.tabCount > 0
+            Layout.preferredHeight: visible ? 40 : 0
 
-            onSwipeDown: tabGrid.open()
-            onSwipeUp: root.fullscreenMode = true
+            tabs: Bridge.tabs
+            currentTabId: Bridge.currentTabId
+
+            onTabSelected: function(tabId) {
+                Bridge.switchToTab(tabId)
+            }
+            onTabClosed: function(tabId) {
+                Bridge.closeTab(tabId)
+            }
+            onSwipeUp: Bridge.fullscreenMode = true
         }
 
         // Main content area
-        StackLayout {
-            id: contentStack
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: bridge.tabCount > 0 ? 0 : 1
 
-            // Chat content (when tabs exist)
-            SplitContainer {
-                id: splitContainer
+            // Show chat page when we have a tab
+            ChatPage {
+                id: chatPage
+                anchors.fill: parent
+                visible: Bridge.tabCount > 0
 
-                onSwipeLeft: if (fullscreenMode) bridge.nextTab()
-                onSwipeRight: if (fullscreenMode) bridge.prevTab()
-                onSwipeDownFromTop: root.fullscreenMode = false
+                tabId: Bridge.currentTabId
+                channel: currentTab
             }
 
-            // Empty state (no tabs)
-            Item {
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 20
+            // Empty state when no tabs
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 16
+                visible: Bridge.tabCount === 0
 
-                    Label {
-                        text: "No channels open"
-                        font.pixelSize: 18
-                        color: "#888"
-                        Layout.alignment: Qt.AlignHCenter
-                    }
+                Label {
+                    text: "No chats open"
+                    font.pixelSize: 18
+                    color: "#71717a"
+                    Layout.alignment: Qt.AlignHCenter
+                }
 
-                    Button {
-                        text: "Open Channels"
-                        Layout.alignment: Qt.AlignHCenter
-                        onClicked: sidebar.open()
+                Button {
+                    text: "Open Channel"
+                    Layout.alignment: Qt.AlignHCenter
+                    background: Rectangle { color: "#9147ff"; radius: 4 }
+                    contentItem: Text {
+                        text: parent.text
+                        font: parent.font
+                        color: "white"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
+                    onClicked: channelDrawer.open()
                 }
             }
         }
 
-        // Chat input bar (hidden in fullscreen, only when tab exists)
+        // Chat input bar (only show when tab is open)
         ChatInputBar {
-            id: chatInput
+            id: inputBar
             Layout.fillWidth: true
-            visible: !fullscreenMode && bridge.tabCount > 0
-            height: visible ? 56 : 0
+            visible: Bridge.tabCount > 0
 
-            onSendMessage: (text) => {
-                bridge.sendMessage(currentTabId, text)
+            tabId: Bridge.currentTabId
+
+            onSendMessage: function(message) {
+                Bridge.sendMessage(Bridge.currentTabId, message)
             }
-            onEmotePickerRequested: emotePicker.open()
         }
     }
 
-    // Channel sidebar (fullscreen drawer)
+    // Channel list drawer (left side)
     Drawer {
-        id: sidebar
-        width: parent.width
-        height: parent.height
+        id: channelDrawer
+        width: Math.min(root.width * 0.85, 320)
+        height: root.height
         edge: Qt.LeftEdge
 
         background: Rectangle {
-            color: "#1a1a1a"
+            color: "#18181b"
         }
 
         ChannelList {
             anchors.fill: parent
+            model: channelModel
 
-            onChannelSelected: (platform, channelId, channelName) => {
-                bridge.openChannel(platform, channelId, channelName, 0)
-                sidebar.close()
+            onChannelSelected: function(platform, channelId, displayName) {
+                Bridge.openChannel(platform, channelId, displayName)
+                channelDrawer.close()
             }
-            onCloseRequested: sidebar.close()
         }
     }
 
-    // Settings drawer
+    // Settings drawer (right side)
     Drawer {
         id: settingsDrawer
-        width: parent.width
-        height: parent.height
+        width: Math.min(root.width * 0.85, 320)
+        height: root.height
         edge: Qt.RightEdge
 
         background: Rectangle {
-            color: "#1a1a1a"
+            color: "#18181b"
         }
 
         SettingsPage {
@@ -141,124 +157,43 @@ ApplicationWindow {
         }
     }
 
-    // Tab grid popup (swipe down on tabs)
-    Popup {
-        id: tabGrid
-        width: parent.width
-        height: parent.height * 0.6
-        y: parent.height - height
-        modal: true
+    // Fullscreen swipe down handler
+    MouseArea {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 30
+        visible: fullscreenMode
+        propagateComposedEvents: true
 
-        background: Rectangle {
-            color: "#1a1a1a"
-            radius: 16
+        property real startY: 0
+
+        onPressed: function(mouse) {
+            startY = mouse.y
+            mouse.accepted = false
         }
-
-        TabGrid {
-            anchors.fill: parent
-
-            onTabSelected: (tabId) => {
-                bridge.switchToTab(tabId)
-                tabGrid.close()
-            }
-            onSwipeUp: tabGrid.close()
-        }
-    }
-
-    // Emote picker (bottom sheet)
-    Drawer {
-        id: emotePicker
-        width: parent.width
-        height: parent.height * 0.4
-        edge: Qt.BottomEdge
-
-        background: Rectangle {
-            color: "#1a1a1a"
-            radius: 16
-        }
-
-        EmotePicker {
-            anchors.fill: parent
-
-            onEmoteSelected: (emoteName) => {
-                chatInput.insertEmote(emoteName)
-                emotePicker.close()
+        onPositionChanged: function(mouse) {
+            if (mouse.y - startY > 50) {
+                Bridge.fullscreenMode = false
             }
         }
     }
 
-    // Handle back button
-    Shortcut {
-        sequence: "Back"
-        onActivated: {
-            if (fullscreenMode) {
-                fullscreenMode = false
-            } else if (sidebar.visible) {
-                sidebar.close()
-            } else if (settingsDrawer.visible) {
-                settingsDrawer.close()
-            } else if (tabGrid.visible) {
-                tabGrid.close()
-            } else {
-                // Minimize app
-                Qt.quit()
-            }
+    // Handle back button on Android
+    onClosing: function(close) {
+        if (channelDrawer.opened) {
+            channelDrawer.close()
+            close.accepted = false
+        } else if (settingsDrawer.opened) {
+            settingsDrawer.close()
+            close.accepted = false
+        } else if (fullscreenMode) {
+            Bridge.fullscreenMode = false
+            close.accepted = false
         }
-    }
-
-    // Handle swipe gestures for fullscreen navigation
-    SwipeArea {
-        anchors.fill: parent
-        enabled: fullscreenMode
-        z: fullscreenMode ? 1 : -1
-
-        onSwipeLeft: bridge.nextTab()
-        onSwipeRight: bridge.prevTab()
-        onSwipeDown: root.fullscreenMode = false
     }
 
     Component.onCompleted: {
-        console.log("StreamChat Mobile started")
-    }
-}
-
-// Custom swipe area for gesture handling
-Item {
-    id: swipeAreaComponent
-
-    component SwipeArea: Item {
-        id: swipeArea
-
-        signal swipeLeft()
-        signal swipeRight()
-        signal swipeUp()
-        signal swipeDown()
-
-        property real startX: 0
-        property real startY: 0
-        property real threshold: 50
-
-        MouseArea {
-            anchors.fill: parent
-            propagateComposedEvents: true
-
-            onPressed: (mouse) => {
-                startX = mouse.x
-                startY = mouse.y
-            }
-
-            onReleased: (mouse) => {
-                let dx = mouse.x - startX
-                let dy = mouse.y - startY
-
-                if (Math.abs(dx) > Math.abs(dy)) {
-                    if (dx > threshold) swipeArea.swipeRight()
-                    else if (dx < -threshold) swipeArea.swipeLeft()
-                } else {
-                    if (dy > threshold) swipeArea.swipeDown()
-                    else if (dy < -threshold) swipeArea.swipeUp()
-                }
-            }
-        }
+        console.log("StreamChat Mobile app started")
     }
 }

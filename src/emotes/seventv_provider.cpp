@@ -1,6 +1,10 @@
 #include "seventv_provider.h"
 #include "core/logging.h"
+#ifdef MOBILE_BUILD
+#include "services/http_handler.h"
+#else
 #include "services/curl_multi_handler.h"
+#endif
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -44,6 +48,16 @@ void SevenTVProvider::fetchGlobalEmotes()
     QString url = API_BASE_URL + "/emote-sets/global";
     qCDebug(lcEmotes7TV) << "7TV: Fetching global emotes from" << url;
 
+#ifdef MOBILE_BUILD
+    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcEmotes7TV) << "7TV: Global emotes ERROR";
+            emit errorOccurred("7TV global emotes: network error");
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(response);
+#else
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
@@ -53,6 +67,7 @@ void SevenTVProvider::fetchGlobalEmotes()
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+#endif
         QJsonObject obj = doc.object();
         QJsonArray emoteArray = obj["emotes"].toArray();
 
@@ -81,6 +96,18 @@ void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
     QString url = API_BASE_URL + "/users/twitch/" + channelId;
     qCDebug(lcEmotes7TV) << "[7TV] Fetching channel emotes for" << channelId << "from" << url;
 
+#ifdef MOBILE_BUILD
+    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+        qCDebug(lcEmotes7TV) << "[7TV] Channel emotes response for" << channelId;
+
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcEmotes7TV) << "[7TV] Channel emotes ERROR";
+            emit channelEmotesLoaded(channelId, QList<Emote>());
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(response);
+#else
     CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
         qCDebug(lcEmotes7TV) << "[7TV] Channel emotes response for" << channelId << "result:" << result;
 
@@ -96,6 +123,7 @@ void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+#endif
         QJsonObject obj = doc.object();
         QJsonObject emoteSet = obj["emote_set"].toObject();
         QJsonArray emoteArray = emoteSet["emotes"].toArray();

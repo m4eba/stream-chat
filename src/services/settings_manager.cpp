@@ -1,5 +1,9 @@
 #include "settings_manager.h"
+#ifdef MOBILE_BUILD
+#include <QGuiApplication>
+#else
 #include <QApplication>
+#endif
 #include <QStandardPaths>
 
 SettingsManager* SettingsManager::s_instance = nullptr;
@@ -90,7 +94,11 @@ void SettingsManager::setShowDeletedMessages(bool show)
 
 QFont SettingsManager::chatFont() const
 {
+#ifdef MOBILE_BUILD
+    QFont defaultFont = QGuiApplication::font();
+#else
     QFont defaultFont = QApplication::font();
+#endif
     defaultFont.setPointSize(10);
     return m_settings.value("appearance/chatFont", defaultFont).value<QFont>();
 }

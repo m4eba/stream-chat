@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 

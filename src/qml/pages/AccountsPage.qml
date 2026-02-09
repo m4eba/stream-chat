@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
@@ -15,7 +15,7 @@ Page {
 
     header: ToolBar {
         height: 56
-        Material.background: "#18181b"
+        background: Rectangle { color: "#18181b" }
 
         RowLayout {
             anchors.fill: parent
@@ -171,15 +171,28 @@ Page {
                     Button {
                         text: "Twitch"
                         Layout.fillWidth: true
-                        Material.background: "#9147ff"
+                        background: Rectangle { color: "#9147ff"; radius: 4 }
+                        contentItem: Text {
+                            text: parent.text
+                            font: parent.font
+                            color: "white"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                         onClicked: bridge.startOAuth("twitch")
                     }
 
                     Button {
                         text: "Kick"
                         Layout.fillWidth: true
-                        Material.background: "#53fc18"
-                        Material.foreground: "black"
+                        background: Rectangle { color: "#53fc18"; radius: 4 }
+                        contentItem: Text {
+                            text: parent.text
+                            font: parent.font
+                            color: "black"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                         onClicked: bridge.startOAuth("kick")
                     }
                 }

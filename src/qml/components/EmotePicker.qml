@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
@@ -19,7 +19,7 @@ Item {
         TabBar {
             id: categoryBar
             Layout.fillWidth: true
-            Material.background: "#27272a"
+            background: Rectangle { color: "#27272a" }
 
             TabButton {
                 text: "Recent"

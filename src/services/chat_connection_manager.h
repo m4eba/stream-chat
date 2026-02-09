@@ -26,6 +26,30 @@ struct ConnectionKey {
                channelId == other.channelId &&
                accountId == other.accountId;
     }
+
+    bool operator!=(const ConnectionKey& other) const {
+        return !(*this == other);
+    }
+
+    QString toString() const {
+        return QString("%1:%2:%3")
+            .arg(static_cast<int>(platform))
+            .arg(channelId)
+            .arg(accountId);
+    }
+
+    static ConnectionKey fromString(const QString& str) {
+        ConnectionKey key;
+        key.platform = PlatformType::Twitch;
+        key.accountId = 0;
+        QStringList parts = str.split(':');
+        if (parts.size() >= 3) {
+            key.platform = static_cast<PlatformType>(parts[0].toInt());
+            key.channelId = parts[1];
+            key.accountId = parts[2].toInt();
+        }
+        return key;
+    }
 };
 
 inline uint qHash(const ConnectionKey& key, uint seed = 0) {

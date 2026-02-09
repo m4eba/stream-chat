@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 
 Rectangle {
@@ -8,7 +8,9 @@ Rectangle {
     height: 56
     color: "#18181b"
 
-    signal sendMessage(string text)
+    property int tabId: -1
+
+    signal sendMessage(string message)
     signal emotePickerRequested()
 
     function insertEmote(emoteName) {
@@ -88,7 +90,7 @@ Rectangle {
             contentItem: Label {
                 text: "\u27A4"
                 font.pixelSize: 18
-                color: parent.enabled ? Material.accent : "#71717a"
+                color: parent.enabled ? "#9147ff" : "#71717a"
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }

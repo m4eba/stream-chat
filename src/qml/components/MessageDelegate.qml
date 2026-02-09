@@ -4,127 +4,157 @@ import QtQuick.Layouts
 
 Item {
     id: root
-    height: contentColumn.height + 8
     width: parent ? parent.width : 300
+    height: messageFlow.height + 8
 
-    // Role data from model
-    property string messageId: model.messageId || ""
-    property string username: model.username || ""
-    property string displayName: model.displayName || ""
-    property string messageText: model.messageText || ""
-    property date timestamp: model.timestamp || new Date()
-    property string usernameColor: model.usernameColor || "#9147ff"
-    property bool isAction: model.isAction || false
-    property bool isFirstMessage: model.isFirstMessage || false
-    property bool isDeleted: model.isDeleted || false
-    property var badges: model.badges || []
-    property var elements: model.elements || []
+    // Role data - passed from parent or model
+    property string messageId: ""
+    property string userId: ""
+    property string username: ""
+    property string displayName: ""
+    property string messageText: ""
+    property var timestamp: new Date()
+    property string usernameColor: "#9147ff"
+    property bool isAction: false
+    property bool isFirstMessage: false
+    property bool isDeleted: false
+    property var badges: []
+    property var elements: []
 
+    // Background for first message / highlighted
     Rectangle {
         anchors.fill: parent
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
         color: isFirstMessage ? "#1a3f1a" : "transparent"
         radius: 4
         opacity: isDeleted ? 0.5 : 1.0
+    }
 
-        ColumnLayout {
-            id: contentColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 2
+    // Single Flow for everything - badges, username, message all inline
+    Flow {
+        id: messageFlow
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 8
+        spacing: 4
 
-            // Username row with badges
-            Flow {
-                Layout.fillWidth: true
-                spacing: 4
+        // Badges
+        Repeater {
+            model: badges
 
-                // Badges
-                Repeater {
-                    model: badges
+            Image {
+                width: 18
+                height: 18
+                source: modelData.url || ""
+                asynchronous: true
+                fillMode: Image.PreserveAspectFit
+                visible: status === Image.Ready
+            }
+        }
 
+        // Username with colon (not for actions)
+        Text {
+            text: isAction ? (displayName || username) : (displayName || username) + ":"
+            color: usernameColor
+            font.bold: true
+            font.pixelSize: 14
+        }
+
+        // Message content - render elements inline
+        Repeater {
+            model: elements.length > 0 ? elements : [{ type: "text", text: messageText }]
+
+            Loader {
+                // Determine component based on element type
+                sourceComponent: {
+                    if (modelData.type === "emote") return emoteComponent
+                    if (modelData.type === "mention") return mentionComponent
+                    if (modelData.type === "link") return linkComponent
+                    return textComponent
+                }
+
+                Component {
+                    id: textComponent
+                    Text {
+                        text: modelData.text || ""
+                        color: isAction ? usernameColor : "#efeff1"
+                        font.pixelSize: 14
+                        font.italic: isAction
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                Component {
+                    id: emoteComponent
                     Image {
-                        width: 18
-                        height: 18
-                        source: modelData.url
+                        width: 28
+                        height: 28
+                        // Try multiple URL formats - prefer PNG over WebP
+                        source: {
+                            var url = modelData.url || ""
+                            // Convert WebP URLs to PNG if possible (7TV, BTTV support this)
+                            if (url.endsWith(".webp")) {
+                                return url.replace(".webp", ".png")
+                            }
+                            return url
+                        }
                         asynchronous: true
                         fillMode: Image.PreserveAspectFit
-                    }
-                }
 
-                // Username
-                Text {
-                    text: displayName || username
-                    color: usernameColor
-                    font.bold: true
-                    font.pixelSize: 14
-                }
-
-                // Colon separator (not for actions)
-                Text {
-                    visible: !isAction
-                    text: ":"
-                    color: "#efeff1"
-                    font.pixelSize: 14
-                }
-            }
-
-            // Message content with inline emotes
-            Flow {
-                Layout.fillWidth: true
-                spacing: 4
-
-                Repeater {
-                    model: elements.length > 0 ? elements : [{ type: "text", text: messageText }]
-
-                    Loader {
-                        sourceComponent: modelData.type === "emote" ? emoteComponent : textComponent
-
-                        Component {
-                            id: textComponent
-                            Text {
-                                text: modelData.text || ""
-                                color: isAction ? usernameColor : "#efeff1"
-                                font.pixelSize: 14
-                                font.italic: isAction
-                                wrapMode: Text.Wrap
-                            }
-                        }
-
-                        Component {
-                            id: emoteComponent
-                            Image {
-                                width: 28
-                                height: 28
-                                source: modelData.url || ""
-                                asynchronous: true
-                                fillMode: Image.PreserveAspectFit
-
-                                // Tooltip with emote name
-                                ToolTip.visible: emoteMouseArea.containsMouse
-                                ToolTip.text: modelData.code || ""
-
-                                MouseArea {
-                                    id: emoteMouseArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                }
+                        // Fallback: try original URL if PNG fails
+                        onStatusChanged: {
+                            if (status === Image.Error && modelData.url) {
+                                source = modelData.url
                             }
                         }
                     }
                 }
-            }
 
-            // Deleted indicator
-            Text {
-                visible: isDeleted
-                text: "<message deleted>"
-                color: "#71717a"
-                font.pixelSize: 12
-                font.italic: true
+                Component {
+                    id: mentionComponent
+                    Text {
+                        text: modelData.text || ""
+                        color: "#bf94ff"
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                }
+
+                Component {
+                    id: linkComponent
+                    Text {
+                        text: modelData.text || ""
+                        color: "#00b5e2"
+                        font.pixelSize: 14
+                        font.underline: true
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Qt.openUrlExternally(modelData.url || modelData.text)
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    // Deleted indicator overlay
+    Rectangle {
+        visible: isDeleted
+        anchors.fill: messageFlow
+        anchors.margins: -4
+        color: "#80000000"
+        radius: 4
+
+        Text {
+            anchors.centerIn: parent
+            text: "<message deleted>"
+            color: "#71717a"
+            font.pixelSize: 12
+            font.italic: true
         }
     }
 
