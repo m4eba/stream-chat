@@ -20,15 +20,22 @@ Rectangle {
     color: isActive ? "#2f2f33" : "transparent"
     radius: 4
 
-    // Tab click area (excludes close button)
+    // Tab click area
     MouseArea {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: closeBtn.visible ? closeBtn.left : parent.right
-        anchors.rightMargin: closeBtn.visible ? 4 : 0
+        anchors.fill: parent
 
-        onClicked: root.clicked()
+        onClicked: function(mouse) {
+            // Check if click is in close button area
+            if (closeBtn.visible) {
+                var btnPos = closeBtn.mapToItem(root, 0, 0)
+                if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + closeBtn.width &&
+                    mouse.y >= btnPos.y && mouse.y <= btnPos.y + closeBtn.height) {
+                    root.closeClicked()
+                    return
+                }
+            }
+            root.clicked()
+        }
         onPressAndHold: root.longPressed()
     }
 
@@ -61,7 +68,7 @@ Rectangle {
             visible: isActive
             width: 20
             height: 20
-            color: closeBtnArea.pressed ? "#53535f" : (closeBtnArea.containsMouse ? "#43434f" : "transparent")
+            color: "transparent"
             radius: 2
 
             Text {
@@ -69,13 +76,6 @@ Rectangle {
                 text: "\u00D7"
                 font.pixelSize: 16
                 color: "#adadb8"
-            }
-
-            MouseArea {
-                id: closeBtnArea
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: root.closeClicked()
             }
         }
     }
