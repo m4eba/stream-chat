@@ -19,7 +19,7 @@ Rectangle {
 
     // Get tab info
     property var tabInfo: {
-        let tabs = bridge.tabs
+        let tabs = Bridge.tabs
         for (let i = 0; i < tabs.length; i++) {
             if (tabs[i].id === tabId) {
                 return tabs[i]

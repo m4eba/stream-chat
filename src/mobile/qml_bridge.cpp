@@ -58,6 +58,10 @@ void QmlBridge::setupConnections()
         emit currentTabChanged();
     });
 
+    connect(tabManager, &ChatTabManager::tabMoved, this, [this](int) {
+        emit tabsChanged();
+    });
+
     connect(tabManager, &ChatTabManager::messageReceived, this,
             [this](const ConnectionKey& key, const ChatMessage& msg) {
         QVariantMap msgMap = messageToVariant(msg);
@@ -187,6 +191,12 @@ void QmlBridge::prevTab()
     int currentPos = order.indexOf(m_currentTabId);
     int prevPos = (currentPos - 1 + order.size()) % order.size();
     setCurrentTabId(order[prevPos]);
+}
+
+void QmlBridge::moveTab(int tabId, int newIndex)
+{
+    ChatTabManager::instance()->moveTab(tabId, newIndex);
+    emit tabsChanged();
 }
 
 void QmlBridge::splitPane(int tabId, const QString& nodeId, const QString& direction,
@@ -445,4 +455,66 @@ QVariantMap QmlBridge::messageToVariant(const ChatMessage& msg) const
     map["emotes"] = emotes;
 
     return map;
+}
+
+// Emote operations
+QVariantList QmlBridge::getEmotes(const QString& channelId, const QString& category) const
+{
+    QVariantList result;
+    EmoteCache* cache = EmoteCache::instance();
+
+    QList<Emote> emotes;
+    if (category == "global" || category.isEmpty()) {
+        emotes = cache->getGlobalEmotes();
+    } else if (category == "channel") {
+        emotes = cache->getChannelEmotes(channelId);
+    } else if (category == "all") {
+        emotes = cache->getAllEmotes(channelId);
+    }
+
+    for (const auto& emote : emotes) {
+        QVariantMap map;
+        map["id"] = emote.id();
+        map["code"] = emote.code();
+        map["url"] = emote.bestUrl().toString();
+        map["provider"] = static_cast<int>(emote.provider());
+        map["isAnimated"] = emote.isAnimated();
+        result.append(map);
+    }
+
+    return result;
+}
+
+QVariantList QmlBridge::searchEmotes(const QString& query, const QString& channelId, int limit) const
+{
+    QVariantList result;
+    EmoteCache* cache = EmoteCache::instance();
+
+    QList<Emote> emotes = cache->searchEmotes(query, channelId, limit);
+
+    for (const auto& emote : emotes) {
+        QVariantMap map;
+        map["id"] = emote.id();
+        map["code"] = emote.code();
+        map["url"] = emote.bestUrl().toString();
+        map["provider"] = static_cast<int>(emote.provider());
+        map["isAnimated"] = emote.isAnimated();
+        result.append(map);
+    }
+
+    return result;
+}
+
+QVariantList QmlBridge::getRecentEmotes(int limit) const
+{
+    // TODO: Implement emote usage tracking via EmoteUsageDao
+    // For now, return empty list
+    Q_UNUSED(limit)
+    return QVariantList();
+}
+
+void QmlBridge::recordEmoteUsage(const QString& emoteCode)
+{
+    // TODO: Implement emote usage tracking via EmoteUsageDao
+    Q_UNUSED(emoteCode)
 }

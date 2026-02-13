@@ -12,19 +12,91 @@ Rectangle {
     property bool isActive: false
     property bool isLive: false
     property string platform: "twitch"
+    property int tabId: -1
+    property bool isDragging: false
 
     signal clicked()
     signal closeClicked()
     signal longPressed()
+    signal dragStarted(int tabId, string text, real globalX, real globalY)
+    signal dragPositionChanged(real globalX, real globalY)
+    signal dragEnded()
+    signal swipeDown()
+    signal swipeUp()
 
-    color: isActive ? "#2f2f33" : "transparent"
+    property bool isBeingDragged: false
+    property real swipeStartY: 0
+
+    color: isDragging ? "#4f4f53" : (isActive ? "#2f2f33" : "transparent")
     radius: 4
+    opacity: isDragging ? 0.5 : 1.0
+    scale: isDragging ? 0.95 : 1.0
+
+    Behavior on scale { NumberAnimation { duration: 150 } }
+    Behavior on opacity { NumberAnimation { duration: 150 } }
+
+    // Long-press timer (1 second)
+    Timer {
+        id: longPressTimer
+        interval: 1000
+        onTriggered: {
+            if (tabMouseArea.pressed) {
+                root.isBeingDragged = true
+                var globalPos = root.mapToGlobal(tabMouseArea.mouseX, tabMouseArea.mouseY)
+                root.dragStarted(root.tabId, root.text, globalPos.x, globalPos.y)
+            }
+        }
+    }
 
     // Tab click area
     MouseArea {
+        id: tabMouseArea
         anchors.fill: parent
 
+        onPressed: function(mouse) {
+            longPressTimer.start()
+            root.swipeStartY = mouse.y
+        }
+
+        onPositionChanged: function(mouse) {
+            if (root.isBeingDragged) {
+                var globalPos = root.mapToGlobal(mouse.x, mouse.y)
+                root.dragPositionChanged(globalPos.x, globalPos.y)
+            }
+        }
+
+        onReleased: function(mouse) {
+            longPressTimer.stop()
+            if (root.isBeingDragged) {
+                var globalPos = root.mapToGlobal(mouse.x, mouse.y)
+                root.dragPositionChanged(globalPos.x, globalPos.y)
+                root.dragEnded()
+                root.isBeingDragged = false
+            } else {
+                // Check for vertical swipe
+                var dy = mouse.y - root.swipeStartY
+                if (Math.abs(dy) > 30) {
+                    if (dy > 0) {
+                        root.swipeDown()
+                    } else {
+                        root.swipeUp()
+                    }
+                }
+            }
+        }
+
+        onCanceled: {
+            longPressTimer.stop()
+            if (root.isBeingDragged) {
+                root.dragEnded()
+                root.isBeingDragged = false
+            }
+        }
+
         onClicked: function(mouse) {
+            // Don't handle click if we were dragging
+            if (root.isBeingDragged) return
+
             // Check if click is in close button area
             if (closeBtn.visible) {
                 var btnPos = closeBtn.mapToItem(root, 0, 0)

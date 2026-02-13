@@ -32,7 +32,7 @@ Item {
             anchors.left: parent.left
             anchors.leftMargin: 16
             anchors.verticalCenter: parent.verticalCenter
-            text: "All Tabs (" + bridge.tabCount + ")"
+            text: "All Tabs (" + Bridge.tabCount + ")"
             font.pixelSize: 16
             font.bold: true
             color: "#efeff1"
@@ -52,7 +52,7 @@ Item {
         cellHeight: 80
         clip: true
 
-        model: bridge.tabs
+        model: Bridge.tabs
 
         delegate: Item {
             width: gridView.cellWidth
@@ -61,7 +61,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
-                color: modelData.id === bridge.currentTabId ? "#3f3f46" : "#27272a"
+                color: modelData.id === Bridge.currentTabId ? "#3f3f46" : "#27272a"
                 radius: 8
 
                 Column {

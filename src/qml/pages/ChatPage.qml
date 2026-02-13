@@ -9,6 +9,7 @@ Item {
 
     property int tabId: -1
     property var channel: null
+    property bool showVideo: false
 
     // Connection key derived from channel info
     property string connectionKey: {
@@ -21,6 +22,7 @@ Item {
     // Reset state when channel changes
     onConnectionKeyChanged: {
         root.followingMessages = true
+        root.showVideo = false  // Hide video on channel change
         // Force scroll to bottom after model updates
         Qt.callLater(function() {
             messageList.positionViewAtEnd()
@@ -58,10 +60,85 @@ Item {
         color: "#0e0e10"
     }
 
+    // Video pane placeholder (shown when video is enabled)
+    Rectangle {
+        id: videoPane
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: root.showVideo ? parent.height * 0.4 : 0
+        visible: root.showVideo
+        color: "black"
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 8
+
+            Label {
+                text: channel ? channel.displayName : "Video"
+                color: "white"
+                font.pixelSize: 16
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+
+            Label {
+                text: "Video player not available"
+                color: "#71717a"
+                font.pixelSize: 12
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+        }
+
+        // Close button
+        Rectangle {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 8
+            width: 28
+            height: 28
+            radius: 4
+            color: "#3f3f46"
+
+            Label {
+                anchors.centerIn: parent
+                text: "\u00D7"
+                color: "white"
+                font.pixelSize: 18
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.showVideo = false
+            }
+        }
+    }
+
+    // Pane header with channel name and video button
+    PaneHeader {
+        id: paneHeader
+        anchors.top: root.showVideo ? videoPane.bottom : parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        tabId: root.tabId
+        visible: root.connectionKey !== ""
+
+        onCloseClicked: {
+            Bridge.closeTab(root.tabId)
+        }
+        onVideoClicked: {
+            console.log("Video clicked for tab: " + root.tabId)
+            root.showVideo = !root.showVideo
+        }
+        onPipClicked: {
+            console.log("PiP clicked for tab: " + root.tabId)
+            // TODO: Open PiP
+        }
+    }
+
     // Connection status banner
     Rectangle {
         id: statusBanner
-        anchors.top: parent.top
+        anchors.top: paneHeader.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         height: visible ? 28 : 0

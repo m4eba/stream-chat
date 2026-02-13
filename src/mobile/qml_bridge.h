@@ -11,6 +11,7 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/sync_manager.h"
+#include "emotes/emote_cache.h"
 
 class ChatMessageModel;
 class ChannelListModel;
@@ -57,6 +58,7 @@ public:
     Q_INVOKABLE void switchToTab(int tabId);
     Q_INVOKABLE void nextTab();
     Q_INVOKABLE void prevTab();
+    Q_INVOKABLE void moveTab(int tabId, int newIndex);
 
     // Split operations
     Q_INVOKABLE void splitPane(int tabId, const QString& nodeId, const QString& direction,
@@ -90,6 +92,12 @@ public:
     // Settings
     Q_INVOKABLE QVariant getSetting(const QString& key) const;
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
+
+    // Emote operations
+    Q_INVOKABLE QVariantList getEmotes(const QString& channelId, const QString& category) const;
+    Q_INVOKABLE QVariantList searchEmotes(const QString& query, const QString& channelId, int limit = 50) const;
+    Q_INVOKABLE QVariantList getRecentEmotes(int limit = 20) const;
+    Q_INVOKABLE void recordEmoteUsage(const QString& emoteCode);
 
     // Model access
     ChatMessageModel* messagesForTab(int tabId);

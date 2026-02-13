@@ -10,23 +10,172 @@ Item {
     signal swipeRight()
     signal swipeDownFromTop()
 
-    property int currentTabId: bridge.currentTabId
+    // Split pane data model
+    // Each pane: { connectionKey, displayName, isLive, platform, channelId, accountId }
+    property var panes: []
+    property int paneIdCounter: 0
 
-    // For now, just show a single chat pane
-    // TODO: Implement proper split tree rendering
-    ChatPane {
+    // Auto-detect orientation for split direction
+    property bool isLandscape: width > height
+
+    // Add a pane from tab data
+    function addPane(tabData) {
+        if (!tabData) return
+
+        var platform = tabData.platform || "twitch"
+        var platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
+        var connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
+
+        // Check if pane with this connection already exists
+        for (var i = 0; i < panes.length; i++) {
+            if (panes[i].connectionKey === connectionKey) {
+                console.log("Pane already exists for: " + connectionKey)
+                return
+            }
+        }
+
+        var newPane = {
+            id: paneIdCounter++,
+            connectionKey: connectionKey,
+            displayName: tabData.displayName || "Chat",
+            isLive: tabData.isLive || false,
+            platform: platform,
+            channelId: tabData.channelId,
+            accountId: tabData.accountId
+        }
+
+        var newPanes = panes.slice()
+        newPanes.push(newPane)
+        panes = newPanes
+
+        console.log("Added pane: " + newPane.displayName + " (" + connectionKey + "), total: " + panes.length)
+    }
+
+    // Remove a pane by id
+    function removePane(paneId) {
+        var newPanes = []
+        for (var i = 0; i < panes.length; i++) {
+            if (panes[i].id !== paneId) {
+                newPanes.push(panes[i])
+            }
+        }
+        panes = newPanes
+        console.log("Removed pane: " + paneId + ", remaining: " + panes.length)
+    }
+
+    // Clear all panes
+    function clearPanes() {
+        panes = []
+    }
+
+    // Set panes from current tab
+    function setFromTab(tabData) {
+        if (!tabData) {
+            panes = []
+            return
+        }
+
+        var platform = tabData.platform || "twitch"
+        var platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
+        var connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
+
+        panes = [{
+            id: paneIdCounter++,
+            connectionKey: connectionKey,
+            displayName: tabData.displayName || "Chat",
+            isLive: tabData.isLive || false,
+            platform: platform,
+            channelId: tabData.channelId,
+            accountId: tabData.accountId
+        }]
+    }
+
+    // Container for panes - uses Row or Column based on orientation
+    Item {
+        id: paneContainer
         anchors.fill: parent
-        tabId: currentTabId
-        visible: currentTabId >= 0
+
+        // Vertical split (portrait) - panes stacked top to bottom
+        Column {
+            id: verticalLayout
+            anchors.fill: parent
+            visible: !root.isLandscape && root.panes.length > 0
+
+            Repeater {
+                model: root.panes
+
+                ChatPane {
+                    width: parent.width
+                    height: parent.height / root.panes.length
+                    paneId: modelData.id
+                    connectionKey: modelData.connectionKey
+                    displayName: modelData.displayName
+                    isLive: modelData.isLive
+                    canClose: root.panes.length > 1
+
+                    onCloseRequested: root.removePane(modelData.id)
+                    onVideoRequested: {
+                        console.log("Video requested for: " + modelData.displayName)
+                        // TODO: Add video pane or open PiP
+                    }
+                }
+            }
+        }
+
+        // Horizontal split (landscape) - panes side by side
+        Row {
+            id: horizontalLayout
+            anchors.fill: parent
+            visible: root.isLandscape && root.panes.length > 0
+
+            Repeater {
+                model: root.panes
+
+                ChatPane {
+                    width: parent.width / root.panes.length
+                    height: parent.height
+                    paneId: modelData.id
+                    connectionKey: modelData.connectionKey
+                    displayName: modelData.displayName
+                    isLive: modelData.isLive
+                    canClose: root.panes.length > 1
+
+                    onCloseRequested: root.removePane(modelData.id)
+                    onVideoRequested: {
+                        console.log("Video requested for: " + modelData.displayName)
+                    }
+                }
+            }
+        }
+
+        // Divider between panes (visual only for now)
+        Repeater {
+            model: root.panes.length > 1 ? root.panes.length - 1 : 0
+
+            Rectangle {
+                color: "#3f3f46"
+                visible: root.panes.length > 1
+
+                x: root.isLandscape ? (index + 1) * (parent.width / root.panes.length) - 1 : 0
+                y: root.isLandscape ? 0 : (index + 1) * (parent.height / root.panes.length) - 1
+                width: root.isLandscape ? 2 : parent.width
+                height: root.isLandscape ? parent.height : 2
+            }
+        }
     }
 
     // Empty state
-    Label {
-        visible: currentTabId < 0
+    ColumnLayout {
         anchors.centerIn: parent
-        text: "Select a channel"
-        color: "#71717a"
-        font.pixelSize: 16
+        spacing: 8
+        visible: root.panes.length === 0
+
+        Label {
+            text: "Select a channel"
+            color: "#71717a"
+            font.pixelSize: 16
+            Layout.alignment: Qt.AlignHCenter
+        }
     }
 
     // Swipe gesture detection for fullscreen mode
@@ -35,19 +184,18 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        anchors.topMargin: 0
         propagateComposedEvents: true
-        enabled: bridge.fullscreenMode
+        enabled: Bridge.fullscreenMode
 
-        onPressed: (mouse) => {
+        onPressed: function(mouse) {
             startX = mouse.x
             startY = mouse.y
             mouse.accepted = false
         }
 
-        onReleased: (mouse) => {
-            let dx = mouse.x - startX
-            let dy = mouse.y - startY
+        onReleased: function(mouse) {
+            var dx = mouse.x - startX
+            var dy = mouse.y - startY
 
             // Horizontal swipe - change tabs
             if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 80) {

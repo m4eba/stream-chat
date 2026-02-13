@@ -1,40 +1,171 @@
 import QtQuick
 import QtQuick.Controls
-// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
-Rectangle {
+Item {
     id: root
-    color: "#0e0e10"
 
-    property int tabId: -1
-    property var connectionKey: null
+    property int paneId: -1
+    property string connectionKey: ""
+    property string displayName: ""
+    property bool isLive: false
+    property bool canClose: true
 
-    // Create message model when tabId changes
+    signal closeRequested()
+    signal videoRequested()
+
+    // Track if we should auto-scroll to new messages
+    property bool followingMessages: true
+
+    // Reset state when connection changes
+    onConnectionKeyChanged: {
+        root.followingMessages = true
+        Qt.callLater(function() {
+            messageList.positionViewAtEnd()
+        })
+    }
+
+    // Message model
     ChatMessageModel {
         id: messageModel
-        // Note: This would need to be initialized with the connection key
+        connectionKey: root.connectionKey
+
+        onNewMessageReceived: {
+            if (root.followingMessages) {
+                scrollToBottomTimer.restart()
+            }
+        }
+    }
+
+    Timer {
+        id: scrollToBottomTimer
+        interval: 50
+        onTriggered: {
+            if (root.followingMessages) {
+                messageList.positionViewAtEnd()
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#0e0e10"
     }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Pane header (only in split mode, not fullscreen)
-        PaneHeader {
-            id: paneHeader
+        // Pane header
+        Rectangle {
             Layout.fillWidth: true
-            visible: !bridge.fullscreenMode
-            height: visible ? 32 : 0
-            tabId: root.tabId
+            Layout.preferredHeight: 32
+            color: "#18181b"
 
-            onCloseClicked: {
-                // TODO: Remove pane from split
-                bridge.closeTab(tabId)
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 4
+                spacing: 8
+
+                // Live indicator
+                Rectangle {
+                    visible: root.isLive
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: "#eb0400"
+                }
+
+                // Channel name
+                Label {
+                    text: root.displayName || "Chat"
+                    color: "#efeff1"
+                    font.pixelSize: 13
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                // Video button (only for live channels)
+                Rectangle {
+                    visible: root.isLive
+                    width: 28
+                    height: 24
+                    radius: 4
+                    color: videoMouseArea.containsMouse ? "#3f3f46" : "transparent"
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: "\u25B6"
+                        color: "#adadb8"
+                        font.pixelSize: 12
+                    }
+
+                    MouseArea {
+                        id: videoMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.videoRequested()
+                    }
+                }
+
+                // Close button
+                Rectangle {
+                    visible: root.canClose
+                    width: 28
+                    height: 24
+                    radius: 4
+                    color: closeMouseArea.containsMouse ? "#3f3f46" : "transparent"
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: "\u00D7"
+                        color: "#adadb8"
+                        font.pixelSize: 16
+                    }
+
+                    MouseArea {
+                        id: closeMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.closeRequested()
+                    }
+                }
             }
-            onVideoClicked: {
-                // TODO: Add video pane
+
+            // Bottom border
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: "#2f2f33"
+            }
+        }
+
+        // Connection status banner
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 24 : 0
+            visible: messageModel.connectionState !== "connected" && root.connectionKey !== ""
+            color: messageModel.connectionState === "connecting" ? "#f59e0b" :
+                   messageModel.connectionState === "reconnecting" ? "#f59e0b" :
+                   messageModel.connectionState === "error" ? "#dc2626" : "#3f3f46"
+
+            Label {
+                anchors.centerIn: parent
+                text: {
+                    switch (messageModel.connectionState) {
+                        case "connecting": return "Connecting..."
+                        case "reconnecting": return "Reconnecting..."
+                        case "error": return "Connection error"
+                        case "disconnected": return "Disconnected"
+                        default: return ""
+                    }
+                }
+                color: "white"
+                font.pixelSize: 11
             }
         }
 
@@ -44,57 +175,80 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            verticalLayoutDirection: ListView.TopToBottom
-            spacing: 4
+            spacing: 2
 
             model: messageModel
 
-            delegate: MessageDelegate {
-                width: messageList.width
-            }
-
-            // Auto-scroll to bottom on new messages
-            onCountChanged: {
-                if (atYEnd) {
-                    positionViewAtEnd()
+            onDraggingChanged: {
+                if (dragging) {
+                    root.followingMessages = false
                 }
             }
 
-            // Scroll indicator
+            onFlickStarted: {
+                root.followingMessages = false
+            }
+
+            onMovementEnded: {
+                if (atYEnd) {
+                    root.followingMessages = true
+                }
+            }
+
+            onCountChanged: {
+                if (root.followingMessages) {
+                    scrollToBottomTimer.restart()
+                }
+            }
+
+            delegate: MessagePaintedItem {
+                width: messageList.width
+                height: calculatedHeight > 0 ? calculatedHeight : 30
+                connectionKey: root.connectionKey
+                messageIndex: index
+                emoteSize: 28
+                fontSize: 14
+                showBadges: true
+            }
+
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
             }
 
             // Empty state
             Label {
-                visible: messageList.count === 0
+                visible: messageList.count === 0 && root.connectionKey !== ""
                 anchors.centerIn: parent
-                text: messageModel.connectionState === "connecting" ? "Connecting..." :
-                      messageModel.connectionState === "connected" ? "Waiting for messages..." :
-                      messageModel.connectionState === "error" ? "Connection error" :
-                      "Not connected"
+                text: messageModel.connectionState === "connected" ? "No messages yet" : "Waiting for connection..."
                 color: "#71717a"
-                font.pixelSize: 14
+                font.pixelSize: 13
             }
         }
+    }
 
-        // Connection status bar (when not connected)
-        Rectangle {
-            Layout.fillWidth: true
-            height: messageModel.connectionState !== "connected" ? 24 : 0
-            visible: height > 0
-            color: messageModel.connectionState === "error" ? "#7f1d1d" :
-                   messageModel.connectionState === "connecting" ? "#1e3a5f" :
-                   "#27272a"
+    // Scroll to bottom button
+    Rectangle {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 8
+        width: 36
+        height: 36
+        radius: 18
+        color: "#3f3f46"
+        visible: !messageList.atYEnd && messageList.count > 0
 
-            Label {
-                anchors.centerIn: parent
-                text: messageModel.connectionState === "connecting" ? "Connecting..." :
-                      messageModel.connectionState === "reconnecting" ? "Reconnecting..." :
-                      messageModel.connectionState === "error" ? "Connection failed" :
-                      "Disconnected"
-                font.pixelSize: 11
-                color: "#efeff1"
+        Label {
+            anchors.centerIn: parent
+            text: "\u2193"
+            color: "#efeff1"
+            font.pixelSize: 18
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                root.followingMessages = true
+                messageList.positionViewAtEnd()
             }
         }
     }

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-// import QtQuick.Controls.Material  -- disabled for Basic style
 import QtQuick.Layouts
 import StreamChat
 
@@ -9,7 +8,32 @@ Item {
 
     signal emoteSelected(string emoteName)
 
+    property string channelId: ""
     property int currentCategory: 0
+    property var emotes: []
+
+    // Load emotes when category or channel changes
+    onCurrentCategoryChanged: loadEmotes()
+    onChannelIdChanged: loadEmotes()
+
+    function loadEmotes() {
+        var category = ""
+        switch (currentCategory) {
+            case 0: category = "recent"; break
+            case 1: category = "channel"; break
+            case 2: category = "global"; break
+        }
+
+        if (category === "recent") {
+            emotes = Bridge.getRecentEmotes(50)
+        } else if (category === "channel" && channelId !== "") {
+            emotes = Bridge.getEmotes(channelId, "channel")
+        } else {
+            emotes = Bridge.getEmotes(channelId, "global")
+        }
+    }
+
+    Component.onCompleted: loadEmotes()
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,68 +43,51 @@ Item {
         TabBar {
             id: categoryBar
             Layout.fillWidth: true
+            currentIndex: root.currentCategory
             background: Rectangle { color: "#27272a" }
+
+            onCurrentIndexChanged: root.currentCategory = currentIndex
 
             TabButton {
                 text: "Recent"
                 width: implicitWidth
+                background: Rectangle {
+                    color: parent.checked ? "#3f3f46" : "transparent"
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.checked ? "#efeff1" : "#a1a1aa"
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
             TabButton {
-                text: "7TV"
+                text: "Channel"
                 width: implicitWidth
+                background: Rectangle {
+                    color: parent.checked ? "#3f3f46" : "transparent"
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.checked ? "#efeff1" : "#a1a1aa"
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
             TabButton {
-                text: "BTTV"
+                text: "Global"
                 width: implicitWidth
-            }
-            TabButton {
-                text: "FFZ"
-                width: implicitWidth
-            }
-            TabButton {
-                text: "Twitch"
-                width: implicitWidth
-            }
-        }
-
-        // Emote grid
-        GridView {
-            id: emoteGrid
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.margins: 8
-
-            cellWidth: 48
-            cellHeight: 48
-            clip: true
-
-            // TODO: Connect to EmoteCache for actual emotes
-            model: 50  // Placeholder
-
-            delegate: Item {
-                width: emoteGrid.cellWidth
-                height: emoteGrid.cellHeight
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    color: mouseArea.containsMouse ? "#3f3f46" : "transparent"
-                    radius: 4
-
-                    // Placeholder emote
-                    Label {
-                        anchors.centerIn: parent
-                        text: ["\uD83D\uDE00", "\uD83D\uDE02", "\uD83D\uDE0D", "\uD83E\uDD14",
-                               "\uD83D\uDE31", "\uD83D\uDE22", "\uD83D\uDE21", "\uD83E\uDD29"][index % 8]
-                        font.pixelSize: 24
-                    }
-
-                    MouseArea {
-                        id: mouseArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.emoteSelected("Kappa")  // Placeholder
-                    }
+                background: Rectangle {
+                    color: parent.checked ? "#3f3f46" : "transparent"
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.checked ? "#efeff1" : "#a1a1aa"
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
         }
@@ -113,7 +120,80 @@ Item {
                     color: "#efeff1"
                     font.pixelSize: 13
                     background: null
+
+                    onTextChanged: {
+                        if (text.length > 0) {
+                            root.emotes = Bridge.searchEmotes(text, root.channelId, 50)
+                        } else {
+                            loadEmotes()
+                        }
+                    }
                 }
+            }
+        }
+
+        // Emote grid
+        GridView {
+            id: emoteGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 8
+
+            cellWidth: 48
+            cellHeight: 48
+            clip: true
+
+            model: root.emotes
+
+            delegate: Item {
+                width: emoteGrid.cellWidth
+                height: emoteGrid.cellHeight
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    color: mouseArea.containsMouse ? "#3f3f46" : "transparent"
+                    radius: 4
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 32
+                        height: 32
+                        source: modelData.url || ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+
+                        // Fallback text if image fails
+                        Label {
+                            visible: parent.status === Image.Error
+                            anchors.centerIn: parent
+                            text: modelData.code ? modelData.code.substring(0, 2) : "?"
+                            color: "#71717a"
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    MouseArea {
+                        id: mouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            root.emoteSelected(modelData.code)
+                            Bridge.recordEmoteUsage(modelData.code)
+                        }
+                    }
+                }
+            }
+
+            // Empty state
+            Label {
+                visible: root.emotes.length === 0
+                anchors.centerIn: parent
+                text: root.currentCategory === 0 ? "No recent emotes" :
+                      searchField.text.length > 0 ? "No emotes found" :
+                      "Loading emotes..."
+                color: "#71717a"
+                font.pixelSize: 14
             }
         }
     }

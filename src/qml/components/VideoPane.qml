@@ -13,6 +13,8 @@ Rectangle {
     property string platform: ""
     property string channelId: ""
 
+    signal closeRequested()
+
     VideoPlayer {
         id: player
     }
@@ -25,14 +27,14 @@ Rectangle {
         PaneHeader {
             id: paneHeader
             Layout.fillWidth: true
-            visible: !bridge.fullscreenMode
+            visible: !Bridge.fullscreenMode
             height: visible ? 32 : 0
             tabId: root.tabId
             isVideoPane: true
 
             onCloseClicked: {
                 player.stop()
-                // Remove this pane
+                root.closeRequested()
             }
             onPipClicked: {
                 player.enterPiP()
