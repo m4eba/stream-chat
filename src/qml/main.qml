@@ -141,6 +141,13 @@ ApplicationWindow {
                 id: splitContainer
                 anchors.fill: parent
                 visible: Bridge.tabCount > 0
+
+                onPlayVideo: function(platform, channelLogin, displayName) {
+                    videoDrawer.videoPlatform = platform
+                    videoDrawer.videoChannelId = channelLogin  // Login name for video API
+                    videoDrawer.videoChannelName = displayName
+                    videoDrawer.open()
+                }
             }
 
             // Empty state when no tabs
@@ -324,6 +331,43 @@ ApplicationWindow {
         }
     }
 
+    // Video player drawer (bottom, covers most of screen)
+    Drawer {
+        id: videoDrawer
+        width: root.width
+        height: root.height * 0.7
+        edge: Qt.BottomEdge
+
+        property string videoPlatform: ""
+        property string videoChannelId: ""
+        property string videoChannelName: ""
+
+        background: Rectangle {
+            color: "#000000"
+            radius: 16
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: parent.radius
+                color: parent.color
+            }
+        }
+
+        VideoPane {
+            anchors.fill: parent
+            platform: videoDrawer.videoPlatform
+            channelId: videoDrawer.videoChannelId
+            onCloseRequested: videoDrawer.close()
+        }
+
+        onClosed: {
+            // Stop video when drawer closes
+            videoPlatform = ""
+            videoChannelId = ""
+        }
+    }
+
     // Fullscreen swipe down handler
     MouseArea {
         anchors.top: parent.top
@@ -348,7 +392,10 @@ ApplicationWindow {
 
     // Handle back button on Android
     onClosing: function(close) {
-        if (tabStrip.expanded) {
+        if (videoDrawer.opened) {
+            videoDrawer.close()
+            close.accepted = false
+        } else if (tabStrip.expanded) {
             tabStrip.expanded = false
             close.accepted = false
         } else if (channelDrawer.opened) {

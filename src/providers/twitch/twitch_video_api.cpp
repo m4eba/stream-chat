@@ -130,6 +130,13 @@ void TwitchVideoApi::requestPlaylist(const QString& id, bool isVod, const QStrin
     url.setQuery(query);
 
     QNetworkRequest request(url);
+    // Set headers required by Twitch USHER API
+    request.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+    request.setRawHeader("Accept", "*/*");
+    request.setRawHeader("Origin", "https://www.twitch.tv");
+    request.setRawHeader("Referer", "https://www.twitch.tv/");
+
+    qCDebug(lcPlayer) << "[TwitchVideoApi] Requesting playlist from:" << url.toString().left(100) << "...";
     QNetworkReply* reply = m_networkManager->get(request);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, isVod, id]() {

@@ -9,6 +9,7 @@ Item {
     signal swipeLeft()
     signal swipeRight()
     signal swipeDownFromTop()
+    signal playVideo(string platform, string channelLogin, string displayName)
 
     // Split pane data model
     // Each pane: { connectionKey, displayName, isLive, platform, channelId, accountId }
@@ -41,6 +42,7 @@ Item {
             isLive: tabData.isLive || false,
             platform: platform,
             channelId: tabData.channelId,
+            channelName: tabData.channelName || tabData.channelId,
             accountId: tabData.accountId
         }
 
@@ -86,6 +88,7 @@ Item {
             isLive: tabData.isLive || false,
             platform: platform,
             channelId: tabData.channelId,
+            channelName: tabData.channelName || tabData.channelId,
             accountId: tabData.accountId
         }]
     }
@@ -112,11 +115,13 @@ Item {
                     displayName: modelData.displayName
                     isLive: modelData.isLive
                     canClose: root.panes.length > 1
+                    platform: modelData.platform
+                    channelId: modelData.channelId
+                    channelName: modelData.channelName
 
                     onCloseRequested: root.removePane(modelData.id)
-                    onVideoRequested: {
-                        console.log("Video requested for: " + modelData.displayName)
-                        // TODO: Add video pane or open PiP
+                    onVideoRequested: function(platform, channelName) {
+                        root.playVideo(platform, channelName, modelData.displayName)
                     }
                 }
             }
@@ -139,10 +144,13 @@ Item {
                     displayName: modelData.displayName
                     isLive: modelData.isLive
                     canClose: root.panes.length > 1
+                    platform: modelData.platform
+                    channelId: modelData.channelId
+                    channelName: modelData.channelName
 
                     onCloseRequested: root.removePane(modelData.id)
-                    onVideoRequested: {
-                        console.log("Video requested for: " + modelData.displayName)
+                    onVideoRequested: function(platform, channelName) {
+                        root.playVideo(platform, channelName, modelData.displayName)
                     }
                 }
             }

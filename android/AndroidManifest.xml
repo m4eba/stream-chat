@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Floating overlay windows -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Foreground service for audio playback -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- OpenGL ES 3.0 requirement -->
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
@@ -77,6 +83,12 @@
                 android:name="android.app.lib_name"
                 android:value="StreamChat" />
         </activity>
+
+        <!-- Audio playback service -->
+        <service
+            android:name="com.streamchat.app.StreamPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
 
     </application>
 

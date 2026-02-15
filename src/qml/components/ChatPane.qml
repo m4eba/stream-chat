@@ -11,9 +11,12 @@ Item {
     property string displayName: ""
     property bool isLive: false
     property bool canClose: true
+    property string platform: "twitch"
+    property string channelId: ""
+    property string channelName: ""  // Login name for video API
 
     signal closeRequested()
-    signal videoRequested()
+    signal videoRequested(string platform, string channelName)
 
     // Track if we should auto-scroll to new messages
     property bool followingMessages: true
@@ -88,18 +91,18 @@ Item {
                     Layout.fillWidth: true
                 }
 
-                // Video button (only for live channels)
+                // Video button (only visible when channel is live)
                 Rectangle {
                     visible: root.isLive
                     width: 28
                     height: 24
                     radius: 4
-                    color: videoMouseArea.containsMouse ? "#3f3f46" : "transparent"
+                    color: videoMouseArea.pressed ? "#4f4f53" : videoMouseArea.containsMouse ? "#3f3f46" : "transparent"
 
                     Label {
                         anchors.centerIn: parent
                         text: "\u25B6"
-                        color: "#adadb8"
+                        color: "#9147ff"
                         font.pixelSize: 12
                     }
 
@@ -107,7 +110,7 @@ Item {
                         id: videoMouseArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.videoRequested()
+                        onClicked: root.videoRequested(root.platform, root.channelName || root.channelId)
                     }
                 }
 

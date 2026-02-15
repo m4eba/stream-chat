@@ -10,8 +10,9 @@ set(CMAKE_AUTOUIC ON)
 
 # Detect mobile build
 option(MOBILE_BUILD "Build for mobile (Android/iOS)" OFF)
-if(ANDROID)
+if(ANDROID OR ANDROID_ABI OR CMAKE_SYSTEM_NAME STREQUAL "Android")
     set(MOBILE_BUILD ON)
+    set(ANDROID ON)  # Ensure ANDROID is set for downstream checks
 endif()
 
 if(MOBILE_BUILD)
@@ -143,6 +144,7 @@ set(CORE_SOURCES
     src/services/badge_cache.cpp
     src/services/sync_manager.cpp
     src/services/http_handler.cpp
+    src/services/live_status_service.cpp
 
     # Split tree (data structure, shared between desktop and mobile)
     src/ui/split/split_tree.cpp
@@ -203,6 +205,7 @@ set(CORE_HEADERS
     src/services/badge_cache.h
     src/services/sync_manager.h
     src/services/http_handler.h
+    src/services/live_status_service.h
 
     # Split tree (data structure, shared)
     src/ui/split/split_tree.h
@@ -330,6 +333,10 @@ if(MOBILE_BUILD)
             src/mobile/opengl_video_widget_es.h
             src/mobile/message_painted_item.cpp
             src/mobile/message_painted_item.h
+            src/mobile/exo_player_bridge.cpp
+            src/mobile/exo_player_bridge.h
+            src/mobile/video_texture_item.cpp
+            src/mobile/video_texture_item.h
         QML_FILES
             src/qml/main.qml
             src/qml/components/TopBar.qml

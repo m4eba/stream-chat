@@ -14,12 +14,16 @@
 #include "services/channel_store.h"
 #include "services/image_cache.h"
 #include "services/sync_manager.h"
+#include "services/live_status_service.h"
 #include "qml_bridge.h"
 #include "chat_message_model.h"
 #include "channel_list_model.h"
 #include "account_list_model.h"
 #include "message_painted_item.h"
+#include "video_player.h"
+#include "video_texture_item.h"
 #include "http_client.h"
+#include "exo_player_bridge.h"
 
 int main(int argc, char *argv[])
 {
@@ -66,6 +70,7 @@ int main(int argc, char *argv[])
     ImageCache::instance();
     SyncManager::instance();
     HttpClient::instance();
+    LiveStatusService::instance()->start();  // Start polling for live status
 
     // Register QML types
     qmlRegisterSingletonType<QmlBridge>("StreamChat", 1, 0, "Bridge", &QmlBridge::create);
@@ -73,6 +78,9 @@ int main(int argc, char *argv[])
     qmlRegisterType<ChannelListModel>("StreamChat", 1, 0, "ChannelListModel");
     qmlRegisterType<AccountListModel>("StreamChat", 1, 0, "AccountListModel");
     qmlRegisterType<MessagePaintedItem>("StreamChat", 1, 0, "MessagePaintedItem");
+    qmlRegisterType<VideoPlayer>("StreamChat", 1, 0, "VideoPlayer");
+    qmlRegisterType<VideoTextureItem>("StreamChat", 1, 0, "VideoTextureItem");
+    qmlRegisterSingletonInstance("StreamChat", 1, 0, "ExoPlayer", ExoPlayerBridge::instance());
 
     // Create QML engine
     QQmlApplicationEngine engine;

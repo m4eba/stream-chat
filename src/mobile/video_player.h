@@ -11,6 +11,12 @@
 #endif
 
 #include "services/chat_connection_manager.h"
+#include "providers/twitch/twitch_video_api.h"
+#include "providers/kick/kick_video_api.h"
+
+#ifdef Q_OS_ANDROID
+class ExoPlayerBridge;
+#endif
 
 /**
  * Video player wrapper for QML on mobile.
@@ -26,6 +32,7 @@ class VideoPlayer : public QObject {
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QObject* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
+    Q_PROPERTY(int exoPlayerId READ exoPlayerId NOTIFY exoPlayerIdChanged)
 
 public:
     explicit VideoPlayer(QObject* parent = nullptr);
@@ -44,6 +51,14 @@ public:
     QObject* videoSink() const;
     void setVideoSink(QObject* sink);
 
+    int exoPlayerId() const {
+#ifdef Q_OS_ANDROID
+        return m_exoPlayerId;
+#else
+        return -1;
+#endif
+    }
+
     // Play a stream by channel
     Q_INVOKABLE void playChannel(const QString& platform, const QString& channelId);
     Q_INVOKABLE void play();
@@ -55,6 +70,19 @@ public:
     Q_INVOKABLE void exitPiP();
     Q_INVOKABLE bool isPiPSupported() const;
 
+    // Floating window (multiple windows supported)
+    Q_INVOKABLE bool createFloatingWindow(int width = 0, int height = 0);
+    Q_INVOKABLE void removeFloatingWindow();
+    Q_INVOKABLE bool hasOverlayPermission() const;
+    Q_INVOKABLE void requestOverlayPermission();
+
+    // Background audio playback
+    Q_INVOKABLE void startBackgroundAudio();
+    Q_INVOKABLE void stopBackgroundAudio();
+
+    // Set video position/size for embedded view
+    Q_INVOKABLE void setVideoRect(int x, int y, int width, int height);
+
 signals:
     void sourceChanged();
     void playingChanged();
@@ -62,6 +90,7 @@ signals:
     void volumeChanged();
     void errorChanged();
     void videoSinkChanged();
+    void exoPlayerIdChanged();
     void pipModeChanged(bool inPiP);
 
 private slots:
@@ -82,9 +111,17 @@ private:
     QString m_pendingChannelId;
     bool m_autoPlay = true;
 
+    TwitchVideoApi* m_twitchApi = nullptr;
+    KickVideoApi* m_kickApi = nullptr;
+
 #ifdef HAVE_MULTIMEDIA
     QMediaPlayer* m_player = nullptr;
     QVideoSink* m_videoSink = nullptr;
+#endif
+
+#ifdef Q_OS_ANDROID
+    int m_exoPlayerId = -1;
+    bool m_exoPlaying = false;
 #endif
 };
 

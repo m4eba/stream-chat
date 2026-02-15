@@ -23,6 +23,15 @@ dependencies {
 
     // ZXing for QR code scanning
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+
+    // ExoPlayer for HLS video playback
+    implementation 'androidx.media3:media3-exoplayer:1.2.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.2.1'
+    implementation 'androidx.media3:media3-ui:1.2.1'
+    implementation 'androidx.media3:media3-session:1.2.1'
+
+    // Media compat for notification style
+    implementation 'androidx.media:media:1.7.0'
 }
 
 android {
@@ -68,11 +77,11 @@ android {
             manifest.srcFile 'AndroidManifest.xml'
             java.srcDirs = [
                 'src/main/java',
-                System.getenv('QT_ANDROID_JAVA_SRC') ?: '/home/petschm/dev/qt/Qt/6.4.3/android_arm64_v8a/src/android/java/src'
+                System.getenv('QT_ANDROID_JAVA_SRC') ?: '/home/petschm/dev/qt/Qt/6.10.2/android_arm64_v8a/src/android/java/src'
             ]
             res.srcDirs = [
                 'res',
-                System.getenv('QT_ANDROID_RES') ?: '/home/petschm/dev/qt/Qt/6.4.3/android_arm64_v8a/src/android/java/res'
+                System.getenv('QT_ANDROID_RES') ?: '/home/petschm/dev/qt/Qt/6.10.2/android_arm64_v8a/src/android/java/res'
             ]
             jniLibs.srcDirs = ['libs']
             assets.srcDirs = ['assets']

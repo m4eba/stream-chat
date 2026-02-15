@@ -3,6 +3,7 @@
 #include "channel_list_model.h"
 #include "account_list_model.h"
 #include "core/models/chat_message.h"
+#include "services/live_status_service.h"
 #include <QDesktopServices>
 #include <QUrl>
 
@@ -106,6 +107,12 @@ void QmlBridge::setupConnections()
     connect(ChannelStore::instance(), &ChannelStore::channelUpdated, this, [this](const ChannelKey&) {
         m_channelListModel->refresh();
         emit channelsChanged();
+    });
+
+    // Live status updates - refresh tabs to update isLive property
+    connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey&) {
+        emit tabsChanged();
+        m_channelListModel->refresh();
     });
 
     // Sync
@@ -398,6 +405,11 @@ QVariantMap QmlBridge::tabToVariant(const ChatTab& tab) const
     ConnectionKey primaryKey = tab.primaryConnectionKey();
     map["platform"] = platformTypeToString(primaryKey.platform);
     map["channelId"] = primaryKey.channelId;
+
+    // Get channel login name (for video API which needs login, not numeric ID)
+    ChannelKey chKey(primaryKey.platform, primaryKey.channelId);
+    const SidebarChannel* ch = ChannelStore::instance()->channel(chKey);
+    map["channelName"] = ch ? ch->name : primaryKey.channelId;
 
     // Check if live
     map["isLive"] = ChatTabManager::instance()->isChannelLive(primaryKey);
