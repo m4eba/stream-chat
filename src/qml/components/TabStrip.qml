@@ -130,6 +130,9 @@ Rectangle {
                     platform: modelData.platform || "twitch"
                     tabId: modelData.id
                     isDragging: root.draggingTabId === modelData.id
+                    channelId: modelData.channelId || ""
+                    channelName: modelData.channelName || modelData.channelId || ""
+                    accountId: modelData.accountId || 0
 
                     onClicked: root.tabSelected(modelData.id)
                     onCloseClicked: root.tabClosed(modelData.id)
@@ -191,6 +194,9 @@ Rectangle {
                     platform: modelData.platform || "twitch"
                     tabId: modelData.id
                     isDragging: root.draggingTabId === modelData.id
+                    channelId: modelData.channelId || ""
+                    channelName: modelData.channelName || modelData.channelId || ""
+                    accountId: modelData.accountId || 0
 
                     onClicked: {
                         root.tabSelected(modelData.id)

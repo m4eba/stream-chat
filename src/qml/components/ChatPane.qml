@@ -6,7 +6,7 @@ import StreamChat
 Item {
     id: root
 
-    property int paneId: -1
+    property string paneId: ""
     property string connectionKey: ""
     property string displayName: ""
     property bool isLive: false
@@ -15,8 +15,18 @@ Item {
     property string channelId: ""
     property string channelName: ""  // Login name for video API
 
+    // Reference to parent split container for drag coordination
+    property var splitContainer: null
+
     signal closeRequested()
     signal videoRequested(string platform, string channelName)
+
+    // Drag support
+    Drag.active: headerDragHandler.active
+    Drag.keys: ["streamchat/pane"]
+    Drag.mimeData: ({ "paneId": root.paneId })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: 16
 
     // Track if we should auto-scroll to new messages
     property bool followingMessages: true
@@ -62,15 +72,43 @@ Item {
 
         // Pane header
         Rectangle {
+            id: headerRect
             Layout.fillWidth: true
             Layout.preferredHeight: 32
-            color: "#18181b"
+            color: headerDragHandler.active ? "#2f2f33" : "#18181b"
+
+            // Drag handler for the entire header
+            DragHandler {
+                id: headerDragHandler
+                target: null  // We don't move the item itself
+
+                onActiveChanged: {
+                    if (active) {
+                        if (root.splitContainer) {
+                            root.splitContainer.startDrag(root.paneId)
+                        }
+                    } else {
+                        root.Drag.drop()
+                        if (root.splitContainer) {
+                            root.splitContainer.endDrag()
+                        }
+                    }
+                }
+            }
 
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 8
                 anchors.rightMargin: 4
                 spacing: 8
+
+                // Drag handle icon
+                Label {
+                    text: "\u2630"  // Hamburger/grip icon
+                    color: "#71717a"
+                    font.pixelSize: 12
+                    visible: root.canClose  // Only show when there are multiple panes
+                }
 
                 // Live indicator
                 Rectangle {

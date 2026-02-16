@@ -15,6 +15,11 @@ Rectangle {
     property int tabId: -1
     property bool isDragging: false
 
+    // Additional properties for split drops
+    property string channelId: ""
+    property string channelName: ""
+    property int accountId: 0
+
     signal clicked()
     signal closeClicked()
     signal longPressed()
@@ -26,6 +31,21 @@ Rectangle {
 
     property bool isBeingDragged: false
     property real swipeStartY: 0
+
+    // Qt Quick Drag support for split drops
+    Drag.active: isBeingDragged
+    Drag.keys: ["streamchat/tab"]
+    Drag.mimeData: ({
+        "tabId": root.tabId.toString(),
+        "displayName": root.text,
+        "platform": root.platform,
+        "channelId": root.channelId,
+        "channelName": root.channelName,
+        "isLive": root.isLive ? "true" : "false",
+        "accountId": root.accountId.toString()
+    })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: height / 2
 
     color: isDragging ? "#4f4f53" : (isActive ? "#2f2f33" : "transparent")
     radius: 4
@@ -68,8 +88,7 @@ Rectangle {
         onReleased: function(mouse) {
             longPressTimer.stop()
             if (root.isBeingDragged) {
-                var globalPos = root.mapToGlobal(mouse.x, mouse.y)
-                root.dragPositionChanged(globalPos.x, globalPos.y)
+                root.Drag.drop()  // Complete the Qt Quick drag operation
                 root.dragEnded()
                 root.isBeingDragged = false
             } else {
@@ -88,6 +107,7 @@ Rectangle {
         onCanceled: {
             longPressTimer.stop()
             if (root.isBeingDragged) {
+                root.Drag.cancel()  // Cancel the Qt Quick drag operation
                 root.dragEnded()
                 root.isBeingDragged = false
             }

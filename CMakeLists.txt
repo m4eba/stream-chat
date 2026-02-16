@@ -353,6 +353,8 @@ if(MOBILE_BUILD)
             src/qml/components/ChatInputBar.qml
             src/qml/components/EmotePicker.qml
             src/qml/components/DropZoneOverlay.qml
+            src/qml/components/DragHandle.qml
+            src/qml/components/SplitNodeView.qml
             src/qml/pages/ChatPage.qml
             src/qml/pages/SettingsPage.qml
             src/qml/pages/SyncPage.qml

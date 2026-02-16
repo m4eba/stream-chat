@@ -11,164 +11,412 @@ Item {
     signal swipeDownFromTop()
     signal playVideo(string platform, string channelLogin, string displayName)
 
-    // Split pane data model
-    // Each pane: { connectionKey, displayName, isLive, platform, channelId, accountId }
-    property var panes: []
-    property int paneIdCounter: 0
+    // ========== Split Tree Structure ==========
+    // Tree nodes are either:
+    // - Leaf: { type: "leaf", id, contentType, connectionKey, displayName, platform, channelId, channelName, isLive, accountId }
+    // - Branch: { type: "branch", id, direction, splitRatio, childA, childB }
+    property var splitTree: null
+    property int nodeIdCounter: 0
 
-    // Auto-detect orientation for split direction
+    // Can panes be closed? (Only if more than one pane exists)
+    property bool canClosePanes: countLeaves(splitTree) > 1
+
+    // Auto-detect orientation for new splits
     property bool isLandscape: width > height
 
-    // Add a pane from tab data
+    // ========== Drag State ==========
+    property bool dragging: false
+    property string dragNodeId: ""
+
+    // Tab drag data (set by main.qml when dragging tabs)
+    property var pendingTabDrop: null
+
+    function startDrag(nodeId) {
+        dragging = true
+        dragNodeId = nodeId
+    }
+
+    function endDrag() {
+        dragging = false
+        dragNodeId = ""
+    }
+
+    function setTabDragData(tabData) {
+        pendingTabDrop = tabData
+    }
+
+    function clearTabDragData() {
+        pendingTabDrop = null
+    }
+
+    // ========== Tree Utility Functions ==========
+
+    function generateId() {
+        return "node_" + (++nodeIdCounter)
+    }
+
+    function createLeafNode(paneData) {
+        return {
+            type: "leaf",
+            id: generateId(),
+            contentType: paneData.contentType || "chat",
+            connectionKey: paneData.connectionKey || "",
+            displayName: paneData.displayName || "",
+            platform: paneData.platform || "twitch",
+            channelId: paneData.channelId || "",
+            channelName: paneData.channelName || paneData.channelId || "",
+            isLive: paneData.isLive || false,
+            accountId: paneData.accountId || 0
+        }
+    }
+
+    function createBranchNode(direction, childA, childB, ratio) {
+        return {
+            type: "branch",
+            id: generateId(),
+            direction: direction,  // "horizontal" or "vertical"
+            splitRatio: ratio !== undefined ? ratio : 0.5,
+            childA: childA,
+            childB: childB
+        }
+    }
+
+    // Deep clone a node and its children
+    function cloneNode(node) {
+        if (!node) return null
+        if (node.type === "leaf") {
+            return {
+                type: "leaf",
+                id: generateId(),  // New ID for clone
+                contentType: node.contentType,
+                connectionKey: node.connectionKey,
+                displayName: node.displayName,
+                platform: node.platform,
+                channelId: node.channelId,
+                channelName: node.channelName,
+                isLive: node.isLive,
+                accountId: node.accountId
+            }
+        } else {
+            return {
+                type: "branch",
+                id: generateId(),
+                direction: node.direction,
+                splitRatio: node.splitRatio,
+                childA: cloneNode(node.childA),
+                childB: cloneNode(node.childB)
+            }
+        }
+    }
+
+    // Find a node by ID
+    function findNode(tree, nodeId) {
+        if (!tree) return null
+        if (tree.id === nodeId) return tree
+        if (tree.type === "branch") {
+            let found = findNode(tree.childA, nodeId)
+            if (found) return found
+            return findNode(tree.childB, nodeId)
+        }
+        return null
+    }
+
+    // Find parent of a node
+    function findParent(tree, nodeId, parent) {
+        if (!tree) return null
+        if (tree.id === nodeId) return parent
+        if (tree.type === "branch") {
+            let found = findParent(tree.childA, nodeId, tree)
+            if (found) return found
+            return findParent(tree.childB, nodeId, tree)
+        }
+        return null
+    }
+
+    // Count leaf nodes
+    function countLeaves(tree) {
+        if (!tree) return 0
+        if (tree.type === "leaf") return 1
+        return countLeaves(tree.childA) + countLeaves(tree.childB)
+    }
+
+    // Get all leaf nodes
+    function getAllLeaves(tree, leaves) {
+        if (!tree) return
+        if (!leaves) leaves = []
+        if (tree.type === "leaf") {
+            leaves.push(tree)
+        } else {
+            getAllLeaves(tree.childA, leaves)
+            getAllLeaves(tree.childB, leaves)
+        }
+        return leaves
+    }
+
+    // Replace a node in the tree (mutates in place, returns new root if root changed)
+    function replaceNodeInTree(tree, oldId, newNode) {
+        if (!tree) return newNode
+        if (tree.id === oldId) return newNode
+
+        if (tree.type === "branch") {
+            if (tree.childA && tree.childA.id === oldId) {
+                tree.childA = newNode
+            } else if (tree.childB && tree.childB.id === oldId) {
+                tree.childB = newNode
+            } else {
+                replaceNodeInTree(tree.childA, oldId, newNode)
+                replaceNodeInTree(tree.childB, oldId, newNode)
+            }
+        }
+        return tree
+    }
+
+    // Update split ratio for a branch node
+    function updateRatio(nodeId, newRatio) {
+        let node = findNode(splitTree, nodeId)
+        if (node && node.type === "branch") {
+            node.splitRatio = newRatio
+            // Trigger re-render
+            splitTreeChanged()
+        }
+    }
+
+    // ========== Tree Operations ==========
+
+    // Split a pane into two
+    function splitPane(nodeId, direction, newPaneData, insertFirst) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot split: node not found or not a leaf")
+            return
+        }
+
+        // Create new leaf for the new pane
+        let newLeaf = createLeafNode(newPaneData)
+
+        // Create branch with old node and new leaf
+        let childA = insertFirst ? newLeaf : cloneNode(node)
+        let childB = insertFirst ? cloneNode(node) : newLeaf
+
+        let branch = createBranchNode(direction, childA, childB, 0.5)
+
+        // Replace old node with branch
+        if (splitTree.id === nodeId) {
+            // Replacing root
+            splitTree = branch
+        } else {
+            replaceNodeInTree(splitTree, nodeId, branch)
+            // Force QML to detect change by reassigning the tree (deep clone)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+
+        console.log("Split pane " + nodeId + " " + direction + ", new leaf: " + newLeaf.id)
+    }
+
+    // Remove a pane (collapse parent branch)
+    function removePane(nodeId) {
+        if (!splitTree || splitTree.type === "leaf") {
+            console.log("Cannot remove: only one pane remaining")
+            return
+        }
+
+        let parent = findParent(splitTree, nodeId, null)
+        if (!parent) {
+            // nodeId is root - can't remove if it's the only pane
+            if (splitTree.id === nodeId && splitTree.type === "leaf") {
+                console.log("Cannot remove: only one pane remaining")
+                return
+            }
+            // If root is branch, find which child to remove
+            if (splitTree.type === "branch") {
+                if (splitTree.childA && splitTree.childA.id === nodeId) {
+                    splitTree = splitTree.childB
+                } else if (splitTree.childB && splitTree.childB.id === nodeId) {
+                    splitTree = splitTree.childA
+                }
+            }
+        } else {
+            // Get sibling
+            let sibling = (parent.childA && parent.childA.id === nodeId) ? parent.childB : parent.childA
+
+            // Replace parent with sibling
+            let grandparent = findParent(splitTree, parent.id, null)
+            if (!grandparent) {
+                // Parent is root
+                splitTree = sibling
+            } else {
+                replaceNodeInTree(splitTree, parent.id, sibling)
+                // Force QML to detect change by reassigning the tree
+                splitTree = JSON.parse(JSON.stringify(splitTree))
+            }
+        }
+
+        console.log("Removed pane " + nodeId)
+    }
+
+    // Swap contents of two panes
+    function swapPanes(nodeIdA, nodeIdB) {
+        let nodeA = findNode(splitTree, nodeIdA)
+        let nodeB = findNode(splitTree, nodeIdB)
+
+        if (!nodeA || !nodeB || nodeA.type !== "leaf" || nodeB.type !== "leaf") {
+            console.log("Cannot swap: nodes not found or not leaves")
+            return
+        }
+
+        // Swap content properties
+        let temp = {
+            contentType: nodeA.contentType,
+            connectionKey: nodeA.connectionKey,
+            displayName: nodeA.displayName,
+            platform: nodeA.platform,
+            channelId: nodeA.channelId,
+            channelName: nodeA.channelName,
+            isLive: nodeA.isLive,
+            accountId: nodeA.accountId
+        }
+
+        nodeA.contentType = nodeB.contentType
+        nodeA.connectionKey = nodeB.connectionKey
+        nodeA.displayName = nodeB.displayName
+        nodeA.platform = nodeB.platform
+        nodeA.channelId = nodeB.channelId
+        nodeA.channelName = nodeB.channelName
+        nodeA.isLive = nodeB.isLive
+        nodeA.accountId = nodeB.accountId
+
+        nodeB.contentType = temp.contentType
+        nodeB.connectionKey = temp.connectionKey
+        nodeB.displayName = temp.displayName
+        nodeB.platform = temp.platform
+        nodeB.channelId = temp.channelId
+        nodeB.channelName = temp.channelName
+        nodeB.isLive = temp.isLive
+        nodeB.accountId = temp.accountId
+
+        splitTreeChanged()
+        console.log("Swapped panes " + nodeIdA + " and " + nodeIdB)
+    }
+
+    // Split with content from a dropped pane
+    function splitWithDrop(targetNodeId, direction, insertFirst, sourceNodeId) {
+        let sourceNode = findNode(splitTree, sourceNodeId)
+        if (!sourceNode || sourceNode.type !== "leaf") {
+            console.log("Source node not found for drop")
+            return
+        }
+
+        // Get source data before removing
+        let sourceData = {
+            contentType: sourceNode.contentType,
+            connectionKey: sourceNode.connectionKey,
+            displayName: sourceNode.displayName,
+            platform: sourceNode.platform,
+            channelId: sourceNode.channelId,
+            channelName: sourceNode.channelName,
+            isLive: sourceNode.isLive,
+            accountId: sourceNode.accountId
+        }
+
+        // Remove source pane first
+        removePane(sourceNodeId)
+
+        // Now split target with source data
+        splitPane(targetNodeId, direction, sourceData, insertFirst)
+    }
+
+    // ========== Public API ==========
+
+    // Set tree from tab data (single pane)
+    function setFromTab(tabData) {
+        if (!tabData) {
+            splitTree = null
+            splitTreeChanged()
+            return
+        }
+
+        let platform = tabData.platform || "twitch"
+        let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
+        let connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
+
+        splitTree = createLeafNode({
+            contentType: "chat",
+            connectionKey: connectionKey,
+            displayName: tabData.displayName || "Chat",
+            platform: platform,
+            channelId: tabData.channelId || "",
+            channelName: tabData.channelName || tabData.channelId || "",
+            isLive: tabData.isLive || false,
+            accountId: tabData.accountId || 0
+        })
+
+        splitTreeChanged()
+    }
+
+    // Add a pane (splits the last pane)
     function addPane(tabData) {
         if (!tabData) return
 
-        var platform = tabData.platform || "twitch"
-        var platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
-        var connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
+        let platform = tabData.platform || "twitch"
+        let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
+        let connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
 
-        // Check if pane with this connection already exists
-        for (var i = 0; i < panes.length; i++) {
-            if (panes[i].connectionKey === connectionKey) {
+        // Check if already exists
+        let leaves = getAllLeaves(splitTree, [])
+        for (let i = 0; i < leaves.length; i++) {
+            if (leaves[i].connectionKey === connectionKey) {
                 console.log("Pane already exists for: " + connectionKey)
                 return
             }
         }
 
-        var newPane = {
-            id: paneIdCounter++,
+        if (!splitTree) {
+            // First pane
+            setFromTab(tabData)
+            return
+        }
+
+        // Find last leaf and split it
+        let lastLeaf = leaves[leaves.length - 1]
+        let direction = isLandscape ? "horizontal" : "vertical"
+
+        splitPane(lastLeaf.id, direction, {
+            contentType: "chat",
             connectionKey: connectionKey,
             displayName: tabData.displayName || "Chat",
-            isLive: tabData.isLive || false,
             platform: platform,
-            channelId: tabData.channelId,
-            channelName: tabData.channelName || tabData.channelId,
-            accountId: tabData.accountId
-        }
-
-        var newPanes = panes.slice()
-        newPanes.push(newPane)
-        panes = newPanes
-
-        console.log("Added pane: " + newPane.displayName + " (" + connectionKey + "), total: " + panes.length)
-    }
-
-    // Remove a pane by id
-    function removePane(paneId) {
-        var newPanes = []
-        for (var i = 0; i < panes.length; i++) {
-            if (panes[i].id !== paneId) {
-                newPanes.push(panes[i])
-            }
-        }
-        panes = newPanes
-        console.log("Removed pane: " + paneId + ", remaining: " + panes.length)
+            channelId: tabData.channelId || "",
+            channelName: tabData.channelName || tabData.channelId || "",
+            isLive: tabData.isLive || false,
+            accountId: tabData.accountId || 0
+        }, false)
     }
 
     // Clear all panes
     function clearPanes() {
-        panes = []
+        splitTree = null
+        splitTreeChanged()
     }
 
-    // Set panes from current tab
-    function setFromTab(tabData) {
-        if (!tabData) {
-            panes = []
-            return
-        }
+    // ========== UI Rendering ==========
 
-        var platform = tabData.platform || "twitch"
-        var platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
-        var connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
-
-        panes = [{
-            id: paneIdCounter++,
-            connectionKey: connectionKey,
-            displayName: tabData.displayName || "Chat",
-            isLive: tabData.isLive || false,
-            platform: platform,
-            channelId: tabData.channelId,
-            channelName: tabData.channelName || tabData.channelId,
-            accountId: tabData.accountId
-        }]
-    }
-
-    // Container for panes - uses Row or Column based on orientation
-    Item {
-        id: paneContainer
+    // Main split view renderer
+    SplitNodeView {
+        id: mainSplitView
         anchors.fill: parent
+        node: root.splitTree
+        splitContainer: root
 
-        // Vertical split (portrait) - panes stacked top to bottom
-        Column {
-            id: verticalLayout
-            anchors.fill: parent
-            visible: !root.isLandscape && root.panes.length > 0
-
-            Repeater {
-                model: root.panes
-
-                ChatPane {
-                    width: parent.width
-                    height: parent.height / root.panes.length
-                    paneId: modelData.id
-                    connectionKey: modelData.connectionKey
-                    displayName: modelData.displayName
-                    isLive: modelData.isLive
-                    canClose: root.panes.length > 1
-                    platform: modelData.platform
-                    channelId: modelData.channelId
-                    channelName: modelData.channelName
-
-                    onCloseRequested: root.removePane(modelData.id)
-                    onVideoRequested: function(platform, channelName) {
-                        root.playVideo(platform, channelName, modelData.displayName)
-                    }
-                }
-            }
+        onSplitRequested: function(nodeId, direction, newPaneData, insertFirst) {
+            root.splitPane(nodeId, direction, newPaneData, insertFirst)
         }
 
-        // Horizontal split (landscape) - panes side by side
-        Row {
-            id: horizontalLayout
-            anchors.fill: parent
-            visible: root.isLandscape && root.panes.length > 0
-
-            Repeater {
-                model: root.panes
-
-                ChatPane {
-                    width: parent.width / root.panes.length
-                    height: parent.height
-                    paneId: modelData.id
-                    connectionKey: modelData.connectionKey
-                    displayName: modelData.displayName
-                    isLive: modelData.isLive
-                    canClose: root.panes.length > 1
-                    platform: modelData.platform
-                    channelId: modelData.channelId
-                    channelName: modelData.channelName
-
-                    onCloseRequested: root.removePane(modelData.id)
-                    onVideoRequested: function(platform, channelName) {
-                        root.playVideo(platform, channelName, modelData.displayName)
-                    }
-                }
-            }
+        onRemoveRequested: function(nodeId) {
+            root.removePane(nodeId)
         }
 
-        // Divider between panes (visual only for now)
-        Repeater {
-            model: root.panes.length > 1 ? root.panes.length - 1 : 0
-
-            Rectangle {
-                color: "#3f3f46"
-                visible: root.panes.length > 1
-
-                x: root.isLandscape ? (index + 1) * (parent.width / root.panes.length) - 1 : 0
-                y: root.isLandscape ? 0 : (index + 1) * (parent.height / root.panes.length) - 1
-                width: root.isLandscape ? 2 : parent.width
-                height: root.isLandscape ? parent.height : 2
-            }
+        onRatioUpdated: function(nodeId, newRatio) {
+            root.updateRatio(nodeId, newRatio)
         }
     }
 
@@ -176,7 +424,7 @@ Item {
     ColumnLayout {
         anchors.centerIn: parent
         spacing: 8
-        visible: root.panes.length === 0
+        visible: !root.splitTree
 
         Label {
             text: "Select a channel"
@@ -186,7 +434,8 @@ Item {
         }
     }
 
-    // Swipe gesture detection for fullscreen mode
+    // ========== Gesture Handling ==========
+
     property real startX: 0
     property real startY: 0
 

@@ -21,6 +21,7 @@ ApplicationWindow {
     property bool isTabDragging: false
     property int draggingTabId: -1
     property string draggingTabText: ""
+    property var draggingTabData: null  // Full tab data for drop handling
 
     function findTabIndex(tabId) {
         var tabs = Bridge.tabs
@@ -93,13 +94,30 @@ ApplicationWindow {
                 console.log("Tab dropped for split: " + tabId + " direction: " + direction)
             }
             onDragStarted: function(tabId, tabText, globalX, globalY) {
-                root.isTabDragging = true
+                // Set all data BEFORE isTabDragging
                 root.draggingTabId = tabId
                 root.draggingTabText = tabText
+                root.draggingTabData = root.findTabById(tabId)
                 var localPos = dragOverlay.mapFromGlobal(globalX, globalY)
                 dragOverlay.ghostX = localPos.x
                 dragOverlay.ghostY = localPos.y
-                console.log("Drag started at: " + localPos.x + ", " + localPos.y)
+
+                // Pass tab data to splitContainer (mimeData doesn't work for internal drags)
+                var tabData = root.draggingTabData
+                if (tabData) {
+                    splitContainer.setTabDragData({
+                        tabId: tabId,
+                        displayName: tabData.displayName || tabText,
+                        platform: tabData.platform || "twitch",
+                        channelId: tabData.channelId || "",
+                        channelName: tabData.channelName || tabData.channelId || "",
+                        isLive: tabData.isLive || false,
+                        accountId: tabData.accountId || 0
+                    })
+                }
+
+                // Now activate dragging
+                root.isTabDragging = true
             }
             onDragPositionChanged: function(globalX, globalY) {
                 if (root.isTabDragging) {
@@ -111,13 +129,12 @@ ApplicationWindow {
             onDragEnded: {
                 if (root.isTabDragging) {
                     var tabId = root.draggingTabId
-                    if (dragOverlay.inContentArea) {
-                        var tabData = root.findTabById(tabId)
-                        if (tabData) {
-                            console.log("Tab dropped in content area: " + tabId + " - adding to split")
-                            splitContainer.addPane(tabData)
-                        }
-                    } else {
+                    // Complete the Qt Quick drag operation - this triggers DropArea.onDropped
+                    dragGhost.Drag.drop()
+
+                    // Only handle tab bar reordering here - content area drops are
+                    // handled by Qt Quick DropArea in SplitNodeView.qml
+                    if (!dragOverlay.inContentArea) {
                         var dropIndex = tabStrip.findDropIndex(dragOverlay.ghostX, dragOverlay.ghostY - tabStrip.y)
                         console.log("Tab reorder: " + tabId + " to index " + dropIndex)
                         Qt.callLater(function() {
@@ -128,6 +145,8 @@ ApplicationWindow {
                 root.isTabDragging = false
                 root.draggingTabId = -1
                 root.draggingTabText = ""
+                root.draggingTabData = null
+                splitContainer.clearTabDragData()
             }
             onSwipeUp: Bridge.fullscreenMode = true
         }
@@ -195,7 +214,8 @@ ApplicationWindow {
         }
     }
 
-    // Full-screen drag overlay - handles ALL drag tracking
+    // Tab drag overlay - ONLY shows tab bar reorder indicator and ghost
+    // Content area zone detection is handled by DropZoneOverlay in SplitNodeView
     Item {
         id: dragOverlay
         anchors.fill: parent
@@ -206,26 +226,7 @@ ApplicationWindow {
         property real ghostY: 0
         property bool inContentArea: ghostY > tabStrip.y + tabStrip.height + 20
 
-        // Semi-transparent background for content drop zone
-        Rectangle {
-            x: 0
-            y: tabStrip.visible ? tabStrip.y + tabStrip.height : topBar.y + topBar.height
-            width: parent.width
-            height: parent.height - y - (inputBar.visible ? inputBar.height : 0)
-            color: dragOverlay.inContentArea ? "#409147ff" : "#200e0e10"
-            border.color: dragOverlay.inContentArea ? "#9147ff" : "transparent"
-            border.width: 2
-
-            Label {
-                anchors.centerIn: parent
-                text: dragOverlay.inContentArea ? "Drop to add split" : "Drop here to split chat"
-                color: dragOverlay.inContentArea ? "white" : "#9147ff"
-                font.pixelSize: 16
-                font.bold: dragOverlay.inContentArea
-            }
-        }
-
-        // Drop indicator for tab reordering
+        // Drop indicator for tab reordering (only in tab bar area)
         Rectangle {
             id: tabDropIndicator
             width: 4
@@ -237,7 +238,7 @@ ApplicationWindow {
             x: tabStrip.findDropIndicatorX(dragOverlay.ghostX, dragOverlay.ghostY - tabStrip.y)
         }
 
-        // Drag ghost (preview) that follows finger
+        // Drag ghost (preview) that follows finger - THIS is the Qt Quick drag source
         Rectangle {
             id: dragGhost
             width: 120
@@ -246,6 +247,21 @@ ApplicationWindow {
             color: "#9147ff"
             x: dragOverlay.ghostX - width / 2
             y: dragOverlay.ghostY - height / 2
+
+            // Qt Quick Drag attached properties - DropAreas detect this item
+            Drag.active: root.isTabDragging
+            Drag.keys: ["streamchat/tab"]
+            Drag.mimeData: ({
+                "tabId": root.draggingTabId.toString(),
+                "displayName": root.draggingTabText,
+                "platform": root.draggingTabData ? root.draggingTabData.platform || "twitch" : "twitch",
+                "channelId": root.draggingTabData ? root.draggingTabData.channelId || "" : "",
+                "channelName": root.draggingTabData ? (root.draggingTabData.channelName || root.draggingTabData.channelId || "") : "",
+                "isLive": root.draggingTabData && root.draggingTabData.isLive ? "true" : "false",
+                "accountId": root.draggingTabData ? (root.draggingTabData.accountId || 0).toString() : "0"
+            })
+            Drag.hotSpot.x: width / 2
+            Drag.hotSpot.y: height / 2
 
             Label {
                 anchors.centerIn: parent
@@ -257,9 +273,6 @@ ApplicationWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
         }
-
-        // Note: Touch tracking is handled by TabItem's MouseArea
-        // which emits dragPositionChanged signals that update ghostX/ghostY
     }
 
     // Channel list drawer (left side)
