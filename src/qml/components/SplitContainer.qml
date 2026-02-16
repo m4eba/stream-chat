@@ -11,12 +11,97 @@ Item {
     signal swipeDownFromTop()
     signal playVideo(string platform, string channelLogin, string displayName)
 
+    // ========== Per-Tab Split Trees ==========
+    // Each tab has its own split layout
+    property int currentTabId: -1
+    property var splitTreesPerTab: ({})  // Map: tabId -> splitTree JSON
+
+    // Load split layouts from persistent storage
+    function loadFromStorage() {
+        let data = Bridge.getSetting("splitLayoutData")
+        if (data && data.length > 0) {
+            try {
+                splitTreesPerTab = JSON.parse(data)
+                console.log("Loaded split layouts from storage: " + Object.keys(splitTreesPerTab).length + " tabs")
+            } catch (e) {
+                console.log("Failed to parse split layout data: " + e)
+                splitTreesPerTab = {}
+            }
+        }
+    }
+
+    // Save split layouts to persistent storage
+    function saveToStorage() {
+        // Save current tree first
+        if (currentTabId >= 0 && splitTree) {
+            splitTreesPerTab[currentTabId] = JSON.stringify(splitTree)
+        }
+        let data = JSON.stringify(splitTreesPerTab)
+        Bridge.setSetting("splitLayoutData", data)
+        console.log("Saved split layouts to storage: " + Object.keys(splitTreesPerTab).length + " tabs")
+    }
+
+    // Debounced save timer - saves 500ms after last change
+    Timer {
+        id: saveTimer
+        interval: 500
+        onTriggered: saveToStorage()
+    }
+
+    // Call this to schedule a save
+    function scheduleSave() {
+        saveTimer.restart()
+    }
+
+    // Override splitTreeChanged to also schedule save
+    onSplitTreeChanged: {
+        scheduleSave()
+    }
+
     // ========== Split Tree Structure ==========
     // Tree nodes are either:
     // - Leaf: { type: "leaf", id, contentType, connectionKey, displayName, platform, channelId, channelName, isLive, accountId }
     // - Branch: { type: "branch", id, direction, splitRatio, childA, childB }
     property var splitTree: null
     property int nodeIdCounter: 0
+
+    // Save current tree and switch to new tab
+    function switchToTab(tabId, tabData) {
+        console.log("switchToTab: from " + currentTabId + " to " + tabId)
+
+        // Save current tab's tree
+        if (currentTabId >= 0 && splitTree) {
+            splitTreesPerTab[currentTabId] = JSON.stringify(splitTree)
+            console.log("  saved tree for tab " + currentTabId + ": " + splitTreesPerTab[currentTabId].substring(0, 100))
+        }
+
+        currentTabId = tabId
+
+        // Load or create tree for new tab
+        if (splitTreesPerTab[tabId]) {
+            console.log("  loading saved tree for tab " + tabId)
+            splitTree = JSON.parse(splitTreesPerTab[tabId])
+        } else if (tabData) {
+            console.log("  creating new tree for tab " + tabId)
+            // Create initial single-pane tree for this tab
+            setFromTab(tabData)
+        } else {
+            console.log("  no data, clearing tree")
+            splitTree = null
+        }
+    }
+
+    // Save current tab's tree (call before app exit or tab close)
+    function saveCurrentTree() {
+        if (currentTabId >= 0 && splitTree) {
+            splitTreesPerTab[currentTabId] = JSON.stringify(splitTree)
+        }
+    }
+
+    // Remove a tab's saved tree
+    function removeTabTree(tabId) {
+        delete splitTreesPerTab[tabId]
+    }
 
     // Can panes be closed? (Only if more than one pane exists)
     property bool canClosePanes: countLeaves(splitTree) > 1

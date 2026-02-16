@@ -352,6 +352,7 @@ QVariant QmlBridge::getSetting(const QString& key) const
     if (key == "showDeletedMessages") return settings->showDeletedMessages();
     if (key == "messageHistoryLimit") return settings->messageHistoryLimit();
     if (key == "scrollOnNewMessage") return settings->scrollOnNewMessage();
+    if (key == "splitLayoutData") return QString::fromUtf8(settings->splitLayoutData());
 
     return QVariant();
 }
@@ -367,6 +368,7 @@ void QmlBridge::setSetting(const QString& key, const QVariant& value)
     else if (key == "showDeletedMessages") settings->setShowDeletedMessages(value.toBool());
     else if (key == "messageHistoryLimit") settings->setMessageHistoryLimit(value.toInt());
     else if (key == "scrollOnNewMessage") settings->setScrollOnNewMessage(value.toBool());
+    else if (key == "splitLayoutData") settings->setSplitLayoutData(value.toString().toUtf8());
 }
 
 ChatMessageModel* QmlBridge::messagesForTab(int tabId)

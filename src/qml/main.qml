@@ -16,6 +16,7 @@ ApplicationWindow {
 
     property bool fullscreenMode: Bridge.fullscreenMode
     property var currentTab: Bridge.tabCount > 0 ? Bridge.tabs[findTabIndex(Bridge.currentTabId)] : null
+    property bool splitContainerReady: false  // Prevents early switchToTab calls
 
     // Global drag state
     property bool isTabDragging: false
@@ -41,13 +42,9 @@ ApplicationWindow {
 
     // Update split container when current tab changes
     onCurrentTabChanged: {
-        if (currentTab && splitContainer.panes.length === 0) {
-            splitContainer.setFromTab(currentTab)
-        } else if (currentTab && splitContainer.panes.length === 1) {
-            // Single pane mode - update to current tab
-            splitContainer.setFromTab(currentTab)
+        if (currentTab && splitContainerReady) {
+            splitContainer.switchToTab(currentTab.id, currentTab)
         }
-        // If multiple panes, don't auto-switch (user has split view)
     }
 
     // Main layout
@@ -78,13 +75,10 @@ ApplicationWindow {
 
             onTabSelected: function(tabId) {
                 Bridge.switchToTab(tabId)
-                // Update split container to show selected tab
-                var tabData = root.findTabById(tabId)
-                if (tabData && splitContainer.panes.length <= 1) {
-                    splitContainer.setFromTab(tabData)
-                }
+                // Split container update is handled by onCurrentTabChanged
             }
             onTabClosed: function(tabId) {
+                splitContainer.removeTabTree(tabId)
                 Bridge.closeTab(tabId)
             }
             onTabMoved: function(tabId, newIndex) {
@@ -221,6 +215,8 @@ ApplicationWindow {
         anchors.fill: parent
         visible: root.isTabDragging
         z: 1000
+        // CRITICAL: Don't intercept events - let them pass through to DropAreas
+        enabled: false
 
         property real ghostX: 0
         property real ghostY: 0
@@ -425,9 +421,13 @@ ApplicationWindow {
 
     Component.onCompleted: {
         console.log("StreamChat Mobile app started")
-        // Initialize split container with current tab if any
+        // Load saved split layouts FIRST
+        splitContainer.loadFromStorage()
+        // Mark as ready so onCurrentTabChanged can work
+        splitContainerReady = true
+        // Then initialize split container with current tab if any
         if (currentTab) {
-            splitContainer.setFromTab(currentTab)
+            splitContainer.switchToTab(currentTab.id, currentTab)
         }
     }
 }
