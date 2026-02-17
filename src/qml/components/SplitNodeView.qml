@@ -76,7 +76,7 @@ Item {
                     channelName: root.node ? root.node.channelName : ""
 
                     // Pass splitContainer for drag coordination
-                    property var splitContainer: root.splitContainer
+                    splitContainer: root.splitContainer
 
                     onCloseRequested: root.removeRequested(root.node.id)
                     onVideoRequested: function(platform, channelName) {
@@ -91,6 +91,22 @@ Item {
                             connectionKey: root.node.connectionKey,
                             isLive: true
                         }, true)  // insertFirst = video on top/left
+                    }
+
+                    // Pane drag handling - update ghost position
+                    onPaneDragStarted: function(paneId, globalX, globalY) {
+                        console.log("onPaneDragStarted signal received: " + paneId + " at " + globalX + "," + globalY)
+                        if (root.splitContainer) {
+                            root.splitContainer.updateDragPosition(globalX, globalY)
+                        }
+                    }
+                    onPaneDragPositionChanged: function(globalX, globalY) {
+                        if (root.splitContainer) {
+                            root.splitContainer.updateDragPosition(globalX, globalY)
+                        }
+                    }
+                    onPaneDragEnded: {
+                        console.log("onPaneDragEnded signal received")
                     }
                 }
             }
@@ -113,11 +129,17 @@ Item {
                 keys: ["streamchat/pane", "streamchat/tab"]
 
                 onEntered: function(drag) {
-                    dropOverlay.active = true
+                    // Don't show drop overlay on the pane being dragged
+                    let isDraggingSelf = root.splitContainer && root.splitContainer.dragNodeId === root.node.id
+                    dropOverlay.active = !isDraggingSelf
                 }
 
                 onPositionChanged: function(drag) {
-                    dropOverlay.zone = dropOverlay.detectZone(drag.x, drag.y)
+                    // Don't update zone if this is the pane being dragged
+                    let isDraggingSelf = root.splitContainer && root.splitContainer.dragNodeId === root.node.id
+                    if (!isDraggingSelf) {
+                        dropOverlay.zone = dropOverlay.detectZone(drag.x, drag.y)
+                    }
                 }
 
                 onExited: {
@@ -127,6 +149,7 @@ Item {
 
                 onDropped: function(drop) {
                     let zone = dropOverlay.zone
+                    console.log("onDropped: zone=" + zone + " keys=" + JSON.stringify(drop.keys))
 
                     // Check for tab drop first (more specific)
                     let isTabDrop = false
@@ -135,17 +158,28 @@ Item {
                         if (drop.keys[i] === "streamchat/tab") isTabDrop = true
                         if (drop.keys[i] === "streamchat/pane") isPaneDrop = true
                     }
+                    console.log("onDropped: isTabDrop=" + isTabDrop + " isPaneDrop=" + isPaneDrop)
 
                     if (isPaneDrop) {
-                        // Pane drag - existing behavior
-                        let sourcePaneId = drop.getDataAsString("paneId")
+                        // Pane drag - get paneId from splitContainer (mimeData doesn't work for internal drags)
+                        let sourcePaneId = root.splitContainer ? root.splitContainer.dragNodeId : ""
+                        console.log("Pane drop: sourcePaneId=" + sourcePaneId + " targetId=" + root.node.id + " zone=" + zone)
+
+                        // Prevent self-drop
+                        if (sourcePaneId === root.node.id) {
+                            console.log("Ignoring self-drop")
+                            dropOverlay.zone = "none"
+                            dropOverlay.active = false
+                            drop.accept()
+                            return
+                        }
 
                         if (zone === "center") {
                             // Replace - swap pane contents
-                            if (root.splitContainer) {
+                            if (root.splitContainer && sourcePaneId) {
                                 root.splitContainer.swapPanes(sourcePaneId, root.node.id)
                             }
-                        } else if (zone !== "none") {
+                        } else if (zone !== "none" && sourcePaneId) {
                             // Split in the indicated direction
                             let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
                             let insertFirst = (zone === "left" || zone === "top")
@@ -157,6 +191,7 @@ Item {
                     } else if (isTabDrop && zone !== "none") {
                         // Tab drag - get data from splitContainer (mimeData doesn't work for internal drags)
                         let tabData = root.splitContainer ? root.splitContainer.pendingTabDrop : null
+                        console.log("Tab drop: zone=" + zone + " tabData=" + (tabData ? "exists" : "null"))
                         if (!tabData) {
                             console.log("ERROR: No pendingTabDrop data!")
                             dropOverlay.zone = "none"
@@ -165,47 +200,75 @@ Item {
                             return
                         }
 
-                        let platform = tabData.platform || "twitch"
-                        let displayName = tabData.displayName || "Chat"
-                        let channelId = tabData.channelId || ""
-                        let channelName = tabData.channelName || channelId
-                        let isLive = tabData.isLive || false
-                        let accountId = tabData.accountId || 0
+                        // Check if tab has a split tree to merge
+                        let tabTree = tabData.splitTree
+                        console.log("Tab drop: tabTree=" + (tabTree ? "exists" : "null") + " zone=" + zone)
 
-                        let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
-                        let connectionKey = platformNum + ":" + channelId + ":" + accountId
-
-                        let newPaneData = {
-                            contentType: "chat",
-                            connectionKey: connectionKey,
-                            displayName: displayName,
-                            platform: platform,
-                            channelId: channelId,
-                            channelName: channelName,
-                            isLive: isLive,
-                            accountId: accountId
-                        }
-
-                        if (zone === "center") {
-                            // Replace current pane content
-                            let node = root.node
-                            if (node) {
-                                node.contentType = newPaneData.contentType
-                                node.connectionKey = newPaneData.connectionKey
-                                node.displayName = newPaneData.displayName
-                                node.platform = newPaneData.platform
-                                node.channelId = newPaneData.channelId
-                                node.channelName = newPaneData.channelName
-                                node.isLive = newPaneData.isLive
-                                node.accountId = newPaneData.accountId
-                                if (root.splitContainer) {
-                                    root.splitContainer.splitTreeChanged()
-                                }
+                        if (tabTree && zone === "center") {
+                            // Tab has a split layout and dropped on center - replace with entire tree
+                            console.log("Replacing pane " + root.node.id + " with tab tree")
+                            if (root.splitContainer) {
+                                root.splitContainer.replaceNodeWithTree(root.node.id, tabTree)
                             }
-                        } else {
+                        } else if (tabTree && zone !== "center") {
+                            // Tab has a split layout - merge entire tree as sibling
                             let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
                             let insertFirst = (zone === "left" || zone === "top")
-                            root.splitRequested(root.node.id, direction, newPaneData, insertFirst)
+                            console.log("Merging tab tree into pane " + root.node.id)
+                            if (root.splitContainer) {
+                                root.splitContainer.splitPaneWithTree(root.node.id, direction, tabTree, insertFirst)
+                            }
+                        } else {
+                            // Single pane or center drop - extract data from tree's first leaf if available
+                            let sourceData = tabData
+                            if (tabTree) {
+                                // Get first leaf from tree
+                                let firstLeaf = tabTree
+                                while (firstLeaf && firstLeaf.type === "branch") {
+                                    firstLeaf = firstLeaf.childA
+                                }
+                                if (firstLeaf && firstLeaf.type === "leaf") {
+                                    sourceData = firstLeaf
+                                    console.log("Using first leaf from tree: " + firstLeaf.displayName)
+                                }
+                            }
+
+                            let platform = sourceData.platform || "twitch"
+                            let displayName = sourceData.displayName || "Chat"
+                            let channelId = sourceData.channelId || ""
+                            let channelName = sourceData.channelName || channelId
+                            let isLive = sourceData.isLive || false
+                            let accountId = sourceData.accountId || 0
+                            let connectionKey = sourceData.connectionKey || ""
+
+                            // Build connectionKey if not present
+                            if (!connectionKey) {
+                                let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
+                                connectionKey = platformNum + ":" + channelId + ":" + accountId
+                            }
+
+                            let newPaneData = {
+                                contentType: sourceData.contentType || "chat",
+                                connectionKey: connectionKey,
+                                displayName: displayName,
+                                platform: platform,
+                                channelId: channelId,
+                                channelName: channelName,
+                                isLive: isLive,
+                                accountId: accountId
+                            }
+
+                            if (zone === "center") {
+                                // Replace current pane content using proper function
+                                console.log("Replacing pane " + root.node.id + " with " + newPaneData.displayName)
+                                if (root.splitContainer && root.node) {
+                                    root.splitContainer.replaceNodeContent(root.node.id, newPaneData)
+                                }
+                            } else {
+                                let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                                let insertFirst = (zone === "left" || zone === "top")
+                                root.splitRequested(root.node.id, direction, newPaneData, insertFirst)
+                            }
                         }
                     }
 

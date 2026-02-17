@@ -96,9 +96,11 @@ ApplicationWindow {
                 dragOverlay.ghostX = localPos.x
                 dragOverlay.ghostY = localPos.y
 
-                // Pass tab data to splitContainer (mimeData doesn't work for internal drags)
+                // Pass tab data AND its split tree to splitContainer
                 var tabData = root.draggingTabData
                 if (tabData) {
+                    // Get the split tree for this tab (if it has one)
+                    var tabTree = splitContainer.getTabTree(tabId)
                     splitContainer.setTabDragData({
                         tabId: tabId,
                         displayName: tabData.displayName || tabText,
@@ -106,7 +108,8 @@ ApplicationWindow {
                         channelId: tabData.channelId || "",
                         channelName: tabData.channelName || tabData.channelId || "",
                         isLive: tabData.isLive || false,
-                        accountId: tabData.accountId || 0
+                        accountId: tabData.accountId || 0,
+                        splitTree: tabTree  // Include the tab's split tree
                     })
                 }
 

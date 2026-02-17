@@ -103,6 +103,19 @@ Item {
         delete splitTreesPerTab[tabId]
     }
 
+    // Get a tab's split tree (for drag operations)
+    function getTabTree(tabId) {
+        // If it's the current tab, return the live tree
+        if (tabId === currentTabId && splitTree) {
+            return JSON.parse(JSON.stringify(splitTree))  // Deep clone
+        }
+        // Otherwise, get from saved trees
+        if (splitTreesPerTab[tabId]) {
+            return JSON.parse(splitTreesPerTab[tabId])
+        }
+        return null
+    }
+
     // Can panes be closed? (Only if more than one pane exists)
     property bool canClosePanes: countLeaves(splitTree) > 1
 
@@ -112,6 +125,9 @@ Item {
     // ========== Drag State ==========
     property bool dragging: false
     property string dragNodeId: ""
+    property string dragNodeDisplayName: ""
+    property real dragGhostX: 0
+    property real dragGhostY: 0
 
     // Tab drag data (set by main.qml when dragging tabs)
     property var pendingTabDrop: null
@@ -119,11 +135,28 @@ Item {
     function startDrag(nodeId) {
         dragging = true
         dragNodeId = nodeId
+        // Get display name from the node
+        var node = findNode(splitTree, nodeId)
+        dragNodeDisplayName = node ? (node.displayName || "Pane") : "Pane"
     }
 
     function endDrag() {
         dragging = false
         dragNodeId = ""
+        dragNodeDisplayName = ""
+    }
+
+    function dropDrag() {
+        // Trigger the drop on the ghost (which has Drag.active)
+        console.log("dropDrag called, dragNodeId=" + dragNodeId)
+        paneDragGhost.Drag.drop()
+    }
+
+    function updateDragPosition(globalX, globalY) {
+        var localPos = root.mapFromGlobal(globalX, globalY)
+        dragGhostX = localPos.x
+        dragGhostY = localPos.y
+        console.log("updateDragPosition: global=" + globalX + "," + globalY + " local=" + dragGhostX + "," + dragGhostY + " dragging=" + dragging)
     }
 
     function setTabDragData(tabData) {
@@ -298,6 +331,34 @@ Item {
         console.log("Split pane " + nodeId + " " + direction + ", new leaf: " + newLeaf.id)
     }
 
+    // Split a pane with an entire tree (for tab drag with existing split layout)
+    function splitPaneWithTree(nodeId, direction, newTree, insertFirst) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot split with tree: node not found or not a leaf")
+            return
+        }
+
+        // Regenerate IDs in the new tree to avoid conflicts
+        let clonedTree = cloneNode(newTree)
+
+        // Create branch with old node and the new tree
+        let childA = insertFirst ? clonedTree : cloneNode(node)
+        let childB = insertFirst ? cloneNode(node) : clonedTree
+
+        let branch = createBranchNode(direction, childA, childB, 0.5)
+
+        // Replace old node with branch
+        if (splitTree.id === nodeId) {
+            splitTree = branch
+        } else {
+            replaceNodeInTree(splitTree, nodeId, branch)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+
+        console.log("Split pane " + nodeId + " " + direction + " with tree")
+    }
+
     // Remove a pane (collapse parent branch)
     function removePane(nodeId) {
         if (!splitTree || splitTree.type === "leaf") {
@@ -337,6 +398,48 @@ Item {
         }
 
         console.log("Removed pane " + nodeId)
+    }
+
+    // Replace a node with an entire tree (for center drop of tab with split layout)
+    function replaceNodeWithTree(nodeId, newTree) {
+        if (!newTree) {
+            console.log("Cannot replace: no tree provided")
+            return
+        }
+
+        // Clone the tree with new IDs
+        let clonedTree = cloneNode(newTree)
+
+        if (splitTree.id === nodeId) {
+            // Replacing root
+            splitTree = clonedTree
+        } else {
+            replaceNodeInTree(splitTree, nodeId, clonedTree)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+        console.log("Replaced node " + nodeId + " with tree")
+    }
+
+    // Replace a node's content with new pane data (triggers proper QML re-render)
+    function replaceNodeContent(nodeId, newPaneData) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot replace: node not found or not a leaf")
+            return
+        }
+
+        node.contentType = newPaneData.contentType || "chat"
+        node.connectionKey = newPaneData.connectionKey || ""
+        node.displayName = newPaneData.displayName || ""
+        node.platform = newPaneData.platform || "twitch"
+        node.channelId = newPaneData.channelId || ""
+        node.channelName = newPaneData.channelName || newPaneData.channelId || ""
+        node.isLive = newPaneData.isLive || false
+        node.accountId = newPaneData.accountId || 0
+
+        // Force QML to detect change by reassigning the tree
+        splitTree = JSON.parse(JSON.stringify(splitTree))
+        console.log("Replaced node " + nodeId + " content with " + newPaneData.displayName)
     }
 
     // Swap contents of two panes
@@ -379,7 +482,8 @@ Item {
         nodeB.isLive = temp.isLive
         nodeB.accountId = temp.accountId
 
-        splitTreeChanged()
+        // Force QML to detect change by reassigning the tree
+        splitTree = JSON.parse(JSON.stringify(splitTree))
         console.log("Swapped panes " + nodeIdA + " and " + nodeIdB)
     }
 
@@ -554,6 +658,37 @@ Item {
             }
 
             mouse.accepted = false
+        }
+    }
+
+    // ========== Pane Drag Ghost ==========
+    // Follows finger during pane drag, enables DropArea detection
+    Rectangle {
+        id: paneDragGhost
+        width: 120
+        height: 32
+        radius: 4
+        color: "#6495ED"
+        visible: root.dragging
+        z: 1000
+        x: root.dragGhostX - width / 2
+        y: root.dragGhostY - height / 2
+
+        // Qt Quick Drag - DropAreas detect this
+        Drag.active: root.dragging
+        Drag.keys: ["streamchat/pane"]
+        Drag.mimeData: ({ "paneId": root.dragNodeId })
+        Drag.hotSpot.x: width / 2
+        Drag.hotSpot.y: height / 2
+
+        Label {
+            anchors.centerIn: parent
+            text: root.dragNodeDisplayName
+            color: "white"
+            font.pixelSize: 13
+            elide: Text.ElideRight
+            width: parent.width - 16
+            horizontalAlignment: Text.AlignHCenter
         }
     }
 }

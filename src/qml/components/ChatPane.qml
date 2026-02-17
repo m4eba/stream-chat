@@ -20,9 +20,13 @@ Item {
 
     signal closeRequested()
     signal videoRequested(string platform, string channelName)
+    signal paneDragStarted(string paneId, real globalX, real globalY)
+    signal paneDragPositionChanged(real globalX, real globalY)
+    signal paneDragEnded()
 
-    // Drag support
-    Drag.active: headerDragHandler.active
+    // Drag support - activated by long press on header
+    property bool isBeingDragged: false
+    Drag.active: isBeingDragged
     Drag.keys: ["streamchat/pane"]
     Drag.mimeData: ({ "paneId": root.paneId })
     Drag.hotSpot.x: width / 2
@@ -75,23 +79,24 @@ Item {
             id: headerRect
             Layout.fillWidth: true
             Layout.preferredHeight: 32
-            color: headerDragHandler.active ? "#2f2f33" : "#18181b"
+            color: root.isBeingDragged ? "#2f2f33" : "#18181b"
 
-            // Drag handler for the entire header
-            DragHandler {
-                id: headerDragHandler
-                target: null  // We don't move the item itself
-
-                onActiveChanged: {
-                    if (active) {
+            // Long-press timer for drag (1 second, like tabs)
+            Timer {
+                id: headerLongPressTimer
+                interval: 1000
+                onTriggered: {
+                    if (headerMouseArea.pressed) {
+                        root.isBeingDragged = true
+                        console.log("Pane drag started: " + root.paneId + " splitContainer=" + root.splitContainer)
                         if (root.splitContainer) {
+                            console.log("Calling startDrag on splitContainer")
                             root.splitContainer.startDrag(root.paneId)
+                        } else {
+                            console.log("ERROR: splitContainer is null!")
                         }
-                    } else {
-                        root.Drag.drop()
-                        if (root.splitContainer) {
-                            root.splitContainer.endDrag()
-                        }
+                        var globalPos = headerRect.mapToGlobal(headerMouseArea.mouseX, headerMouseArea.mouseY)
+                        root.paneDragStarted(root.paneId, globalPos.x, globalPos.y)
                     }
                 }
             }
@@ -101,14 +106,6 @@ Item {
                 anchors.leftMargin: 8
                 anchors.rightMargin: 4
                 spacing: 8
-
-                // Drag handle icon
-                Label {
-                    text: "\u2630"  // Hamburger/grip icon
-                    color: "#71717a"
-                    font.pixelSize: 12
-                    visible: root.canClose  // Only show when there are multiple panes
-                }
 
                 // Live indicator
                 Rectangle {
@@ -131,11 +128,12 @@ Item {
 
                 // Video button (only visible when channel is live)
                 Rectangle {
+                    id: videoBtn
                     visible: root.isLive
                     width: 28
                     height: 24
                     radius: 4
-                    color: videoMouseArea.pressed ? "#4f4f53" : videoMouseArea.containsMouse ? "#3f3f46" : "transparent"
+                    color: "transparent"
 
                     Label {
                         anchors.centerIn: parent
@@ -143,22 +141,16 @@ Item {
                         color: "#9147ff"
                         font.pixelSize: 12
                     }
-
-                    MouseArea {
-                        id: videoMouseArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.videoRequested(root.platform, root.channelName || root.channelId)
-                    }
                 }
 
                 // Close button
                 Rectangle {
+                    id: closeBtn
                     visible: root.canClose
                     width: 28
                     height: 24
                     radius: 4
-                    color: closeMouseArea.containsMouse ? "#3f3f46" : "transparent"
+                    color: "transparent"
 
                     Label {
                         anchors.centerIn: parent
@@ -166,12 +158,71 @@ Item {
                         color: "#adadb8"
                         font.pixelSize: 16
                     }
+                }
+            }
 
-                    MouseArea {
-                        id: closeMouseArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.closeRequested()
+            // Header mouse area ON TOP of everything for long-press drag
+            MouseArea {
+                id: headerMouseArea
+                anchors.fill: parent
+                z: 10  // On top of RowLayout
+
+                onPressed: function(mouse) {
+                    headerLongPressTimer.start()
+                }
+
+                onPositionChanged: function(mouse) {
+                    if (root.isBeingDragged) {
+                        var globalPos = headerRect.mapToGlobal(mouse.x, mouse.y)
+                        root.paneDragPositionChanged(globalPos.x, globalPos.y)
+                    }
+                }
+
+                onReleased: function(mouse) {
+                    headerLongPressTimer.stop()
+                    if (root.isBeingDragged) {
+                        if (root.splitContainer) {
+                            root.splitContainer.dropDrag()
+                            root.splitContainer.endDrag()
+                        }
+                        root.paneDragEnded()
+                        root.isBeingDragged = false
+                    }
+                }
+
+                onCanceled: {
+                    headerLongPressTimer.stop()
+                    if (root.isBeingDragged) {
+                        if (root.splitContainer) {
+                            root.splitContainer.endDrag()
+                        }
+                        root.paneDragEnded()
+                        root.isBeingDragged = false
+                    }
+                }
+
+                onClicked: function(mouse) {
+                    // Don't handle click if we were dragging
+                    if (root.isBeingDragged) return
+
+                    // Check if click is in close button area
+                    if (closeBtn.visible) {
+                        var btnPos = closeBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + closeBtn.width &&
+                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + closeBtn.height) {
+                            root.closeRequested()
+                            return
+                        }
+                    }
+
+                    // Check if click is in video button area
+                    if (videoBtn.visible) {
+                        var vidPos = videoBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= vidPos.x && mouse.x <= vidPos.x + videoBtn.width &&
+                            mouse.y >= vidPos.y && mouse.y <= vidPos.y + videoBtn.height) {
+                            root.videoRequested(root.platform, root.channelName || root.channelId)
+                            return
+                        }
                     }
                 }
             }
