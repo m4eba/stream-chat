@@ -16,6 +16,39 @@ Item {
     property int currentTabId: -1
     property var splitTreesPerTab: ({})  // Map: tabId -> splitTree JSON
 
+    // Update tree nodes when tab live status changes
+    Connections {
+        target: Bridge
+        function onTabsChanged() {
+            if (!splitTree) return
+            let tabs = Bridge.tabs
+            let updated = false
+            // Update isLive for all leaf nodes based on current tab data
+            function updateLiveStatus(node) {
+                if (!node) return
+                if (node.type === "leaf" && node.channelId) {
+                    for (let i = 0; i < tabs.length; i++) {
+                        if (tabs[i].channelId === node.channelId) {
+                            if (node.isLive !== tabs[i].isLive) {
+                                node.isLive = tabs[i].isLive
+                                updated = true
+                            }
+                            break
+                        }
+                    }
+                } else if (node.type === "branch") {
+                    updateLiveStatus(node.childA)
+                    updateLiveStatus(node.childB)
+                }
+            }
+            updateLiveStatus(splitTree)
+            if (updated) {
+                // Force QML re-render
+                splitTree = JSON.parse(JSON.stringify(splitTree))
+            }
+        }
+    }
+
     // Load split layouts from persistent storage
     function loadFromStorage() {
         let data = Bridge.getSetting("splitLayoutData")
@@ -585,6 +618,71 @@ Item {
     function clearPanes() {
         splitTree = null
         splitTreeChanged()
+    }
+
+    // ========== Video Player Pool ==========
+    // Players persist across tree restructures - only destroyed when explicitly released
+
+    property var videoPlayerMap: ({})  // channelKey -> player component instance
+
+    // Pre-load the VideoPlayerPooled component
+    Component {
+        id: videoPlayerComponent
+        VideoPlayerPooled {}
+    }
+
+    // Get or create a video player for a channel
+    function getVideoPlayer(platform, channelId) {
+        let key = platform + ":" + channelId
+
+        if (videoPlayerMap[key]) {
+            return videoPlayerMap[key]
+        }
+
+        // Create new player using pre-loaded component
+        let player = videoPlayerComponent.createObject(videoPlayerPoolContainer, {
+            "platform": platform,
+            "channelId": channelId
+        })
+
+        if (player) {
+            videoPlayerMap[key] = player
+            return player
+        }
+        return null
+    }
+
+    // Release a video player (cleanup if no longer used)
+    function releaseVideoPlayer(platform, channelId) {
+        let key = platform + ":" + channelId
+        let player = videoPlayerMap[key]
+        if (player) {
+            // Check if any other pane still uses this player
+            let stillInUse = false
+            function checkUsage(node) {
+                if (!node) return
+                if (node.type === "leaf" && node.contentType === "video" &&
+                    node.platform === platform && (node.channelName === channelId || node.channelId === channelId)) {
+                    stillInUse = true
+                } else if (node.type === "branch") {
+                    checkUsage(node.childA)
+                    checkUsage(node.childB)
+                }
+            }
+            checkUsage(splitTree)
+
+            if (!stillInUse) {
+                player.stop()
+                player.destroy()
+                delete videoPlayerMap[key]
+            }
+        }
+    }
+
+    // Container for pooled video players (invisible, just holds the objects)
+    Item {
+        id: videoPlayerPoolContainer
+        visible: false
     }
 
     // ========== UI Rendering ==========

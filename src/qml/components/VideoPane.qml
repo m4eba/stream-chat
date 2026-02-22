@@ -7,11 +7,27 @@ Rectangle {
     id: root
     color: "black"
 
+    property string paneId: ""
     property string platform: ""
     property string channelId: ""
 
-    signal closeRequested()
+    // Reference to parent split container for drag coordination
+    property var splitContainer: null
 
+    signal closeRequested()
+    signal paneDragStarted(string paneId, real globalX, real globalY)
+    signal paneDragPositionChanged(real globalX, real globalY)
+    signal paneDragEnded()
+
+    // Drag support - activated by long press on header
+    property bool isBeingDragged: false
+    Drag.active: isBeingDragged
+    Drag.keys: ["streamchat/pane"]
+    Drag.mimeData: ({ "paneId": root.paneId })
+    Drag.hotSpot.x: width / 2
+    Drag.hotSpot.y: 20
+
+    // Direct video player
     VideoPlayer {
         id: player
     }
@@ -22,9 +38,26 @@ Rectangle {
 
         // Header
         Rectangle {
+            id: headerRect
             Layout.fillWidth: true
             Layout.preferredHeight: 40
-            color: "#18181b"
+            color: root.isBeingDragged ? "#2f2f33" : "#18181b"
+
+            // Long-press timer for drag
+            Timer {
+                id: headerLongPressTimer
+                interval: 1000
+                onTriggered: {
+                    if (headerMouseArea.pressed) {
+                        root.isBeingDragged = true
+                        if (root.splitContainer) {
+                            root.splitContainer.startDrag(root.paneId)
+                        }
+                        var globalPos = headerRect.mapToGlobal(headerMouseArea.mouseX, headerMouseArea.mouseY)
+                        root.paneDragStarted(root.paneId, globalPos.x, globalPos.y)
+                    }
+                }
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -40,81 +73,61 @@ Rectangle {
 
                 // Background audio button
                 Rectangle {
+                    id: bgAudioBtn
                     width: 32
                     height: 28
                     radius: 4
-                    color: bgAudioMouseArea.pressed ? "#4f4f53" : "#3f3f46"
+                    color: "#3f3f46"
                     visible: player.playing
 
                     Label {
                         anchors.centerIn: parent
-                        text: "\uD83C\uDFA7" // Headphones emoji
+                        text: "\uD83C\uDFA7"
                         font.pixelSize: 14
-                    }
-
-                    MouseArea {
-                        id: bgAudioMouseArea
-                        anchors.fill: parent
-                        onClicked: {
-                            player.startBackgroundAudio()
-                            root.closeRequested()
-                        }
                     }
                 }
 
                 // Floating window button
                 Rectangle {
+                    id: floatBtn
                     width: 32
                     height: 28
                     radius: 4
-                    color: floatMouseArea.pressed ? "#4f4f53" : "#3f3f46"
+                    color: "#3f3f46"
                     visible: player.playing && player.hasOverlayPermission()
 
                     Label {
                         anchors.centerIn: parent
-                        text: "\u2B1C" // Square
+                        text: "\u2B1C"
                         color: "#efeff1"
                         font.pixelSize: 14
-                    }
-
-                    MouseArea {
-                        id: floatMouseArea
-                        anchors.fill: parent
-                        onClicked: {
-                            player.createFloatingWindow()
-                            root.closeRequested()
-                        }
                     }
                 }
 
                 // PiP button
                 Rectangle {
+                    id: pipBtn
                     width: 32
                     height: 28
                     radius: 4
-                    color: pipMouseArea.pressed ? "#4f4f53" : "#3f3f46"
+                    color: "#3f3f46"
                     visible: player.playing && player.isPiPSupported()
 
                     Label {
                         anchors.centerIn: parent
-                        text: "\u25A3" // PiP icon (square with smaller square)
+                        text: "\u25A3"
                         color: "#efeff1"
                         font.pixelSize: 14
-                    }
-
-                    MouseArea {
-                        id: pipMouseArea
-                        anchors.fill: parent
-                        onClicked: player.enterPiP()
                     }
                 }
 
                 // Close button
                 Rectangle {
+                    id: closeBtn
                     width: 32
                     height: 28
                     radius: 4
-                    color: closeMouseArea.pressed ? "#4f4f53" : "#3f3f46"
+                    color: "#3f3f46"
 
                     Label {
                         anchors.centerIn: parent
@@ -122,16 +135,94 @@ Rectangle {
                         color: "#efeff1"
                         font.pixelSize: 18
                     }
+                }
+            }
 
-                    MouseArea {
-                        id: closeMouseArea
-                        anchors.fill: parent
-                        onClicked: {
-                            player.stop()
+            // Header mouse area for drag
+            MouseArea {
+                id: headerMouseArea
+                anchors.fill: parent
+                z: 10
+
+                onPressed: headerLongPressTimer.start()
+
+                onPositionChanged: function(mouse) {
+                    if (root.isBeingDragged) {
+                        var globalPos = headerRect.mapToGlobal(mouse.x, mouse.y)
+                        root.paneDragPositionChanged(globalPos.x, globalPos.y)
+                    }
+                }
+
+                onReleased: {
+                    headerLongPressTimer.stop()
+                    if (root.isBeingDragged) {
+                        if (root.splitContainer) {
+                            root.splitContainer.dropDrag()
+                            root.splitContainer.endDrag()
+                        }
+                        root.paneDragEnded()
+                        root.isBeingDragged = false
+                    }
+                }
+
+                onCanceled: {
+                    headerLongPressTimer.stop()
+                    if (root.isBeingDragged) {
+                        if (root.splitContainer) {
+                            root.splitContainer.endDrag()
+                        }
+                        root.paneDragEnded()
+                        root.isBeingDragged = false
+                    }
+                }
+
+                onClicked: function(mouse) {
+                    if (root.isBeingDragged) return
+
+                    var btnPos = closeBtn.mapToItem(headerRect, 0, 0)
+                    if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + closeBtn.width &&
+                        mouse.y >= btnPos.y && mouse.y <= btnPos.y + closeBtn.height) {
+                        player.stop()
+                        root.closeRequested()
+                        return
+                    }
+
+                    if (pipBtn.visible) {
+                        btnPos = pipBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + pipBtn.width &&
+                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + pipBtn.height) {
+                            player.enterPiP()
+                            return
+                        }
+                    }
+
+                    if (floatBtn.visible) {
+                        btnPos = floatBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + floatBtn.width &&
+                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + floatBtn.height) {
+                            player.createFloatingWindow()
                             root.closeRequested()
+                            return
+                        }
+                    }
+
+                    if (bgAudioBtn.visible) {
+                        btnPos = bgAudioBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + bgAudioBtn.width &&
+                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + bgAudioBtn.height) {
+                            player.startBackgroundAudio()
+                            root.closeRequested()
+                            return
                         }
                     }
                 }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: "#2f2f33"
             }
         }
 
@@ -141,34 +232,29 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // OpenGL video texture rendering - maintain 16:9 aspect ratio
             VideoTextureItem {
                 id: videoTexture
                 anchors.centerIn: parent
-                // Calculate size to fit within parent while maintaining 16:9 aspect ratio
                 property real aspectRatio: 16.0 / 9.0
                 property real parentAspect: parent.width / Math.max(parent.height, 1)
                 width: parentAspect > aspectRatio ? parent.height * aspectRatio : parent.width
                 height: parentAspect > aspectRatio ? parent.height : parent.width / aspectRatio
                 playerId: player.playing ? player.exoPlayerId : -1
-                visible: player.playing  // Must be visible for render() to be called
+                visible: player.playing
             }
 
-            // Loading indicator
             BusyIndicator {
                 anchors.centerIn: parent
                 running: player.source !== "" && !player.playing && player.error === ""
                 visible: running
             }
 
-            // Buffering indicator (when playing but no frame yet)
             BusyIndicator {
                 anchors.centerIn: parent
                 running: player.playing && !videoTexture.hasFrame
                 visible: running
             }
 
-            // Error message
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
@@ -212,7 +298,6 @@ Rectangle {
                 }
             }
 
-            // Play button (when not playing and no error)
             Rectangle {
                 anchors.centerIn: parent
                 width: 80
@@ -240,14 +325,12 @@ Rectangle {
                 }
             }
 
-            // Tap to show controls when playing
             MouseArea {
                 anchors.fill: parent
                 visible: player.playing
                 onClicked: controlsOverlay.visible = !controlsOverlay.visible
             }
 
-            // Controls overlay
             Rectangle {
                 id: controlsOverlay
                 anchors.fill: parent
@@ -258,7 +341,6 @@ Rectangle {
                     anchors.centerIn: parent
                     spacing: 16
 
-                    // Play/Pause button
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
                         width: 64
@@ -286,7 +368,6 @@ Rectangle {
                         }
                     }
 
-                    // Stop button
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
                         width: 48
@@ -309,7 +390,6 @@ Rectangle {
                     }
                 }
 
-                // Auto-hide timer
                 Timer {
                     id: hideTimer
                     interval: 3000
@@ -317,14 +397,11 @@ Rectangle {
                 }
 
                 onVisibleChanged: {
-                    if (visible) {
-                        hideTimer.restart()
-                    }
+                    if (visible) hideTimer.restart()
                 }
             }
         }
 
-        // Status bar
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: player.source !== "" ? 32 : 0
@@ -338,9 +415,5 @@ Rectangle {
                 font.pixelSize: 12
             }
         }
-    }
-
-    Component.onCompleted: {
-        console.log("VideoPane loaded for " + platform + "/" + channelId)
     }
 }

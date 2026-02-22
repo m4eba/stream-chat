@@ -114,10 +114,29 @@ Item {
             Component {
                 id: videoPaneComponent
                 VideoPane {
+                    paneId: root.node ? root.node.id : ""
                     platform: root.node ? root.node.platform : ""
                     channelId: root.node ? root.node.channelName || root.node.channelId : ""
 
+                    // Pass splitContainer for drag coordination
+                    splitContainer: root.splitContainer
+
                     onCloseRequested: root.removeRequested(root.node.id)
+
+                    // Pane drag handling - update ghost position
+                    onPaneDragStarted: function(paneId, globalX, globalY) {
+                        if (root.splitContainer) {
+                            root.splitContainer.updateDragPosition(globalX, globalY)
+                        }
+                    }
+                    onPaneDragPositionChanged: function(globalX, globalY) {
+                        if (root.splitContainer) {
+                            root.splitContainer.updateDragPosition(globalX, globalY)
+                        }
+                    }
+                    onPaneDragEnded: {
+                        // Drag ended
+                    }
                 }
             }
 
