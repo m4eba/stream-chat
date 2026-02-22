@@ -36,6 +36,9 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.source.BehindLiveWindowException;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,6 +84,19 @@ public class StreamPlayerManager {
     }
 
     /**
+     * Check if a throwable is or was caused by BehindLiveWindowException
+     */
+    private static boolean isBehindLiveWindowException(Throwable e) {
+        while (e != null) {
+            if (e instanceof BehindLiveWindowException) {
+                return true;
+            }
+            e = e.getCause();
+        }
+        return false;
+    }
+
+    /**
      * Create a new player instance
      * @return player ID
      */
@@ -88,7 +104,27 @@ public class StreamPlayerManager {
         final int playerId = nextPlayerId++;
 
         Runnable createRunnable = () -> {
-            ExoPlayer player = new ExoPlayer.Builder(context).build();
+            // Configure larger buffers for live streams
+            DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    30000,  // minBufferMs - 30 seconds
+                    60000,  // maxBufferMs - 60 seconds
+                    2500,   // bufferForPlaybackMs - 2.5 seconds before playback starts
+                    5000    // bufferForPlaybackAfterRebufferMs - 5 seconds after rebuffer
+                )
+                .build();
+
+            // Configure live playback to catch up faster when behind
+            DefaultLivePlaybackSpeedControl liveControl = new DefaultLivePlaybackSpeedControl.Builder()
+                .setFallbackMaxPlaybackSpeed(1.04f)  // Speed up to catch up
+                .setFallbackMinPlaybackSpeed(0.96f)
+                .setTargetLiveOffsetIncrementOnRebufferMs(500)
+                .build();
+
+            ExoPlayer player = new ExoPlayer.Builder(context)
+                .setLoadControl(loadControl)
+                .setLivePlaybackSpeedControl(liveControl)
+                .build();
             PlayerInstance instance = new PlayerInstance(playerId, player);
 
             player.addListener(new Player.Listener() {
@@ -100,8 +136,25 @@ public class StreamPlayerManager {
 
                 @Override
                 public void onPlayerError(@NonNull androidx.media3.common.PlaybackException error) {
-                    Log.e(TAG, "Player " + playerId + " error: " + error.getMessage());
-                    StreamPlayerManager.onPlayerError(playerId, error.getMessage());
+                    Throwable cause = error.getCause();
+
+                    // Check if this is a BehindLiveWindowException - auto-recover by seeking to live edge
+                    if (isBehindLiveWindowException(cause)) {
+                        Log.w(TAG, "Player " + playerId + " fell behind live window, seeking to live edge");
+                        PlayerInstance inst = players.get(playerId);
+                        if (inst != null) {
+                            inst.player.seekToDefaultPosition();
+                            inst.player.prepare();
+                            return;  // Don't report error, we recovered
+                        }
+                    }
+
+                    String errorDetail = "Code: " + error.errorCode + " - " + error.getMessage();
+                    if (cause != null) {
+                        errorDetail += " | Cause: " + cause.getClass().getSimpleName() + ": " + cause.getMessage();
+                    }
+                    Log.e(TAG, "Player " + playerId + " error: " + errorDetail);
+                    StreamPlayerManager.onPlayerError(playerId, errorDetail);
                 }
             });
 
