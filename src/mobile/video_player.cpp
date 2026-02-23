@@ -149,7 +149,9 @@ bool VideoPlayer::isPlaying() const
 
 bool VideoPlayer::isMuted() const
 {
-#ifdef HAVE_MULTIMEDIA
+#ifdef Q_OS_ANDROID
+    return m_muted;
+#elif defined(HAVE_MULTIMEDIA)
     return m_player && m_player->audioOutput() && m_player->audioOutput()->isMuted();
 #else
     return false;
@@ -158,7 +160,20 @@ bool VideoPlayer::isMuted() const
 
 void VideoPlayer::setMuted(bool muted)
 {
-#ifdef HAVE_MULTIMEDIA
+#ifdef Q_OS_ANDROID
+    if (m_exoPlayerId >= 0) {
+        if (muted && !m_muted) {
+            // Store current volume before muting
+            m_volumeBeforeMute = 1.0f;  // ExoPlayer doesn't have getVolume, assume 1.0
+            ExoPlayerBridge::instance()->setVolume(m_exoPlayerId, 0.0f);
+        } else if (!muted && m_muted) {
+            // Restore volume
+            ExoPlayerBridge::instance()->setVolume(m_exoPlayerId, m_volumeBeforeMute);
+        }
+        m_muted = muted;
+        emit mutedChanged();
+    }
+#elif defined(HAVE_MULTIMEDIA)
     if (m_player && m_player->audioOutput()) {
         m_player->audioOutput()->setMuted(muted);
         emit mutedChanged();

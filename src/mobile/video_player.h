@@ -122,6 +122,8 @@ private:
 #ifdef Q_OS_ANDROID
     int m_exoPlayerId = -1;
     bool m_exoPlaying = false;
+    bool m_muted = false;
+    float m_volumeBeforeMute = 1.0f;
 #endif
 };
 

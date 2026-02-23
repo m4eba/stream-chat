@@ -35,6 +35,20 @@ Rectangle {
         id: player
     }
 
+    // Autoplay when component is ready and has valid channel
+    Component.onCompleted: {
+        if (root.platform !== "" && root.channelId !== "") {
+            player.playChannel(root.platform, root.channelId)
+        }
+    }
+
+    // Also autoplay if channelId is set after component creation
+    onChannelIdChanged: {
+        if (root.platform !== "" && root.channelId !== "") {
+            player.playChannel(root.platform, root.channelId)
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -118,9 +132,77 @@ Rectangle {
 
                     Label {
                         anchors.centerIn: parent
-                        text: "\u25A3"
+                        text: "PiP"
                         color: "#efeff1"
-                        font.pixelSize: 14
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+                }
+
+                // Mute button
+                Rectangle {
+                    id: muteBtn
+                    width: 32
+                    height: 28
+                    radius: 4
+                    color: player.muted ? "#ef4444" : "#3f3f46"
+                    visible: player.playing
+
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: 18
+                        height: 14
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.fillStyle = "#efeff1"
+                            ctx.strokeStyle = "#efeff1"
+                            ctx.lineWidth = 2
+                            // Speaker body
+                            ctx.fillRect(0, 4, 5, 6)
+                            ctx.beginPath()
+                            ctx.moveTo(5, 4)
+                            ctx.lineTo(10, 0)
+                            ctx.lineTo(10, 14)
+                            ctx.lineTo(5, 10)
+                            ctx.closePath()
+                            ctx.fill()
+                            // Sound waves or X for muted
+                            if (!player.muted) {
+                                ctx.beginPath()
+                                ctx.arc(12, 7, 3, -0.8, 0.8)
+                                ctx.stroke()
+                                ctx.beginPath()
+                                ctx.arc(12, 7, 6, -0.6, 0.6)
+                                ctx.stroke()
+                            }
+                        }
+                        // Redraw when muted changes
+                        Connections {
+                            target: player
+                            function onMutedChanged() { parent.requestPaint() }
+                        }
+                    }
+                    // X overlay when muted
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: 18
+                        height: 14
+                        visible: player.muted
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#efeff1"
+                            ctx.lineWidth = 2
+                            ctx.beginPath()
+                            ctx.moveTo(12, 2)
+                            ctx.lineTo(18, 12)
+                            ctx.stroke()
+                            ctx.beginPath()
+                            ctx.moveTo(18, 2)
+                            ctx.lineTo(12, 12)
+                            ctx.stroke()
+                        }
                     }
                 }
 
@@ -134,9 +216,10 @@ Rectangle {
 
                     Label {
                         anchors.centerIn: parent
-                        text: "\u00D7"
+                        text: "×"
                         color: "#efeff1"
-                        font.pixelSize: 18
+                        font.pixelSize: 20
+                        font.bold: true
                     }
                 }
             }
@@ -215,6 +298,15 @@ Rectangle {
                             mouse.y >= btnPos.y && mouse.y <= btnPos.y + bgAudioBtn.height) {
                             player.startBackgroundAudio()
                             root.closeRequested()
+                            return
+                        }
+                    }
+
+                    if (muteBtn.visible) {
+                        btnPos = muteBtn.mapToItem(headerRect, 0, 0)
+                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + muteBtn.width &&
+                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + muteBtn.height) {
+                            player.muted = !player.muted
                             return
                         }
                     }
@@ -316,14 +408,24 @@ Rectangle {
                 height: 80
                 radius: 40
                 color: playMouseArea.pressed ? "#7c3aed" : "#9147ff"
-                visible: !player.playing && player.error === "" && player.source === ""
+                visible: !player.playing && player.error === ""
 
-                Label {
+                // Play triangle using Canvas for clean look
+                Canvas {
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: 4
-                    text: "\u25B6"
-                    font.pixelSize: 36
-                    color: "white"
+                    width: 36
+                    height: 40
+                    onPaint: {
+                        var ctx = getContext("2d")
+                        ctx.fillStyle = "white"
+                        ctx.beginPath()
+                        ctx.moveTo(0, 0)
+                        ctx.lineTo(width, height / 2)
+                        ctx.lineTo(0, height)
+                        ctx.closePath()
+                        ctx.fill()
+                    }
                 }
 
                 MouseArea {
@@ -351,48 +453,94 @@ Rectangle {
                 color: "#80000000"
                 visible: false
 
-                ColumnLayout {
+                Row {
                     anchors.centerIn: parent
-                    spacing: 16
+                    spacing: 24
 
+                    // Mute/unmute button
                     Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
                         width: 64
                         height: 64
                         radius: 32
-                        color: pauseMouseArea.pressed ? "#4f4f53" : "#3f3f46"
+                        color: muteOverlayArea.pressed ? "#4f4f53" : (player.muted ? "#ef4444" : "#3f3f46")
 
-                        Label {
+                        Canvas {
                             anchors.centerIn: parent
-                            text: player.playing ? "\u23F8" : "\u25B6"
-                            font.pixelSize: 28
-                            color: "white"
+                            width: 32
+                            height: 24
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                ctx.fillStyle = "white"
+                                ctx.strokeStyle = "white"
+                                ctx.lineWidth = 3
+                                // Speaker body
+                                ctx.fillRect(0, 7, 8, 10)
+                                ctx.beginPath()
+                                ctx.moveTo(8, 7)
+                                ctx.lineTo(16, 0)
+                                ctx.lineTo(16, 24)
+                                ctx.lineTo(8, 17)
+                                ctx.closePath()
+                                ctx.fill()
+                                // Sound waves or X
+                                if (!player.muted) {
+                                    ctx.beginPath()
+                                    ctx.arc(20, 12, 5, -0.8, 0.8)
+                                    ctx.stroke()
+                                    ctx.beginPath()
+                                    ctx.arc(20, 12, 10, -0.6, 0.6)
+                                    ctx.stroke()
+                                }
+                            }
+                            Connections {
+                                target: player
+                                function onMutedChanged() { parent.requestPaint() }
+                            }
+                        }
+                        // X overlay when muted
+                        Canvas {
+                            anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: 6
+                            width: 16
+                            height: 16
+                            visible: player.muted
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                ctx.strokeStyle = "white"
+                                ctx.lineWidth = 3
+                                ctx.beginPath()
+                                ctx.moveTo(0, 0)
+                                ctx.lineTo(16, 16)
+                                ctx.stroke()
+                                ctx.beginPath()
+                                ctx.moveTo(16, 0)
+                                ctx.lineTo(0, 16)
+                                ctx.stroke()
+                            }
                         }
 
                         MouseArea {
-                            id: pauseMouseArea
+                            id: muteOverlayArea
                             anchors.fill: parent
-                            onClicked: {
-                                if (player.playing) {
-                                    player.pause()
-                                } else {
-                                    player.play()
-                                }
-                            }
+                            onClicked: player.muted = !player.muted
                         }
                     }
 
+                    // Stop button
                     Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 48
-                        height: 48
-                        radius: 24
+                        width: 64
+                        height: 64
+                        radius: 32
                         color: stopMouseArea.pressed ? "#4f4f53" : "#3f3f46"
 
-                        Label {
+                        // Stop square icon
+                        Rectangle {
                             anchors.centerIn: parent
-                            text: "\u23F9"
-                            font.pixelSize: 20
+                            width: 24
+                            height: 24
+                            radius: 2
                             color: "white"
                         }
 
