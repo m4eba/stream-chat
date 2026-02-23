@@ -340,7 +340,7 @@ Rectangle {
             // MouseArea for toggling controls overlay - leave margins for resize handle
             MouseArea {
                 anchors.fill: parent
-                anchors.margins: 45  // Leave room for split resize handle (DragHandle extends 20px + buffer)
+                anchors.margins: 20  // Leave room for split resize handle
                 visible: player.playing
                 onClicked: controlsOverlay.visible = !controlsOverlay.visible
             }
@@ -413,20 +413,6 @@ Rectangle {
                 onVisibleChanged: {
                     if (visible) hideTimer.restart()
                 }
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: player.source !== "" ? 32 : 0
-            color: "#27272a"
-            visible: player.source !== ""
-
-            Label {
-                anchors.centerIn: parent
-                text: player.playing ? "Playing" : "Paused"
-                color: "#71717a"
-                font.pixelSize: 12
             }
         }
     }

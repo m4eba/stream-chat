@@ -34,11 +34,11 @@ Rectangle {
 
     MouseArea {
         id: dragArea
-        // Much larger touch target for mobile - 40px beyond handle edges
-        x: root.isHorizontal ? -20 : 0
-        y: root.isHorizontal ? 0 : -20
-        width: root.isHorizontal ? root.width + 40 : root.width
-        height: root.isHorizontal ? root.height : root.height + 40
+        // Larger touch target for mobile - 24px beyond handle edges
+        x: root.isHorizontal ? -12 : 0
+        y: root.isHorizontal ? 0 : -12
+        width: root.isHorizontal ? root.width + 24 : root.width
+        height: root.isHorizontal ? root.height : root.height + 24
 
         hoverEnabled: true
         cursorShape: root.isHorizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
@@ -82,8 +82,8 @@ Rectangle {
     Rectangle {
         visible: dragArea.containsMouse || dragArea.pressed
         anchors.centerIn: parent
-        width: root.isHorizontal ? 40 : parent.width
-        height: root.isHorizontal ? parent.height : 40
+        width: root.isHorizontal ? 24 : parent.width
+        height: root.isHorizontal ? parent.height : 24
         color: dragArea.pressed ? "#3366AA44" : "transparent"
         border.color: "#6495ED"
         border.width: dragArea.pressed ? 2 : 1
