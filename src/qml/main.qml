@@ -17,6 +17,7 @@ ApplicationWindow {
     property bool fullscreenMode: Bridge.fullscreenMode
     property var currentTab: Bridge.tabCount > 0 ? Bridge.tabs[findTabIndex(Bridge.currentTabId)] : null
     property bool splitContainerReady: false  // Prevents early switchToTab calls
+    property bool anyDrawerOpen: channelDrawer.opened || settingsDrawer.opened || emotePickerDrawer.opened || videoDrawer.opened
 
     // Global drag state
     property bool isTabDragging: false
@@ -157,6 +158,7 @@ ApplicationWindow {
                 id: splitContainer
                 anchors.fill: parent
                 visible: Bridge.tabCount > 0
+                hideVideoTextures: root.anyDrawerOpen
 
                 onPlayVideo: function(platform, channelLogin, displayName) {
                     videoDrawer.videoPlatform = platform

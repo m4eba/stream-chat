@@ -16,6 +16,9 @@ Item {
     property int currentTabId: -1
     property var splitTreesPerTab: ({})  // Map: tabId -> splitTree JSON
 
+    // Hide video textures when drawers are open (OpenGL z-order fix)
+    property bool hideVideoTextures: false
+
     // Update tree nodes when tab live status changes
     Connections {
         target: Bridge
@@ -693,6 +696,7 @@ Item {
         anchors.fill: parent
         node: root.splitTree
         splitContainer: root
+        hideVideoTextures: root.hideVideoTextures
 
         onSplitRequested: function(nodeId, direction, newPaneData, insertFirst) {
             root.splitPane(nodeId, direction, newPaneData, insertFirst)

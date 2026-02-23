@@ -18,6 +18,9 @@ Item {
     // Reference to parent SplitContainer for coordination
     property var splitContainer: null
 
+    // Hide video textures when drawers are open (OpenGL z-order fix)
+    property bool hideVideoTextures: false
+
     // Signals for tree modifications
     signal splitRequested(string nodeId, string direction, var newPaneData, bool insertFirst)
     signal removeRequested(string nodeId)
@@ -120,6 +123,9 @@ Item {
 
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
+
+                    // Hide video texture when drawers are open (OpenGL z-order fix)
+                    hideVideoTexture: root.hideVideoTextures
 
                     onCloseRequested: root.removeRequested(root.node.id)
 
@@ -329,6 +335,7 @@ Item {
                 onLoaded: {
                     item.node = Qt.binding(function() { return root.node ? root.node.childA : null })
                     item.splitContainer = Qt.binding(function() { return root.splitContainer })
+                    item.hideVideoTextures = Qt.binding(function() { return root.hideVideoTextures })
                 }
             }
 
@@ -374,6 +381,7 @@ Item {
                 onLoaded: {
                     item.node = Qt.binding(function() { return root.node ? root.node.childB : null })
                     item.splitContainer = Qt.binding(function() { return root.splitContainer })
+                    item.hideVideoTextures = Qt.binding(function() { return root.hideVideoTextures })
                 }
             }
 

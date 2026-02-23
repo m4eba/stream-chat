@@ -14,6 +14,9 @@ Rectangle {
     // Reference to parent split container for drag coordination
     property var splitContainer: null
 
+    // Hide video texture when drawers are open (OpenGL z-order fix)
+    property bool hideVideoTexture: false
+
     signal closeRequested()
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
@@ -240,7 +243,7 @@ Rectangle {
                 width: parentAspect > aspectRatio ? parent.height * aspectRatio : parent.width
                 height: parentAspect > aspectRatio ? parent.height : parent.width / aspectRatio
                 playerId: player.playing ? player.exoPlayerId : -1
-                visible: player.playing
+                visible: player.playing && !root.hideVideoTexture  // Hide when drawers open
             }
 
             BusyIndicator {
