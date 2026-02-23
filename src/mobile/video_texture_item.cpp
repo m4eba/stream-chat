@@ -129,6 +129,15 @@ public:
             return;
         }
 
+        // Update VBO if size changed
+        float currentW = m_item->width();
+        float currentH = m_item->height();
+        if (currentW != m_lastWidth || currentH != m_lastHeight) {
+            updateVBO(currentW, currentH);
+            m_lastWidth = currentW;
+            m_lastHeight = currentH;
+        }
+
         // Update texture from ExoPlayer
         ExoPlayerBridge::instance()->updateTexture(m_item->playerId());
 
@@ -141,6 +150,7 @@ public:
 
         if (m_renderCount % 60 == 0) {
             qDebug() << "[VideoTextureRenderNode] render #" << m_renderCount
+                     << "size:" << currentW << "x" << currentH
                      << "texMatrix:" << texMatrix.row(0) << texMatrix.row(1);
         }
 
@@ -187,6 +197,24 @@ public:
     }
 
 private:
+    void updateVBO(float w, float h)
+    {
+        if (!m_vbo.isCreated()) return;
+
+        float vertices[] = {
+            0, 0,   0, 1,  // bottom-left
+            w, 0,   1, 1,  // bottom-right
+            0, h,   0, 0,  // top-left
+            w, h,   1, 0   // top-right
+        };
+
+        m_vbo.bind();
+        m_vbo.write(0, vertices, sizeof(vertices));
+        m_vbo.release();
+
+        qDebug() << "[VideoTextureRenderNode] Updated VBO to size:" << w << "x" << h;
+    }
+
     void initGL(QOpenGLFunctions* f)
     {
         // Create texture on the render thread (correct GL context)
@@ -288,6 +316,8 @@ private:
     bool m_initialized = false;
     GLuint m_textureId = 0;
     int m_renderCount = 0;
+    float m_lastWidth = 0;
+    float m_lastHeight = 0;
 
     int m_posLoc = -1;
     int m_texCoordLoc = -1;

@@ -352,22 +352,6 @@ Item {
                 }
             }
 
-            // Resize handle
-            DragHandle {
-                id: handle
-                isHorizontal: branchItem.isHorizontal
-                currentRatio: branchItem.ratio
-
-                x: branchItem.isHorizontal ? (parent.width * branchItem.ratio - 3) : 0
-                y: branchItem.isHorizontal ? 0 : (parent.height * branchItem.ratio - 3)
-
-                onRatioChanged: function(newRatio) {
-                    if (root.node) {
-                        root.ratioUpdated(root.node.id, newRatio)
-                    }
-                }
-            }
-
             // Second child (right or bottom) - use Loader to break recursion
             Loader {
                 id: childBLoader
@@ -395,6 +379,23 @@ Item {
                 }
                 function onRatioUpdated(nodeId, newRatio) {
                     root.ratioUpdated(nodeId, newRatio)
+                }
+            }
+
+            // Resize handle - declared LAST so it renders on top and receives touch events
+            DragHandle {
+                id: handle
+                z: 1000  // Ensure handle is above everything
+                isHorizontal: branchItem.isHorizontal
+                currentRatio: branchItem.ratio
+
+                x: branchItem.isHorizontal ? (parent.width * branchItem.ratio - 3) : 0
+                y: branchItem.isHorizontal ? 0 : (parent.height * branchItem.ratio - 3)
+
+                onRatioChanged: function(newRatio) {
+                    if (root.node) {
+                        root.ratioUpdated(root.node.id, newRatio)
+                    }
                 }
             }
         }

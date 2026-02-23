@@ -330,8 +330,8 @@ Item {
         let node = findNode(splitTree, nodeId)
         if (node && node.type === "branch") {
             node.splitRatio = newRatio
-            // Trigger re-render
-            splitTreeChanged()
+            // Force QML to detect the change by re-assigning the tree
+            splitTree = JSON.parse(JSON.stringify(splitTree))
         }
     }
 

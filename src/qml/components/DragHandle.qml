@@ -34,8 +34,12 @@ Rectangle {
 
     MouseArea {
         id: dragArea
-        anchors.fill: parent
-        anchors.margins: -8  // Larger touch target
+        // Much larger touch target for mobile - 40px beyond handle edges
+        x: root.isHorizontal ? -20 : 0
+        y: root.isHorizontal ? 0 : -20
+        width: root.isHorizontal ? root.width + 40 : root.width
+        height: root.isHorizontal ? root.height : root.height + 40
+
         hoverEnabled: true
         cursorShape: root.isHorizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor
         preventStealing: true
@@ -44,18 +48,22 @@ Rectangle {
         property real startRatio: 0
 
         onPressed: function(mouse) {
-            startPos = root.isHorizontal ? mouse.x + root.x : mouse.y + root.y
+            // Calculate position relative to parent container
+            let posInParent = mapToItem(root.parent, mouse.x, mouse.y)
+            startPos = root.isHorizontal ? posInParent.x : posInParent.y
             startRatio = root.currentRatio
+            mouse.accepted = true
         }
 
         onPositionChanged: function(mouse) {
             if (!pressed) return
 
-            // Calculate new position
+            // Calculate new position relative to parent container
             let containerSize = root.isHorizontal ? root.parent.width : root.parent.height
             if (containerSize <= 0) return
 
-            let currentPos = root.isHorizontal ? mouse.x + root.x : mouse.y + root.y
+            let posInParent = mapToItem(root.parent, mouse.x, mouse.y)
+            let currentPos = root.isHorizontal ? posInParent.x : posInParent.y
             let delta = currentPos - startPos
             let deltaRatio = delta / containerSize
 
@@ -70,16 +78,16 @@ Rectangle {
         }
     }
 
-    // Touch-friendly larger hit area visualization on hover
+    // Touch-friendly larger hit area visualization on hover/press
     Rectangle {
-        visible: dragArea.containsMouse && !dragArea.pressed
+        visible: dragArea.containsMouse || dragArea.pressed
         anchors.centerIn: parent
-        width: root.isHorizontal ? 16 : parent.width
-        height: root.isHorizontal ? parent.height : 16
-        color: "transparent"
+        width: root.isHorizontal ? 40 : parent.width
+        height: root.isHorizontal ? parent.height : 40
+        color: dragArea.pressed ? "#3366AA44" : "transparent"
         border.color: "#6495ED"
-        border.width: 1
-        opacity: 0.3
-        radius: 2
+        border.width: dragArea.pressed ? 2 : 1
+        opacity: 0.5
+        radius: 4
     }
 }

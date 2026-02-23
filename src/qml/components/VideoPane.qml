@@ -234,14 +234,23 @@ Rectangle {
             id: videoArea
             Layout.fillWidth: true
             Layout.fillHeight: true
+            clip: true
 
             VideoTextureItem {
                 id: videoTexture
-                anchors.centerIn: parent
                 property real aspectRatio: 16.0 / 9.0
-                property real parentAspect: parent.width / Math.max(parent.height, 1)
-                width: parentAspect > aspectRatio ? parent.height * aspectRatio : parent.width
-                height: parentAspect > aspectRatio ? parent.height : parent.width / aspectRatio
+                property real areaWidth: videoArea.width
+                property real areaHeight: videoArea.height
+                property real parentAspect: areaWidth / Math.max(areaHeight, 1)
+
+                // Calculate size maintaining aspect ratio
+                width: parentAspect > aspectRatio ? areaHeight * aspectRatio : areaWidth
+                height: parentAspect > aspectRatio ? areaHeight : areaWidth / aspectRatio
+
+                // Center in parent
+                x: (areaWidth - width) / 2
+                y: (areaHeight - height) / 2
+
                 playerId: player.playing ? player.exoPlayerId : -1
                 visible: player.playing && !root.hideVideoTexture  // Hide when drawers open
             }
@@ -328,8 +337,10 @@ Rectangle {
                 }
             }
 
+            // MouseArea for toggling controls overlay - leave margins for resize handle
             MouseArea {
                 anchors.fill: parent
+                anchors.margins: 45  // Leave room for split resize handle (DragHandle extends 20px + buffer)
                 visible: player.playing
                 onClicked: controlsOverlay.visible = !controlsOverlay.visible
             }
