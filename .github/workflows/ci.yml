@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
             qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
-            libqt6opengl6-dev libqt6sql6-sqlite zlib1g-dev libzstd-dev \
+            libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
             autoconf automake libtool curl unzip golang-go
       - name: Identify curl source
         id: curl
@@ -101,6 +101,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
       - name: Install Android SDK components
         run: sdkmanager 'ndk;27.2.12479018' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Install Qt for Android
@@ -110,7 +111,7 @@ jobs:
           version: '6.10.2'
           target: android
           arch: android_arm64_v8a
-          modules: qtmultimedia qtwebsockets qtshadertools
+          modules: qtmultimedia qtwebsockets qtshadertools qtimageformats
           cache: true
       - name: Fetch OpenSSL for Android
         uses: actions/checkout@v7.0.1
@@ -143,7 +144,7 @@ jobs:
       - uses: jurplel/install-qt-action@v4.5.0
         with:
           version: '6.10.2'
-          modules: qtmultimedia qtwebsockets qtshadertools
+          modules: qtmultimedia qtwebsockets qtshadertools qtimageformats
           cache: true
       - run: cmake -S . -B build-mobile -G Ninja -DMOBILE_BUILD=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
       - run: cmake --build build-mobile --parallel 2

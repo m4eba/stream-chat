@@ -11,7 +11,7 @@ git clone --recurse-submodules git@github.com:m4eba/stream-chat.git
 cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
-  libqt6opengl6-dev libqt6sql6-sqlite zlib1g-dev libzstd-dev \
+  libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
   autoconf automake libtool golang-go curl unzip
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
@@ -71,7 +71,7 @@ without OAuth sessions or tokens.
 
 CI builds an arm64 debug APK using Qt 6.10.2, JDK 17, Android SDK 36, build tools
 36.0.0, and NDK r27c (`27.2.12479018`). Qt's matching desktop host kit is also
-required. Qt Android modules: Multimedia, WebSockets, and ShaderTools, plus the
+required. Qt Android modules: Multimedia, WebSockets, ShaderTools, and ImageFormats, plus the
 standard Qt Quick modules. Android 9 (API 28) is the minimum for this kit.
 
 Provide matching OpenSSL 3 binaries, for example from

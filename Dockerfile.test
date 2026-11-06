@@ -30,6 +30,7 @@ RUN apt-get update && apt-get install -y \
     qt6-multimedia-dev \
     libqt6opengl6-dev \
     libqt6sql6-sqlite \
+    qt6-image-formats-plugins \
     qt6-declarative-dev \
     libqt6network6 \
     libqt6websockets6 \
