@@ -1,5 +1,6 @@
 #include "curl_multi_handler.h"
 #include "core/logging.h"
+#include <climits>
 
 CurlMultiHandler* CurlMultiHandler::s_instance = nullptr;
 
@@ -25,6 +26,8 @@ CurlMultiHandler::CurlMultiHandler(QObject* parent)
     // Set up timer callback
     curl_multi_setopt(m_multi, CURLMOPT_TIMERFUNCTION, timerCallback);
     curl_multi_setopt(m_multi, CURLMOPT_TIMERDATA, this);
+
+    m_timer->setSingleShot(true);
 
     // Connect timer
     connect(m_timer, &QTimer::timeout, this, [this]() {
@@ -57,7 +60,7 @@ void CurlMultiHandler::get(const QString& url, std::function<void(CURLcode, cons
     CURL* easy = curl_easy_init();
     if (!easy) {
         qCDebug(lcNetwork) << "[CurlMulti] Failed to init easy handle for:" << url;
-        callback(CURLE_FAILED_INIT, "");
+        if (callback) callback(CURLE_FAILED_INIT, "");
         return;
     }
 
@@ -86,7 +89,7 @@ void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CU
     CURL* easy = curl_easy_init();
     if (!easy) {
         qCDebug(lcNetwork) << "[CurlMulti] Failed to init easy handle for:" << url;
-        callback(CURLE_FAILED_INIT, "");
+        if (callback) callback(CURLE_FAILED_INIT, "");
         return;
     }
 
@@ -118,6 +121,7 @@ void CurlMultiHandler::setupEasyHandle(CURL* easy, CurlRequest* request)
     curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(easy, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);  // Force IPv4
     curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
 
     // Accept compressed responses - curl will auto-decompress
@@ -201,13 +205,8 @@ void CurlMultiHandler::handleTimeout(long timeout_ms)
 
     if (timeout_ms < 0) {
         m_timer->stop();
-    } else if (timeout_ms == 0) {
-        // Call immediately
-        int running;
-        curl_multi_socket_action(m_multi, CURL_SOCKET_TIMEOUT, 0, &running);
-        checkCompleted();
     } else {
-        m_timer->start(static_cast<int>(timeout_ms));
+        m_timer->start(static_cast<int>(qMin(timeout_ms, static_cast<long>(INT_MAX))));
     }
 }
 
@@ -237,14 +236,12 @@ void CurlMultiHandler::checkCompleted()
                              << "HTTP:" << httpCode;
                 }
 
-                // Call the callback
-                if (request->callback) {
-                    request->callback(result, request->response);
-                }
-
+                auto callback = std::move(request->callback);
+                auto response = std::move(request->response);
                 curl_multi_remove_handle(m_multi, easy);
                 curl_easy_cleanup(easy);
                 delete request;
+                if (callback) callback(result, response);
             }
         }
     }

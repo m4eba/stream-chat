@@ -49,7 +49,7 @@ void SevenTVProvider::fetchGlobalEmotes()
     qCDebug(lcEmotes7TV) << "7TV: Fetching global emotes from" << url;
 
 #ifdef MOBILE_BUILD
-    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             qCDebug(lcEmotes7TV) << "7TV: Global emotes ERROR";
             emit errorOccurred("7TV global emotes: network error");
@@ -97,7 +97,7 @@ void SevenTVProvider::fetchChannelEmotes(const QString& channelId)
     qCDebug(lcEmotes7TV) << "[7TV] Fetching channel emotes for" << channelId << "from" << url;
 
 #ifdef MOBILE_BUILD
-    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         qCDebug(lcEmotes7TV) << "[7TV] Channel emotes response for" << channelId;
 
         if (result != HttpHandler::Result::Success) {

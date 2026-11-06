@@ -49,3 +49,15 @@ add_streamchat_test(test_database_advanced
 add_streamchat_test(test_auth_security
     core/test_auth_security.cpp
 )
+
+add_streamchat_test(test_split_tree core/test_split_tree.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/split/split_tree.cpp)
+add_streamchat_test(test_message_dao database/test_message_dao.cpp)
+add_streamchat_test(test_sync_payload services/test_sync_payload.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/sync_payload.cpp)
+add_streamchat_test(test_chat_logger services/test_chat_logger.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/chat_logger.cpp)
+add_streamchat_test(test_account_manager services/test_account_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/account_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_auth_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_auth_provider.cpp)

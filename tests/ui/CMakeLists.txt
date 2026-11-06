@@ -32,3 +32,6 @@ add_streamchat_test(test_chat_features
 add_streamchat_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
+
+add_streamchat_test(test_flow_layout test_flow_layout.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)

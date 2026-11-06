@@ -79,9 +79,11 @@ export default class TwitchAuthController {
       // Verify state matches
       const session = this.cacheManager.get<OAuthSession>(`oauth:${state}`);
 
-      if (!session) {
+      if (!session || session.platform !== 'twitch' || 'tokenData' in session) {
         throw new ApiError(400, 'Invalid or expired state', 'INVALID_STATE');
       }
+
+      this.cacheManager.delete(`oauth:${state}`);
 
       // Exchange code for tokens
       const tokenData = await this.authProvider.exchangeCode(code);
@@ -146,17 +148,7 @@ export default class TwitchAuthController {
           <body>
             <h1>Authorization successful</h1>
             <p>You can close this window.</p>
-            <script>
-              // Notify parent window of success
-              if (window.opener) {
-                window.opener.postMessage({
-                  type: 'oauth_success',
-                  state: '${state}',
-                  data: ${JSON.stringify(tokenData)}
-                }, '*');
-              }
-              setTimeout(() => window.close(), 1000);
-            </script>
+
           </body>
         </html>
       `;
@@ -205,6 +197,7 @@ export default class TwitchAuthController {
 
       // Check if tokens are available
       if (session.tokenData) {
+        this.cacheManager.delete(`oauth:${state}`);
         logger.debug({ state }, 'Returning successful OAuth status');
         res.json({
           status: 'success',

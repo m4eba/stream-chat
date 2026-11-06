@@ -19,6 +19,7 @@ export class TwitchService {
   private metrics = getMetricsService();
   private appToken: string | null = null;
   private appTokenExpires: number = 0;
+  private appTokenRequest: Promise<string> | null = null;
 
   /**
    * Get app access token using client credentials
@@ -30,9 +31,18 @@ export class TwitchService {
       return this.appToken;
     }
 
+    if (!this.appTokenRequest) {
+      this.appTokenRequest = this.fetchAppToken().finally(() => { this.appTokenRequest = null; });
+    }
+    return this.appTokenRequest;
+  }
+
+  private async fetchAppToken(): Promise<string> {
+    const now = Date.now();
     const config = getConfigWithRedirectUris();
     const response = await fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',
+      signal: AbortSignal.timeout(30000),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: config.twitch.clientId,
@@ -48,7 +58,10 @@ export class TwitchService {
     }
 
     const data = (await response.json()) as any;
-    const token = data.access_token as string;
+    if (typeof data.access_token !== 'string' || !data.access_token ||
+        !Number.isFinite(data.expires_in) || data.expires_in <= 0)
+      throw new Error('Invalid app access token response');
+    const token = data.access_token;
     this.appToken = token;
     this.appTokenExpires = now + data.expires_in * 1000;
     logger.info({ expiresIn: data.expires_in }, 'Got app access token');
@@ -73,6 +86,7 @@ export class TwitchService {
     }
 
     const response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(30000),
       headers: {
         Authorization: `Bearer ${token}`,
         'Client-ID': config.twitch.clientId,

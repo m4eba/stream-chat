@@ -12,6 +12,8 @@ class KickChatProvider : public ChatProvider {
 
 public:
     explicit KickChatProvider(QObject* parent = nullptr);
+    KickChatProvider(const QUrl& websocketUrl, const QUrl& channelApiUrl,
+                     const QUrl& chatApiUrl, QObject* parent = nullptr);
     ~KickChatProvider();
 
     PlatformType platform() const override { return PlatformType::Kick; }
@@ -47,6 +49,13 @@ private:
 
     QWebSocket* m_webSocket;
     QTimer* m_reconnectTimer;
+    QTimer* m_heartbeatTimer;
+    QUrl m_websocketUrl;
+    QUrl m_channelApiUrl;
+    QUrl m_chatApiUrl;
+    quint64 m_connectionGeneration = 0;
+    bool m_shouldReconnect = false;
+    bool m_waitingForPong = false;
 
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     AuthStatePtr m_authState;
@@ -62,7 +71,6 @@ private:
     int m_reconnectAttempts = 0;
     static const int MAX_RECONNECT_ATTEMPTS = 5;
     static const QString PUSHER_URL;
-    static const QString PROXY_URL;
 
     QNetworkAccessManager* m_networkManager;
 };

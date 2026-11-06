@@ -1,4 +1,5 @@
 #include "http_handler.h"
+#include <QPointer>
 #include "core/logging.h"
 
 #ifdef MOBILE_BUILD
@@ -25,8 +26,10 @@ public:
         delete nam;
     }
 
-    void get(const QString& url, HttpHandler::Callback callback, bool impersonated) {
+    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString()) {
+        Q_UNUSED(target)
         QNetworkRequest request(url);
+        request.setTransferTimeout(30000);
 
         // Set browser-like headers
         if (impersonated) {
@@ -37,7 +40,6 @@ public:
                 "text/html,application/xhtml+xml,application/xml;q=0.9,"
                 "image/avif,image/webp,image/apng,*/*;q=0.8");
             request.setRawHeader("Accept-Language", "en-US,en;q=0.9");
-            request.setRawHeader("Accept-Encoding", "gzip, deflate, br");
             request.setRawHeader("Sec-Ch-Ua",
                 "\"Not_A Brand\";v=\"8\", \"Chromium\";v=\"120\", \"Google Chrome\";v=\"120\"");
             request.setRawHeader("Sec-Ch-Ua-Mobile", "?0");
@@ -89,7 +91,7 @@ public:
 
     ~Impl() {}
 
-    void get(const QString& url, HttpHandler::Callback callback, bool impersonated) {
+    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString()) {
         auto curlCallback = [callback](CURLcode result, const std::string& response) {
             Result httpResult = Result::Success;
 
@@ -114,7 +116,7 @@ public:
         };
 
         if (impersonated) {
-            CurlMultiHandler::instance()->getImpersonated(url, curlCallback);
+            CurlMultiHandler::instance()->getImpersonated(url, curlCallback, target);
         } else {
             CurlMultiHandler::instance()->get(url, curlCallback);
         }
@@ -149,6 +151,22 @@ void HttpHandler::get(const QString& url, Callback callback)
 
 void HttpHandler::getImpersonated(const QString& url, Callback callback, const QString& target)
 {
-    Q_UNUSED(target)
-    d->get(url, callback, true);
+    d->get(url, callback, true, target);
+}
+
+void HttpHandler::get(const QString& url, QObject* context, Callback callback)
+{
+    QPointer<QObject> guard(context);
+    get(url, [guard, callback](Result result, const QByteArray& data) {
+        if (guard && callback) callback(result, data);
+    });
+}
+
+void HttpHandler::getImpersonated(const QString& url, QObject* context,
+                                Callback callback, const QString& target)
+{
+    QPointer<QObject> guard(context);
+    getImpersonated(url, [guard, callback](Result result, const QByteArray& data) {
+        if (guard && callback) callback(result, data);
+    }, target);
 }

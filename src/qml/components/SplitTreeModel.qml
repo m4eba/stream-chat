@@ -1,0 +1,354 @@
+import QtQuick
+
+QtObject {
+    property var splitTree: null
+    property int nodeIdCounter: 0
+
+    function generateId() {
+        let id
+        do { id = "node_" + (++nodeIdCounter) } while (findNode(splitTree, id))
+        return id
+    }
+
+    function createLeafNode(paneData) {
+        return {
+            type: "leaf",
+            id: generateId(),
+            contentType: paneData.contentType || "chat",
+            connectionKey: paneData.connectionKey || "",
+            displayName: paneData.displayName || "",
+            platform: paneData.platform || "twitch",
+            channelId: paneData.channelId || "",
+            channelName: paneData.channelName || paneData.channelId || "",
+            isLive: paneData.isLive || false,
+            accountId: paneData.accountId || 0
+        }
+    }
+
+    function createBranchNode(direction, childA, childB, ratio) {
+        return {
+            type: "branch",
+            id: generateId(),
+            direction: direction,  // "horizontal" or "vertical"
+            splitRatio: ratio !== undefined ? ratio : 0.5,
+            childA: childA,
+            childB: childB
+        }
+    }
+
+    // Deep clone a node and its children
+    function cloneNode(node) {
+        if (!node) return null
+        if (node.type === "leaf") {
+            return {
+                type: "leaf",
+                id: generateId(),  // New ID for clone
+                contentType: node.contentType,
+                connectionKey: node.connectionKey,
+                displayName: node.displayName,
+                platform: node.platform,
+                channelId: node.channelId,
+                channelName: node.channelName,
+                isLive: node.isLive,
+                accountId: node.accountId
+            }
+        } else {
+            return {
+                type: "branch",
+                id: generateId(),
+                direction: node.direction,
+                splitRatio: node.splitRatio,
+                childA: cloneNode(node.childA),
+                childB: cloneNode(node.childB)
+            }
+        }
+    }
+
+    // Find a node by ID
+    function findNode(tree, nodeId) {
+        if (!tree) return null
+        if (tree.id === nodeId) return tree
+        if (tree.type === "branch") {
+            let found = findNode(tree.childA, nodeId)
+            if (found) return found
+            return findNode(tree.childB, nodeId)
+        }
+        return null
+    }
+
+    // Find parent of a node
+    function findParent(tree, nodeId, parent) {
+        if (!tree) return null
+        if (tree.id === nodeId) return parent
+        if (tree.type === "branch") {
+            let found = findParent(tree.childA, nodeId, tree)
+            if (found) return found
+            return findParent(tree.childB, nodeId, tree)
+        }
+        return null
+    }
+
+    // Count leaf nodes
+    function countLeaves(tree) {
+        if (!tree) return 0
+        if (tree.type === "leaf") return 1
+        return countLeaves(tree.childA) + countLeaves(tree.childB)
+    }
+
+    // Get all leaf nodes
+    function getAllLeaves(tree, leaves) {
+        if (!tree) return
+        if (!leaves) leaves = []
+        if (tree.type === "leaf") {
+            leaves.push(tree)
+        } else {
+            getAllLeaves(tree.childA, leaves)
+            getAllLeaves(tree.childB, leaves)
+        }
+        return leaves
+    }
+
+    // Replace a node in the tree (mutates in place, returns new root if root changed)
+    function replaceNodeInTree(tree, oldId, newNode) {
+        if (!tree) return newNode
+        if (tree.id === oldId) return newNode
+
+        if (tree.type === "branch") {
+            if (tree.childA && tree.childA.id === oldId) {
+                tree.childA = newNode
+            } else if (tree.childB && tree.childB.id === oldId) {
+                tree.childB = newNode
+            } else {
+                replaceNodeInTree(tree.childA, oldId, newNode)
+                replaceNodeInTree(tree.childB, oldId, newNode)
+            }
+        }
+        return tree
+    }
+
+    // Update split ratio for a branch node
+    function updateRatio(nodeId, newRatio) {
+        let node = findNode(splitTree, nodeId)
+        if (node && node.type === "branch") {
+            node.splitRatio = newRatio
+            // Force QML to detect the change by re-assigning the tree
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+    }
+
+    // ========== Tree Operations ==========
+
+    // Split a pane into two
+    function splitPane(nodeId, direction, newPaneData, insertFirst) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot split: node not found or not a leaf")
+            return
+        }
+
+        // Create new leaf for the new pane
+        let newLeaf = createLeafNode(newPaneData)
+
+        // Create branch with old node and new leaf
+        let childA = insertFirst ? newLeaf : cloneNode(node)
+        let childB = insertFirst ? cloneNode(node) : newLeaf
+
+        let branch = createBranchNode(direction, childA, childB, 0.5)
+
+        // Replace old node with branch
+        if (splitTree.id === nodeId) {
+            // Replacing root
+            splitTree = branch
+        } else {
+            replaceNodeInTree(splitTree, nodeId, branch)
+            // Force QML to detect change by reassigning the tree (deep clone)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+
+        console.log("Split pane " + nodeId + " " + direction + ", new leaf: " + newLeaf.id)
+    }
+
+    // Split a pane with an entire tree (for tab drag with existing split layout)
+    function splitPaneWithTree(nodeId, direction, newTree, insertFirst) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot split with tree: node not found or not a leaf")
+            return
+        }
+
+        // Regenerate IDs in the new tree to avoid conflicts
+        let clonedTree = cloneNode(newTree)
+
+        // Create branch with old node and the new tree
+        let childA = insertFirst ? clonedTree : cloneNode(node)
+        let childB = insertFirst ? cloneNode(node) : clonedTree
+
+        let branch = createBranchNode(direction, childA, childB, 0.5)
+
+        // Replace old node with branch
+        if (splitTree.id === nodeId) {
+            splitTree = branch
+        } else {
+            replaceNodeInTree(splitTree, nodeId, branch)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+
+        console.log("Split pane " + nodeId + " " + direction + " with tree")
+    }
+
+    // Remove a pane (collapse parent branch)
+    function removePane(nodeId) {
+        if (!splitTree || splitTree.type === "leaf") {
+            console.log("Cannot remove: only one pane remaining")
+            return
+        }
+
+        let parent = findParent(splitTree, nodeId, null)
+        if (!parent) {
+            // nodeId is root - can't remove if it's the only pane
+            if (splitTree.id === nodeId && splitTree.type === "leaf") {
+                console.log("Cannot remove: only one pane remaining")
+                return
+            }
+            // If root is branch, find which child to remove
+            if (splitTree.type === "branch") {
+                if (splitTree.childA && splitTree.childA.id === nodeId) {
+                    splitTree = splitTree.childB
+                } else if (splitTree.childB && splitTree.childB.id === nodeId) {
+                    splitTree = splitTree.childA
+                }
+            }
+        } else {
+            // Get sibling
+            let sibling = (parent.childA && parent.childA.id === nodeId) ? parent.childB : parent.childA
+
+            // Replace parent with sibling
+            let grandparent = findParent(splitTree, parent.id, null)
+            if (!grandparent) {
+                // Parent is root
+                splitTree = sibling
+            } else {
+                replaceNodeInTree(splitTree, parent.id, sibling)
+                // Force QML to detect change by reassigning the tree
+                splitTree = JSON.parse(JSON.stringify(splitTree))
+            }
+        }
+
+        console.log("Removed pane " + nodeId)
+    }
+
+    // Replace a node with an entire tree (for center drop of tab with split layout)
+    function replaceNodeWithTree(nodeId, newTree) {
+        if (!newTree) {
+            console.log("Cannot replace: no tree provided")
+            return
+        }
+
+        // Clone the tree with new IDs
+        let clonedTree = cloneNode(newTree)
+
+        if (splitTree.id === nodeId) {
+            // Replacing root
+            splitTree = clonedTree
+        } else {
+            replaceNodeInTree(splitTree, nodeId, clonedTree)
+            splitTree = JSON.parse(JSON.stringify(splitTree))
+        }
+        console.log("Replaced node " + nodeId + " with tree")
+    }
+
+    // Replace a node's content with new pane data (triggers proper QML re-render)
+    function replaceNodeContent(nodeId, newPaneData) {
+        let node = findNode(splitTree, nodeId)
+        if (!node || node.type !== "leaf") {
+            console.log("Cannot replace: node not found or not a leaf")
+            return
+        }
+
+        node.contentType = newPaneData.contentType || "chat"
+        node.connectionKey = newPaneData.connectionKey || ""
+        node.displayName = newPaneData.displayName || ""
+        node.platform = newPaneData.platform || "twitch"
+        node.channelId = newPaneData.channelId || ""
+        node.channelName = newPaneData.channelName || newPaneData.channelId || ""
+        node.isLive = newPaneData.isLive || false
+        node.accountId = newPaneData.accountId || 0
+
+        // Force QML to detect change by reassigning the tree
+        splitTree = JSON.parse(JSON.stringify(splitTree))
+        console.log("Replaced node " + nodeId + " content with " + newPaneData.displayName)
+    }
+
+    // Swap contents of two panes
+    function swapPanes(nodeIdA, nodeIdB) {
+        let nodeA = findNode(splitTree, nodeIdA)
+        let nodeB = findNode(splitTree, nodeIdB)
+
+        if (!nodeA || !nodeB || nodeA.type !== "leaf" || nodeB.type !== "leaf") {
+            console.log("Cannot swap: nodes not found or not leaves")
+            return
+        }
+
+        // Swap content properties
+        let temp = {
+            contentType: nodeA.contentType,
+            connectionKey: nodeA.connectionKey,
+            displayName: nodeA.displayName,
+            platform: nodeA.platform,
+            channelId: nodeA.channelId,
+            channelName: nodeA.channelName,
+            isLive: nodeA.isLive,
+            accountId: nodeA.accountId
+        }
+
+        nodeA.contentType = nodeB.contentType
+        nodeA.connectionKey = nodeB.connectionKey
+        nodeA.displayName = nodeB.displayName
+        nodeA.platform = nodeB.platform
+        nodeA.channelId = nodeB.channelId
+        nodeA.channelName = nodeB.channelName
+        nodeA.isLive = nodeB.isLive
+        nodeA.accountId = nodeB.accountId
+
+        nodeB.contentType = temp.contentType
+        nodeB.connectionKey = temp.connectionKey
+        nodeB.displayName = temp.displayName
+        nodeB.platform = temp.platform
+        nodeB.channelId = temp.channelId
+        nodeB.channelName = temp.channelName
+        nodeB.isLive = temp.isLive
+        nodeB.accountId = temp.accountId
+
+        // Force QML to detect change by reassigning the tree
+        splitTree = JSON.parse(JSON.stringify(splitTree))
+        console.log("Swapped panes " + nodeIdA + " and " + nodeIdB)
+    }
+
+    // Split with content from a dropped pane
+    function splitWithDrop(targetNodeId, direction, insertFirst, sourceNodeId) {
+        let sourceNode = findNode(splitTree, sourceNodeId)
+        if (!sourceNode || sourceNode.type !== "leaf") {
+            console.log("Source node not found for drop")
+            return
+        }
+
+        // Get source data before removing
+        let sourceData = {
+            contentType: sourceNode.contentType,
+            connectionKey: sourceNode.connectionKey,
+            displayName: sourceNode.displayName,
+            platform: sourceNode.platform,
+            channelId: sourceNode.channelId,
+            channelName: sourceNode.channelName,
+            isLive: sourceNode.isLive,
+            accountId: sourceNode.accountId
+        }
+
+        // Remove source pane first
+        removePane(sourceNodeId)
+
+        // Now split target with source data
+        splitPane(targetNodeId, direction, sourceData, insertFirst)
+    }
+
+}

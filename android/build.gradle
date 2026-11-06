@@ -5,7 +5,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:7.4.2'
+        classpath 'com.android.tools.build:gradle:8.10.1'
     }
 }
 
@@ -14,7 +14,7 @@ repositories {
     mavenCentral()
 }
 
-apply plugin: 'com.android.application'
+apply plugin: qtGradlePluginType
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
@@ -36,18 +36,19 @@ dependencies {
 
 android {
     namespace 'com.streamchat.app'
-    compileSdkVersion 34
-    buildToolsVersion "34.0.0"
+    compileSdkVersion androidCompileSdkVersion
+    buildToolsVersion androidBuildToolsVersion
+    ndkVersion androidNdkVersion
 
     defaultConfig {
         applicationId "com.streamchat.app"
-        minSdkVersion 26
-        targetSdkVersion 34
+        minSdkVersion qtMinSdkVersion
+        targetSdkVersion qtTargetSdkVersion
         versionCode 1
         versionName "1.0.0"
 
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
+            abiFilters = qtTargetAbiList.split(",")
         }
     }
 
@@ -77,11 +78,11 @@ android {
             manifest.srcFile 'AndroidManifest.xml'
             java.srcDirs = [
                 'src/main/java',
-                System.getenv('QT_ANDROID_JAVA_SRC') ?: '/home/petschm/dev/qt/Qt/6.10.2/android_arm64_v8a/src/android/java/src'
+                qtAndroidDir + '/src'
             ]
             res.srcDirs = [
                 'res',
-                System.getenv('QT_ANDROID_RES') ?: '/home/petschm/dev/qt/Qt/6.10.2/android_arm64_v8a/src/android/java/res'
+                qtAndroidDir + '/res'
             ]
             jniLibs.srcDirs = ['libs']
             assets.srcDirs = ['assets']

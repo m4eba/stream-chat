@@ -175,7 +175,7 @@ Page {
         title: "Enter Sync Code"
         standardButtons: Dialog.Ok | Dialog.Cancel
         anchors.centerIn: parent
-        width: parent.width - 48
+        width: Math.max(1, root.width - 48)
 
         TextField {
             id: manualCodeField
@@ -202,12 +202,18 @@ Page {
         title: "Import Failed"
         standardButtons: Dialog.Ok
         anchors.centerIn: parent
-        width: parent.width - 48
+        width: Math.max(1, root.width - 48)
 
-        Label {
-            text: "Could not import data. Please make sure you're scanning a valid QR code from StreamChat desktop app."
-            wrapMode: Text.Wrap
-            width: parent.width
+        contentItem: Item {
+            implicitHeight: errorMessage.implicitHeight
+            Text {
+                id: errorMessage
+                font: errorDialog.font
+                color: errorDialog.palette.windowText
+                text: "Could not import data. Please make sure you're scanning a valid QR code from StreamChat desktop app."
+                wrapMode: Text.Wrap
+                width: Math.max(1, root.width - 48 - errorDialog.leftPadding - errorDialog.rightPadding)
+            }
         }
     }
 

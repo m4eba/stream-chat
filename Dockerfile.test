@@ -1,7 +1,7 @@
 # Dockerfile for stream-chat-qt test runner
 # Provides complete environment for building and running tests with all dependencies
 
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 
 # Avoid interactive prompts
 ENV DEBIAN_FRONTEND=noninteractive
@@ -15,10 +15,21 @@ RUN apt-get update && apt-get install -y \
     ninja-build \
     git \
     pkg-config \
+    autoconf \
+    automake \
+    libtool \
+    golang-go \
+    unzip \
+    zlib1g-dev \
+    libzstd-dev \
     \
     # Qt6 development
     qt6-base-dev \
     qt6-base-private-dev \
+    qt6-svg-dev \
+    qt6-multimedia-dev \
+    libqt6opengl6-dev \
+    libqt6sql6-sqlite \
     qt6-declarative-dev \
     libqt6network6 \
     libqt6websockets6 \

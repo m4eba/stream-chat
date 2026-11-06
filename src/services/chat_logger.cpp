@@ -5,6 +5,7 @@
 #include <QTextStream>
 #include <QDateTime>
 #include <functional>
+#include <QRegularExpression>
 
 ChatLogger* ChatLogger::s_instance = nullptr;
 
@@ -39,6 +40,7 @@ void ChatLogger::logMessage(PlatformType platform, const QString& channelName,
     if (isDuplicateMessage(key, message.id())) return;
 
     QString line = formatMessageLine(message);
+    line.replace('\n', ' ').replace('\r', ' ');
     if (line.isEmpty()) return;
 
     QFile* file = getLogFile(logPath, platform, channelName, QDate::currentDate());
@@ -57,7 +59,9 @@ void ChatLogger::logEvent(PlatformType platform, const QString& channelName,
     QString logPath = SettingsManager::instance()->chatLogPath();
     if (logPath.isEmpty()) return;
 
+    if (!event) return;
     QString line = formatEventLine(event);
+    line.replace('\n', ' ').replace('\r', ' ');
     if (line.isEmpty()) return;
 
     // Deduplicate events by type + user + timestamp second
@@ -124,6 +128,8 @@ QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
                               bool isKickRaw)
 {
     QString platformStr = platformString(platform);
+    static const QRegularExpression validChannel("^[A-Za-z0-9_-]+$");
+    if (!validChannel.match(channelName).hasMatch()) return nullptr;
     QString channel = channelName.toLower();
     QString extension = isKickRaw ? ".jsonl" : ".txt";
     QString dateStr = date.toString("yyyy-MM-dd");

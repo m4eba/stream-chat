@@ -72,6 +72,7 @@ private:
     QString m_channelName;
     QString m_clientId;
 
+    bool m_shouldReconnect = false;
     int m_reconnectAttempts = 0;
     static const int MAX_RECONNECT_ATTEMPTS = 5;
     static const QString IRC_URL;

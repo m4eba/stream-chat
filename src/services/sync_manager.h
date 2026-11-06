@@ -14,8 +14,8 @@
  */
 struct SyncPayload {
     int version = 1;
-    QByteArray encryptionKey;  // One-time key for decryption
-    QByteArray encryptedData;  // Encrypted JSON payload
+    QByteArray encryptionKey;  // Legacy QR obfuscation key, embedded in the same QR code
+    QByteArray encryptedData;  // Legacy XOR-obfuscated JSON payload
     QDateTime expiresAt;       // Expiration time (5 minutes from creation)
 
     // Decrypted content (after parsing)
@@ -40,8 +40,9 @@ struct SyncPayload {
     QList<Account> accounts;
     QList<Channel> channels;
 
-    bool isValid() const { return version > 0 && !encryptedData.isEmpty(); }
-    bool isExpired() const { return QDateTime::currentDateTime() > expiresAt; }
+    bool isValid() const { return version == 1 && encryptionKey.size() == 32 &&
+        !encryptedData.isEmpty() && encryptedData.size() <= 256 * 1024 && expiresAt.isValid(); }
+    bool isExpired() const { return !expiresAt.isValid() || QDateTime::currentDateTime() >= expiresAt; }
 };
 
 /**
@@ -69,7 +70,7 @@ public:
     QImage generateQRCode(const SyncPayload& payload, int size = 300);
 
     // Mobile: Parse QR code data back to payload
-    SyncPayload parseSyncPayload(const QByteArray& qrData);
+    static SyncPayload parseSyncPayload(const QByteArray& qrData);
 
     // Mobile: Import payload data into app
     bool importPayload(const SyncPayload& payload);
@@ -86,13 +87,13 @@ private:
     explicit SyncManager(QObject* parent = nullptr);
 
     // Encryption helpers
-    QByteArray generateKey(int length = 32);
-    QByteArray encrypt(const QByteArray& data, const QByteArray& key);
-    QByteArray decrypt(const QByteArray& data, const QByteArray& key);
+    static QByteArray generateKey(int length = 32);
+    static QByteArray encrypt(const QByteArray& data, const QByteArray& key);
+    static QByteArray decrypt(const QByteArray& data, const QByteArray& key);
 
     // JSON serialization
-    QJsonObject serializePayload(const SyncPayload& payload);
-    bool deserializePayload(const QJsonObject& json, SyncPayload& payload);
+    static QJsonObject serializePayload(const SyncPayload& payload);
+    static bool deserializePayload(const QJsonObject& json, SyncPayload& payload);
 
     static SyncManager* s_instance;
 };

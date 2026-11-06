@@ -3,8 +3,6 @@
 #include "channel_store.h"
 #include "database/account_dao.h"
 #include <QJsonDocument>
-#include <QRandomGenerator>
-#include <QCryptographicHash>
 #include <QDebug>
 
 #ifdef HAVE_QRENCODE
@@ -34,33 +32,6 @@ int SyncManager::accountCount() const
 int SyncManager::channelCount() const
 {
     return ChannelStore::instance()->channelCount();
-}
-
-QByteArray SyncManager::generateKey(int length)
-{
-    QByteArray key;
-    key.reserve(length);
-    for (int i = 0; i < length; ++i) {
-        key.append(static_cast<char>(QRandomGenerator::global()->bounded(256)));
-    }
-    return key;
-}
-
-QByteArray SyncManager::encrypt(const QByteArray& data, const QByteArray& key)
-{
-    // Simple XOR encryption - sufficient for short-lived QR codes
-    QByteArray result;
-    result.reserve(data.size());
-    for (int i = 0; i < data.size(); ++i) {
-        result.append(data[i] ^ key[i % key.size()]);
-    }
-    return result;
-}
-
-QByteArray SyncManager::decrypt(const QByteArray& data, const QByteArray& key)
-{
-    // XOR is symmetric
-    return encrypt(data, key);
 }
 
 SyncPayload SyncManager::generateSyncPayload(bool includeAccounts, bool includeChannels)
@@ -108,83 +79,6 @@ SyncPayload SyncManager::generateSyncPayload(bool includeAccounts, bool includeC
     payload.encryptedData = encrypt(jsonData, payload.encryptionKey);
 
     return payload;
-}
-
-QJsonObject SyncManager::serializePayload(const SyncPayload& payload)
-{
-    QJsonObject json;
-    json["version"] = payload.version;
-    json["expires"] = payload.expiresAt.toSecsSinceEpoch();
-
-    // Accounts
-    QJsonArray accountsArray;
-    for (const SyncPayload::Account& acc : payload.accounts) {
-        QJsonObject accObj;
-        accObj["platform"] = platformTypeToString(acc.platform);
-        accObj["userId"] = acc.userId;
-        accObj["username"] = acc.username;
-        accObj["displayName"] = acc.displayName;
-        accObj["accessToken"] = acc.accessToken;
-        accObj["refreshToken"] = acc.refreshToken;
-        accObj["expiresAt"] = acc.expiresAt.toSecsSinceEpoch();
-        accountsArray.append(accObj);
-    }
-    json["accounts"] = accountsArray;
-
-    // Channels
-    QJsonArray channelsArray;
-    for (const SyncPayload::Channel& ch : payload.channels) {
-        QJsonObject chObj;
-        chObj["platform"] = platformTypeToString(ch.platform);
-        chObj["channelId"] = ch.channelId;
-        chObj["name"] = ch.name;
-        chObj["displayName"] = ch.displayName;
-        chObj["favorite"] = ch.isFavorite;
-        channelsArray.append(chObj);
-    }
-    json["channels"] = channelsArray;
-
-    return json;
-}
-
-bool SyncManager::deserializePayload(const QJsonObject& json, SyncPayload& payload)
-{
-    if (!json.contains("version") || !json.contains("accounts") || !json.contains("channels")) {
-        return false;
-    }
-
-    payload.version = json["version"].toInt();
-    payload.expiresAt = QDateTime::fromSecsSinceEpoch(json["expires"].toInteger());
-
-    // Parse accounts
-    QJsonArray accountsArray = json["accounts"].toArray();
-    for (const QJsonValue& val : accountsArray) {
-        QJsonObject accObj = val.toObject();
-        SyncPayload::Account acc;
-        acc.platform = platformTypeFromString(accObj["platform"].toString());
-        acc.userId = accObj["userId"].toString();
-        acc.username = accObj["username"].toString();
-        acc.displayName = accObj["displayName"].toString();
-        acc.accessToken = accObj["accessToken"].toString();
-        acc.refreshToken = accObj["refreshToken"].toString();
-        acc.expiresAt = QDateTime::fromSecsSinceEpoch(accObj["expiresAt"].toInteger());
-        payload.accounts.append(acc);
-    }
-
-    // Parse channels
-    QJsonArray channelsArray = json["channels"].toArray();
-    for (const QJsonValue& val : channelsArray) {
-        QJsonObject chObj = val.toObject();
-        SyncPayload::Channel ch;
-        ch.platform = platformTypeFromString(chObj["platform"].toString());
-        ch.channelId = chObj["channelId"].toString();
-        ch.name = chObj["name"].toString();
-        ch.displayName = chObj["displayName"].toString();
-        ch.isFavorite = chObj["favorite"].toBool();
-        payload.channels.append(ch);
-    }
-
-    return true;
 }
 
 QImage SyncManager::generateQRCode(const SyncPayload& payload, int size)
@@ -240,49 +134,6 @@ QImage SyncManager::generateQRCode(const SyncPayload& payload, int size)
     qWarning() << "[SyncManager] QR code generation requires libqrencode";
     return image;
 #endif
-}
-
-SyncPayload SyncManager::parseSyncPayload(const QByteArray& qrData)
-{
-    SyncPayload payload;
-
-    // Parse: base64(key) + "|" + base64(encryptedData)
-    QString qrString = QString::fromUtf8(qrData);
-    int separatorPos = qrString.indexOf('|');
-
-    if (separatorPos <= 0) {
-        qWarning() << "[SyncManager] Invalid QR data format";
-        return payload;
-    }
-
-    QByteArray key = QByteArray::fromBase64(qrString.left(separatorPos).toUtf8());
-    QByteArray encryptedData = QByteArray::fromBase64(qrString.mid(separatorPos + 1).toUtf8());
-
-    if (key.isEmpty() || encryptedData.isEmpty()) {
-        qWarning() << "[SyncManager] Failed to decode base64 data";
-        return payload;
-    }
-
-    // Decrypt
-    QByteArray decrypted = decrypt(encryptedData, key);
-
-    // Parse JSON
-    QJsonParseError error;
-    QJsonDocument doc = QJsonDocument::fromJson(decrypted, &error);
-    if (error.error != QJsonParseError::NoError) {
-        qWarning() << "[SyncManager] JSON parse error:" << error.errorString();
-        return payload;
-    }
-
-    if (!deserializePayload(doc.object(), payload)) {
-        qWarning() << "[SyncManager] Failed to deserialize payload";
-        return SyncPayload();
-    }
-
-    payload.encryptionKey = key;
-    payload.encryptedData = encryptedData;
-
-    return payload;
 }
 
 bool SyncManager::importPayload(const SyncPayload& payload)

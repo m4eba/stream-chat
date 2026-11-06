@@ -68,7 +68,7 @@ void BadgeCache::loadGlobalBadges()
     QString url = PROXY_URL + "/twitch/badges/global";
     qCDebug(lcImage) << "[BadgeCache] loadGlobalBadges: fetching from proxy";
 
-    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         {
             QMutexLocker locker(&m_mutex);
             m_globalBadgesLoading = false;
@@ -109,7 +109,7 @@ void BadgeCache::loadChannelBadges(const QString& channelId)
     QString url = PROXY_URL + "/twitch/badges/channel/" + channelId;
     qCDebug(lcImage) << "[BadgeCache] loadChannelBadges: fetching for channel" << channelId;
 
-    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         {
             QMutexLocker locker(&m_mutex);
             m_channelBadgesLoading.remove(channelId);

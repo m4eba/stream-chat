@@ -19,7 +19,7 @@ void KickVideoApi::getStreamPlaylist(const QString& channelName)
     // Kick API to get channel info including playback_url
     QString url = QString("https://kick.com/api/v1/channels/%1").arg(channelName.toLower());
 
-    HttpHandler::instance()->getImpersonated(url, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->getImpersonated(url, this, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             QString error = "Failed to fetch channel info";
             qCDebug(lcPlayer) << "[KickVideoApi]" << error;
@@ -60,7 +60,7 @@ void KickVideoApi::onChannelInfoReceived(const QString& channelName, const QStri
 
     // Now fetch the master playlist to get qualities
     // Note: Kick (IVS) master playlist is usually standard m3u8
-    HttpHandler::instance()->getImpersonated(playbackUrl, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->getImpersonated(playbackUrl, this, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
              QString error = "Failed to fetch playlist";
              qCDebug(lcPlayer) << "[KickVideoApi]" << error;
