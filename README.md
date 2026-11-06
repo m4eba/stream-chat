@@ -12,7 +12,7 @@ cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
   libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-  autoconf automake libtool golang-go curl unzip
+  autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat

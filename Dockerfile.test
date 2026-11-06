@@ -18,6 +18,8 @@ RUN apt-get update && apt-get install -y \
     autoconf \
     automake \
     libtool \
+    libc++-dev \
+    libc++abi-dev \
     golang-go \
     unzip \
     zlib1g-dev \
