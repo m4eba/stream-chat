@@ -38,6 +38,7 @@ set(CORE_SOURCES
     # Emotes
     src/emotes/emote_provider.cpp
     src/emotes/emote_cache.cpp
+    src/emotes/emote_cache_disk.cpp
     src/emotes/betterttv_provider.cpp
     src/emotes/seventv_provider.cpp
     src/emotes/ffz_provider.cpp

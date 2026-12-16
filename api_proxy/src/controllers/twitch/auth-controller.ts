@@ -220,9 +220,9 @@ export default class TwitchAuthController {
    * Response: { access_token: string, refresh_token: string, expires_in: number }
    */
   async refreshToken(req: Request, res: Response): Promise<void> {
-    const { refresh_token } = req.body;
+    const refresh_token = req.body?.refresh_token;
 
-    if (!refresh_token) {
+    if (typeof refresh_token !== 'string' || !refresh_token.trim()) {
       throw new ApiError(400, 'Refresh token is required', 'MISSING_PARAM');
     }
 

@@ -16,6 +16,7 @@ class EmoteCache : public QObject {
     Q_OBJECT
 
 public:
+    explicit EmoteCache(QObject* parent = nullptr);
     static EmoteCache* instance();
 
     // Load emotes for a channel
@@ -53,9 +54,7 @@ private slots:
     void on7TVEmoteRemoved(const QString& channelId, const QString& emoteId);
 
 private:
-    explicit EmoteCache(QObject* parent = nullptr);
     void addEmotes(const QList<Emote>& emotes, const QString& channelId = QString());
-    void removeEmote(const QString& emoteId, const QString& channelId);
 
     // Disk cache helpers
     QString cacheDir() const;

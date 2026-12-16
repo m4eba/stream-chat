@@ -31,7 +31,17 @@ add_streamchat_test(test_channel_dao
 # Unit tests for services
 add_streamchat_test(test_emote_cache
     services/test_emote_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache_disk.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/betterttv_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/seventv_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/ffz_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/twitch_emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/kick_emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
 )
+target_compile_definitions(test_emote_cache PRIVATE MOBILE_BUILD)
 
 add_streamchat_test(test_settings_manager
     services/test_settings_manager.cpp

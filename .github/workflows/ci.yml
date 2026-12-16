@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
             qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
             libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev
+            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev gcovr
       - name: Identify curl source
         id: curl
         run: echo "commit=$(git -C deps/curl-impersonate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -40,11 +40,18 @@ jobs:
             build/curl-impersonate-prefix
           key: curl-${{ runner.os }}-${{ runner.arch }}-${{ steps.curl.outputs.commit }}-${{ hashFiles('.gitmodules', 'deps/curl-impersonate/Makefile.in', 'deps/curl-impersonate/configure', 'deps/curl-impersonate/patches/**') }}
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON
       - name: Build desktop and tests
         run: cmake --build build --parallel 2
       - name: Run C++ tests
         run: ctest --test-dir build --output-on-failure --parallel 2 --output-junit test-results.xml
+      - name: Report C++ coverage
+        if: success() || failure()
+        run: |
+          mkdir -p build/coverage
+          gcovr build --root . --filter src/ --object-directory build --merge-mode-functions separate \
+            --xml build/coverage/cobertura.xml --xml-pretty --html-details build/coverage/index.html \
+            --json-summary build/coverage/summary.json --print-summary
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -54,6 +61,7 @@ jobs:
             build/test-results.xml
             build/Testing/Temporary/LastTest.log
             build/curl-impersonate-build/**/config.log
+            build/coverage
       - name: Upload Linux build
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -86,6 +94,7 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=moderate
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
           name: api-proxy-build-and-coverage
           path: |

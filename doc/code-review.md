@@ -65,13 +65,36 @@ curl-impersonate code is treated as a pinned upstream dependency.
 The original 43 C++ test executables passed, but many checked fixture structs,
 Qt's own widgets, or unconditional assertions rather than application behavior.
 The proxy initially had no runnable tests. Replaced the database, connection-key,
-and settings tests with production-code assertions; added provider servers,
+settings, and emote-cache tests with production-code assertions; added provider servers,
 HTTP lifecycle, migration, account refresh, message persistence, sync validation,
 QML startup and tree operations,
-flow geometry, and logging regression tests. Proxy tests cover real cache and
-middleware behavior and controller flows with mocked upstream OAuth services. Platform API tests
-verify concurrent app-token requests share a single refresh and failures allow
-retry. Proxy coverage includes every source file rather than only imported code.
+flow geometry, and logging regression tests. Emote-cache tests load real disk
+snapshots, check expiration/corruption, channel precedence, search limits, and
+provider-scoped live updates without public network access.
+
+Proxy HTTP tests exercise production routes, controllers, services, cache,
+metrics, error handling, and rate limiting. Upstream fetches and Twurple's code
+exchange transport use synthetic responses. OAuth tests cover PKCE, pending and
+expired sessions, replay protection, refresh validation, profile lookup failures,
+and one-time token delivery. API service tests cover token single-flight,
+expiry/401 replacement, batching, partial results, and cache capitalization.
+Subprocess smoke tests verify real server startup and SIGTERM shutdown.
+
+These tests exposed and fixed empty stream-filter validation, malformed refresh
+bodies, cross-case stream-cache responses, nonpositive emote search limits, and
+7TV removal events deleting another provider's emotes with a colliding ID.
+
+Proxy coverage includes every source file rather than only imported code, with
+CI gates of 90% lines/statements, 80% branches, and 85% functions. The V8 report
+does not collect coverage inside child server processes. Native CI uploads GCC
+coverage reports across compiled application sources, including untested code;
+there is no native percentage gate yet.
+
+The December 16 coverage run passed 121 proxy tests and all 52 native test
+executables. Proxy line coverage rose from 29.61% to 91.33%, with 84.31% branch
+coverage. The first complete native report measured 13.3% line coverage
+(2,135/16,016); emote-cache logic and disk loading measured 55.6% and 66.7%.
+Most native UI and controller paths still need production-code tests.
 
 `tests/fixtures/kick_pusher_frames.jsonl` comes from the reference
 `stream-chat-log` project's September 2026 captured/sanitized protocol fixtures.

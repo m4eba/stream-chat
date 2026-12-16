@@ -210,9 +210,9 @@ export default class KickAuthController {
    * Refresh user access token
    */
   async refreshToken(req: Request, res: Response): Promise<void> {
-    const { refresh_token } = req.body;
+    const refresh_token = req.body?.refresh_token;
 
-    if (!refresh_token) {
+    if (typeof refresh_token !== 'string' || !refresh_token.trim()) {
       throw new ApiError(400, 'Refresh token is required', 'MISSING_PARAM');
     }
 

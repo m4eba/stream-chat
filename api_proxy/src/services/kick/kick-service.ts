@@ -250,7 +250,8 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'pending').inc();
 
-      const cacheKey = `kick:streams:${slugs.map(s => s.toLowerCase()).sort().join(',')}`;
+      // Response keys preserve the caller's spelling, so the cache key must too.
+      const cacheKey = `kick:streams:${[...slugs].sort().join(',')}`;
       const cached = this.cacheManager.get<Record<string, KickStream | null>>(cacheKey);
       if (cached) {
         this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'cache_hit').inc();

@@ -5,7 +5,6 @@
 import { RefreshingAuthProvider, exchangeCode } from '@twurple/auth';
 import { ApiClient } from '@twurple/api';
 import { logger } from '../logger/logger.js';
-import { getCacheManager } from '../cache/cache-manager.js';
 import { getConfigWithRedirectUris } from '../../config/index.js';
 import type { TwitchAuthToken } from './types.js';
 

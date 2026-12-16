@@ -20,13 +20,13 @@ export default class TwitchStreamsController {
       throw new ApiError(400, 'logins parameter is required (comma-separated)', 'MISSING_PARAM');
     }
 
+    const usernames = logins.split(',').map((u) => u.trim()).filter(Boolean);
+
+    if (usernames.length === 0) {
+      throw new ApiError(400, 'At least one login is required', 'INVALID_PARAM');
+    }
+
     try {
-      const usernames = logins.split(',').map((u) => u.trim());
-
-      if (usernames.length === 0) {
-        throw new ApiError(400, 'At least one login is required', 'INVALID_PARAM');
-      }
-
       const allStreams = await this.twitchService.getStreamsByUserNames(usernames);
       // Filter out null entries (offline users)
       const streams = Object.fromEntries(

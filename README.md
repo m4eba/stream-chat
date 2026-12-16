@@ -43,6 +43,22 @@ alone does not establish feature coverage. New regressions cover production
 persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP;
 see [the review notes](doc/code-review.md) for scope and limitations.
 
+For native coverage, configure a separate host GCC build with
+`-DENABLE_COVERAGE=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug`, build it, then
+run CTest. With `gcovr` installed (Ubuntu: `sudo apt install gcovr`):
+
+```bash
+gcovr build-coverage --root . --filter src/ --object-directory build-coverage \
+  --merge-mode-functions separate \
+  --html-details build-coverage/coverage.html --print-summary
+```
+
+Use `build-coverage` as the CMake build directory for this command. CI uploads
+native HTML, Cobertura XML, and JSON summaries covering application sources;
+untested compiled sources count toward the total. Coverage is off by default.
+Function variants compiled for different backends (such as Qt HTTP and curl)
+are counted separately.
+
 ## API proxy
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node
@@ -56,9 +72,16 @@ export TWITCH_CLIENT_SECRET=your-client-secret
 # Optional: KICK_CLIENT_ID and KICK_CLIENT_SECRET
 npm run typecheck
 npm test
+npm run test:coverage
 npm run build
 npm start
 ```
+
+Type checking includes test code. Proxy coverage includes all source files and
+requires 90% lines/statements, 80% branches, and 85% functions. Tests use local
+HTTP requests and synthetic upstream responses; server smoke tests also start a
+real proxy process and verify shutdown. No platform credentials are needed to
+run the tests.
 
 The default port is 8688. Register Twitch's redirect URI as
 `http://localhost:8688/callback` and Kick's as

@@ -345,7 +345,8 @@ export class TwitchService {
     try {
       this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'pending').inc();
 
-      const cacheKey = `twitch:streams:${usernames.map(u => u.toLowerCase()).sort().join(',')}`;
+      // Response keys preserve the caller's spelling, so the cache key must too.
+      const cacheKey = `twitch:streams:${[...usernames].sort().join(',')}`;
       const cached = this.cacheManager.get<Record<string, TwitchStream | null>>(cacheKey);
       if (cached) {
         this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'cache_hit').inc();

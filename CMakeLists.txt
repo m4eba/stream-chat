@@ -8,6 +8,14 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 include(GNUInstallDirs)
 
+option(ENABLE_COVERAGE "Instrument host C++ code for coverage with GCC" OFF)
+if(ENABLE_COVERAGE)
+    if(ANDROID OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR "ENABLE_COVERAGE requires a host GCC build")
+    endif()
+    add_compile_options(--coverage -fprofile-abs-path -O0 -g)
+    add_link_options(--coverage)
+endif()
 
 # Detect mobile build
 option(MOBILE_BUILD "Build for mobile (Android/iOS)" OFF)
