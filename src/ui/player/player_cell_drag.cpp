@@ -25,6 +25,8 @@ bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
             QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
             if (mouseEvent->button() == Qt::LeftButton) {
                 m_dragStartPos = mouseEvent->pos();
+                mouseEvent->accept();
+                return true;
             }
         } else if (event->type() == QEvent::MouseMove) {
             QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
