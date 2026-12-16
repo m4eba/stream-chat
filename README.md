@@ -59,6 +59,14 @@ untested compiled sources count toward the total. Coverage is off by default.
 Function variants compiled for different backends (such as Qt HTTP and curl)
 are counted separately.
 
+## Multiple video players
+
+Click **▶** beside a channel name to open its player. Drag another player's
+channel label, a channel tab, or a chat-pane header onto the player's **→** or
+**↓** drop zone to add a stream beside or below it. The original channel/player
+stays open. The center zone replaces the destination stream. Dropping on the
+window border opens a menu; cancelling it leaves both views unchanged.
+
 ## API proxy
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node

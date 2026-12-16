@@ -280,8 +280,13 @@ else()
             src/providers/kick/kick_video_api.cpp
             src/providers/kick/kick_video_api.h
             src/ui/player/stream_player_window.cpp
+            src/ui/player/stream_player_window_grid.cpp
+            src/ui/player/stream_player_window_drag.cpp
             src/ui/player/stream_player_window.h
             src/ui/player/player_cell_widget.cpp
+            src/ui/player/player_cell_controls.cpp
+            src/ui/player/player_cell_drag.cpp
+            src/ui/player/player_drag_data.cpp
             src/ui/player/player_cell_widget.h
             src/ui/player/empty_cell_widget.cpp
             src/ui/player/empty_cell_widget.h
