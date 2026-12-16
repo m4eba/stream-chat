@@ -4,6 +4,15 @@ This directory contains the CI/CD workflows for stream-chat-qt.
 
 ## Workflows
 
+### ci.yml
+Builds the Linux desktop app, runs C++ tests with coverage, checks the API proxy,
+and builds Android and QML targets on pushes and pull requests.
+
+The Linux job caches only curl-impersonate's installed artifacts and headers.
+Cache hits use CMake's prebuilt-library options; cache misses build the dependency
+from source. Intermediate source trees and ExternalProject stamps are excluded
+because a fresh checkout can trigger patches to be reapplied to cached sources.
+
 ### tests.yml
 Direct testing without Docker. Runs on every push and PR.
 
