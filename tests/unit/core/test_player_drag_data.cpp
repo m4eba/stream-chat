@@ -57,6 +57,21 @@ private slots:
         QVERIFY(!acceptPlayerCopy(&event));
         QVERIFY(!event.isAccepted());
     }
+    void acceptsRestoredTabWithoutConnectionId() {
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << 136 << QString("iceposeidon") << QString("IcePoseidon")
+               << static_cast<int>(PlatformType::Kick) << QString() << 0;
+        QMimeData mime;
+        mime.setData("application/x-streamchat-channel", bytes);
+        const auto channel = playerDragChannel(&mime);
+        QVERIFY(channel);
+        QCOMPARE(channel->id(), QString("iceposeidon"));
+        QCOMPARE(channel->name(), QString("iceposeidon"));
+        QDropEvent event(QPointF(), Qt::MoveAction | Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QVERIFY(acceptPlayerCopy(&event));
+        QCOMPARE(event.dropAction(), Qt::CopyAction);
+    }
     void rejectsMalformedPayloads() {
         QMimeData mime;
         mime.setText("not a stream");

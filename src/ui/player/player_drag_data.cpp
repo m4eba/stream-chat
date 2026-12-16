@@ -25,6 +25,8 @@ std::optional<Channel> playerDragChannel(const QMimeData* mimeData)
             int accountId = 0;
             stream >> id >> accountId;
         }
+        // Restored tabs can have a channel name before their connection key is populated.
+        if (id.isEmpty()) id = name;
     } else {
         int accountId = 0;
         stream >> platform >> id >> accountId >> name;
