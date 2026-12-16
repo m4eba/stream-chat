@@ -8,21 +8,14 @@
 #include <QJsonArray>
 #include <QSqlQuery>
 #include <QSqlError>
-#include <QProcessEnvironment>
 
-// Initialize URLs with environment variable support for test mode
-const QString KickChatProvider::PUSHER_URL = []() {
-#ifdef ENABLE_TEST_MODE
-    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_KICK_WS_URL");
-    if (!envUrl.isEmpty()) {
-        return envUrl;
-    }
-#endif
-    return QString("wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false");
-}();
+const QString KickChatProvider::PUSHER_URL =
+    QStringLiteral("wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0&flash=false");
 
 KickChatProvider::KickChatProvider(QObject* parent)
-    : KickChatProvider(QUrl(PUSHER_URL), QUrl("https://kick.com/api/v2/channels/"),
+    : KickChatProvider(QUrl(qEnvironmentVariableIsEmpty("STREAMCHAT_KICK_WS_URL")
+                               ? PUSHER_URL : qEnvironmentVariable("STREAMCHAT_KICK_WS_URL")),
+                       QUrl("https://kick.com/api/v2/channels/"),
                        QUrl("https://api.kick.com/public/v1/chat"), parent)
 {
 }

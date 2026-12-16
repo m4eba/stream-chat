@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlQuery>
+#include <QScopeGuard>
 #include "providers/kick/kick_chat_provider.h"
 #include "helpers/database_test_helper.h"
 #include "helpers/http_test_server.h"
@@ -75,6 +76,26 @@ private slots:
         start();
         QCOMPARE(http.requestCount, 1);
         QVERIFY(received.first().contains("5000000003"));
+    }
+    void productionProviderUsesConfiguredPusherEndpoint() {
+        const auto previous = qgetenv("STREAMCHAT_KICK_WS_URL");
+        const auto restore = qScopeGuard([previous]() {
+            if (previous.isNull()) qunsetenv("STREAMCHAT_KICK_WS_URL");
+            else qputenv("STREAMCHAT_KICK_WS_URL", previous);
+        });
+        qputenv("STREAMCHAT_KICK_WS_URL", server.serverUrl().toEncoded());
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache VALUES ('example', '5000000003', '5000000001', '5000000002', strftime('%s', 'now'))"));
+        provider = std::make_unique<KickChatProvider>();
+        provider->connectToChannel("old", "example");
+        const auto* socket = provider->findChild<QWebSocket*>();
+        QVERIFY(socket);
+        QCOMPARE(socket->requestUrl(), server.serverUrl());
+        QTRY_VERIFY(peer);
+        QTRY_VERIFY(!received.isEmpty());
+        QCOMPARE(http.requestCount, 0);
+        send("pusher_internal:subscription_succeeded", {}, "chatrooms.5000000003.v2");
+        QTRY_COMPARE(provider->connectionState(), ConnectionState::Connected);
     }
     void rejectsMalformedChannelResponse() {
         http.responseBody = R"({"id":123,"chatroom":{}})";

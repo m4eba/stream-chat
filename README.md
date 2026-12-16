@@ -90,6 +90,11 @@ OAuth sessions stay in memory; polling consumes a successful token response once
 Restarting the proxy cancels pending login sessions. Cached channel data persists
 without OAuth sessions or tokens.
 
+Kick chat uses a separate Pusher WebSocket connection. Set
+`STREAMCHAT_KICK_WS_URL` before launching the client to override that endpoint
+when Kick rotates its public application key; empty or unset values use the
+built-in endpoint.
+
 ## Android APK
 
 CI builds an arm64 debug APK using Qt 6.10.2, JDK 17, Android SDK 36, build tools
