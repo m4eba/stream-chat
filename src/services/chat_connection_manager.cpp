@@ -167,9 +167,11 @@ void ChatConnectionManager::processConnectionQueue()
 
 void ChatConnectionManager::unsubscribe(int tabId, const ConnectionKey& key)
 {
-    if (!m_connections.contains(key)) {
-        return;
+    for (qsizetype i = m_pendingConnections.size(); i-- > 0;) {
+        const auto& pending = m_pendingConnections[i];
+        if (pending.tabId == tabId && pending.key == key) m_pendingConnections.removeAt(i);
     }
+    if (!m_connections.contains(key)) return;
 
     ChatConnection& conn = m_connections[key];
     conn.subscribers.remove(tabId);
@@ -271,8 +273,8 @@ void ChatConnectionManager::appendMessage(const ConnectionKey& key, const ChatMe
     ChatConnection* conn = getConnection(key);
     if (conn) {
         // Enforce message history limit
-        int limit = SettingsManager::instance()->messageHistoryLimit();
-        if (conn->messages.size() >= limit) {
+        const int limit = qMax(1, SettingsManager::instance()->messageHistoryLimit());
+        while (conn->messages.size() >= limit) {
             conn->messages.removeFirst();
         }
         conn->messages.append(message);
@@ -386,15 +388,15 @@ void ChatConnectionManager::onEventReceived(ChatEventPtr event)
 
         // Handle timeout/ban tracking
         if (event->type() == ChatEventType::Timeout || event->type() == ChatEventType::Ban) {
-            QString odDd;
+            QString userId;
             if (auto* timeout = dynamic_cast<TimeoutEvent*>(event.data())) {
-                odDd = timeout->userId();
+                userId = timeout->userId();
             } else if (auto* ban = dynamic_cast<BanEvent*>(event.data())) {
-                odDd = ban->userId();
+                userId = ban->userId();
             }
 
-            if (!odDd.isEmpty()) {
-                conn.timedOutUsers.insert(odDd);
+            if (!userId.isEmpty()) {
+                conn.timedOutUsers.insert(userId);
             }
         } else if (event->type() == ChatEventType::Unban) {
             if (auto* unban = dynamic_cast<UnbanEvent*>(event.data())) {

@@ -31,7 +31,17 @@ add_streamchat_test(test_channel_dao
 # Unit tests for services
 add_streamchat_test(test_emote_cache
     services/test_emote_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache_disk.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/betterttv_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/seventv_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/ffz_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/twitch_emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/kick_emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
 )
+target_compile_definitions(test_emote_cache PRIVATE MOBILE_BUILD)
 
 add_streamchat_test(test_settings_manager
     services/test_settings_manager.cpp
@@ -49,3 +59,15 @@ add_streamchat_test(test_database_advanced
 add_streamchat_test(test_auth_security
     core/test_auth_security.cpp
 )
+
+add_streamchat_test(test_split_tree core/test_split_tree.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/split/split_tree.cpp)
+add_streamchat_test(test_message_dao database/test_message_dao.cpp)
+add_streamchat_test(test_sync_payload services/test_sync_payload.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/sync_payload.cpp)
+add_streamchat_test(test_chat_logger services/test_chat_logger.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/chat_logger.cpp)
+add_streamchat_test(test_account_manager services/test_account_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/account_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_auth_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_auth_provider.cpp)

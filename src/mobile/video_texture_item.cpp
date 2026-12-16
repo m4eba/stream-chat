@@ -1,56 +1,17 @@
 #include "video_texture_item.h"
+#include "exo_player_bridge.h"
 #include <QQuickWindow>
 #include <QSGRenderNode>
 #include <QSGNode>
-#include <QSGMaterial>
-#include <QSGMaterialShader>
-#include <QSGGeometryNode>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLBuffer>
 #include <QDebug>
 
-/**
- * Custom material for external OES texture (internal implementation)
- */
-class VideoTextureMaterial : public QSGMaterial
-{
-public:
-    VideoTextureMaterial();
-
-    QSGMaterialType* type() const override;
-    QSGMaterialShader* createShader(QSGRendererInterface::RenderMode renderMode) const override;
-    int compare(const QSGMaterial* other) const override;
-
-    void setTextureId(int id) { m_textureId = id; }
-    int textureId() const { return m_textureId; }
-
-    void setTransformMatrix(const QMatrix4x4& matrix) { m_transformMatrix = matrix; }
-    const QMatrix4x4& transformMatrix() const { return m_transformMatrix; }
-
-private:
-    int m_textureId = 0;
-    QMatrix4x4 m_transformMatrix;
-};
-
-/**
- * Custom shader for GL_TEXTURE_EXTERNAL_OES (internal implementation)
- */
-class VideoTextureShader : public QSGMaterialShader
-{
-public:
-    VideoTextureShader();
-
-    bool updateUniformData(RenderState& state, QSGMaterial* newMaterial, QSGMaterial* oldMaterial) override;
-    void updateSampledImage(RenderState& state, int binding, QSGTexture** texture,
-                           QSGMaterial* newMaterial, QSGMaterial* oldMaterial) override;
-};
-
 #ifdef Q_OS_ANDROID
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
-#include "exo_player_bridge.h"
 #endif
 
 // GL_TEXTURE_EXTERNAL_OES constant
@@ -84,9 +45,8 @@ public:
             m_vbo.destroy();
         }
         if (m_textureId > 0) {
-            QOpenGLFunctions* f = QOpenGLContext::currentContext()->functions();
-            if (f) {
-                f->glDeleteTextures(1, &m_textureId);
+            if (auto* context = QOpenGLContext::currentContext()) {
+                context->functions()->glDeleteTextures(1, &m_textureId);
             }
             m_textureId = 0;
         }
@@ -421,13 +381,3 @@ QSGNode* VideoTextureItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData
     return nullptr;
 #endif
 }
-
-// Stub implementations for non-Android
-VideoTextureMaterial::VideoTextureMaterial() {}
-QSGMaterialType* VideoTextureMaterial::type() const { return nullptr; }
-QSGMaterialShader* VideoTextureMaterial::createShader(QSGRendererInterface::RenderMode) const { return nullptr; }
-int VideoTextureMaterial::compare(const QSGMaterial*) const { return 0; }
-
-VideoTextureShader::VideoTextureShader() {}
-bool VideoTextureShader::updateUniformData(RenderState&, QSGMaterial*, QSGMaterial*) { return false; }
-void VideoTextureShader::updateSampledImage(RenderState&, int, QSGTexture**, QSGMaterial*, QSGMaterial*) {}

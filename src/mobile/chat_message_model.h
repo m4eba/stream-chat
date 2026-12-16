@@ -69,7 +69,7 @@ private:
 
     ConnectionKey m_connectionKey;
     ConnectionState m_state = ConnectionState::Disconnected;
-    int m_lastKnownCount = 0;
+    QList<ChatMessage> m_messages;
 };
 
 #endif // CHAT_MESSAGE_MODEL_H

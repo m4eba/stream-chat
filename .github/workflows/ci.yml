@@ -1,0 +1,168 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Linux desktop and C++ tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
+            libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
+            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev gcovr
+      - name: Identify curl source
+        id: curl
+        run: echo "commit=$(git -C deps/curl-impersonate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Cache curl-impersonate build
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            build/curl-impersonate-build
+            build/curl-impersonate-install
+            build/curl-impersonate-prefix
+          key: curl-${{ runner.os }}-${{ runner.arch }}-${{ steps.curl.outputs.commit }}-${{ hashFiles('.gitmodules', 'deps/curl-impersonate/Makefile.in', 'deps/curl-impersonate/configure', 'deps/curl-impersonate/patches/**') }}
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON
+      - name: Build desktop and tests
+        run: cmake --build build --parallel 2
+      - name: Run C++ tests
+        run: ctest --test-dir build --output-on-failure --parallel 2 --output-junit test-results.xml
+      - name: Report C++ coverage
+        if: success() || failure()
+        run: |
+          mkdir -p build/coverage
+          gcovr build --root . --filter src/ --object-directory build --merge-mode-functions separate \
+            --xml build/coverage/cobertura.xml --xml-pretty --html-details build/coverage/index.html \
+            --json-summary build/coverage/summary.json --print-summary
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cpp-test-results
+          path: |
+            build/test-results.xml
+            build/Testing/Temporary/LastTest.log
+            build/curl-impersonate-build/**/config.log
+            build/coverage
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: stream-chat-linux
+          path: |
+            build/StreamChat
+            build/curl-impersonate-install/lib/*.so*
+          if-no-files-found: error
+
+  proxy:
+    name: API proxy tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api_proxy
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: silent
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: api_proxy/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --coverage
+      - run: npm run build
+      - run: npm audit --audit-level=moderate
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: api-proxy-build-and-coverage
+          path: |
+            api_proxy/dist
+            api_proxy/coverage
+
+  android:
+    name: Android arm64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+      - name: Install Android SDK components
+        run: sdkmanager 'ndk;27.2.12479018' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install Qt for Android
+        id: qt
+        uses: jurplel/install-qt-action@v4.5.0
+        with:
+          version: '6.10.2'
+          target: android
+          arch: android_arm64_v8a
+          modules: qtmultimedia qtwebsockets qtshadertools qtimageformats
+          cache: true
+      - name: Fetch OpenSSL for Android
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: KDAB/android_openssl
+          ref: b71f1470962019bd89534a2919f5925f93bc5779
+          path: build-openssl
+      - name: Build debug APK
+        env:
+          QT_ANDROID: ${{ steps.qt.outputs.qt-root-dir }}
+          QT_HOST_PATH: ${{ steps.qt.outputs.qt-host-path }}
+          ANDROID_OPENSSL_ROOT: ${{ github.workspace }}/build-openssl/ssl_3/arm64-v8a
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: |
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
+          scripts/build-android.sh arm64-v8a Debug
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: stream-chat-android-arm64-debug
+          path: build-android-arm64-v8a/android-build/**/*.apk
+          if-no-files-found: error
+
+  qml:
+    name: QML build and startup tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jurplel/install-qt-action@v4.5.0
+        with:
+          version: '6.10.2'
+          modules: qtmultimedia qtwebsockets qtshadertools qtimageformats
+          cache: true
+      - run: cmake -S . -B build-mobile -G Ninja -DMOBILE_BUILD=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build build-mobile --parallel 2
+      - run: ctest --test-dir build-mobile --output-on-failure --output-junit qml-test-results.xml
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: qml-test-results
+          path: |
+            build-mobile/qml-test-results.xml
+            build-mobile/Testing/Temporary/LastTest.log

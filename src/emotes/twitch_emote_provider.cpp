@@ -17,7 +17,7 @@ void TwitchEmoteProvider::fetchGlobalEmotes()
     QString url = PROXY_URL + "/twitch/emotes/global";
     qWarning() << "TwitchEmoteProvider: Fetching global emotes from" << url;
 
-    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             qCDebug(lcEmotes) << "Twitch: Global emotes ERROR";
             emit errorOccurred("Twitch global emotes: network error");
@@ -46,7 +46,7 @@ void TwitchEmoteProvider::fetchChannelEmotes(const QString& channelId)
     QString url = PROXY_URL + "/twitch/emotes/channel/" + channelId;
     qCDebug(lcEmotes) << "Twitch: Fetching channel emotes from" << url;
 
-    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;

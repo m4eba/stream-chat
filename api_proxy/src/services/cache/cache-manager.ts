@@ -23,11 +23,13 @@ export class CacheManager implements ICacheManager {
         logger.error({ error: err }, 'Failed to auto-persist cache');
       });
     }, config.persistInterval);
+    this.persistInterval.unref();
 
     // Cleanup expired entries every minute
     this.cleanupInterval = setInterval(() => {
       this.memoryCache.cleanup();
     }, 60000);
+    this.cleanupInterval.unref();
   }
 
   get<T>(key: string): T | null {
@@ -35,7 +37,7 @@ export class CacheManager implements ICacheManager {
   }
 
   set<T>(key: string, value: T, ttl?: number): void {
-    this.memoryCache.set<T>(key, value, ttl || this.config.ttl);
+    this.memoryCache.set<T>(key, value, ttl ?? this.config.ttl);
   }
 
   delete(key: string): void {
@@ -51,7 +53,7 @@ export class CacheManager implements ICacheManager {
       const data = await FilePersister.load(this.config.persistPath);
 
       if (data && data.entries) {
-        const imported = this.memoryCache.importEntries(data.entries);
+        const imported = this.memoryCache.importEntries(data.entries.filter(entry => !entry.key.startsWith("oauth:")));
         logger.info({ imported }, 'Cache loaded from disk');
       }
     } catch (err) {
@@ -61,7 +63,7 @@ export class CacheManager implements ICacheManager {
 
   async persist(): Promise<void> {
     try {
-      const entries = this.memoryCache.getAllValid();
+      const entries = this.memoryCache.getAllValid().filter(entry => !entry.key.startsWith("oauth:"));
       const data = {
         version: '1.0',
         timestamp: new Date().toISOString(),

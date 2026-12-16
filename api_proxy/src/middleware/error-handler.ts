@@ -48,9 +48,3 @@ export function errorHandlerMiddleware(
 
   res.status(statusCode).json(response);
 }
-
-export function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    Promise.resolve(fn(req, res, next)).catch(next);
-  };
-}

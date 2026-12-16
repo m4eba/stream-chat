@@ -1,0 +1,214 @@
+# Core source files (shared between desktop and mobile)
+set(CORE_SOURCES
+    # Core
+    src/core/logging.cpp
+
+    # Core models
+    src/core/models/platform_type.cpp
+    src/core/models/auth_state.cpp
+    src/core/models/chat_message.cpp
+    src/core/models/chat_user.cpp
+    src/core/models/channel.cpp
+    src/core/models/emote.cpp
+    src/core/models/chat_event.cpp
+    src/core/models/connection_state.cpp
+
+    # Database
+    src/database/database.cpp
+    src/database/database_migrations.cpp
+    src/database/account_dao.cpp
+    src/database/channel_dao.cpp
+    src/database/tab_dao.cpp
+    src/database/message_dao.cpp
+    src/database/emote_dao.cpp
+    src/database/emote_usage_dao.cpp
+
+    # Providers
+    src/providers/chat_provider.cpp
+    src/providers/auth_provider.cpp
+    src/providers/twitch/twitch_chat_provider.cpp
+    src/providers/twitch/twitch_irc_parser.cpp
+    src/providers/twitch/twitch_auth_provider.cpp
+    src/providers/twitch/twitch_api.cpp
+    src/providers/kick/kick_chat_provider.cpp
+    src/providers/kick/kick_chat_send.cpp
+    src/providers/kick/kick_message_parser.cpp
+    src/providers/kick/kick_auth_provider.cpp
+
+    # Emotes
+    src/emotes/emote_provider.cpp
+    src/emotes/emote_cache.cpp
+    src/emotes/emote_cache_disk.cpp
+    src/emotes/betterttv_provider.cpp
+    src/emotes/seventv_provider.cpp
+    src/emotes/ffz_provider.cpp
+    src/emotes/twitch_emote_provider.cpp
+    src/emotes/kick_emote_provider.cpp
+    src/emotes/twemoji.cpp
+
+    # Services
+    src/services/account_manager.cpp
+    src/services/chat_tab_manager.cpp
+    src/services/chat_connection_manager.cpp
+    src/services/chat_logger.cpp
+    src/services/channel_store.cpp
+    src/services/settings_manager.cpp
+    src/services/image_cache.cpp
+    src/services/badge_cache.cpp
+    src/services/sync_manager.cpp
+    src/services/sync_payload.cpp
+    src/services/http_handler.cpp
+    src/services/live_status_service.cpp
+
+    # Split tree (data structure, shared between desktop and mobile)
+    src/ui/split/split_tree.cpp
+
+    # Message layout (shared - uses QPainter which works on both desktop and mobile)
+    src/ui/chat/message_layout_element.cpp
+    src/ui/chat/message_layout.cpp
+)
+
+set(CORE_HEADERS
+    # Core
+    src/core/logging.h
+
+    # Core models
+    src/core/models/platform_type.h
+    src/core/models/auth_state.h
+    src/core/models/chat_message.h
+    src/core/models/chat_user.h
+    src/core/models/channel.h
+    src/core/models/emote.h
+    src/core/models/chat_event.h
+    src/core/models/connection_state.h
+    src/core/color_utils.h
+
+    # Database
+    src/database/database.h
+    src/database/account_dao.h
+    src/database/channel_dao.h
+    src/database/tab_dao.h
+    src/database/message_dao.h
+    src/database/emote_dao.h
+    src/database/emote_usage_dao.h
+
+    # Providers
+    src/providers/chat_provider.h
+    src/providers/auth_provider.h
+    src/providers/twitch/twitch_chat_provider.h
+    src/providers/twitch/twitch_auth_provider.h
+    src/providers/twitch/twitch_api.h
+    src/providers/kick/kick_chat_provider.h
+    src/providers/kick/kick_auth_provider.h
+
+    # Emotes
+    src/emotes/emote_provider.h
+    src/emotes/emote_cache.h
+    src/emotes/betterttv_provider.h
+    src/emotes/seventv_provider.h
+    src/emotes/ffz_provider.h
+    src/emotes/twitch_emote_provider.h
+    src/emotes/twemoji.h
+
+    # Services
+    src/services/account_manager.h
+    src/services/chat_tab_manager.h
+    src/services/chat_connection_manager.h
+    src/services/settings_manager.h
+    src/services/image_cache.h
+    src/services/badge_cache.h
+    src/services/sync_manager.h
+    src/services/http_handler.h
+    src/services/live_status_service.h
+
+    # Split tree (data structure, shared)
+    src/ui/split/split_tree.h
+
+    # Message layout (shared)
+    src/ui/chat/message_layout_element.h
+    src/ui/chat/message_layout.h
+)
+
+# Desktop-only sources
+set(DESKTOP_SOURCES
+    src/main.cpp
+    src/core/single_instance.cpp
+    src/services/curl_multi_handler.cpp
+    src/services/window_manager.cpp
+
+    # UI - Widgets
+    src/ui/main_window.cpp
+    src/ui/chat_window.cpp
+    src/ui/tab_chat_widget.cpp
+    src/ui/chat_widget.cpp
+    src/ui/chat_message_widget.cpp
+    src/ui/chat_input.cpp
+    src/ui/channel_sidebar.cpp
+    src/ui/add_account_dialog.cpp
+    src/ui/chat_tab_bar.cpp
+    src/ui/flow_layout.cpp
+    src/ui/flow_tab_bar.cpp
+    src/ui/login_dialog.cpp
+    src/ui/settings_dialog.cpp
+    src/ui/join_channel_dialog.cpp
+    src/ui/emote_widget.cpp
+    src/ui/emote_picker.cpp
+    src/ui/emote_grid_widget.cpp
+    src/ui/badge_widget.cpp
+    src/ui/user_badge_widget.cpp
+
+    # UI - Custom painted chat view (message_layout is in CORE_SOURCES)
+    src/ui/chat/chat_paint_view.cpp
+
+    # UI - Split view (split_tree is in CORE)
+    src/ui/split/split_pane_header.cpp
+    src/ui/split/split_pane.cpp
+    src/ui/split/split_node.cpp
+    src/ui/split/split_container.cpp
+)
+
+set(DESKTOP_HEADERS
+    src/core/single_instance.h
+    src/services/curl_multi_handler.h
+    src/services/window_manager.h
+
+    # UI
+    src/ui/main_window.h
+    src/ui/chat_window.h
+    src/ui/tab_chat_widget.h
+    src/ui/chat_widget.h
+    src/ui/chat_message_widget.h
+    src/ui/chat_input.h
+    src/ui/channel_sidebar.h
+    src/ui/add_account_dialog.h
+    src/ui/chat_tab_bar.h
+    src/ui/flow_layout.h
+    src/ui/flow_tab_bar.h
+    src/ui/login_dialog.h
+    src/ui/settings_dialog.h
+    src/ui/join_channel_dialog.h
+    src/ui/emote_widget.h
+    src/ui/emote_picker.h
+    src/ui/emote_grid_widget.h
+    src/ui/badge_widget.h
+    src/ui/user_badge_widget.h
+
+    # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
+    src/ui/chat/chat_paint_view.h
+
+    # UI - Split view (split_tree is in CORE)
+    src/ui/split/split_pane_header.h
+    src/ui/split/split_pane.h
+    src/ui/split/split_node.h
+    src/ui/split/split_container.h
+)
+
+# Mobile-only sources (non-QML types only, QML types go in qt_add_qml_module)
+set(MOBILE_SOURCES
+    src/mobile/main_mobile.cpp
+    src/mobile/http_client.cpp
+)
+
+set(MOBILE_HEADERS
+    src/mobile/http_client.h
+)

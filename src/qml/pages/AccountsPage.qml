@@ -206,15 +206,21 @@ Page {
         title: "Remove Account"
         standardButtons: Dialog.Yes | Dialog.No
         anchors.centerIn: parent
-        width: parent.width - 48
+        width: Math.max(1, root.width - 48)
 
         property int accountIndex: -1
         property string accountName: ""
 
-        Label {
-            text: "Are you sure you want to remove the account '" + deleteConfirmDialog.accountName + "'?"
-            wrapMode: Text.Wrap
-            width: parent.width
+        contentItem: Item {
+            implicitHeight: deleteMessage.implicitHeight
+            Text {
+                id: deleteMessage
+                font: deleteConfirmDialog.font
+                color: deleteConfirmDialog.palette.windowText
+                text: "Are you sure you want to remove the account '" + deleteConfirmDialog.accountName + "'?"
+                wrapMode: Text.Wrap
+                width: Math.max(1, root.width - 48 - deleteConfirmDialog.leftPadding - deleteConfirmDialog.rightPadding)
+            }
         }
 
         onAccepted: {
@@ -244,12 +250,12 @@ Page {
         id: oauthWaitingDialog
         title: "Waiting for Login"
         anchors.centerIn: parent
-        width: parent.width - 48
+        width: Math.max(1, root.width - 48)
         standardButtons: Dialog.Cancel
 
-        ColumnLayout {
+        contentItem: ColumnLayout {
             spacing: 16
-            width: parent.width
+            width: oauthWaitingDialog.availableWidth
 
             BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter
@@ -258,7 +264,7 @@ Page {
             Label {
                 text: "Complete the login in your browser, then return to this app."
                 wrapMode: Text.Wrap
-                width: parent.width
+                Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
             }
         }

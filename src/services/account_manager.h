@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QHash>
+#include <QQueue>
 #include "core/models/auth_state.h"
 #include "core/models/platform_type.h"
 #include "database/account_dao.h"
@@ -15,6 +16,9 @@ class AccountManager : public QObject {
 
 public:
     static AccountManager* instance();
+    // Takes ownership of dependencies; allows isolated service instances.
+    AccountManager(AccountDao* accounts, AuthProvider* twitchAuth, AuthProvider* kickAuth,
+                   QObject* parent = nullptr);
 
     // Account management
     QList<AccountRecord> getAllAccounts();
@@ -49,16 +53,17 @@ private:
     explicit AccountManager(QObject* parent = nullptr);
     void loadAccounts();
     void refreshAllExpiredTokens();
+    void processNextRefresh(PlatformType platform);
 
     static AccountManager* s_instance;
     AccountDao* m_accountDao;
 
-    TwitchAuthProvider* m_twitchAuth;
-    KickAuthProvider* m_kickAuth;
+    AuthProvider* m_twitchAuth;
+    AuthProvider* m_kickAuth;
 
     QHash<PlatformType, AuthStatePtr> m_authStates;
     QHash<PlatformType, int> m_pendingRefresh;
-    QHash<int, AccountRecord> m_pendingAccountRefresh;
+    QHash<PlatformType, QQueue<int>> m_refreshQueue;
 };
 
 #endif // ACCOUNT_MANAGER_H

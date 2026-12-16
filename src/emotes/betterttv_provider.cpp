@@ -34,7 +34,7 @@ void BetterTTVProvider::fetchGlobalEmotes()
     qCDebug(lcEmotesBTTV) << "BTTV: Fetching global emotes from" << url;
 
 #ifdef MOBILE_BUILD
-    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             qCDebug(lcEmotesBTTV) << "BTTV: Global emotes ERROR";
             emit errorOccurred("BTTV global emotes: network error");
@@ -70,7 +70,7 @@ void BetterTTVProvider::fetchChannelEmotes(const QString& channelId)
     QString url = API_BASE_URL + "/cached/users/twitch/" + channelId;
 
 #ifdef MOBILE_BUILD
-    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;

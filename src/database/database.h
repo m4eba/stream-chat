@@ -23,6 +23,7 @@ private:
 
     bool createTables();
     bool migrate();
+    bool migrateSchema();
     int schemaVersion();
     void setSchemaVersion(int version);
 

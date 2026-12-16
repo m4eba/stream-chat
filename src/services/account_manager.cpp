@@ -13,15 +13,22 @@ AccountManager* AccountManager::instance()
 }
 
 AccountManager::AccountManager(QObject* parent)
-    : QObject(parent)
-    , m_accountDao(new AccountDao(this))
-    , m_twitchAuth(new TwitchAuthProvider(this))
-    , m_kickAuth(new KickAuthProvider(this))
+    : AccountManager(new AccountDao(), new TwitchAuthProvider(), new KickAuthProvider(), parent)
 {
-    // Configure Twitch auth
-    m_twitchAuth->setClientId(SettingsManager::instance()->twitchClientId());
-    m_twitchAuth->setClientSecret(SettingsManager::instance()->twitchClientSecret());
-    m_twitchAuth->setRedirectUri("http://localhost:3000/auth/callback");
+}
+
+AccountManager::AccountManager(AccountDao* accounts, AuthProvider* twitchAuth,
+                               AuthProvider* kickAuth, QObject* parent)
+    : QObject(parent), m_accountDao(accounts), m_twitchAuth(twitchAuth), m_kickAuth(kickAuth)
+{
+    m_accountDao->setParent(this);
+    m_twitchAuth->setParent(this);
+    m_kickAuth->setParent(this);
+    if (auto* twitch = qobject_cast<TwitchAuthProvider*>(m_twitchAuth)) {
+        twitch->setClientId(SettingsManager::instance()->twitchClientId());
+        twitch->setClientSecret(SettingsManager::instance()->twitchClientSecret());
+        twitch->setRedirectUri("http://localhost:8688/callback");
+    }
 
     connect(m_twitchAuth, &TwitchAuthProvider::tokenRefreshed,
             this, &AccountManager::onTokenRefreshed);
@@ -62,22 +69,26 @@ void AccountManager::loadAccounts()
 
 void AccountManager::refreshAllExpiredTokens()
 {
-    QList<AccountRecord> allAccounts = m_accountDao->getAllAccounts();
-    for (const AccountRecord& account : allAccounts) {
-        auto authState = m_accountDao->toAuthState(account);
-        if (authState->isExpired() || authState->needsRefresh()) {
-            // Store in pending refresh with account ID
-            if (!m_pendingRefresh.contains(account.platform)) {
-                m_pendingRefresh[account.platform] = account.id;
-                m_pendingAccountRefresh[account.id] = account;
+    for (const auto& account : m_accountDao->getAllAccounts()) {
+        const auto state = m_accountDao->toAuthState(account);
+        if (state->needsRefresh() && !account.refreshToken.isEmpty() && getAuthProvider(account.platform))
+            m_refreshQueue[account.platform].enqueue(account.id);
+    }
+    for (const auto platform : m_refreshQueue.keys()) processNextRefresh(platform);
+}
 
-                AuthProvider* provider = getAuthProvider(account.platform);
-                if (provider) {
-                    qCDebug(lcAuth) << "Refreshing expired token for account:" << account.username;
-                    provider->refreshAccessToken(account.refreshToken);
-                }
-            }
-        }
+void AccountManager::processNextRefresh(PlatformType platform)
+{
+    if (m_pendingRefresh.contains(platform)) return;
+    auto* provider = getAuthProvider(platform);
+    if (!provider) return;
+    auto& queue = m_refreshQueue[platform];
+    while (!queue.isEmpty()) {
+        const auto account = m_accountDao->getAccountById(queue.dequeue());
+        if (account.id <= 0 || account.refreshToken.isEmpty()) continue;
+        m_pendingRefresh[platform] = account.id;
+        provider->refreshAccessToken(account.refreshToken);
+        return;
     }
 }
 
@@ -192,20 +203,12 @@ void AccountManager::refreshTokenIfNeeded(PlatformType platform)
         return;
     }
 
-    if (m_pendingRefresh.contains(platform)) {
-        return; // Already refreshing
-    }
-
-    AccountRecord account = getActiveAccount(platform);
-    m_pendingRefresh[platform] = account.id;
-
-    AuthProvider* provider = getAuthProvider(platform);
-    if (provider) {
-        qCDebug(lcAuth) << "Refreshing token for account:" << account.username;
-        provider->refreshAccessToken(authState->refreshToken());
-    } else {
-        m_pendingRefresh.remove(platform);
-    }
+    const auto account = getActiveAccount(platform);
+    if (account.id <= 0 || account.refreshToken.isEmpty()) return;
+    if (m_pendingRefresh.value(platform, 0) == account.id ||
+        m_refreshQueue[platform].contains(account.id)) return;
+    m_refreshQueue[platform].enqueue(account.id);
+    processNextRefresh(platform);
 }
 
 void AccountManager::onTokenRefreshed(const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt)
@@ -216,19 +219,16 @@ void AccountManager::onTokenRefreshed(const QString& accessToken, const QString&
     PlatformType platform = sender->platform();
 
     if (m_pendingRefresh.contains(platform)) {
-        int accountId = m_pendingRefresh.take(platform);
-        m_accountDao->updateTokens(accountId, accessToken, refreshToken, expiresAt);
-
-        // Update in-memory state
-        auto state = std::dynamic_pointer_cast<AuthenticatedAuthState>(m_authStates[platform]);
-        if (state) {
-            state->setAccessToken(accessToken);
-            state->setRefreshToken(refreshToken);
-            state->setExpiresAt(expiresAt);
+        const int accountId = m_pendingRefresh.take(platform);
+        const auto account = m_accountDao->getAccountById(accountId);
+        const QString newRefreshToken = refreshToken.isEmpty() ? account.refreshToken : refreshToken;
+        if (!accessToken.isEmpty() && expiresAt.isValid() && account.id > 0 &&
+            m_accountDao->updateTokens(accountId, accessToken, newRefreshToken, expiresAt)) {
+            if (getActiveAccount(platform).id == accountId)
+                m_authStates[platform] = m_accountDao->toAuthState(m_accountDao->getAccountById(accountId));
+            emit authStateChanged(platform);
         }
-
-        qCDebug(lcAuth) << "Token refreshed for account ID:" << accountId;
-        emit authStateChanged(platform);
+        processNextRefresh(platform);
     }
 }
 
@@ -251,10 +251,10 @@ void AccountManager::onTokenRefreshError(const QString& error)
     // Clear pending refresh state so it can be retried
     if (m_pendingRefresh.contains(platform)) {
         int accountId = m_pendingRefresh.take(platform);
-        m_pendingAccountRefresh.remove(accountId);
         qCDebug(lcAuth) << "Cleared pending refresh for account ID:" << accountId;
     }
 
     // Emit signal so UI can notify user that re-authentication may be needed
+    processNextRefresh(platform);
     emit authStateChanged(platform);
 }

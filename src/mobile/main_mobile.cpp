@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QLibraryInfo>
 #include <QResource>
+#include <QTimer>
 #include "database/database.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
@@ -84,6 +85,9 @@ int main(int argc, char *argv[])
 
     // Create QML engine
     QQmlApplicationEngine engine;
+    bool hasQmlWarnings = false;
+    QObject::connect(&engine, &QQmlEngine::warnings, &app,
+                     [&hasQmlWarnings](const QList<QQmlError>&) { hasQmlWarnings = true; });
 
 #ifdef Q_OS_ANDROID
     QString libDir = QCoreApplication::applicationDirPath();
@@ -149,6 +153,12 @@ int main(int argc, char *argv[])
         }, Qt::QueuedConnection);
 
     engine.load(url);
+    if (app.arguments().contains("--smoke-test")) {
+        if (engine.rootObjects().isEmpty()) return 1;
+        QTimer::singleShot(100, &app, [&app, &hasQmlWarnings]() {
+            app.exit(hasQmlWarnings ? 1 : 0);
+        });
+    }
 
     int result = app.exec();
 

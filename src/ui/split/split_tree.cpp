@@ -1,4 +1,6 @@
 #include "split_tree.h"
+#include <QSet>
+#include <cmath>
 
 // SplitNodeData serialization
 
@@ -140,23 +142,22 @@ QUuid SplitTree::findParent(const QUuid& childId) const
 QList<QUuid> SplitTree::allLeaves() const
 {
     QList<QUuid> leaves;
-    if (hasRoot()) {
-        collectLeaves(m_rootId, leaves);
+    QList<QUuid> pending{m_rootId};
+    QSet<QUuid> visited;
+    while (!pending.isEmpty()) {
+        const QUuid id = pending.takeLast();
+        if (visited.contains(id)) continue;
+        visited.insert(id);
+        const auto* current = node(id);
+        if (!current) continue;
+        if (current->isLeaf()) {
+            leaves.append(id);
+        } else {
+            pending.append(current->childB);
+            pending.append(current->childA);
+        }
     }
     return leaves;
-}
-
-void SplitTree::collectLeaves(const QUuid& nodeId, QList<QUuid>& leaves) const
-{
-    const SplitNodeData* n = node(nodeId);
-    if (!n) return;
-
-    if (n->isLeaf()) {
-        leaves.append(nodeId);
-    } else {
-        collectLeaves(n->childA, leaves);
-        collectLeaves(n->childB, leaves);
-    }
 }
 
 void SplitTree::clear()
@@ -184,16 +185,47 @@ SplitTree SplitTree::fromJson(const QJsonObject& json)
 {
     SplitTree tree;
 
-    int version = json["version"].toInt(1);
-    Q_UNUSED(version); // For future compatibility
-
+    if (json["version"].toInt(1) != 1 || !json["nodes"].isArray()) return tree;
+    const auto nodes = json["nodes"].toArray();
+    if (nodes.size() > 1024) return tree;
     tree.m_rootId = QUuid::fromString(json["rootId"].toString());
+    if (tree.m_rootId.isNull()) return SplitTree();
 
-    QJsonArray nodesArray = json["nodes"].toArray();
-    for (const QJsonValue& val : nodesArray) {
-        SplitNodeData node = SplitNodeData::fromJson(val.toObject());
-        tree.m_nodes.insert(node.id, node);
+    for (const auto& value : nodes) {
+        if (!value.isObject()) return SplitTree();
+        const auto object = value.toObject();
+        const QString type = object["type"].toString();
+        if (type != "leaf" && type != "branch") return SplitTree();
+        SplitNodeData data = SplitNodeData::fromJson(object);
+        if (data.id.isNull() || tree.hasNode(data.id)) return SplitTree();
+        if (data.isBranch()) {
+            const QString direction = object["direction"].toString();
+            if ((direction != "horizontal" && direction != "vertical") ||
+                !std::isfinite(data.splitRatio) || data.splitRatio <= 0 ||
+                data.splitRatio >= 1) return SplitTree();
+        } else {
+            const int platform = object["platform"].toInt(-1);
+            if (platform < 0 || platform > static_cast<int>(PlatformType::YouTube))
+                return SplitTree();
+        }
+        tree.m_nodes.insert(data.id, data);
     }
 
+    QSet<QUuid> visited;
+    QList<QUuid> pending{tree.m_rootId};
+    while (!pending.isEmpty()) {
+        const QUuid id = pending.takeLast();
+        if (!tree.hasNode(id) || visited.contains(id)) return SplitTree();
+        visited.insert(id);
+        const auto* data = tree.node(id);
+        if (data->isBranch()) {
+            pending.append(data->childA);
+            pending.append(data->childB);
+        }
+    }
+    // Ignore detached nodes left over from previous layout edits.
+    for (const auto& id : tree.m_nodes.keys()) {
+        if (!visited.contains(id)) tree.m_nodes.remove(id);
+    }
     return tree;
 }

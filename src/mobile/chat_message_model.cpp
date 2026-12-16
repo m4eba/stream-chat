@@ -25,6 +25,7 @@ ChatMessageModel::ChatMessageModel(const ConnectionKey& key, QObject* parent)
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
     if (conn) {
         m_state = conn->state;
+        m_messages = conn->messages;
     }
 }
 
@@ -32,18 +33,14 @@ int ChatMessageModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid()) return 0;
 
-    auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
-    return conn ? conn->messages.size() : 0;
+    return m_messages.size();
 }
 
 QVariant ChatMessageModel::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid()) return QVariant();
+    if (!index.isValid() || index.model() != this || index.row() >= m_messages.size()) return {};
 
-    auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
-    if (!conn || index.row() >= conn->messages.size()) return QVariant();
-
-    const ChatMessage& msg = conn->messages.at(index.row());
+    const ChatMessage& msg = m_messages.at(index.row());
     const ChatUser& user = msg.user();
 
     switch (role) {
@@ -153,10 +150,10 @@ void ChatMessageModel::setConnectionKey(const QString& key)
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
     if (conn) {
         m_state = conn->state;
-        m_lastKnownCount = conn->messages.size();
+        m_messages = conn->messages;
     } else {
         m_state = ConnectionState::Disconnected;
-        m_lastKnownCount = 0;
+        m_messages.clear();
     }
 
     endResetModel();
@@ -184,25 +181,22 @@ void ChatMessageModel::onMessageReceived(const ConnectionKey& key, const ChatMes
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
     if (!conn) return;
 
-    int actualCount = conn->messages.size();
-    int modelCount = m_lastKnownCount;
-
-    if (actualCount > modelCount) {
-        // Insert all new rows
-        beginInsertRows(QModelIndex(), modelCount, actualCount - 1);
-        m_lastKnownCount = actualCount;
+    const int actualCount = conn->messages.size();
+    const int modelCount = m_messages.size();
+    const bool onlyAppended = actualCount > modelCount &&
+        (modelCount == 0 || conn->messages.first().id() == m_messages.first().id());
+    if (onlyAppended) {
+        beginInsertRows({}, modelCount, actualCount - 1);
+        m_messages = conn->messages;
         endInsertRows();
-
-        emit countChanged();
-        emit newMessageReceived();
-    } else if (actualCount < modelCount) {
-        // Messages were removed - do a full reset
+    } else {
+        // A bounded history drops old rows even when the total count stays constant.
         beginResetModel();
-        m_lastKnownCount = actualCount;
+        m_messages = conn->messages;
         endResetModel();
-        emit countChanged();
     }
-    // If equal, nothing changed
+    emit countChanged();
+    emit newMessageReceived();
 }
 
 void ChatMessageModel::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
@@ -219,7 +213,7 @@ void ChatMessageModel::onMessagesUpdated(const ConnectionKey& key)
 
     beginResetModel();
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
-    m_lastKnownCount = conn ? conn->messages.size() : 0;
+    m_messages = conn ? conn->messages : QList<ChatMessage>{};
     endResetModel();
     emit countChanged();
 }

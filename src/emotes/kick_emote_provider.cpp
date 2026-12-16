@@ -25,7 +25,7 @@ void KickEmoteProvider::fetchChannelEmotes(const QString& channelId)
     QString url = QString("https://kick.com/emotes/%1").arg(channelId);
     qCDebug(lcEmotes) << "Kick: Fetching channel emotes from" << url;
 
-    HttpHandler::instance()->getImpersonated(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->getImpersonated(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             qCDebug(lcEmotes) << "Kick: Channel emotes ERROR";
             emit channelEmotesLoaded(channelId, QList<Emote>());

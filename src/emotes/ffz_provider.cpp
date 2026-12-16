@@ -27,7 +27,7 @@ void FFZProvider::fetchGlobalEmotes()
     QString url = API_BASE_URL + "/set/global";
     qCDebug(lcEmotesFFZ) << "FFZ: Fetching global emotes from" << url;
 
-    HttpHandler::instance()->get(url, [this](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             emit errorOccurred("FFZ global emotes: network error");
             return;
@@ -58,7 +58,7 @@ void FFZProvider::fetchChannelEmotes(const QString& channelId)
 {
     QString url = API_BASE_URL + "/room/id/" + channelId;
 
-    HttpHandler::instance()->get(url, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         if (result != HttpHandler::Result::Success) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;

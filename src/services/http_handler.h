@@ -27,9 +27,12 @@ public:
 
     // Simple GET request
     void get(const QString& url, Callback callback);
+    void get(const QString& url, QObject* context, Callback callback);
 
     // GET with browser impersonation (Cloudflare bypass)
     void getImpersonated(const QString& url, Callback callback,
+                         const QString& target = "chrome116");
+    void getImpersonated(const QString& url, QObject* context, Callback callback,
                          const QString& target = "chrome116");
 
 private:
