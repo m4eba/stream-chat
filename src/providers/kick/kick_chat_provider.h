@@ -41,6 +41,7 @@ private slots:
 private:
     void setConnectionState(ConnectionState state);
     void fetchChannelInfo();
+    void loadSubscriberBadges(const QJsonArray& badges);
     void subscribeToChatroom();
     void sendChatRequest(const QString& message, const QString& replyToId);
     void parseMessage(const QJsonObject& data);

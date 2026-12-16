@@ -21,7 +21,7 @@ private slots:
         QSqlQuery query(db->db());
         QVERIFY(query.exec("SELECT version FROM schema_version ORDER BY version DESC LIMIT 1"));
         QVERIFY(query.next());
-        QCOMPARE(query.value(0).toInt(), 9);
+        QCOMPARE(query.value(0).toInt(), 10);
         QVERIFY(query.exec("PRAGMA foreign_keys"));
         QVERIFY(query.next());
         QCOMPARE(query.value(0).toInt(), 1);
@@ -36,6 +36,22 @@ private slots:
         QVERIFY(restored.exec("SELECT chatroom_id FROM kick_channel_cache WHERE channel_name = 'example'"));
         QVERIFY(restored.next());
         QCOMPARE(restored.value(0).toString(), QString("668"));
+    }
+    void upgradesOldKickCacheWithoutLosingIdentifiers() {
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("ALTER TABLE kick_channel_cache DROP COLUMN subscriber_badges"));
+        QVERIFY(query.exec("DELETE FROM schema_version"));
+        QVERIFY(query.exec("INSERT INTO schema_version VALUES (9)"));
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id) VALUES ('example', '668', '123', '456')"));
+        query.finish();
+        QVERIFY(Database::instance()->initialize(database.dbPath()));
+        QSqlQuery restored(Database::instance()->db());
+        QVERIFY(restored.exec("SELECT chatroom_id, channel_id, broadcaster_user_id, subscriber_badges FROM kick_channel_cache WHERE channel_name = 'example'"));
+        QVERIFY(restored.next());
+        QCOMPARE(restored.value(0).toString(), QString("668"));
+        QCOMPARE(restored.value(1).toString(), QString("123"));
+        QCOMPARE(restored.value(2).toString(), QString("456"));
+        QVERIFY(restored.value(3).isNull());
     }
     void refusesFutureSchema() {
         {

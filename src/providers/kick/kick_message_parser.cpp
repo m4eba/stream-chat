@@ -110,6 +110,16 @@ void KickChatProvider::parseMessage(const QJsonObject& data)
     emit messageReceived(msg);
 }
 
+void KickChatProvider::loadSubscriberBadges(const QJsonArray& badges)
+{
+    m_subscriberBadges.clear();
+    for (const auto& value : badges) {
+        const auto badge = value.toObject();
+        const auto url = badge["badge_image"].toObject()["src"].toString();
+        if (!url.isEmpty()) m_subscriberBadges[badge["months"].toInt()] = url;
+    }
+}
+
 QUrl KickChatProvider::getBadgeImageUrl(const QString& badgeType, int count)
 {
     QString type = badgeType.toLower();

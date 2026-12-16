@@ -11,7 +11,8 @@ class TestDatabaseAdvanced : public QObject {
     DatabaseTestHelper database;
     bool makeVersionSix() {
         QSqlQuery query(Database::instance()->db());
-        return query.exec("ALTER TABLE channels ADD COLUMN account_id INTEGER DEFAULT 0") &&
+        return query.exec("ALTER TABLE kick_channel_cache DROP COLUMN subscriber_badges") &&
+            query.exec("ALTER TABLE channels ADD COLUMN account_id INTEGER DEFAULT 0") &&
             query.exec("ALTER TABLE channels ADD COLUMN tab_order INTEGER DEFAULT 0") &&
             query.exec("ALTER TABLE channels ADD COLUMN is_open INTEGER DEFAULT 1") &&
             query.exec("DROP TABLE tabs") && query.exec("DELETE FROM schema_version") &&

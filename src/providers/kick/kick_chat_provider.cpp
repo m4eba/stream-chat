@@ -84,14 +84,17 @@ void KickChatProvider::fetchChannelInfo()
 {
     // Check cache first
     QSqlQuery query(Database::instance()->db());
-    query.prepare("SELECT chatroom_id, channel_id, broadcaster_user_id FROM kick_channel_cache WHERE channel_name = ? AND cached_at >= strftime('%s', 'now') - 3600");
+    query.prepare("SELECT chatroom_id, channel_id, broadcaster_user_id, subscriber_badges FROM kick_channel_cache WHERE channel_name = ? AND cached_at >= strftime('%s', 'now') - 3600");
     query.addBindValue(m_channelName);
 
-    if (query.exec() && query.next() && query.value(0).toLongLong() > 0 &&
+    const bool cached = query.exec() && query.next();
+    const auto badgeData = cached ? QJsonDocument::fromJson(query.value(3).toByteArray()) : QJsonDocument();
+    if (cached && badgeData.isArray() && query.value(0).toLongLong() > 0 &&
         query.value(1).toLongLong() > 0 && query.value(2).toLongLong() > 0) {
         m_chatroomId = query.value(0).toString();
         m_channelId = query.value(1).toString();
         m_broadcasterUserId = query.value(2).toString();
+        loadSubscriberBadges(badgeData.array());
 
         qCDebug(lcKick) << "[Kick]" << m_channelName << "Using cached chatroom ID:" << m_chatroomId;
 
@@ -153,13 +156,15 @@ void KickChatProvider::fetchChannelInfo()
         // Save to cache
         QSqlQuery cacheQuery(Database::instance()->db());
         cacheQuery.prepare(R"(
-            INSERT OR REPLACE INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, cached_at)
-            VALUES (?, ?, ?, ?, strftime('%s', 'now'))
+            INSERT OR REPLACE INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, cached_at, subscriber_badges)
+            VALUES (?, ?, ?, ?, strftime('%s', 'now'), ?)
         )");
         cacheQuery.addBindValue(m_channelName);
         cacheQuery.addBindValue(m_chatroomId);
         cacheQuery.addBindValue(m_channelId);
         cacheQuery.addBindValue(m_broadcasterUserId);
+        const auto subBadges = obj["subscriber_badges"].toArray();
+        cacheQuery.addBindValue(QString::fromUtf8(QJsonDocument(subBadges).toJson(QJsonDocument::Compact)));
         if (!cacheQuery.exec()) {
             qCDebug(lcKick) << "[Kick]" << m_channelName << "Failed to cache channel info:" << cacheQuery.lastError().text();
         } else {
@@ -188,17 +193,7 @@ void KickChatProvider::fetchChannelInfo()
         emit channelInfoUpdated(profileImageUrl, isLive, viewerCount);
 
         // Parse subscriber badges
-        m_subscriberBadges.clear();
-        QJsonArray subBadges = obj["subscriber_badges"].toArray();
-        for (const QJsonValue& val : subBadges) {
-            QJsonObject badgeObj = val.toObject();
-            int months = badgeObj["months"].toInt();
-            QString imageUrl = badgeObj["badge_image"].toObject()["src"].toString();
-            if (!imageUrl.isEmpty()) {
-                m_subscriberBadges[months] = imageUrl;
-                qCDebug(lcKick) << "[Kick] Subscriber badge:" << months << "months ->" << imageUrl;
-            }
-        }
+        loadSubscriberBadges(subBadges);
 
         qCDebug(lcKick) << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
 
