@@ -73,7 +73,7 @@ void ChannelSidebar::initialize()
         channel.setFavorite(sidebarChannel.isFavorite);
 
         // Create tile for this channel
-        ChannelTileWidget* tile = new ChannelTileWidget(sidebarChannel.key, channel, QColor(), m_channelContainer);
+        ChannelTileWidget* tile = new ChannelTileWidget(sidebarChannel.key, channel, m_channelContainer);
         connectTile(tile);
         connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
             ChannelStore::instance()->setFavorite(key, favorite);
@@ -413,7 +413,7 @@ void ChannelSidebar::setupUi()
     m_mainLayout->addWidget(m_iconsOnlyFooter);
 }
 
-void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& accountColor)
+void ChannelSidebar::addChannel(int dbId, const Channel& channel)
 {
     ChannelKey key(channel.platform(), channel.id());
 
@@ -426,7 +426,7 @@ void ChannelSidebar::addChannel(int dbId, const Channel& channel, const QColor& 
         return;
     }
 
-    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, accountColor, m_channelContainer);
+    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, m_channelContainer);
     tile->setDbId(dbId);
     connectTile(tile);
     connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
@@ -993,36 +993,6 @@ void ChannelSidebar::updateIconsOnlyWidth()
     }
 }
 
-void ChannelSidebar::updateAccountColor(int accountId, const QColor& color)
-{
-    // Update channel tiles that use this account
-    ChatTabManager* tabManager = ChatTabManager::instance();
-    for (int dbId : tabManager->tabOrder()) {
-        const ChatTab* tab = tabManager->tab(dbId);
-        if (tab && tab->accountId == accountId) {
-            if (m_dbIdToKey.contains(dbId)) {
-                ChannelKey key = m_dbIdToKey[dbId];
-                if (m_channelTiles.contains(key)) {
-                    m_channelTiles[key]->setAccountColor(color);
-                }
-            }
-        }
-    }
-
-    // Refresh accounts section to update account tiles
-    refreshAccounts();
-}
-
-void ChannelSidebar::updateChannelAccountColor(int dbId, const QColor& color)
-{
-    if (m_dbIdToKey.contains(dbId)) {
-        ChannelKey key = m_dbIdToKey[dbId];
-        if (m_channelTiles.contains(key)) {
-            m_channelTiles[key]->setAccountColor(color);
-        }
-    }
-}
-
 void ChannelSidebar::onFilterChanged(ChannelFilter filter)
 {
     m_currentFilter = filter;
@@ -1094,7 +1064,7 @@ void ChannelSidebar::onChannelAdded(const ChannelKey& key)
     channel.setViewerCount(sidebarChannel->viewerCount);
     channel.setFavorite(sidebarChannel->isFavorite);
 
-    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, QColor(), m_channelContainer);
+    ChannelTileWidget* tile = new ChannelTileWidget(key, channel, m_channelContainer);
     connectTile(tile);
     connect(tile, &ChannelTileWidget::favoriteClicked, this, [this](const ChannelKey& key, bool favorite) {
         ChannelStore::instance()->setFavorite(key, favorite);
@@ -1473,12 +1443,10 @@ ChannelTileWidget* ChannelSidebar::getTileAtPosition(const QPoint& pos) const
 
 // ChannelTileWidget implementation
 
-ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& channel,
-                                      const QColor& accountColor, QWidget* parent)
+ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& channel, QWidget* parent)
     : QWidget(parent)
     , m_key(key)
     , m_channel(channel)
-    , m_accountColor(accountColor)
 {
     setFixedHeight(52);
     setCursor(Qt::PointingHandCursor);
@@ -1540,11 +1508,6 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
 
     nameRow->addStretch();
     infoLayout->addLayout(nameRow);
-
-    // Account color underline (hidden by default)
-    m_accountColorIndicator = new QWidget(infoWidget);
-    m_accountColorIndicator->setFixedHeight(2);
-    m_accountColorIndicator->setVisible(false);
 
     m_statusLabel = new QLabel("Offline", infoWidget);
     m_statusLabel->setStyleSheet("color: #71717a; font-size: 11px; background: transparent;");
@@ -1642,7 +1605,6 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         m_favoriteButton->hide();
         if (m_playerButton) m_playerButton->hide();
         m_accountAvatarsWidget->hide();
-        if (m_accountColorIndicator) m_accountColorIndicator->hide();
         layout()->setContentsMargins(6, 6, 6, 6);
         setFixedWidth(48);
     } else {
@@ -1650,28 +1612,12 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         m_statusLabel->show();
         m_favoriteButton->show();
         m_accountAvatarsWidget->show();
-        if (m_accountColorIndicator) m_accountColorIndicator->show();
         layout()->setContentsMargins(12, 6, 8, 6);
         setMaximumWidth(QWIDGETSIZE_MAX);
         setMinimumWidth(0);
         updateDisplay();
     }
     update();
-}
-
-void ChannelTileWidget::setAccountColor(const QColor& color)
-{
-    m_accountColor = color;
-    if (m_accountColorIndicator) {
-        if (color.isValid()) {
-            m_accountColorIndicator->setStyleSheet(
-                QString("background-color: %1;").arg(color.name())
-            );
-            m_accountColorIndicator->show();
-        } else {
-            m_accountColorIndicator->hide();
-        }
-    }
 }
 
 void ChannelTileWidget::updateDisplay()
