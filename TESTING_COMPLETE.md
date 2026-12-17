@@ -32,7 +32,7 @@ ctest --output-on-failure
 ### GitHub Actions
 Tests run automatically on every push and pull request. View status:
 ```bash
-gh run list --workflow=tests.yml
+gh run list --workflow=ci.yml
 gh run view <id> --log
 ```
 
@@ -124,20 +124,9 @@ Scripts
 ### 🤖 GitHub Actions CI/CD
 
 ```
-tests.yml
-├── Unit Tests (5 min)
-├── Integration Tests (30 min)
-├── GUI Tests (15 min)
-└── E2E Tests (20 min)
-
-tests-docker.yml
-├── Docker builds
-├── Registry push
-└── Quality checks
-
-codeql.yml
-├── Security scanning
-└── Code quality analysis
+ci.yml
+├── Linux desktop build and all C++ tests
+└── API proxy type check and build
 
 release.yml
 ├── Docker image builds
@@ -220,8 +209,6 @@ Automated testing and release workflows
 - ✅ Data persistence testing
 
 ### 🔒 Quality & Security
-- ✅ Static code analysis (CodeQL)
-- ✅ Security vulnerability scanning
 - ✅ Code quality checks
 - ✅ Test coverage verification
 - ✅ Performance profiling ready
@@ -374,17 +361,12 @@ Developer Workflow
 Git Push
     ↓
 GitHub Actions Triggered
-    ├─ tests.yml (direct testing)
-    ├─ tests-docker.yml (Docker testing)
-    ├─ codeql.yml (security analysis)
+    ├─ ci.yml (build and test)
     └─ release.yml (on tag push)
     ↓
 Status Checks on PR
-    ├─ Unit Tests ✓
-    ├─ Integration Tests ✓
-    ├─ GUI Tests ✓
-    ├─ E2E Tests ✓
-    └─ Code Quality ✓
+    ├─ Linux desktop and C++ tests ✓
+    └─ API proxy build ✓
     ↓
 Auto-Merge or Manual Merge
     ↓
@@ -413,7 +395,6 @@ Deploy to Production (if releases)
 ### CI/CD
 - **GitHub Actions** - Automation
 - **GitHub Container Registry** - Image storage
-- **CodeQL** - Security analysis
 
 ### Development
 - **C++17** - Application language
