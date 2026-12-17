@@ -1,4 +1,4 @@
-# Core source files
+# Core source files (shared between desktop and mobile)
 set(CORE_SOURCES
     # Core
     src/core/logging.cpp
@@ -55,12 +55,15 @@ set(CORE_SOURCES
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
+    src/services/sync_manager.cpp
+    src/services/sync_payload.cpp
     src/services/http_handler.cpp
+    src/services/live_status_service.cpp
 
-    # Split tree (data structure)
+    # Split tree (data structure, shared between desktop and mobile)
     src/ui/split/split_tree.cpp
 
-    # Message layout (QPainter)
+    # Message layout (shared - uses QPainter which works on both desktop and mobile)
     src/ui/chat/message_layout_element.cpp
     src/ui/chat/message_layout.cpp
 )
@@ -115,17 +118,19 @@ set(CORE_HEADERS
     src/services/settings_manager.h
     src/services/image_cache.h
     src/services/badge_cache.h
+    src/services/sync_manager.h
     src/services/http_handler.h
+    src/services/live_status_service.h
 
-    # Split tree (data structure)
+    # Split tree (data structure, shared)
     src/ui/split/split_tree.h
 
-    # Message layout
+    # Message layout (shared)
     src/ui/chat/message_layout_element.h
     src/ui/chat/message_layout.h
 )
 
-# Desktop sources
+# Desktop-only sources
 set(DESKTOP_SOURCES
     src/main.cpp
     src/core/single_instance.cpp
@@ -195,4 +200,14 @@ set(DESKTOP_HEADERS
     src/ui/split/split_pane.h
     src/ui/split/split_node.h
     src/ui/split/split_container.h
+)
+
+# Mobile-only sources (non-QML types only, QML types go in qt_add_qml_module)
+set(MOBILE_SOURCES
+    src/mobile/main_mobile.cpp
+    src/mobile/http_client.cpp
+)
+
+set(MOBILE_HEADERS
+    src/mobile/http_client.h
 )

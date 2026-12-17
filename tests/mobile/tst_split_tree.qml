@@ -1,0 +1,46 @@
+import QtQuick
+import QtTest
+import "../../src/qml/components" as Components
+
+TestCase {
+    name: "SplitTreeModel"
+    Components.SplitTreeModel { id: model }
+
+    function init() {
+        model.splitTree = null
+        model.nodeIdCounter = 0
+    }
+    function test_splitAndRemovePreservesContent() {
+        let first = model.createLeafNode({ channelId: "668", platform: "kick" })
+        model.splitTree = first
+        model.splitPane(first.id, "horizontal", { channelId: "123", platform: "twitch" }, false)
+        compare(model.countLeaves(model.splitTree), 2)
+        let leaves = model.getAllLeaves(model.splitTree, [])
+        compare(leaves[0].channelId, "668")
+        compare(leaves[1].channelId, "123")
+        model.removePane(leaves[1].id)
+        compare(model.splitTree.type, "leaf")
+        compare(model.splitTree.channelId, "668")
+    }
+    function test_clonesHaveDistinctIdentifiers() {
+        let leaf = model.createLeafNode({ channelId: "668" })
+        let clone = model.cloneNode(leaf)
+        verify(leaf.id !== clone.id)
+        compare(leaf.channelId, clone.channelId)
+    }
+    function test_restoredIdentifiersAreNotReused() {
+        model.splitTree = { type: "leaf", id: "node_1", channelId: "restored" }
+        let next = model.createLeafNode({ channelId: "new" })
+        verify(next.id !== model.splitTree.id)
+    }
+    function test_swapAndRatio() {
+        let left = model.createLeafNode({ channelId: "left" })
+        let right = model.createLeafNode({ channelId: "right" })
+        model.splitTree = model.createBranchNode("horizontal", left, right, 0.5)
+        model.swapPanes(left.id, right.id)
+        compare(model.findNode(model.splitTree, left.id).channelId, "right")
+        compare(model.findNode(model.splitTree, right.id).channelId, "left")
+        model.updateRatio(model.splitTree.id, 0.3)
+        compare(model.splitTree.splitRatio, 0.3)
+    }
+}

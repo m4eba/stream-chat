@@ -15,5 +15,10 @@
         <file>icons/image.svg</file>
         <file>icons/chevron-left.svg</file>
         <file>icons/chevron-right.svg</file>
+        <file>icons/menu.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/send.svg</file>
+        <file>icons/emoji.svg</file>
+        <file>icons/pip.svg</file>
     </qresource>
 </RCC>

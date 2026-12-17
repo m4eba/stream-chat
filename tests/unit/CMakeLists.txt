@@ -69,6 +69,8 @@ add_streamchat_test(test_split_tree core/test_split_tree.cpp
 add_streamchat_test(test_player_drag_data core/test_player_drag_data.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/player/player_drag_data.cpp)
 add_streamchat_test(test_message_dao database/test_message_dao.cpp)
+add_streamchat_test(test_sync_payload services/test_sync_payload.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/sync_payload.cpp)
 add_streamchat_test(test_chat_logger services/test_chat_logger.cpp
     ${CMAKE_SOURCE_DIR}/src/services/chat_logger.cpp)
 add_streamchat_test(test_account_manager services/test_account_manager.cpp

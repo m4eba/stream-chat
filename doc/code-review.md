@@ -1,7 +1,5 @@
 # Codebase review
 
-This review also covers the Android app and QR sync, which are not on `main` yet.
-
 Reviewed the desktop and mobile source inventories, platform providers, auth and
 proxy services, persistence/migrations, shared layout/state models, rendering and
 logging paths, test/build infrastructure, and Android packaging. Vendored

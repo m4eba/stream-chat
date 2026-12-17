@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Background -->
+    <path
+        android:fillColor="#9147FF"
+        android:pathData="M0,0h108v108H0z"/>
+
+    <!-- Chat bubble icon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,20C32.46,20 15,34.54 15,52.5c0,10.03 5.37,19.01 13.8,25.04L25,93l18.83,-10.96c3.24,0.63 6.62,0.96 10.17,0.96 21.54,0 39,-14.54 39,-32.5S75.54,20 54,20zM54,78c-2.76,0 -5.44,-0.24 -8.02,-0.7L32,85l2.7,-11.42C27.35,68.65 23,60.94 23,52.5 23,38.97 37.09,28 54,28s31,10.97 31,24.5S70.91,78 54,78z"/>
+
+</vector>

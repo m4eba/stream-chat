@@ -151,6 +151,11 @@ void TwitchVideoApi::onPlaylistReceived(QNetworkReply* reply, bool isVod, const 
 
     if (reply->error() != QNetworkReply::NoError) {
         qCDebug(lcPlayer) << "[TwitchVideoApi] Playlist error:" << reply->errorString();
+        // Offline channels still get a token; only the playlist is missing
+        if (!isVod && reply->error() == QNetworkReply::ContentNotFoundError) {
+            emit errorOccurred("Stream is offline");
+            return;
+        }
         emit errorOccurred(QString("Failed to get playlist: %1").arg(reply->errorString()));
         return;
     }

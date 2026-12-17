@@ -13,12 +13,14 @@ branch cancels its running build.
 |-----|--------------|
 | Linux desktop and C++ tests | Builds the app, curl-impersonate and all tests, then runs the full `ctest` suite with coverage |
 | API proxy tests and build | Installs `api_proxy` with `npm ci`, then runs the type check, tests, build and `npm audit` |
+| Android arm64 APK | Builds a debug APK |
+| QML build and startup tests | Builds the mobile UI for Linux and runs its tests |
 
 The desktop job caches the built curl-impersonate library; without a cache hit it
 builds it from source, which takes up most of its time. It uploads
 `cpp-test-results` (JUnit XML, CTest log, curl `config.log` files, coverage) even
-when it fails. The other artifacts are the Linux build and the proxy build with
-coverage.
+when it fails. The other artifacts are the Linux build, the APK, the QML test
+results and the proxy build with coverage.
 
 The tests do not need the Docker mock servers. See `DOCKER_ORCHESTRATION.md` for
 running the containerized environment locally.
@@ -66,6 +68,8 @@ To block merges on failing checks, require these under
 
 - `Linux desktop and C++ tests`
 - `API proxy tests and build`
+- `Android arm64 APK`
+- `QML build and startup tests`
 
 ## Related documentation
 

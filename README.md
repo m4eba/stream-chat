@@ -1,7 +1,8 @@
 # Stream Chat
 
-Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
-account management, saved split layouts, chat logging, and optional video playback.
+Native Twitch and Kick chat client built with Qt 6, with desktop Widgets and
+Android QML interfaces. Includes third-party emotes, account management, saved
+split layouts, chat logging, and optional desktop video playback.
 
 ## Desktop build (Ubuntu 24.04)
 
@@ -115,16 +116,56 @@ Kick chat uses a separate Pusher WebSocket connection. Set
 when Kick rotates its public application key; empty or unset values use the
 built-in endpoint.
 
+## Android APK
+
+CI builds an arm64 debug APK using Qt 6.10.2, JDK 17, Android SDK 36, build tools
+36.0.0, and NDK r27c (`27.2.12479018`). Qt's matching desktop host kit is also
+required. Qt Android modules: Multimedia, WebSockets, ShaderTools, and ImageFormats, plus the
+standard Qt Quick modules. Android 9 (API 28) is the minimum for this kit.
+
+Provide matching OpenSSL 3 binaries, for example from
+[KDAB/android_openssl](https://github.com/KDAB/android_openssl), pinned in CI.
+
+```bash
+export QT_ANDROID=/path/to/Qt/6.10.2/android_arm64_v8a
+export QT_HOST_PATH=/path/to/Qt/6.10.2/gcc_64
+export ANDROID_SDK_ROOT=/path/to/android/sdk
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+export ANDROID_OPENSSL_ROOT=/path/to/android_openssl/ssl_3/arm64-v8a
+scripts/build-android.sh arm64-v8a Debug
+```
+
+APKs are written below `build-android-arm64-v8a/android-build/`.
+`BUILD_DIR` and `CMAKE_BUILD_PARALLEL_LEVEL` can override the output directory and
+build concurrency. Release builds are unsigned unless signing is configured
+separately. CI never requires signing credentials.
+
+For a host build of the QML client, configure `-DMOBILE_BUILD=ON` with a Qt 6.5+
+desktop kit. Its executable is `build-mobile/bin/StreamChat` when using
+`-B build-mobile`. Run `ctest --test-dir build-mobile --output-on-failure`
+for the startup smoke test and QML split-tree tests. `StreamChat --smoke-test`
+loads the interface and exits unsuccessfully for QML loading/binding warnings.
+
 ## Continuous integration
 
 [GitHub Actions](.github/workflows/ci.yml) runs on pull requests and pushes to `main`:
 
 - Linux desktop compilation and the C++ test suite, with JUnit results.
 - Proxy type checking, tests with coverage, compilation, and dependency audit.
+- Android arm64 debug APK compilation and packaging.
+- Host QML build, startup smoke test, and split-tree interaction tests.
 
 Builds and test results are attached to workflow runs as downloadable artifacts.
 The Linux binary requires compatible system Qt/runtime libraries; it is not a
 self-contained AppImage.
+
+## Account sync
+
+The legacy QR format places the obfuscation key beside the account data. It does
+not provide encryption against someone who can see the QR code. Treat an
+account-bearing sync code like a login credential. Parsing validates the schema,
+size, identifiers, supported version, and five-minute validity window. Android
+backup is disabled, and SQLite files are restricted to their owner.
 
 ## License
 
