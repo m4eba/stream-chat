@@ -1,5 +1,6 @@
 #include "message_layout.h"
 #include "message_layout_element.h"
+#include "core/color_utils.h"
 #include "services/image_cache.h"
 #include "services/settings_manager.h"
 #include <QFontMetrics>
@@ -224,14 +225,7 @@ void MessageLayout::addUsername()
         displayName = user.username();
     }
 
-    QColor color = user.color();
-    if (!color.isValid()) {
-        color = QColor("#9147ff");
-    }
-    // Brighten dark colors
-    if (color.lightness() < 50) {
-        color = color.lighter(150);
-    }
+    QColor color = ColorUtils::usernameColor(user.color());
 
     bool withColon = (m_message.messageType() != MessageType::Action);
     QFont font = getFont(true);  // Bold
@@ -250,13 +244,7 @@ void MessageLayout::addMessageContent()
     QColor textColor;
 
     if (m_message.messageType() == MessageType::Action) {
-        textColor = user.color();
-        if (!textColor.isValid()) {
-            textColor = QColor("#9147ff");
-        }
-        if (textColor.lightness() < 50) {
-            textColor = textColor.lighter(150);
-        }
+        textColor = ColorUtils::usernameColor(user.color());
     } else {
         textColor = m_isDeleted ? QColor("#53535f") : QColor("#efeff1");
     }
@@ -405,13 +393,13 @@ void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int sele
 {
     // Draw background for special messages
     if (isHighlighted()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 20));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::HIGHLIGHT_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
     } else if (isSubscription()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 15));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::SUBSCRIPTION_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
     } else if (isRaid()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(255, 107, 107, 15));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::RAID_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#ff6b6b"));
     }
 

@@ -3,9 +3,99 @@
 
 #include <QColor>
 #include <QList>
+#include <QString>
+#include <cmath>
 #include <random>
 
 namespace ColorUtils {
+
+// Background of the chat message area
+inline const QColor CHAT_BACKGROUND("#18181b");
+
+// Translucent tints painted over the background of special messages
+inline const QColor HIGHLIGHT_TINT(145, 71, 255, 20);
+inline const QColor SUBSCRIPTION_TINT(145, 71, 255, 15);
+inline const QColor RAID_TINT(255, 107, 107, 15);
+
+// Lightest row a username can appear on: RAID_TINT over CHAT_BACKGROUND
+inline const QColor LIGHTEST_ROW_BACKGROUND("#261d20");
+
+// WCAG AA contrast ratio for normal-size text
+constexpr double MIN_TEXT_CONTRAST = 4.5;
+
+// WCAG relative luminance, 0 (black) to 1 (white)
+inline double relativeLuminance(const QColor& color)
+{
+    auto linear = [](double channel) {
+        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF())
+         + 0.0722 * linear(color.blueF());
+}
+
+// WCAG contrast ratio, 1 (identical) to 21 (black on white)
+inline double contrastRatio(const QColor& a, const QColor& b)
+{
+    double la = relativeLuminance(a);
+    double lb = relativeLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+// Lighten a color just enough to be readable on a dark background, keeping its hue.
+// Colors that already have enough contrast are returned unchanged.
+inline QColor ensureReadable(const QColor& color, const QColor& background,
+                             double minRatio = MIN_TEXT_CONTRAST)
+{
+    if (contrastRatio(color, background) >= minRatio) {
+        return color;
+    }
+
+    float hue, saturation, lightness;
+    color.getHslF(&hue, &saturation, &lightness);
+
+    // Luminance rises with HSL lightness, so bisect for the darkest readable one
+    float low = lightness;
+    float high = 1.0f;
+    QColor result = Qt::white;
+    for (int i = 0; i < 10; ++i) {
+        float mid = (low + high) / 2;
+        // Round to 8 bits per channel so the ratio holds for the painted color
+        QColor candidate(QColor::fromHslF(hue, saturation, mid).rgb());
+        if (contrastRatio(candidate, background) >= minRatio) {
+            result = candidate;
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    return result;
+}
+
+// Color to paint a chat user's name with, given the color they chose (may be invalid).
+// Uses the lightest row for every message so a name looks the same on all of them.
+inline QColor usernameColor(const QColor& userColor)
+{
+    return ensureReadable(userColor.isValid() ? userColor : QColor("#9147ff"),
+                          LIGHTEST_ROW_BACKGROUND);
+}
+
+// Stable color for a Twitch user who has not chosen one
+inline QColor defaultTwitchColor(const QString& name)
+{
+    static const QList<QColor> defaultColors = {
+        QColor("#FF0000"), QColor("#0000FF"), QColor("#008000"), QColor("#B22222"),
+        QColor("#FF7F50"), QColor("#9ACD32"), QColor("#FF4500"), QColor("#2E8B57"),
+        QColor("#DAA520"), QColor("#D2691E"), QColor("#5F9EA0"), QColor("#1E90FF"),
+        QColor("#FF69B4"), QColor("#8A2BE2"), QColor("#00FF7F")
+    };
+
+    // FNV-1a: unlike qHash, its result is the same across Qt versions and platforms
+    quint32 hash = 2166136261u;
+    for (char byte : name.toLower().toUtf8()) {
+        hash = (hash ^ static_cast<quint8>(byte)) * 16777619u;
+    }
+    return defaultColors[hash % defaultColors.size()];
+}
 
 // Generate a distinctive color that's different from existing colors
 inline QColor generateDistinctiveColor(const QList<QColor>& existingColors)
