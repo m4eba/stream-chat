@@ -11,6 +11,7 @@
 #include "flow_layout.h"
 #include "core/models/channel.h"
 #include "core/models/connection_state.h"
+#include "channel_live_indicator.h"
 #include "services/chat_connection_manager.h"
 
 class DraggableTabWidget;
@@ -48,6 +49,7 @@ public:
 
     // ConnectionKey for cross-window drag/drop
     void setTabConnectionKey(int dbId, const ConnectionKey& key);
+    void setTabChannels(int dbId, const QList<ChannelKey>& channels);
     ConnectionKey connectionKeyForTab(int dbId) const;
 
     // Get all tab IDs
@@ -91,7 +93,7 @@ private:
     struct TabData {
         DraggableTabWidget* container;
         QWidget* colorIndicator;
-        QWidget* liveIndicator;
+        ChannelLiveIndicator* liveIndicator;
         QPushButton* button;
         QPushButton* playerButton;
         QPushButton* closeButton;

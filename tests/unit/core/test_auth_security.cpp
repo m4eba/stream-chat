@@ -19,6 +19,11 @@ private slots:
     void test_token_not_expired_when_future();
     void test_token_expired_when_past();
     void test_token_expired_at_exact_time();
+    void invalidExpiryRequiresRefresh() {
+        AuthenticatedAuthState state(PlatformType::Twitch, "1", "user", "User", "test-token", "refresh", {});
+        QVERIFY(state.isExpired());
+        QVERIFY(state.needsRefresh());
+    }
 
     // Refresh threshold (5 minutes)
     void test_needs_refresh_within_threshold();
@@ -134,11 +139,11 @@ void TestAuthSecurity::test_needs_refresh_when_expired()
 
 void TestAuthSecurity::test_refresh_threshold_boundary()
 {
-    // Exactly 5 minutes: secsTo returns 300, condition is < 300, so NOT needing refresh
+    // Just outside the five-minute refresh window, with room for clock progress.
     AuthenticatedAuthState atBoundary(
         PlatformType::Kick, "123", "user", "User",
         "token", "refresh",
-        QDateTime::currentDateTime().addSecs(300)
+        QDateTime::currentDateTime().addSecs(301)
     );
     QVERIFY(!atBoundary.needsRefresh());
 

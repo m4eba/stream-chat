@@ -4,7 +4,7 @@
 #include "services/image_cache.h"
 #include "services/settings_manager.h"
 #include <QFontMetrics>
-#include <QApplication>
+#include <QGuiApplication>
 
 MessageLayout::MessageLayout(const ChatMessage& message)
     : m_message(message)
@@ -25,7 +25,7 @@ void MessageLayout::clearElements()
 
 QFont MessageLayout::getFont(bool bold) const
 {
-    QFont font = QApplication::font();
+    QFont font = QGuiApplication::font();
     font.setPointSize(m_fontSize);
     if (bold) {
         font.setWeight(QFont::DemiBold);
@@ -83,7 +83,7 @@ int MessageLayout::estimateHeight(const ChatMessage& message, int emoteSize, int
     // This avoids expensive font metrics calculations during initial load
     // Actual height will be calculated lazily when the message becomes visible
 
-    QFont font = QApplication::font();
+    QFont font = QGuiApplication::font();
     font.setPointSize(fontSize);
     int lineHeight = qMax(QFontMetrics(font).height(), emoteSize);
 

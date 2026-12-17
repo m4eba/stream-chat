@@ -1,64 +1,135 @@
 # Stream Chat
 
-A fast, native desktop chat client for Twitch and Kick built with Qt 6.
+Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
+account management, saved split layouts, chat logging, and optional video playback.
 
-## Features
-
-- **Multi-Platform Chat**: Connect to Twitch and Kick chat rooms
-- **Third-Party Emotes**: Full support for BetterTTV, 7TV, and FrankerFaceZ emotes
-- **Real-Time Updates**: 7TV real-time emote updates via WebSocket
-- **Multiple Tabs**: Open multiple chat rooms in tabs with drag-to-reorder
-- **Favorites**: Save your favorite channels for quick access
-- **Message History**: Configurable message history limit
-
-## Requirements
-
-- Qt 6.2 or later
-- CMake 3.16 or later
-- C++17 compatible compiler
-
-### Qt Modules Required
-
-- Qt Core
-- Qt Gui
-- Qt Widgets
-- Qt Network
-- Qt WebSockets
-- Qt Sql
-- Qt Concurrent
-
-## Building
+## Desktop build (Ubuntu 24.04)
 
 ```bash
-# Create build directory
-mkdir build && cd build
-
-# Configure
-cmake ..
-
-# Build
-cmake --build .
-
-# Run
-./StreamChat
+git clone --recurse-submodules git@github.com:m4eba/stream-chat.git
+cd stream-chat
+sudo apt-get install build-essential cmake ninja-build pkg-config \
+  qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
+  libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
+  autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
+  xvfb xauth xdotool libgl1-mesa-dri
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+cmake --build build --parallel 2
+./build/StreamChat
 ```
 
+Desktop requires C++17 and Qt 6.2 or newer; CI tests Ubuntu's Qt 6.4. Multimedia
+modules enable video playback. The first build downloads and compiles the pinned
+curl-impersonate submodule and its dependencies; allow extra time and disk space.
 
-## Project Structure
+To reuse a compatible local curl-impersonate build, set both
+`CURL_IMPERSONATE_LIBRARY` (the shared library) and
+`CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
+configuring CMake. A regular system libcurl does not implement impersonation.
 
+## Tests
+
+```bash
+ctest --test-dir build --output-on-failure --parallel 2
 ```
-src/
-├── core/
-│   └── models/          # Data models (ChatMessage, Emote, Channel, etc.)
-├── database/            # SQLite database layer
-├── providers/
-│   ├── twitch/          # Twitch IRC and API integration
-│   └── kick/            # Kick chat integration
-├── emotes/              # Third-party emote providers
-├── services/            # Application services (AccountManager, ChatTabManager)
-└── ui/                  # Qt Widgets UI components
+
+Tests run offscreen, isolate settings/data under the build directory, and create
+temporary SQLite databases. Provider tests start local HTTP/WebSocket servers;
+no Twitch/Kick credentials, public chat connections, or Docker services are
+required. Desktop mouse tests never use the current desktop display. Desktop HTTP tests exercise the real curl backend.
+
+Desktop UI and workflow suites run real application widgets on private Xvfb
+displays, with local protocol fixtures and process-restart checks. See
+[desktop test details](tests/GUI_TESTS.md). Historical fixture-only tests remain
+in other suites; passing those alone does not establish feature coverage. New regressions cover production
+persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP;
+see [the review notes](doc/code-review.md) for scope and limitations.
+
+For native coverage, configure a separate host GCC build with
+`-DENABLE_COVERAGE=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug`, build it, then
+run CTest. With `gcovr` installed (Ubuntu: `sudo apt install gcovr`):
+
+```bash
+gcovr build-coverage --root . --filter src/ --object-directory build-coverage \
+  --merge-mode-functions separate \
+  --html-details build-coverage/coverage.html --print-summary
 ```
+
+Use `build-coverage` as the CMake build directory for this command. CI uploads
+native HTML, Cobertura XML, and JSON summaries covering application sources;
+untested compiled sources count toward the total. Coverage is off by default.
+Function variants compiled for different backends (such as Qt HTTP and curl)
+are counted separately.
+
+## Live status
+
+Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
+red dot while any of its channels is live, including channels in inactive tabs
+and detached chat windows.
+
+## Multiple video players
+
+Click **▶** beside a channel name to open its player. Drag another player's
+channel label, a channel tab, or a chat-pane header onto the player's **→** or
+**↓** drop zone to add a stream beside or below it. The original channel/player
+stays open. The center zone replaces the destination stream. Dropping on the
+window border opens a menu; cancelling it leaves both views unchanged.
+
+## API proxy
+
+Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:
+`http://localhost:8688`). The endpoint is read when requests are made, so local
+workflow tests can use an isolated proxy on an allocated port.
+
+The TypeScript proxy handles OAuth and cached platform API requests. Use Node
+24 LTS, or Node 22.12+ within the 22.x series (CI uses 24). Configure credentials locally; do not commit them.
+
+```bash
+cd api_proxy
+npm ci
+export TWITCH_CLIENT_ID=your-client-id
+export TWITCH_CLIENT_SECRET=your-client-secret
+# Optional: KICK_CLIENT_ID and KICK_CLIENT_SECRET
+npm run typecheck
+npm test
+npm run test:coverage
+npm run build
+npm start
+```
+
+Type checking includes test code. Proxy coverage includes all source files and
+requires 90% lines/statements, 80% branches, and 85% functions. Tests use local
+HTTP requests and synthetic upstream responses; server smoke tests also start a
+real proxy process and verify shutdown. No platform credentials are needed to
+run the tests.
+
+The default port is 8688. Register Twitch's redirect URI as
+`http://localhost:8688/callback` and Kick's as
+`http://localhost:8688/kick/callback`. `PORT` changes both redirect URIs.
+OAuth sessions stay in memory; polling consumes a successful token response once.
+Restarting the proxy cancels pending login sessions. Cached channel data persists
+without OAuth sessions or tokens.
+
+Kick chat uses a separate Pusher WebSocket connection. Set
+`STREAMCHAT_KICK_WS_URL` before launching the client to override that endpoint
+when Kick rotates its public application key; empty or unset values use the
+built-in endpoint.
+
+## Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests and pushes to `main`:
+
+- Linux desktop compilation and the C++ test suite, with JUnit results.
+- Proxy type checking, tests with coverage, compilation, and dependency audit.
+
+Builds and test results are attached to workflow runs as downloadable artifacts.
+The Linux binary requires compatible system Qt/runtime libraries; it is not a
+self-contained AppImage.
 
 ## License
 
-MIT License - See LICENSE file for details.
+MIT; see [LICENSE](LICENSE).
+
+The `STREAMCHAT_TWITCH_IRC_URL` environment variable selects a custom Twitch IRC
+WebSocket endpoint for local protocol fixtures; it is read when a provider is
+created. Without it, the standard Twitch endpoint is used.

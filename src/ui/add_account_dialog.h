@@ -56,7 +56,6 @@ private:
     QTimer* m_pollTimer;
     QNetworkAccessManager* m_networkManager;
 
-    static const QString PROXY_URL;
 };
 
 #endif // ADD_ACCOUNT_DIALOG_H

@@ -27,11 +27,11 @@ AuthenticatedAuthState::AuthenticatedAuthState(
 
 bool AuthenticatedAuthState::isExpired() const
 {
-    return QDateTime::currentDateTime() >= m_expiresAt;
+    return !m_expiresAt.isValid() || QDateTime::currentDateTime() >= m_expiresAt;
 }
 
 bool AuthenticatedAuthState::needsRefresh() const
 {
     // Refresh if less than 5 minutes until expiry
-    return QDateTime::currentDateTime().secsTo(m_expiresAt) < 300;
+    return !m_expiresAt.isValid() || QDateTime::currentDateTime().addSecs(300) > m_expiresAt;
 }

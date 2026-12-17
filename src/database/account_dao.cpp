@@ -227,20 +227,21 @@ bool AccountDao::deleteAccount(int id)
 
 bool AccountDao::setActiveAccount(PlatformType platform, int accountId)
 {
-    QSqlQuery query(Database::instance()->db());
-
-    // Deactivate all accounts for this platform
-    query.prepare("UPDATE accounts SET is_active = 0 WHERE platform = ?");
-    query.addBindValue(platformTypeToString(platform));
-    query.exec();
-
-    // Activate the specified account
+    if (accountId < 0) return false;
     if (accountId > 0) {
-        query.prepare("UPDATE accounts SET is_active = 1 WHERE id = ?");
-        query.addBindValue(accountId);
-        query.exec();
+        const auto account = getAccountById(accountId);
+        if (account.id <= 0 || account.platform != platform) return false;
     }
-
+    auto& database = Database::instance()->db();
+    if (!database.transaction()) return false;
+    QSqlQuery query(database);
+    query.prepare("UPDATE accounts SET is_active = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE platform = ?");
+    query.addBindValue(accountId);
+    query.addBindValue(platformTypeToString(platform));
+    if (!query.exec() || !database.commit()) {
+        database.rollback();
+        return false;
+    }
     emit activeAccountChanged(platform);
     return true;
 }

@@ -3,93 +3,71 @@
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QDebug>
+#include <QHash>
+#include <algorithm>
 
 MessageDao::MessageDao(QObject* parent)
     : QObject(parent)
 {
 }
 
-QList<ChatMessage> MessageDao::getMessagesForChannel(int channelDbId, int limit, int offset)
+namespace {
+QList<ChatMessage> readMessages(QSqlQuery& query)
 {
     QList<ChatMessage> messages;
-    QSqlQuery query(Database::instance()->db());
+    if (!query.exec()) {
+        qWarning() << "Failed to read messages:" << query.lastError().text();
+        return messages;
+    }
+    while (query.next()) {
+        const auto platform = platformTypeFromString(query.value(8).toString());
+        ChatUser user(query.value(1).toString(), query.value(2).toString(),
+                      query.value(3).toString(), platform);
+        ChatMessage message(query.value(0).toString(), query.value(9).toString(),
+                            user, query.value(4).toString(), platform);
+        const QString type = query.value(5).toString();
+        static const QHash<QString, MessageType> types{
+            {"action", MessageType::Action}, {"system", MessageType::System},
+            {"subscription", MessageType::Subscription}, {"raid", MessageType::Raid},
+            {"announcement", MessageType::Announcement}};
+        message.setMessageType(types.value(type, MessageType::Chat));
+        message.setTimestamp(QDateTime::fromSecsSinceEpoch(query.value(6).toLongLong()));
+        message.setDeleted(query.value(7).toBool());
+        messages.append(message);
+    }
+    std::reverse(messages.begin(), messages.end());
+    return messages;
+}
 
-    query.prepare("SELECT message_id, user_id, username, display_name, content, message_type, "
-                  "timestamp, is_deleted FROM messages WHERE channel_id = ? "
-                  "ORDER BY timestamp DESC LIMIT ? OFFSET ?");
+const QString messageColumns =
+    "SELECT m.message_id, m.user_id, m.username, m.display_name, m.content, "
+    "m.message_type, m.timestamp, m.is_deleted, c.platform, c.channel_id "
+    "FROM messages m JOIN channels c ON c.id = m.channel_id WHERE m.channel_id = ? ";
+}
+
+QList<ChatMessage> MessageDao::getMessagesForChannel(int channelDbId, int limit, int offset)
+{
+    if (limit <= 0 || offset < 0) return {};
+    QSqlQuery query(Database::instance()->db());
+    query.prepare(messageColumns + "ORDER BY m.timestamp DESC, m.id DESC LIMIT ? OFFSET ?");
     query.addBindValue(channelDbId);
     query.addBindValue(limit);
     query.addBindValue(offset);
-    query.exec();
-
-    while (query.next()) {
-        ChatUser user(
-            query.value(1).toString(),
-            query.value(2).toString(),
-            query.value(3).toString(),
-            PlatformType::Twitch // Will be overridden by channel context
-        );
-
-        ChatMessage msg(
-            query.value(0).toString(),
-            QString::number(channelDbId),
-            user,
-            query.value(4).toString(),
-            PlatformType::Twitch
-        );
-
-        QString typeStr = query.value(5).toString();
-        if (typeStr == "action") {
-            msg.setMessageType(MessageType::Action);
-        } else if (typeStr == "system") {
-            msg.setMessageType(MessageType::System);
-        }
-
-        msg.setTimestamp(QDateTime::fromSecsSinceEpoch(query.value(6).toLongLong()));
-        msg.setDeleted(query.value(7).toBool());
-
-        messages.prepend(msg); // Reverse order since we queried DESC
-    }
-
-    return messages;
+    return readMessages(query);
 }
 
 QList<ChatMessage> MessageDao::searchMessages(int channelDbId, const QString& searchQuery, int limit)
 {
-    QList<ChatMessage> messages;
+    if (limit <= 0) return {};
     QSqlQuery query(Database::instance()->db());
-
-    query.prepare("SELECT message_id, user_id, username, display_name, content, message_type, "
-                  "timestamp, is_deleted FROM messages WHERE channel_id = ? "
-                  "AND content LIKE ? ORDER BY timestamp DESC LIMIT ?");
+    query.prepare(messageColumns + "AND m.content LIKE ? ESCAPE '\\' "
+                  "ORDER BY m.timestamp DESC, m.id DESC LIMIT ?");
+    QString escaped = searchQuery;
+    escaped.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     query.addBindValue(channelDbId);
-    query.addBindValue("%" + searchQuery + "%");
+    query.addBindValue("%" + escaped + "%");
     query.addBindValue(limit);
-    query.exec();
-
-    while (query.next()) {
-        ChatUser user(
-            query.value(1).toString(),
-            query.value(2).toString(),
-            query.value(3).toString(),
-            PlatformType::Twitch
-        );
-
-        ChatMessage msg(
-            query.value(0).toString(),
-            QString::number(channelDbId),
-            user,
-            query.value(4).toString(),
-            PlatformType::Twitch
-        );
-
-        msg.setTimestamp(QDateTime::fromSecsSinceEpoch(query.value(6).toLongLong()));
-        msg.setDeleted(query.value(7).toBool());
-
-        messages.prepend(msg);
-    }
-
-    return messages;
+    return readMessages(query);
 }
 
 bool MessageDao::insertMessage(int channelDbId, const ChatMessage& message)

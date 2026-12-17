@@ -19,11 +19,13 @@
 #include <QDesktopServices>
 #include <QMovie>
 #include <QScrollBar>
+#include <QPushButton>
 #include <QHBoxLayout>
 
 ChatPaintView::ChatPaintView(QWidget* parent)
     : QWidget(parent)
     , m_scrollBar(new QScrollBar(Qt::Vertical, this))
+    , m_resumeButton(new QPushButton(this))
     , m_animationTimer(new QTimer(this))
     , m_batchTimer(new QTimer(this))
 {
@@ -36,6 +38,18 @@ ChatPaintView::ChatPaintView(QWidget* parent)
     m_scrollBar->setVisible(false);
     connect(m_scrollBar, &QScrollBar::valueChanged,
             this, &ChatPaintView::onScrollValueChanged);
+
+    // Setup resume button
+    m_resumeButton->setVisible(false);
+    m_resumeButton->setFocusPolicy(Qt::NoFocus);
+    m_resumeButton->setCursor(Qt::PointingHandCursor);
+    m_resumeButton->setStyleSheet(
+        "QPushButton { background-color: #26262c; color: #efeff1; border: 1px solid #9147ff; "
+        "border-radius: 14px; padding: 0 14px; font-size: 12px; font-weight: 500; }"
+        "QPushButton:hover { background-color: #9147ff; }"
+    );
+    connect(m_resumeButton, &QPushButton::clicked,
+            this, &ChatPaintView::scrollToBottom);
 
     // Animation timer for animated emotes (20 FPS - sufficient for most GIFs)
     m_animationTimer->setInterval(50);
@@ -119,14 +133,13 @@ void ChatPaintView::processPendingMessages()
         m_totalHeight += layout->height();
     }
 
+    if (!m_autoScroll) {
+        m_newWhilePaused += m_pendingMessages.size();
+    }
     m_pendingMessages.clear();
 
     enforceMessageLimit();
     updateScrollBar();
-
-    if (m_autoScroll) {
-        scrollToBottom();
-    }
 
     // Update animations once for all new messages
     updateAnimations();
@@ -156,12 +169,13 @@ void ChatPaintView::deleteMessage(const QString& messageId)
 
 void ChatPaintView::clearMessages()
 {
+    m_batchTimer->stop();
+    m_pendingMessages.clear();
     m_selection.clear();
     m_messageMap.clear();
     qDeleteAll(m_messages);
     m_messages.clear();
     m_totalHeight = 0;
-    m_scrollOffset = 0;
 
     // Stop all active movie animations
     for (const QString& urlKey : m_activeAnimationUrls) {
@@ -184,8 +198,7 @@ void ChatPaintView::clearMessages()
 
 void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
 {
-    // Remember scroll state
-    bool wasAtBottom = m_autoScroll;
+    const ScrollAnchor anchor = topAnchor();
 
     // Stop all active movie animations before clearing
     for (const QString& urlKey : m_activeAnimationUrls) {
@@ -215,12 +228,8 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
         m_totalHeight += estimatedHeight;
     }
 
+    restoreAnchor(anchor);
     updateScrollBar();
-
-    if (wasAtBottom) {
-        scrollToBottom();
-    }
-
     update();
 }
 
@@ -246,6 +255,8 @@ void ChatPaintView::setMessageLimit(int limit)
 {
     m_messageLimit = limit;
     enforceMessageLimit();
+    updateScrollBar();
+    update();
 }
 
 void ChatPaintView::setEmoteSize(int size)
@@ -282,9 +293,8 @@ void ChatPaintView::setShowBadges(bool show)
 
 void ChatPaintView::scrollToBottom()
 {
-    m_scrollOffset = qMax(0, m_totalHeight - height());
-    m_scrollBar->setValue(m_scrollOffset);
     m_autoScroll = true;
+    updateScrollBar();
     update();
 }
 
@@ -334,7 +344,13 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
 
             // Adjust total height for the difference
             if (actualHeight != estimatedHeight) {
-                m_totalHeight += (actualHeight - estimatedHeight);
+                int heightDelta = actualHeight - estimatedHeight;
+                m_totalHeight += heightDelta;
+                // Grow/shrink upwards if the top is cut off, so the text below stays put
+                if (y < 0) {
+                    y -= heightDelta;
+                    m_scrollOffset += heightDelta;
+                }
                 heightChanged = true;
             }
         }
@@ -375,9 +391,7 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
     // Update scrollbar and scroll position if heights changed during lazy layout
     if (heightChanged) {
         updateScrollBar();
-        if (m_autoScroll) {
-            scrollToBottom();
-        }
+        update();
     }
 
     // Draw scroll bar area background if visible
@@ -433,14 +447,7 @@ void ChatPaintView::resizeEvent(QResizeEvent* event)
 
 void ChatPaintView::wheelEvent(QWheelEvent* event)
 {
-    int delta = -event->angleDelta().y() / 2;
-    m_scrollOffset = qBound(0, m_scrollOffset + delta, qMax(0, m_totalHeight - height()));
-    m_scrollBar->setValue(m_scrollOffset);
-
-    // Check if user scrolled away from bottom
-    m_autoScroll = isAtBottom();
-
-    update();
+    scrollByUser(m_scrollOffset - event->angleDelta().y() / 2);
 }
 
 void ChatPaintView::mousePressEvent(QMouseEvent* event)
@@ -593,27 +600,18 @@ void ChatPaintView::keyPressEvent(QKeyEvent* event)
 
     // Page up/down
     if (event->key() == Qt::Key_PageUp) {
-        m_scrollOffset = qMax(0, m_scrollOffset - height());
-        m_scrollBar->setValue(m_scrollOffset);
-        m_autoScroll = isAtBottom();
-        update();
+        scrollByUser(m_scrollOffset - height());
         return;
     }
 
     if (event->key() == Qt::Key_PageDown) {
-        m_scrollOffset = qMin(qMax(0, m_totalHeight - height()), m_scrollOffset + height());
-        m_scrollBar->setValue(m_scrollOffset);
-        m_autoScroll = isAtBottom();
-        update();
+        scrollByUser(m_scrollOffset + height());
         return;
     }
 
     // Home/End
     if (event->key() == Qt::Key_Home) {
-        m_scrollOffset = 0;
-        m_scrollBar->setValue(0);
-        m_autoScroll = false;
-        update();
+        scrollByUser(0);
         return;
     }
 
@@ -679,9 +677,56 @@ void ChatPaintView::leaveEvent(QEvent* event)
 
 void ChatPaintView::onScrollValueChanged(int value)
 {
-    m_scrollOffset = value;
-    m_autoScroll = isAtBottom();
+    // Only user input gets here: updateScrollBar() blocks the signal
+    scrollByUser(value);
+}
+
+void ChatPaintView::scrollByUser(int target)
+{
+    const int previous = m_scrollOffset;
+    m_scrollOffset = qBound(0, target, maxScrollOffset());
+
+    if (m_scrollOffset < previous) {
+        m_autoScroll = false;
+    } else if (target > previous) {
+        m_autoScroll = isAtBottom();
+    }
+
+    updateScrollBar();
     update();
+}
+
+ChatPaintView::ScrollAnchor ChatPaintView::topAnchor() const
+{
+    int top = 0;
+    for (const MessageLayout* layout : m_messages) {
+        if (top + layout->height() > m_scrollOffset) {
+            return {layout->messageId(), m_scrollOffset - top};
+        }
+        top += layout->height();
+    }
+    return {};
+}
+
+void ChatPaintView::restoreAnchor(const ScrollAnchor& anchor)
+{
+    if (m_autoScroll) {
+        return;  // updateScrollBar() moves to the bottom
+    }
+
+    int top = 0;
+    for (MessageLayout* layout : m_messages) {
+        if (layout->messageId() == anchor.messageId) {
+            // The offset only makes sense against the real height, not an estimate
+            m_totalHeight -= layout->height();
+            layout->layout(width() - m_scrollBar->width(), m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+            m_totalHeight += layout->height();
+            m_scrollOffset = top + qMin(anchor.offset, layout->height() - 1);
+            return;
+        }
+        top += layout->height();
+    }
+    m_scrollOffset = 0;  // Anchor message is gone, the oldest one is the closest
 }
 
 void ChatPaintView::onAnimationFrame()
@@ -727,6 +772,7 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
     bool needsUpdate = false;
     bool needsRelayout = false;
     int contentWidth = width() - m_scrollBar->width();
+    int top = 0;
 
     for (MessageLayout* layout : m_messages) {
         bool messageNeedsRelayout = false;
@@ -756,9 +802,15 @@ void ChatPaintView::onImageLoaded(const QUrl& url, const QPixmap& pixmap)
         if (messageNeedsRelayout) {
             int oldHeight = layout->height();
             layout->layout(contentWidth, m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
-            m_totalHeight += layout->height() - oldHeight;
+            int heightDelta = layout->height() - oldHeight;
+            m_totalHeight += heightDelta;
+            if (top < m_scrollOffset) {
+                m_scrollOffset += heightDelta;
+            }
             needsRelayout = true;
         }
+
+        top += layout->height();
     }
 
     if (needsRelayout) {
@@ -838,6 +890,7 @@ void ChatPaintView::relayoutAllMessages()
 {
     // Use lazy layout - invalidate all and use estimated heights
     // Actual layout will happen in paintEvent for visible messages
+    const ScrollAnchor anchor = topAnchor();
     m_totalHeight = 0;
 
     for (MessageLayout* layout : m_messages) {
@@ -847,35 +900,69 @@ void ChatPaintView::relayoutAllMessages()
         m_totalHeight += estimatedHeight;
     }
 
+    restoreAnchor(anchor);
     updateScrollBar();
-
-    if (m_autoScroll) {
-        scrollToBottom();
-    }
-
     update();
 }
 
 void ChatPaintView::updateScrollBar()
 {
-    int viewportHeight = height();
-
-    if (m_totalHeight <= viewportHeight) {
-        m_scrollBar->setVisible(false);
-        m_scrollOffset = 0;
-    } else {
-        m_scrollBar->setVisible(true);
-        m_scrollBar->setRange(0, m_totalHeight - viewportHeight);
-        m_scrollBar->setPageStep(viewportHeight);
-        m_scrollBar->setValue(m_scrollOffset);
+    const int maxOffset = maxScrollOffset();
+    if (maxOffset == 0) {
+        m_autoScroll = true;  // Everything fits, nothing to stay paused on
     }
+    m_scrollOffset = m_autoScroll ? maxOffset : qBound(0, m_scrollOffset, maxOffset);
+
+    const QSignalBlocker blocker(m_scrollBar);
+    m_scrollBar->setVisible(maxOffset > 0);
+    m_scrollBar->setRange(0, maxOffset);
+    m_scrollBar->setPageStep(height());
+    m_scrollBar->setValue(m_scrollOffset);
+
+    updateResumeButton();
+}
+
+void ChatPaintView::updateResumeButton()
+{
+    if (m_autoScroll) {
+        m_newWhilePaused = 0;
+        m_resumeButton->hide();
+        return;
+    }
+
+    const int buttonHeight = 28;
+    const int margin = 10;
+    const int availableWidth = width() - m_scrollBar->width() - 2 * margin;
+
+    const QString count = QString::number(m_newWhilePaused);
+    QString text = "Chat paused";
+    if (m_newWhilePaused > 0) {
+        text += QString(" – %1 new %2").arg(count, m_newWhilePaused == 1 ? "message" : "messages");
+    }
+    m_resumeButton->setText(text);
+    if (m_resumeButton->sizeHint().width() > availableWidth) {
+        // Narrow split pane
+        m_resumeButton->setText(m_newWhilePaused > 0 ? count + " new" : "Paused");
+    }
+
+    const int buttonWidth = qMin(m_resumeButton->sizeHint().width(), availableWidth);
+    m_resumeButton->setGeometry(margin + (availableWidth - buttonWidth) / 2,
+                                height() - buttonHeight - margin, buttonWidth, buttonHeight);
+    m_resumeButton->show();
 }
 
 void ChatPaintView::enforceMessageLimit()
 {
     while (m_messages.size() > m_messageLimit) {
+        // While paused, keep the messages being read (up to a cap)
+        if (!m_autoScroll && m_messages.first()->height() > m_scrollOffset &&
+            m_messages.size() <= m_messageLimit + MAX_PAUSED_BACKLOG) {
+            break;
+        }
+
         MessageLayout* oldest = m_messages.takeFirst();
         m_totalHeight -= oldest->height();
+        m_scrollOffset = qMax(0, m_scrollOffset - oldest->height());
         QString removedId = oldest->messageId();
         m_messageMap.remove(removedId);
 

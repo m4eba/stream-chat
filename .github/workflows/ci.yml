@@ -28,13 +28,42 @@ jobs:
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
             qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
             libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev
+            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev gcovr \
+            xvfb xauth xdotool libgl1-mesa-dri
+      - name: Identify curl source
+        id: curl
+        run: echo "commit=$(git -C deps/curl-impersonate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Cache curl-impersonate library and headers
+        id: curl-cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            build/curl-impersonate-install
+            build/curl-impersonate-build/curl-8_17_0/include
+          key: curl-artifacts-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.curl.outputs.commit }}-${{ hashFiles('.gitmodules', 'deps/curl-impersonate/Makefile.in', 'deps/curl-impersonate/configure', 'deps/curl-impersonate/patches/**') }}
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+        env:
+          CURL_CACHE_HIT: ${{ steps.curl-cache.outputs.cache-hit }}
+        run: |
+          curl_args=()
+          if [[ "$CURL_CACHE_HIT" == 'true' ]]; then
+            curl_args+=(
+              "-DCURL_IMPERSONATE_LIBRARY=$PWD/build/curl-impersonate-install/lib/libcurl-impersonate.so"
+              "-DCURL_IMPERSONATE_INCLUDE_DIR=$PWD/build/curl-impersonate-build/curl-8_17_0/include"
+            )
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON "${curl_args[@]}"
       - name: Build desktop and tests
         run: cmake --build build --parallel 2
       - name: Run C++ tests
         run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 2 --output-junit test-results.xml
+      - name: Report C++ coverage
+        if: success() || failure()
+        run: |
+          mkdir -p build/coverage
+          gcovr build --root . --filter src/ --object-directory build --merge-mode-functions separate \
+            --xml build/coverage/cobertura.xml --xml-pretty --html-details build/coverage/index.html \
+            --json-summary build/coverage/summary.json --print-summary
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -44,14 +73,26 @@ jobs:
             build/test-results.xml
             build/Testing/Temporary/LastTest.log
             build/curl-impersonate-build/**/config.log
+            build/coverage
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: stream-chat-linux
+          path: |
+            build/StreamChat
+            build/curl-impersonate-install/lib/*.so*
+          if-no-files-found: error
 
   proxy:
-    name: API proxy build
+    name: API proxy tests and build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
         working-directory: api_proxy
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: silent
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -61,4 +102,13 @@ jobs:
           cache-dependency-path: api_proxy/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test -- --coverage
       - run: npm run build
+      - run: npm audit --audit-level=moderate
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: api-proxy-build-and-coverage
+          path: |
+            api_proxy/dist
+            api_proxy/coverage

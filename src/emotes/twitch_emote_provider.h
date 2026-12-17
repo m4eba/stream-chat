@@ -18,7 +18,6 @@ public:
 private:
     QList<Emote> parseEmotes(const QJsonArray& data);
 
-    static const QString PROXY_URL;
 };
 
 #endif // TWITCH_EMOTE_PROVIDER_H

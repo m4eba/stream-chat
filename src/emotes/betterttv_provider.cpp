@@ -1,6 +1,10 @@
 #include "betterttv_provider.h"
 #include "core/logging.h"
+#ifdef MOBILE_BUILD
+#include "services/http_handler.h"
+#else
 #include "services/curl_multi_handler.h"
+#endif
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -29,6 +33,16 @@ void BetterTTVProvider::fetchGlobalEmotes()
     QString url = API_BASE_URL + "/cached/emotes/global";
     qCDebug(lcEmotesBTTV) << "BTTV: Fetching global emotes from" << url;
 
+#ifdef MOBILE_BUILD
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcEmotesBTTV) << "BTTV: Global emotes ERROR";
+            emit errorOccurred("BTTV global emotes: network error");
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(response);
+#else
     CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
         if (result != CURLE_OK) {
             QString error = QString::fromStdString(curl_easy_strerror(result));
@@ -38,6 +52,7 @@ void BetterTTVProvider::fetchGlobalEmotes()
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+#endif
         QJsonArray arr = doc.array();
 
         QList<Emote> emotes;
@@ -54,6 +69,15 @@ void BetterTTVProvider::fetchChannelEmotes(const QString& channelId)
 {
     QString url = API_BASE_URL + "/cached/users/twitch/" + channelId;
 
+#ifdef MOBILE_BUILD
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            emit channelEmotesLoaded(channelId, QList<Emote>());
+            return;
+        }
+
+        QJsonDocument doc = QJsonDocument::fromJson(response);
+#else
     CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
         if (result != CURLE_OK) {
             emit channelEmotesLoaded(channelId, QList<Emote>());
@@ -61,6 +85,7 @@ void BetterTTVProvider::fetchChannelEmotes(const QString& channelId)
         }
 
         QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+#endif
         QJsonObject obj = doc.object();
 
         QList<Emote> emotes;

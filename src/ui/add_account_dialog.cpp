@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "add_account_dialog.h"
 #include "services/account_manager.h"
 #include "core/color_utils.h"
@@ -11,7 +12,6 @@
 #include <QUrl>
 #include <QMessageBox>
 
-const QString AddAccountDialog::PROXY_URL = "http://localhost:8688";
 
 AddAccountDialog::AddAccountDialog(QWidget* parent)
     : QDialog(parent)
@@ -277,7 +277,7 @@ void AddAccountDialog::onCopyUrlClicked()
                 return;
         }
 
-        QNetworkRequest request{QUrl(PROXY_URL + endpoint)};
+        QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
         request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
         QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
 
@@ -344,7 +344,7 @@ void AddAccountDialog::startOAuth()
             return;
     }
 
-    QNetworkRequest request{QUrl(PROXY_URL + endpoint)};
+    QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
 
@@ -396,7 +396,7 @@ void AddAccountDialog::checkOAuthStatus()
             return;
     }
 
-    QNetworkRequest request{QUrl(PROXY_URL + endpoint)};
+    QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
     QNetworkReply* reply = m_networkManager->get(request);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {

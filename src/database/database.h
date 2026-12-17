@@ -23,12 +23,13 @@ private:
 
     bool createTables();
     bool migrate();
+    bool migrateSchema();
     int schemaVersion();
     void setSchemaVersion(int version);
 
     QSqlDatabase m_db;
     static Database* s_instance;
-    static const int CURRENT_SCHEMA_VERSION = 9;
+    static const int CURRENT_SCHEMA_VERSION = 10;
 };
 
 #endif // DATABASE_H

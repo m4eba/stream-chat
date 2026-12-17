@@ -154,7 +154,7 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
 
             emit dragStarted(m_connectionKey, m_channelName);
 
-            Qt::DropAction result = drag->exec(Qt::MoveAction);
+            Qt::DropAction result = drag->exec(Qt::MoveAction | Qt::CopyAction);
 
             // If drag was accepted (moved), notify that this pane should be removed
             // This handles cross-window drops where the target window doesn't have access

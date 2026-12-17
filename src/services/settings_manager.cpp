@@ -1,5 +1,9 @@
 #include "settings_manager.h"
+#ifdef MOBILE_BUILD
+#include <QGuiApplication>
+#else
 #include <QApplication>
+#endif
 #include <QStandardPaths>
 
 SettingsManager* SettingsManager::s_instance = nullptr;
@@ -56,11 +60,12 @@ int SettingsManager::emoteSizePixels() const
 
 int SettingsManager::chatFontSize() const
 {
-    return m_settings.value("appearance/chatFontSize", 10).toInt();
+    return qMax(1, m_settings.value("appearance/chatFontSize", 10).toInt());
 }
 
 void SettingsManager::setChatFontSize(int size)
 {
+    size = qMax(1, size);
     m_settings.setValue("appearance/chatFontSize", size);
     emit fontSizeChanged(size);
     emit settingsChanged();
@@ -90,7 +95,11 @@ void SettingsManager::setShowDeletedMessages(bool show)
 
 QFont SettingsManager::chatFont() const
 {
+#ifdef MOBILE_BUILD
+    QFont defaultFont = QGuiApplication::font();
+#else
     QFont defaultFont = QApplication::font();
+#endif
     defaultFont.setPointSize(10);
     return m_settings.value("appearance/chatFont", defaultFont).value<QFont>();
 }
@@ -125,11 +134,12 @@ void SettingsManager::setScrollOnNewMessage(bool scroll)
 
 int SettingsManager::messageHistoryLimit() const
 {
-    return m_settings.value("chat/messageHistoryLimit", 500).toInt();
+    return qMax(1, m_settings.value("chat/messageHistoryLimit", 500).toInt());
 }
 
 void SettingsManager::setMessageHistoryLimit(int limit)
 {
+    limit = qMax(1, limit);
     m_settings.setValue("chat/messageHistoryLimit", limit);
     emit settingsChanged();
 }
@@ -188,33 +198,36 @@ void SettingsManager::setRawLogPath(const QString& path)
 
 int SettingsManager::kickConnectionDelayMs() const
 {
-    return m_settings.value("connection/kickDelayMs", 1000).toInt();
+    return qMax(0, m_settings.value("connection/kickDelayMs", 1000).toInt());
 }
 
 void SettingsManager::setKickConnectionDelayMs(int ms)
 {
+    ms = qMax(0, ms);
     m_settings.setValue("connection/kickDelayMs", ms);
     emit settingsChanged();
 }
 
 int SettingsManager::twitchConnectionDelayMs() const
 {
-    return m_settings.value("connection/twitchDelayMs", 0).toInt();
+    return qMax(0, m_settings.value("connection/twitchDelayMs", 0).toInt());
 }
 
 void SettingsManager::setTwitchConnectionDelayMs(int ms)
 {
+    ms = qMax(0, ms);
     m_settings.setValue("connection/twitchDelayMs", ms);
     emit settingsChanged();
 }
 
 int SettingsManager::maxConcurrentConnections() const
 {
-    return m_settings.value("connection/maxConcurrent", 2).toInt();
+    return qMax(1, m_settings.value("connection/maxConcurrent", 2).toInt());
 }
 
 void SettingsManager::setMaxConcurrentConnections(int count)
 {
+    count = qMax(1, count);
     m_settings.setValue("connection/maxConcurrent", count);
     emit settingsChanged();
 }

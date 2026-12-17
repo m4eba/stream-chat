@@ -41,7 +41,7 @@ const configSchema = z.object({
     enabled: z
       .enum(['true', 'false'])
       .transform((v) => v === 'true')
-      .default('true'),
+      .default(true),
     globalWindowMs: z.coerce.number().positive().default(60000), // 1 minute
     globalMax: z.coerce.number().positive().default(100),
     oauthWindowMs: z.coerce.number().positive().default(300000), // 5 minutes
@@ -111,7 +111,7 @@ export function loadConfig(): Config {
     return config;
   } catch (err) {
     if (err instanceof z.ZodError) {
-      const errors = err.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
+      const errors = err.issues.map((e) => `${e.path.join('.')}: ${e.message}`);
       logger.error({ errors }, 'Configuration validation failed');
       process.exit(1);
     }

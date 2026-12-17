@@ -77,9 +77,11 @@ export default class KickAuthController {
       // Verify and get session with code verifier
       const session = this.cacheManager.get<OAuthSession>(`oauth:${state}`);
 
-      if (!session || !session.codeVerifier) {
+      if (!session || session.platform !== 'kick' || 'tokenData' in session || !session.codeVerifier) {
         throw new ApiError(400, 'Invalid or expired state', 'INVALID_STATE');
       }
+
+      this.cacheManager.delete(`oauth:${state}`);
 
       // Exchange code for tokens
       const tokenData = await this.authService.exchangeCode(code, session.codeVerifier);
@@ -142,16 +144,7 @@ export default class KickAuthController {
           <body>
             <h1>Authorization successful</h1>
             <p>You can close this window.</p>
-            <script>
-              if (window.opener) {
-                window.opener.postMessage({
-                  type: 'oauth_success',
-                  state: '${state}',
-                  data: ${JSON.stringify(tokenData)}
-                }, '*');
-              }
-              setTimeout(() => window.close(), 1000);
-            </script>
+
           </body>
         </html>
       `;
@@ -197,6 +190,7 @@ export default class KickAuthController {
       }
 
       if (session.tokenData) {
+        this.cacheManager.delete(`oauth:${state}`);
         logger.debug({ state }, 'Returning successful Kick OAuth status');
         res.json({
           status: 'success',
@@ -216,9 +210,9 @@ export default class KickAuthController {
    * Refresh user access token
    */
   async refreshToken(req: Request, res: Response): Promise<void> {
-    const { refresh_token } = req.body;
+    const refresh_token = req.body?.refresh_token;
 
-    if (!refresh_token) {
+    if (typeof refresh_token !== 'string' || !refresh_token.trim()) {
       throw new ApiError(400, 'Refresh token is required', 'MISSING_PARAM');
     }
 

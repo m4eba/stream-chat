@@ -25,11 +25,6 @@ public:
     void reset();
 
     /**
-     * Seed database with test data
-     */
-    void seedTestData();
-
-    /**
      * Get database instance
      */
     Database* db() const;

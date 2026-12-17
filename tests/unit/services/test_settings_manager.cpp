@@ -1,75 +1,49 @@
 #include <QtTest/QtTest>
-#include <QSettings>
-#include <QCoreApplication>
+#include <QTemporaryDir>
 #include "services/settings_manager.h"
 
 class TestSettingsManager : public QObject {
     Q_OBJECT
-
+    QTemporaryDir directory;
 private slots:
-    void initTestCase();
-    void cleanupTestCase();
-
-    void testSettingsInitialization();
-    void testSettingsStorage();
-    void testSettingsRetrieval();
-    void testSettingsDefaults();
-
-private:
-    QString m_testSettingsFile;
+    void initTestCase() {
+        QVERIFY(directory.isValid());
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, directory.path());
+    }
+    void storesGeometryAndEmitsChanges() {
+        auto* manager = SettingsManager::instance();
+        QSignalSpy changed(manager, &SettingsManager::settingsChanged);
+        manager->setWindowGeometry("test-geometry");
+        QCOMPARE(manager->windowGeometry(), QByteArray("test-geometry"));
+        manager->setChatFontSize(14);
+        QCOMPARE(manager->chatFontSize(), 14);
+        QVERIFY(changed.size() >= 1);
+        QSettings persisted("StreamChat", "StreamChat");
+        persisted.sync();
+        QCOMPARE(persisted.value("appearance/chatFontSize").toInt(), 14);
+    }
+    void rejectsInvalidNumericValues() {
+        auto* manager = SettingsManager::instance();
+        manager->setMessageHistoryLimit(0);
+        QCOMPARE(manager->messageHistoryLimit(), 1);
+        manager->setMaxConcurrentConnections(-2);
+        QCOMPARE(manager->maxConcurrentConnections(), 1);
+        manager->setKickConnectionDelayMs(-10);
+        QCOMPARE(manager->kickConnectionDelayMs(), 0);
+        manager->setTwitchConnectionDelayMs(-10);
+        QCOMPARE(manager->twitchConnectionDelayMs(), 0);
+        manager->setChatFontSize(-1);
+        QCOMPARE(manager->chatFontSize(), 1);
+    }
+    void guardsInvalidPersistedValues() {
+        QSettings persisted("StreamChat", "StreamChat");
+        persisted.setValue("chat/messageHistoryLimit", -50);
+        persisted.setValue("connection/maxConcurrent", 0);
+        persisted.sync();
+        auto* manager = SettingsManager::instance();
+        QVERIFY(manager->messageHistoryLimit() > 0);
+        QVERIFY(manager->maxConcurrentConnections() > 0);
+    }
 };
-
-void TestSettingsManager::initTestCase() {
-    // Use test settings file
-    m_testSettingsFile = "test_settings";
-    QCoreApplication::setApplicationName("StreamChatTest");
-}
-
-void TestSettingsManager::cleanupTestCase() {
-    // Cleanup test settings
-    QSettings settings(m_testSettingsFile, QSettings::IniFormat);
-    settings.remove("");
-}
-
-void TestSettingsManager::testSettingsInitialization() {
-    // SettingsManager is a singleton - test instance() method
-    SettingsManager* manager = SettingsManager::instance();
-
-    // Should be initialized
-    QVERIFY(manager != nullptr);
-}
-
-void TestSettingsManager::testSettingsStorage() {
-    SettingsManager* manager = SettingsManager::instance();
-
-    // Store a value
-    manager->setWindowGeometry(QByteArray("test_geometry"));
-
-    // Verify it was stored by retrieving
-    // Note: This tests the manager's ability to persist
-    QVERIFY(true); // Manager should handle storage gracefully
-}
-
-void TestSettingsManager::testSettingsRetrieval() {
-    SettingsManager* manager = SettingsManager::instance();
-
-    // Default values should be retrievable
-    QByteArray geometry = manager->windowGeometry();
-
-    // Should be valid or empty (not null)
-    QVERIFY(true); // Should return valid data
-}
-
-void TestSettingsManager::testSettingsDefaults() {
-    SettingsManager* manager = SettingsManager::instance();
-
-    // Settings should have sensible defaults
-    // Window geometry might be empty on fresh install
-    QByteArray geom = manager->windowGeometry();
-
-    // Should not crash and should return bytes
-    QVERIFY(true); // Retrieving defaults should work
-}
-
 QTEST_MAIN(TestSettingsManager)
 #include "test_settings_manager.moc"

@@ -17,6 +17,7 @@ export class KickService {
   private metrics = getMetricsService();
   private appToken: string | null = null;
   private appTokenExpires: number = 0;
+  private appTokenRequest: Promise<string> | null = null;
 
   /**
    * Get app access token using client credentials
@@ -28,6 +29,14 @@ export class KickService {
       return this.appToken;
     }
 
+    if (!this.appTokenRequest) {
+      this.appTokenRequest = this.fetchAppToken().finally(() => { this.appTokenRequest = null; });
+    }
+    return this.appTokenRequest;
+  }
+
+  private async fetchAppToken(): Promise<string> {
+    const now = Date.now();
     const config = getConfigWithRedirectUris();
     if (!config.kick?.clientId || !config.kick?.clientSecret) {
       throw new Error('Kick credentials not configured');
@@ -35,6 +44,7 @@ export class KickService {
 
     const response = await fetch('https://id.kick.com/oauth/token', {
       method: 'POST',
+      signal: AbortSignal.timeout(30000),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: config.kick.clientId,
@@ -50,7 +60,10 @@ export class KickService {
     }
 
     const data = (await response.json()) as any;
-    const token = data.access_token as string;
+    if (typeof data.access_token !== 'string' || !data.access_token ||
+        !Number.isFinite(data.expires_in) || data.expires_in <= 0)
+      throw new Error('Invalid app access token response');
+    const token = data.access_token;
     this.appToken = token;
     this.appTokenExpires = now + data.expires_in * 1000;
     logger.info({ expiresIn: data.expires_in }, 'Got Kick app access token');
@@ -74,9 +87,10 @@ export class KickService {
       }
     }
 
-    logger.debug({ endpoint, url: url.toString(), token: token.substring(0, 10) + '...' }, 'Calling Kick API');
+    logger.debug({ endpoint, url: url.toString() }, 'Calling Kick API');
 
     const response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(30000),
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
@@ -236,7 +250,8 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'pending').inc();
 
-      const cacheKey = `kick:streams:${slugs.map(s => s.toLowerCase()).sort().join(',')}`;
+      // Response keys preserve the caller's spelling, so the cache key must too.
+      const cacheKey = `kick:streams:${[...slugs].sort().join(',')}`;
       const cached = this.cacheManager.get<Record<string, KickStream | null>>(cacheKey);
       if (cached) {
         this.metrics.kickApiCalls.labels('getStreamsByChannelSlugs', 'cache_hit').inc();
@@ -278,7 +293,7 @@ export class KickService {
     try {
       this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'pending').inc();
 
-      const cacheKey = `kick:streams:id:${broadcasterIds.sort().join(',')}`;
+      const cacheKey = `kick:streams:id:${[...broadcasterIds].sort().join(',')}`;
       const cached = this.cacheManager.get<Record<string, KickStream | null>>(cacheKey);
       if (cached) {
         this.metrics.kickApiCalls.labels('getStreamsByBroadcasterIds', 'cache_hit').inc();
