@@ -1,6 +1,7 @@
 #include "chat_paint_view.h"
 #include "message_layout.h"
 #include "message_layout_element.h"
+#include "core/color_utils.h"
 #include "services/image_cache.h"
 #include "services/badge_cache.h"
 #include "services/settings_manager.h"
@@ -301,7 +302,7 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
 
     // Background
-    painter.fillRect(rect(), QColor("#18181b"));
+    painter.fillRect(rect(), ColorUtils::CHAT_BACKGROUND);
 
     int contentWidth = width() - (m_scrollBar->isVisible() ? m_scrollBar->width() : 0);
 

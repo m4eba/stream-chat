@@ -1,4 +1,5 @@
 #include "twitch_chat_provider.h"
+#include "core/color_utils.h"
 #include "core/logging.h"
 #include "services/badge_cache.h"
 #include <QRegularExpression>
@@ -412,8 +413,10 @@ ChatUser TwitchChatProvider::parseUser(const QHash<QString, QString>& tags)
 
     ChatUser user(userId, login, displayName, PlatformType::Twitch);
 
-    // Parse color
-    user.setColor(parseColor(tags.value("color")));
+    // Users who never chose a color send an empty tag. Key the default on the display
+    // name: USERSTATE has no user-id or login tag, so those would not match PRIVMSG.
+    QString color = tags.value("color");
+    user.setColor(color.isEmpty() ? ColorUtils::defaultTwitchColor(displayName) : QColor(color));
 
     // Parse badges
     user.setBadges(parseBadges(tags.value("badges")));
@@ -459,20 +462,6 @@ QList<UserBadge> TwitchChatProvider::parseBadges(const QString& badgeString)
     }
 
     return badges;
-}
-
-QColor TwitchChatProvider::parseColor(const QString& colorStr)
-{
-    if (colorStr.isEmpty()) {
-        // Return default Twitch colors
-        static const QStringList defaultColors = {
-            "#FF0000", "#0000FF", "#008000", "#B22222", "#FF7F50",
-            "#9ACD32", "#FF4500", "#2E8B57", "#DAA520", "#D2691E",
-            "#5F9EA0", "#1E90FF", "#FF69B4", "#8A2BE2", "#00FF7F"
-        };
-        return QColor(defaultColors[QRandomGenerator::global()->bounded(defaultColors.size())]);
-    }
-    return QColor(colorStr);
 }
 
 void TwitchChatProvider::handleClearChat(const QHash<QString, QString>& tags, const QString& message)
