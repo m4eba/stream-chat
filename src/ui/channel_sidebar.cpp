@@ -28,10 +28,6 @@
 #include <QScrollBar>
 
 
-namespace {
-constexpr int MIN_FULL_WIDTH = 240;  // Narrowest width that fits the filter buttons
-}
-
 ChannelSidebar::ChannelSidebar(QWidget* parent)
     : QWidget(parent)
     , m_networkManager(new QNetworkAccessManager(this))
@@ -102,7 +98,6 @@ void ChannelSidebar::initialize()
 
 void ChannelSidebar::setupUi()
 {
-    setMinimumWidth(MIN_FULL_WIDTH);
     setMaximumWidth(400);
     setStyleSheet("background-color: #18181b;");
 
@@ -152,6 +147,7 @@ void ChannelSidebar::setupUi()
     // Search bar
     m_searchEdit = new QLineEdit(m_filterWidget);
     m_searchEdit->setPlaceholderText("Search channels...");
+    m_searchEdit->setMinimumWidth(216);
     m_searchEdit->setStyleSheet(
         "QLineEdit { background-color: #27272a; border: 1px solid #3f3f46; border-radius: 6px; "
         "padding: 6px 10px; color: #efeff1; font-size: 12px; }"
@@ -880,7 +876,7 @@ void ChannelSidebar::setState(SidebarState state)
 
 void ChannelSidebar::enterFullState()
 {
-    setMinimumWidth(MIN_FULL_WIDTH);
+    setMinimumWidth(0);  // Back to the layout's minimum, so the filters fit with any font
     setMaximumWidth(400);
 
     // Show all sections

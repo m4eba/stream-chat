@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QSplitter>
 #include "helpers/desktop_test_harness.h"
 #include "services/channel_store.h"
 #include "ui/channel_sidebar.h"
@@ -64,6 +65,18 @@ private slots:
         QVERIFY(restarted.findChild<ChannelTileWidget*>()->isFavorite());
         QVERIFY(DesktopTestHarness::button(&restarted, "★ 1"));
     }
+    void theWindowKeepsTheSidebarWideEnough() {
+        auto* sidebar = app->window()->findChild<ChannelSidebar*>();
+        auto* splitter = qobject_cast<QSplitter*>(sidebar->parentWidget());
+        QVERIFY(splitter);
+        splitter->setSizes({1, 2000});
+        QTRY_COMPARE(sidebar->width(), sidebar->minimumSizeHint().width());
+        sidebar->setState(SidebarState::IconsOnly);
+        QTRY_VERIFY(sidebar->width() < 100);
+        sidebar->setState(SidebarState::Full);
+        QTRY_VERIFY(sidebar->width() >= sidebar->minimumSizeHint().width());
+        QVERIFY(sidebar->minimumSizeHint().width() >= 240);
+    }
     void everythingFitsAtTheNarrowestWidth() {
         for (int i = 0; i < 100; ++i) {
             const QString name = QString("a_very_long_channel_name_%1").arg(i);
@@ -75,10 +88,11 @@ private slots:
             const QString name = QString("a_very_long_channel_name_%1").arg(i);
             ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, name}, i % 2, 123456);
         }
-        sidebar.resize(sidebar.minimumWidth(), 600);
+        sidebar.resize(1, 600);
         sidebar.show();
         QVERIFY(QTest::qWaitForWindowExposed(&sidebar));
-        QCOMPARE(sidebar.width(), sidebar.minimumWidth());
+        QCOMPARE(sidebar.width(), sidebar.minimumSizeHint().width());
+        QVERIFY(sidebar.width() < sidebar.maximumWidth());
         for (auto* button : sidebar.findChildren<QPushButton*>()) {
             if (!button->isVisible()) continue;
             QVERIFY2(button->mapTo(&sidebar, button->rect().bottomRight()).x() < sidebar.width(),
