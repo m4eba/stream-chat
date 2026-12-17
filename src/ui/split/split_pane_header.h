@@ -9,6 +9,7 @@
 #include <QUuid>
 #include "services/chat_connection_manager.h"
 #include "split_tree.h"
+#include "ui/play_button.h"
 
 class SplitPaneHeader : public QWidget
 {
@@ -38,6 +39,7 @@ protected:
 
 private:
     void updateDisplay();
+    void refreshFromStore();
 
     QUuid m_nodeId;
     ConnectionKey m_connectionKey;
@@ -45,9 +47,12 @@ private:
     PaneContentType m_contentType;
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     bool m_isLive = false;
+    int m_viewerCount = 0;
 
+    QWidget* m_liveDot;
     QLabel* m_titleLabel;
-    QPushButton* m_playButton;
+    QLabel* m_viewersLabel;
+    PlayButton* m_playButton;
     QPushButton* m_closeButton;
 
     QPoint m_dragStartPos;

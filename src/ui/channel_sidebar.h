@@ -22,6 +22,9 @@
 class ChannelTileWidget;
 class ChannelStore;
 class AccountTileWidget;
+class PlayButton;
+class StreamPreview;
+struct AccountRecord;
 
 enum class ChannelFilter {
     All,
@@ -110,11 +113,12 @@ protected:
 
 private:
     void setupUi();
+    void connectTile(ChannelTileWidget* tile);
+    void fetchAccountAvatar(const AccountRecord& account);
     void updateStreamStatuses();
     void fetchMissingProfileImages();
     void applyFilter();
     void updateFilterCounts();
-    QString formatViewerCount(int count);
     int getDropIndex(const QPoint& pos) const;
     void updateDropIndicator(int index);
     ChannelTileWidget* getTileAtPosition(const QPoint& pos) const;
@@ -170,6 +174,8 @@ private:
     QSplitter* m_sidebarSplitter;
     QTimer* m_streamStatusTimer;
     QNetworkAccessManager* m_networkManager;
+    StreamPreview* m_preview;
+    QSet<int> m_requestedAccountAvatars;
     QSet<QString> m_pendingProfileImageRequests;  // Uses channelId string for tracking
     bool m_initialProfileFetchDone = false;
 
@@ -218,6 +224,7 @@ signals:
     void openPlayerClicked(const ChannelKey& key);
     void accountAvatarClicked(const ChannelKey& key, int accountId);
     void removeRequested(const ChannelKey& key);
+    void hoverChanged(bool hovered);
     void droppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
 
 protected:
@@ -232,7 +239,6 @@ protected:
 
 private:
     void updateDisplay();
-    void setupAccountAvatars();
 
     ChannelKey m_key;
     int m_dbId = -1;
@@ -255,7 +261,7 @@ private:
     QLabel* m_statusLabel;
     QLabel* m_favoriteLabel;
     QPushButton* m_favoriteButton;
-    QPushButton* m_playerButton;
+    PlayButton* m_playerButton;
     QWidget* m_accountColorIndicator;
     QWidget* m_accountAvatarsWidget;
     QHBoxLayout* m_accountAvatarsLayout;
@@ -270,7 +276,7 @@ class AccountAvatarWidget : public QWidget {
 
 public:
     explicit AccountAvatarWidget(int accountId, const ChannelKey& channelKey, const QUrl& profileImageUrl,
-                                  const QColor& color, bool isAnonymous = false,
+                                  const QString& name,
                                   QWidget* parent = nullptr);
     void setOpen(bool open);
     void setHidden(bool hidden);
@@ -290,7 +296,7 @@ protected:
 private:
     int m_accountId;
     ChannelKey m_channelKey;
-    QColor m_color;
+    QString m_name;
     bool m_isAnonymous;
     bool m_isOpen = false;
     bool m_isHidden = false;

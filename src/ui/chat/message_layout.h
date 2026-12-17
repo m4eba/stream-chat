@@ -122,8 +122,8 @@ private:
     // Margins
     static constexpr int MARGIN_LEFT = 8;
     static constexpr int MARGIN_RIGHT = 8;
-    static constexpr int MARGIN_TOP = 3;
-    static constexpr int MARGIN_BOTTOM = 3;
+    static constexpr int MARGIN_TOP = 2;
+    static constexpr int MARGIN_BOTTOM = 2;
     static constexpr int ELEMENT_SPACING = 0;  // Text already has spaces built in
     static constexpr int LINE_SPACING = 2;
 };

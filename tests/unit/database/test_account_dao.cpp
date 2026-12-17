@@ -60,6 +60,15 @@ private slots:
         QCOMPARE(restored.refreshToken, QString("new-refresh"));
         QCOMPARE(restored.expiresAt, expiry);
     }
+    void profileImageUpdateKeepsTheTokens() {
+        AccountDao dao;
+        const int id = dao.insertAccount(account());
+        QSignalSpy changed(&dao, &AccountDao::accountsChanged);
+        QVERIFY(dao.setProfileImageUrl(id, QUrl("https://example.test/me.png")));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(dao.getAccountById(id).profileImageUrl, QUrl("https://example.test/me.png"));
+        QCOMPARE(dao.getAccountById(id).accessToken, QString("test-access"));
+    }
 };
 QTEST_GUILESS_MAIN(TestAccountDAO)
 #include "test_account_dao.moc"

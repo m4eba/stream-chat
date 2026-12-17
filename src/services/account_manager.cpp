@@ -121,6 +121,11 @@ bool AccountManager::saveAccount(const AccountRecord& account)
     }
 }
 
+bool AccountManager::setProfileImageUrl(int accountId, const QUrl& url)
+{
+    return m_accountDao->setProfileImageUrl(accountId, url);
+}
+
 bool AccountManager::deleteAccount(int accountId)
 {
     AccountRecord account = m_accountDao->getAccountById(accountId);

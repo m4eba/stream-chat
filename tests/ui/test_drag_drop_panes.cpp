@@ -9,6 +9,9 @@
 #include "ui/player/player_cell_widget.h"
 #include "ui/player/empty_cell_widget.h"
 #include "ui/split/split_pane.h"
+#include "ui/play_button.h"
+#include "ui/channel_sidebar.h"
+#include "services/channel_store.h"
 
 class TestDragDropPanes : public QObject {
     Q_OBJECT
@@ -85,6 +88,35 @@ private slots:
         QVERIFY(ChatTabManager::instance()->tab(id));
         QCOMPARE(ChatTabManager::instance()->tab(id)->splitTree.toJson(), originalTree);
         QTRY_VERIFY(app->connected("alpha"));
+    }
+    void sidebarPlayButtonCanBeDraggedOntoAChat() {
+        const int id = app->open("alpha");
+        ChannelStore::instance()->addChannel({PlatformType::Kick, "stream"}, "stream", "stream");
+        ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "stream"}, true, 10);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        PlayButton* button = nullptr;
+        for (auto* tile : app->window()->findChildren<ChannelTileWidget*>())
+            if (tile->channelName() == "stream") button = tile->findChild<PlayButton*>();
+        QTRY_VERIFY(button && button->isVisible());
+        QSignalSpy clicked(button, &QPushButton::clicked);
+        auto* pane = app->tabs()->splitContainer()->findChild<SplitPane*>();
+        QVERIFY(DesktopTestHarness::drag(button, button->rect().center(), pane, {pane->width() - 6, pane->height() / 2}));
+        const auto& tree = ChatTabManager::instance()->tab(id)->splitTree;
+        QTRY_COMPARE(tree.allLeaves().size(), 2);
+        const auto* added = tree.node(tree.node(tree.rootId())->childB);
+        QCOMPARE(added->connectionKey.channelId, QString("stream"));
+        QCOMPARE(added->contentType, PaneContentType::Video);
+        QCOMPARE(clicked.count(), 0);
+    }
+    void playerOverlayShowsViewersAndTitle() {
+        ChannelStore::instance()->addChannel({PlatformType::Kick, "target"}, "target", "target");
+        ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "target"}, true, 4069, "", "Morning news");
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        QVERIFY(label(cell));
+        QCOMPARE(cell->findChild<QLabel*>("playerViewers")->text(), QString("4.1K viewers"));
+        QCOMPARE(cell->findChild<QLabel*>("playerStreamTitle")->text(), QString("Morning news"));
+        ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "target"}, false, 0);
+        QVERIFY(cell->findChild<QLabel*>("playerViewers")->isHidden());
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

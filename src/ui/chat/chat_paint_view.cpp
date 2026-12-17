@@ -1,4 +1,5 @@
 #include "chat_paint_view.h"
+#include "ui/app_menu.h"
 #include "message_layout.h"
 #include "message_layout_element.h"
 #include "core/color_utils.h"
@@ -13,7 +14,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
-#include <QMenu>
 #include <QClipboard>
 #include <QApplication>
 #include <QDesktopServices>
@@ -625,7 +625,7 @@ void ChatPaintView::keyPressEvent(QKeyEvent* event)
 
 void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
 {
-    QMenu menu(this);
+    AppMenu menu(this);
 
     // Get message at position
     auto [msgIndex, localY] = hitTest(event->pos());

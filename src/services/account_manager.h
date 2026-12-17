@@ -26,6 +26,7 @@ public:
     AccountRecord getActiveAccount(PlatformType platform);
 
     bool saveAccount(const AccountRecord& account);
+    bool setProfileImageUrl(int accountId, const QUrl& url);
     bool deleteAccount(int accountId);
     bool setActiveAccount(PlatformType platform, int accountId);
 

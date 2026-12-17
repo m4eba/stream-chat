@@ -1,6 +1,7 @@
 #include "split_pane.h"
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/channel_store.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -55,9 +56,9 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     }
 #endif
 
-    // Set initial live status from cache
-    bool isLive = ChatTabManager::instance()->isChannelLive(key);
-    m_header->setLive(isLive);
+    // Channels that aren't in the sidebar get their live status from the database
+    if (!ChannelStore::instance()->channel({key.platform, key.channelId}))
+        m_header->setLive(ChatTabManager::instance()->isChannelLive(key));
     fprintf(stderr, "[SplitPane] ctor: done\n");
 }
 

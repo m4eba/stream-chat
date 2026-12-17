@@ -11,7 +11,6 @@
 #include <QMimeData>
 #include <QDataStream>
 #include <QDrag>
-#include <QMenu>
 #include <QPushButton>
 #include <QLabel>
 

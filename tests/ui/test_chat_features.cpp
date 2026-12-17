@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "helpers/desktop_test_harness.h"
 #include "ui/chat/chat_paint_view.h"
+#include "ui/chat/message_layout.h"
 
 class TestChatFeatures : public QObject {
     Q_OBJECT
@@ -30,6 +31,20 @@ private slots:
         view.clearMessages();
         QTest::qWait(100);
         QCOMPARE(view.messageCount(), 0);
+    }
+    void onlyMessagesWithEmotesReserveRoomForThem() {
+        ChatMessage plain("1", "alpha", ChatUser(), "hello", PlatformType::Twitch);
+        plain.setFragments({MessageFragment::createText("hello")});
+        ChatMessage withEmote("2", "alpha", ChatUser(), "Kappa", PlatformType::Twitch);
+        withEmote.setFragments({MessageFragment::createEmote(Emote("25", "Kappa", EmoteProvider::Twitch,
+                                                                     QUrl(), QUrl(), QUrl(), false, false), "Kappa")});
+        MessageLayout small(plain), tall(withEmote);
+        small.layout(600, 48, 10, true, true);
+        tall.layout(600, 48, 10, true, true);
+        QVERIFY(small.height() < 48);
+        QVERIFY(tall.height() >= 48);
+        QCOMPARE(MessageLayout::estimateHeight(plain, 48, 10), small.height());
+        QCOMPARE(MessageLayout::estimateHeight(withEmote, 48, 10), tall.height());
     }
 };
 QTEST_MAIN(TestChatFeatures)

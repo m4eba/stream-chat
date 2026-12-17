@@ -367,7 +367,8 @@ export class KickService {
       livestream: data.stream && data.stream.is_live
         ? {
             id: data.stream.id || 0,
-            session_title: data.stream.stream_title || '',
+            session_title: data.stream_title || data.stream.stream_title || '',
+            category: data.category?.name || '',
             is_live: data.stream.is_live || false,
             viewer_count: data.stream.viewer_count || 0,
             started_at: data.stream.start_time || new Date().toISOString(),
@@ -386,6 +387,7 @@ export class KickService {
       id: channel.livestream?.id || 0,
       slug: channel.slug,
       title: channel.livestream?.session_title || '',
+      game_name: channel.livestream?.category || '',
       language: channel.livestream?.language || '',
       thumbnail_url: channel.livestream?.thumbnail_url || '',
       viewer_count: channel.livestream?.viewer_count || 0,

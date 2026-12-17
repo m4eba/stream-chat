@@ -260,12 +260,15 @@ void ChannelStore::updateChannelId(const ChannelKey& oldKey, const QString& newC
 }
 
 void ChannelStore::setLiveStatus(const ChannelKey& key, bool isLive, int viewerCount,
-                                  const QString& gameName, const QString& streamTitle)
+                                  const QString& gameName, const QString& streamTitle,
+                                  const QString& thumbnailUrl)
 {
     SidebarChannel* ch = channel(key);
     if (!ch) {
         return;
     }
+
+    ch->thumbnailUrl = thumbnailUrl;
 
     bool changed = ch->isLive != isLive ||
                    ch->viewerCount != viewerCount ||

@@ -1,8 +1,13 @@
 #include <QtTest>
+#include <QMenu>
 #include <QSplitter>
+#include <QTimer>
 #include "helpers/desktop_test_harness.h"
 #include "services/channel_store.h"
+#include "services/account_manager.h"
 #include "ui/channel_sidebar.h"
+#include "ui/play_button.h"
+#include "ui/stream_preview.h"
 
 class TestChannelSidebarUI : public QObject {
     Q_OBJECT
@@ -100,6 +105,82 @@ private slots:
             if (!button->text().isEmpty())
                 QVERIFY2(button->width() >= button->sizeHint().width(), qPrintable(button->text()));
         }
+    }
+    void theArrowCollapsesAndExpandsTheSidebar() {
+        auto* sidebar = app->window()->findChild<ChannelSidebar*>();
+        auto button = [sidebar](const QString& toolTip) -> QPushButton* {
+            for (auto* button : sidebar->findChildren<QPushButton*>())
+                if (button->toolTip() == toolTip && button->isVisible()) return button;
+            return nullptr;
+        };
+        QVERIFY(button("Collapse sidebar"));
+        button("Collapse sidebar")->click();
+        QCOMPARE(sidebar->state(), SidebarState::IconsOnly);
+        QVERIFY(button("Expand sidebar"));
+        button("Expand sidebar")->click();
+        QCOMPARE(sidebar->state(), SidebarState::Full);
+        button("Collapse sidebar")->click();
+        QVERIFY(button("Hide sidebar"));
+        button("Hide sidebar")->click();
+        QCOMPARE(sidebar->state(), SidebarState::Collapsed);
+        sidebar->setState(SidebarState::Full);
+    }
+    void theMenuOpensAnAnonymousChatNextToTheAccountsChat() {
+        const int account = app->addAccount("viewer");
+        app->open("alpha", account);
+        QStringList offered;
+        QTimer::singleShot(100, this, [&offered] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            auto* accounts = menu ? menu->findChild<QMenu*>("openChatAs") : nullptr;
+            if (!accounts) return;
+            for (auto* action : accounts->actions()) offered << action->text();
+            QTest::keyClick(menu, Qt::Key_Down);
+            QTest::keyClick(menu, Qt::Key_Right);
+            QTest::keyClick(accounts, Qt::Key_Down);
+            QTest::keyClick(accounts, Qt::Key_Return);
+        });
+        QTimer::singleShot(3000, this, [] {
+            while (auto* popup = QApplication::activePopupWidget()) popup->close();
+        });
+        QContextMenuEvent event(QContextMenuEvent::Mouse, {50, 20}, tile("alpha")->mapToGlobal(QPoint(50, 20)));
+        QApplication::sendEvent(tile("alpha"), &event);
+        QCOMPARE(offered, QStringList({"viewer", "Anonymous (read-only)"}));
+        QCOMPARE(app->tabs()->tabCount(), 2);
+        QTRY_VERIFY(app->connected("alpha", 0));
+        QVERIFY(app->connected("alpha", account));
+    }
+    void hoveringALiveChannelShowsItsTitle() {
+        const ChannelKey live{PlatformType::Twitch, "alpha"}, offline{PlatformType::Twitch, "bravo"};
+        ChannelStore::instance()->addChannel(live, "alpha", "alpha");
+        ChannelStore::instance()->addChannel(offline, "bravo", "bravo");
+        ChannelStore::instance()->setLiveStatus(live, true, 18400, "Chess", "Road to <b>2000</b>");
+        auto* preview = app->window()->findChild<StreamPreview*>("streamPreview");
+        QVERIFY(preview);
+
+        preview->scheduleFor(tile("bravo"), offline);
+        QTest::qWait(StreamPreview::SHOW_DELAY_MS + 100);
+        QVERIFY(!preview->isVisible());
+
+        preview->scheduleFor(tile("alpha"), live);
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(preview->findChild<QLabel*>("previewTitle")->text(), QString("Road to <b>2000</b>"));
+        const auto details = preview->findChild<QLabel*>("previewDetails")->text();
+        QVERIFY(details.contains("Chess") && details.contains("18.4K viewers"));
+
+        tile("alpha")->findChild<PlayButton*>()->click();
+        QVERIFY(!preview->isVisible());
+    }
+    void theIconStripStillShowsWhoIsLive() {
+        auto* sidebar = app->window()->findChild<ChannelSidebar*>();
+        for (const QString name : {"alpha", "bravo"})
+            ChannelStore::instance()->addChannel({PlatformType::Twitch, name}, name, name);
+        sidebar->setState(SidebarState::IconsOnly);
+        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "alpha"}, true, 5);
+        auto dot = [this](const QString& name) { return tile(name)->findChild<QWidget*>("liveIndicator"); };
+        QVERIFY(dot("alpha")->isVisible());
+        QVERIFY(!dot("bravo")->isVisible());
+        sidebar->setState(SidebarState::Full);
+        QVERIFY(dot("alpha")->isVisible());
     }
 };
 QTEST_MAIN(TestChannelSidebarUI)

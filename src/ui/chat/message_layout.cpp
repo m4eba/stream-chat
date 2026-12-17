@@ -54,7 +54,7 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
 
     QFont font = getFont();
     QFontMetrics fm(font);
-    m_lineHeight = qMax(fm.height(), emoteSize);
+    m_lineHeight = fm.height();  // Lines grow only if they contain an emote or badge
 
     // Build layout
     if (showTimestamp) {
@@ -85,7 +85,13 @@ int MessageLayout::estimateHeight(const ChatMessage& message, int emoteSize, int
 
     QFont font = QGuiApplication::font();
     font.setPointSize(fontSize);
-    int lineHeight = qMax(QFontMetrics(font).height(), emoteSize);
+    int lineHeight = QFontMetrics(font).height();
+    for (const MessageFragment& fragment : message.fragments()) {
+        if (fragment.type == FragmentType::Emote) {
+            lineHeight = qMax(lineHeight, emoteSize);
+            break;
+        }
+    }
 
     // Estimate number of lines based on message length
     // Average ~60 chars per line for typical chat width

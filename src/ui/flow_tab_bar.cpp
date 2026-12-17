@@ -1,7 +1,7 @@
 #include "flow_tab_bar.h"
+#include "app_menu.h"
 #include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
@@ -137,7 +137,7 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     connect(tab.container, &QWidget::customContextMenuRequested, this, [this, dbId](const QPoint& pos) {
         if (!m_tabs.contains(dbId)) return;
 
-        QMenu menu(this);
+        AppMenu menu(this);
 
         QAction* renameAction = menu.addAction("Rename Tab");
         connect(renameAction, &QAction::triggered, this, [this, dbId]() {

@@ -1,7 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
@@ -77,34 +76,6 @@ void FlowTabBar::updateTabStyle(int dbId)
     }
 
     bool showCloseButton = isSelected || isHovered;
-
-    QString containerStyle;
-    if (isSelected) {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: #2d2d35; "
-            "   border: 1px solid #9147ff; "
-            "   border-bottom: 2px solid #9147ff; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
-    } else if (isHovered) {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: rgba(255, 255, 255, 0.06); "
-            "   border: 1px solid #4d4d55; "
-            "   border-bottom: none; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
-    } else {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: transparent; "
-            "   border: 1px solid transparent; "
-            "   border-bottom: none; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
-    }
-    tab.container->setStyleSheet(containerStyle);
 
     QString buttonStyle;
     if (isSelected) {

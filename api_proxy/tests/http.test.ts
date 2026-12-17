@@ -8,10 +8,11 @@ const channel = {
   broadcaster_user_id: 42,
   slug: 'example',
   channel_description: 'Example',
+  stream_title: 'Live',
+  category: { id: 15, name: 'Just Chatting' },
   stream: {
     id: 8,
     is_live: true,
-    stream_title: 'Live',
     viewer_count: 21,
     language: 'en',
     thumbnail: 'https://example.test/preview.jpg',
@@ -158,6 +159,7 @@ describe('HTTP API using production controllers, services and middleware', () =>
     expect((await request(proxy.app).get(route).expect(200)).body.streams.example).toMatchObject({
       id: 8,
       title: 'Live',
+      game_name: 'Just Chatting',
       viewer_count: 21,
       thumbnail_url: channel.stream.thumbnail,
     });
