@@ -6,7 +6,10 @@
 #include <QTimer>
 #include <QSet>
 #include "ui/chat/message_layout.h"
-#include "services/chat_connection_manager.h"
+#include "core/models/chat_message.h"
+#include <QVariant>
+#include <memory>
+#include <optional>
 
 /**
  * QQuickPaintedItem that renders a chat message using MessageLayout (QPainter).
@@ -16,8 +19,7 @@ class MessagePaintedItem : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
 
-    Q_PROPERTY(QString connectionKey READ connectionKey WRITE setConnectionKey NOTIFY connectionKeyChanged)
-    Q_PROPERTY(int messageIndex READ messageIndex WRITE setMessageIndex NOTIFY messageIndexChanged)
+    Q_PROPERTY(QVariant message READ message WRITE setMessage NOTIFY messageChanged)
     Q_PROPERTY(int emoteSize READ emoteSize WRITE setEmoteSize NOTIFY emoteSizeChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool showBadges READ showBadges WRITE setShowBadges NOTIFY showBadgesChanged)
@@ -29,11 +31,8 @@ public:
 
     void paint(QPainter* painter) override;
 
-    QString connectionKey() const { return m_connectionKey.toString(); }
-    void setConnectionKey(const QString& key);
-
-    int messageIndex() const { return m_messageIndex; }
-    void setMessageIndex(int index);
+    QVariant message() const { return m_message ? QVariant::fromValue(*m_message) : QVariant(); }
+    void setMessage(const QVariant& message);
 
     int emoteSize() const { return m_emoteSize; }
     void setEmoteSize(int size);
@@ -47,12 +46,14 @@ public:
     int calculatedHeight() const { return m_layout ? m_layout->height() : 0; }
 
 signals:
-    void connectionKeyChanged();
-    void messageIndexChanged();
+    void messageChanged();
     void emoteSizeChanged();
     void fontSizeChanged();
     void showBadgesChanged();
     void calculatedHeightChanged();
+
+protected:
+    void componentComplete() override;
 
 private slots:
     void onAnimationTick();
@@ -62,8 +63,7 @@ private:
     void doLayout();
     void setupAnimations();
 
-    ConnectionKey m_connectionKey;
-    int m_messageIndex = -1;
+    std::optional<ChatMessage> m_message;
     int m_emoteSize = 28;
     int m_fontSize = 14;
     bool m_showBadges = true;

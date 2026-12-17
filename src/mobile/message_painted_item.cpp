@@ -27,7 +27,7 @@ MessagePaintedItem::MessagePaintedItem(QQuickItem* parent)
 
     // Re-layout when width changes
     connect(this, &QQuickItem::widthChanged, this, [this]() {
-        if (width() > 0 && m_messageIndex >= 0) {
+        if (width() > 0 && m_message) {
             invalidateLayout();
         }
     });
@@ -38,23 +38,15 @@ MessagePaintedItem::~MessagePaintedItem()
     s_animatedItems.remove(this);
 }
 
-void MessagePaintedItem::setConnectionKey(const QString& key)
+void MessagePaintedItem::setMessage(const QVariant& message)
 {
-    ConnectionKey newKey = ConnectionKey::fromString(key);
-    if (newKey == m_connectionKey) return;
-
-    m_connectionKey = newKey;
+    if (message.canConvert<ChatMessage>()) {
+        m_message = message.value<ChatMessage>();
+    } else {
+        m_message.reset();
+    }
     invalidateLayout();
-    emit connectionKeyChanged();
-}
-
-void MessagePaintedItem::setMessageIndex(int index)
-{
-    if (index == m_messageIndex) return;
-
-    m_messageIndex = index;
-    invalidateLayout();
-    emit messageIndexChanged();
+    emit messageChanged();
 }
 
 void MessagePaintedItem::setEmoteSize(int size)
@@ -84,8 +76,17 @@ void MessagePaintedItem::setShowBadges(bool show)
     emit showBadgesChanged();
 }
 
+void MessagePaintedItem::componentComplete()
+{
+    QQuickPaintedItem::componentComplete();
+    // Have the real height before the ListView positions this item, so it doesn't shift later
+    doLayout();
+}
+
 void MessagePaintedItem::invalidateLayout()
 {
+    if (!isComponentComplete()) return;
+
     m_hasAnimatedEmotes = false;
     s_animatedItems.remove(this);
 
@@ -100,9 +101,7 @@ void MessagePaintedItem::doLayout()
         return;
     }
 
-    // Get the message from ChatConnectionManager
-    auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
-    if (!conn || m_messageIndex < 0 || m_messageIndex >= conn->messages.size()) {
+    if (!m_message) {
         m_layout.reset();
         m_hasAnimatedEmotes = false;
         s_animatedItems.remove(this);
@@ -111,10 +110,8 @@ void MessagePaintedItem::doLayout()
         return;
     }
 
-    const ChatMessage& msg = conn->messages.at(m_messageIndex);
-
     // Create or update layout
-    m_layout = std::make_unique<MessageLayout>(msg);
+    m_layout = std::make_unique<MessageLayout>(*m_message);
     m_layout->layout(static_cast<int>(width()), m_emoteSize, m_fontSize, false, m_showBadges);
 
     // Update item height to match layout

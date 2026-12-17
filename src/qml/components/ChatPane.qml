@@ -47,6 +47,7 @@ Item {
     ChatMessageModel {
         id: messageModel
         connectionKey: root.connectionKey
+        paused: !root.followingMessages
 
         onNewMessageReceived: {
             if (root.followingMessages) {
@@ -296,8 +297,7 @@ Item {
             delegate: MessagePaintedItem {
                 width: messageList.width
                 height: calculatedHeight > 0 ? calculatedHeight : 30
-                connectionKey: root.connectionKey
-                messageIndex: index
+                message: chatMessage
                 emoteSize: 28
                 fontSize: 14
                 showBadges: true
@@ -305,6 +305,7 @@ Item {
 
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
+                onPressedChanged: root.followingMessages = !pressed && messageList.atYEnd
             }
 
             // Empty state
@@ -323,17 +324,18 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 8
-        width: 36
+        width: Math.max(36, resumeLabel.implicitWidth + 24)
         height: 36
         radius: 18
         color: "#3f3f46"
-        visible: !messageList.atYEnd && messageList.count > 0
+        visible: !root.followingMessages && messageList.count > 0
 
         Label {
+            id: resumeLabel
             anchors.centerIn: parent
-            text: "\u2193"
+            text: "\u2193" + (messageModel.newWhilePaused > 0 ? " " + messageModel.newWhilePaused + " new" : "")
             color: "#efeff1"
-            font.pixelSize: 18
+            font.pixelSize: messageModel.newWhilePaused > 0 ? 13 : 18
         }
 
         MouseArea {
