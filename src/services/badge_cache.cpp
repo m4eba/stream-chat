@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "badge_cache.h"
 #include "core/logging.h"
 #include "http_handler.h"
@@ -5,7 +6,6 @@
 #include <QJsonObject>
 #include <QMutexLocker>
 
-const QString BadgeCache::PROXY_URL = "http://localhost:8688";
 
 BadgeCache* BadgeCache::s_instance = nullptr;
 
@@ -65,7 +65,7 @@ void BadgeCache::loadGlobalBadges()
         m_globalBadgesLoading = true;
     }
 
-    QString url = PROXY_URL + "/twitch/badges/global";
+    QString url = apiProxyBaseUrl() + "/twitch/badges/global";
     qCDebug(lcImage) << "[BadgeCache] loadGlobalBadges: fetching from proxy";
 
     HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
@@ -106,7 +106,7 @@ void BadgeCache::loadChannelBadges(const QString& channelId)
         m_channelBadgesLoading.insert(channelId);
     }
 
-    QString url = PROXY_URL + "/twitch/badges/channel/" + channelId;
+    QString url = apiProxyBaseUrl() + "/twitch/badges/channel/" + channelId;
     qCDebug(lcImage) << "[BadgeCache] loadChannelBadges: fetching for channel" << channelId;
 
     HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {

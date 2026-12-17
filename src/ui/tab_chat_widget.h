@@ -39,6 +39,7 @@ public:
     void addTab(int tabId, const Channel& channel, const QColor& accountColor = QColor());
     void removeTab(int tabId);
     void updateTab(int tabId, const Channel& channel);
+    void setTabSplitTree(int tabId, const SplitTree& tree);
     void setTabAccountColor(int tabId, const QColor& color);
     void setTabName(int tabId, const QString& name);
     void setAutoTabName(int tabId, const QStringList& channelNames, int maxLength);

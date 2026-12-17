@@ -12,7 +12,8 @@ cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
   libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-  autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev
+  autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
+  xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat
@@ -36,10 +37,12 @@ ctest --test-dir build --output-on-failure --parallel 2
 Tests run offscreen, isolate settings/data under the build directory, and create
 temporary SQLite databases. Provider tests start local HTTP/WebSocket servers;
 no Twitch/Kick credentials, public chat connections, or Docker services are
-required. Desktop HTTP tests exercise the real curl backend.
+required. Desktop mouse tests never use the current desktop display. Desktop HTTP tests exercise the real curl backend.
 
-The suite includes historical fixture-only and placeholder tests. Passing those
-alone does not establish feature coverage. New regressions cover production
+Desktop UI and workflow suites run real application widgets on private Xvfb
+displays, with local protocol fixtures and process-restart checks. See
+[desktop test details](tests/GUI_TESTS.md). Historical fixture-only tests remain
+in other suites; passing those alone does not establish feature coverage. New regressions cover production
 persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP;
 see [the review notes](doc/code-review.md) for scope and limitations.
 
@@ -59,7 +62,25 @@ untested compiled sources count toward the total. Coverage is off by default.
 Function variants compiled for different backends (such as Qt HTTP and curl)
 are counted separately.
 
+## Live status
+
+Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
+red dot while any of its channels is live, including channels in inactive tabs
+and detached chat windows.
+
+## Multiple video players
+
+Click **▶** beside a channel name to open its player. Drag another player's
+channel label, a channel tab, or a chat-pane header onto the player's **→** or
+**↓** drop zone to add a stream beside or below it. The original channel/player
+stays open. The center zone replaces the destination stream. Dropping on the
+window border opens a menu; cancelling it leaves both views unchanged.
+
 ## API proxy
+
+Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:
+`http://localhost:8688`). The endpoint is read when requests are made, so local
+workflow tests can use an isolated proxy on an allocated port.
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node
 24 LTS, or Node 22.12+ within the 22.x series (CI uses 24). Configure credentials locally; do not commit them.
@@ -89,6 +110,11 @@ The default port is 8688. Register Twitch's redirect URI as
 OAuth sessions stay in memory; polling consumes a successful token response once.
 Restarting the proxy cancels pending login sessions. Cached channel data persists
 without OAuth sessions or tokens.
+
+Kick chat uses a separate Pusher WebSocket connection. Set
+`STREAMCHAT_KICK_WS_URL` before launching the client to override that endpoint
+when Kick rotates its public application key; empty or unset values use the
+built-in endpoint.
 
 ## Android APK
 
@@ -144,3 +170,7 @@ backup is disabled, and SQLite files are restricted to their owner.
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+The `STREAMCHAT_TWITCH_IRC_URL` environment variable selects a custom Twitch IRC
+WebSocket endpoint for local protocol fixtures; it is read when a provider is
+created. Without it, the standard Twitch endpoint is used.

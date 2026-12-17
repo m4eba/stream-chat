@@ -246,7 +246,8 @@ bool Database::createTables()
             chatroom_id TEXT NOT NULL,
             channel_id TEXT NOT NULL,
             broadcaster_user_id TEXT NOT NULL,
-            cached_at INTEGER DEFAULT (strftime('%s', 'now'))
+            cached_at INTEGER DEFAULT (strftime('%s', 'now')),
+            subscriber_badges TEXT
         )
     )")) {
         qCritical() << "Failed to create Kick channel cache:" << query.lastError().text();

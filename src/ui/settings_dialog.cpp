@@ -57,6 +57,7 @@ QWidget* SettingsDialog::createAppearanceTab()
     QFormLayout* msgLayout = new QFormLayout(msgGroup);
 
     m_fontSizeCombo = new QComboBox(msgGroup);
+    m_fontSizeCombo->setObjectName("chatFontSize");
     m_fontSizeCombo->addItem("Small (10pt)", 10);
     m_fontSizeCombo->addItem("Medium (12pt)", 12);
     m_fontSizeCombo->addItem("Large (14pt)", 14);
@@ -113,6 +114,7 @@ QWidget* SettingsDialog::createChatTab()
     QFormLayout* behaviorLayout = new QFormLayout(behaviorGroup);
 
     m_historyLimitSpin = new QSpinBox(behaviorGroup);
+    m_historyLimitSpin->setObjectName("messageHistoryLimit");
     m_historyLimitSpin->setRange(100, 10000);
     m_historyLimitSpin->setSingleStep(100);
     behaviorLayout->addRow("Message History:", m_historyLimitSpin);
@@ -202,6 +204,7 @@ QWidget* SettingsDialog::createAccountsTab()
     QVBoxLayout* accountsLayout = new QVBoxLayout(accountsGroup);
 
     m_accountList = new QListWidget(accountsGroup);
+    m_accountList->setObjectName("linkedAccounts");
     m_accountList->setSelectionMode(QAbstractItemView::SingleSelection);
     accountsLayout->addWidget(m_accountList);
 

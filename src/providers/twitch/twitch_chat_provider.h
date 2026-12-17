@@ -76,6 +76,7 @@ private:
     int m_reconnectAttempts = 0;
     static const int MAX_RECONNECT_ATTEMPTS = 5;
     static const QString IRC_URL;
+    QString m_ircUrl;
 
     // Channel info for sidebar
     QUrl m_profileImageUrl;

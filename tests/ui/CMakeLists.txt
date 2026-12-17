@@ -4,34 +4,37 @@ set(CMAKE_AUTOMOC ON)
 
 # GUI tests
 
-add_streamchat_test(test_drag_drop_panes
-    test_drag_drop_panes.cpp
-)
+if(HAVE_MULTIMEDIA)
+    add_desktop_test(test_drag_drop_panes test_drag_drop_panes.cpp)
+endif()
 
-add_streamchat_test(test_flow_tab_bar_ui
+add_desktop_test(test_flow_tab_bar_ui
     test_flow_tab_bar_ui.cpp
 )
 
-add_streamchat_test(test_chat_input_widget
+add_desktop_test(test_chat_input_widget
     test_chat_input_widget.cpp
 )
 
-add_streamchat_test(test_channel_sidebar_ui
+add_desktop_test(test_channel_sidebar_ui
     test_channel_sidebar_ui.cpp
 )
 
-add_streamchat_test(test_settings_ui
+add_desktop_test(test_settings_ui
     test_settings_ui.cpp
 )
 
 # New comprehensive UI tests
-add_streamchat_test(test_chat_features
+add_desktop_test(test_chat_features
     test_chat_features.cpp
 )
 
-add_streamchat_test(test_split_pane_advanced
+add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
 
 add_streamchat_test(test_flow_layout test_flow_layout.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)
+add_streamchat_test(test_channel_live_indicator test_channel_live_indicator.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/channel_live_indicator.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/channel_store.cpp)

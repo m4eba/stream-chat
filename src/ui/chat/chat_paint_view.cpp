@@ -155,6 +155,8 @@ void ChatPaintView::deleteMessage(const QString& messageId)
 
 void ChatPaintView::clearMessages()
 {
+    m_batchTimer->stop();
+    m_pendingMessages.clear();
     m_selection.clear();
     m_messageMap.clear();
     qDeleteAll(m_messages);

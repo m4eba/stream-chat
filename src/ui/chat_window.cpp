@@ -35,6 +35,8 @@ ChatWindow::ChatWindow(const QString& windowId, QWidget* parent)
 
 ChatWindow::~ChatWindow()
 {
+    ChatConnectionManager::instance()->disconnect(this);
+    ChatTabManager::instance()->disconnect(this);
     // Disconnect signals FROM child widgets TO this object first
     // disconnect() alone only disconnects signals where 'this' is the sender
     if (m_tabChatWidget) {
@@ -100,6 +102,7 @@ void ChatWindow::setupConnections()
         if (m_activeTabId >= 0) {
             SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
             m_splitTrees[m_activeTabId] = tree;
+            m_tabChatWidget->setTabSplitTree(m_activeTabId, tree);
 
             // Also sync to ChatTabManager database if we have a database tab ID
             for (const auto& tab : m_tabs) {
@@ -116,6 +119,7 @@ void ChatWindow::setupConnections()
         if (m_activeTabId >= 0) {
             SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
             m_splitTrees[m_activeTabId] = tree;
+            m_tabChatWidget->setTabSplitTree(m_activeTabId, tree);
 
             // Also sync to ChatTabManager database if we have a database tab ID
             for (const auto& tab : m_tabs) {
@@ -205,6 +209,7 @@ void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelNam
         tree.setRootId(leafId);
     }
     m_splitTrees[tab.id] = tree;
+    m_tabChatWidget->setTabSplitTree(tab.id, tree);
 
     // Set as active
     m_tabChatWidget->setCurrentTab(tab.id);

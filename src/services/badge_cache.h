@@ -42,7 +42,6 @@ private:
 
     mutable QMutex m_mutex;
 
-    static const QString PROXY_URL;
 };
 
 #endif // BADGE_CACHE_H

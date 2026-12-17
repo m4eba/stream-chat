@@ -2,7 +2,9 @@
 #include <QWebSocketServer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QSqlQuery>
+#include <QScopeGuard>
 #include "providers/kick/kick_chat_provider.h"
 #include "helpers/database_test_helper.h"
 #include "helpers/http_test_server.h"
@@ -71,10 +73,63 @@ private slots:
     }
     void staleCacheGetsRefreshed() {
         QSqlQuery query(Database::instance()->db());
-        QVERIFY(query.exec("INSERT INTO kick_channel_cache VALUES ('example', '1', '2', '3', 1)"));
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, cached_at) VALUES ('example', '1', '2', '3', 1)"));
         start();
         QCOMPARE(http.requestCount, 1);
         QVERIFY(received.first().contains("5000000003"));
+    }
+    void productionProviderUsesConfiguredPusherEndpoint() {
+        const auto previous = qgetenv("STREAMCHAT_KICK_WS_URL");
+        const auto restore = qScopeGuard([previous]() {
+            if (previous.isNull()) qunsetenv("STREAMCHAT_KICK_WS_URL");
+            else qputenv("STREAMCHAT_KICK_WS_URL", previous);
+        });
+        qputenv("STREAMCHAT_KICK_WS_URL", server.serverUrl().toEncoded());
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache VALUES ('example', '5000000003', '5000000001', '5000000002', strftime('%s', 'now'), '[]')"));
+        provider = std::make_unique<KickChatProvider>();
+        provider->connectToChannel("old", "example");
+        const auto* socket = provider->findChild<QWebSocket*>();
+        QVERIFY(socket);
+        QCOMPARE(socket->requestUrl(), server.serverUrl());
+        QTRY_VERIFY(peer);
+        QTRY_VERIFY(!received.isEmpty());
+        QCOMPARE(http.requestCount, 0);
+        send("pusher_internal:subscription_succeeded", {}, "chatrooms.5000000003.v2");
+        QTRY_COMPARE(provider->connectionState(), ConnectionState::Connected);
+    }
+    void recentCacheWithoutBadgeMetadataGetsRefetched() {
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id) VALUES ('example', '1', '2', '3')"));
+        start();
+        QCOMPARE(http.requestCount, 1);
+        QVERIFY(received.first().contains("5000000003"));
+    }
+    void cachedConnectionKeepsCustomSubscriberBadges() {
+        http.responseBody = R"({"id":5000000001,"user_id":5000000002,"chatroom":{"id":5000000003},"subscriber_badges":[{"months":12,"badge_image":{"src":"https://example.test/twelve.png"}},{"months":1,"badge_image":{"src":"https://example.test/one.png"}},{"months":6,"badge_image":{"src":"https://example.test/six.png"}}]})";
+        const QJsonObject sender{{"id", 7}, {"username", "viewer"},
+            {"identity", QJsonObject{{"badges", QJsonArray{QJsonObject{{"type", "subscriber"}, {"count", 7}}}}}}};
+        auto receiveBadge = [this, sender]() {
+            QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
+            send("App\\Events\\ChatMessageEvent", {{"id", "badge-message"}, {"content", "hello"}, {"sender", sender}}, "chatrooms.5000000003.v2");
+            QTRY_COMPARE(messages.size(), 1);
+            const auto message = qvariant_cast<ChatMessage>(messages[0][0]);
+            QCOMPARE(message.user().badges().size(), 1);
+            QCOMPARE(message.user().badges().first().imageUrl, QUrl("https://example.test/six.png"));
+        };
+        provider->connectToChannel("old", "example");
+        QTRY_VERIFY(peer);
+        receiveBadge();
+        provider->disconnectFromChannel();
+        QTRY_VERIFY(!peer || peer->state() == QAbstractSocket::UnconnectedState);
+        peer.clear();
+        received.clear();
+        http.requestCount = 0;
+        provider = std::make_unique<KickChatProvider>(server.serverUrl(), http.url(), http.url());
+        provider->connectToChannel("old", "example");
+        QTRY_VERIFY(peer);
+        receiveBadge();
+        QCOMPARE(http.requestCount, 0);
     }
     void rejectsMalformedChannelResponse() {
         http.responseBody = R"({"id":123,"chatroom":{}})";

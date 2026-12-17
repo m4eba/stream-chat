@@ -38,6 +38,8 @@ public:
     explicit ChatPaintView(QWidget* parent = nullptr);
     ~ChatPaintView();
 
+    int messageCount() const { return m_messages.size(); }
+
     // Message management
     void addMessage(const ChatMessage& message);
     void deleteMessage(const QString& messageId);

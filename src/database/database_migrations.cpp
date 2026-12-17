@@ -364,6 +364,13 @@ bool Database::migrateSchema()
         qInfo() << "Migration to version 9 complete";
     }
 
+    if (currentVersion < 10) {
+        if (!query.exec("ALTER TABLE kick_channel_cache ADD COLUMN subscriber_badges TEXT")) {
+            qCritical() << "Migration v10: Failed to add cached Kick badges:" << query.lastError().text();
+            return false;
+        }
+    }
+
     if (currentVersion < CURRENT_SCHEMA_VERSION) {
         setSchemaVersion(CURRENT_SCHEMA_VERSION);
     }

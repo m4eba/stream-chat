@@ -6,16 +6,7 @@
 #include <QUuid>
 #include <QProcessEnvironment>
 
-// Initialize IRC_URL with environment variable support for test mode
-const QString TwitchChatProvider::IRC_URL = []() {
-#ifdef ENABLE_TEST_MODE
-    QString envUrl = QProcessEnvironment::systemEnvironment().value("STREAMCHAT_TWITCH_IRC_URL");
-    if (!envUrl.isEmpty()) {
-        return envUrl;
-    }
-#endif
-    return QString("wss://irc-ws.chat.twitch.tv:443");
-}();
+const QString TwitchChatProvider::IRC_URL = QStringLiteral("wss://irc-ws.chat.twitch.tv:443");
 
 TwitchChatProvider::TwitchChatProvider(QObject* parent)
     : ChatProvider(parent)
@@ -23,6 +14,8 @@ TwitchChatProvider::TwitchChatProvider(QObject* parent)
     , m_api(new TwitchApi(this))
     , m_pingTimer(new QTimer(this))
     , m_reconnectTimer(new QTimer(this))
+    , m_ircUrl(qEnvironmentVariableIsEmpty("STREAMCHAT_TWITCH_IRC_URL")
+                   ? IRC_URL : qEnvironmentVariable("STREAMCHAT_TWITCH_IRC_URL"))
 {
     QObject::connect(m_webSocket, &QWebSocket::connected, this, &TwitchChatProvider::onConnected);
     QObject::connect(m_webSocket, &QWebSocket::disconnected, this, &TwitchChatProvider::onDisconnected);
@@ -78,8 +71,8 @@ void TwitchChatProvider::connectToChannel(const QString& channelId, const QStrin
     m_reconnectAttempts = 0;
 
     setConnectionState(ConnectionState::Connecting);
-    qCDebug(lcTwitch) << "[Twitch] Opening WebSocket connection to" << IRC_URL;
-    m_webSocket->open(QUrl(IRC_URL));
+    qCDebug(lcTwitch) << "[Twitch] Opening WebSocket connection to" << m_ircUrl;
+    m_webSocket->open(QUrl(m_ircUrl));
 
     // Load badges from proxy cache
     BadgeCache::instance()->loadGlobalBadges();
@@ -120,7 +113,7 @@ void TwitchChatProvider::reconnectToChannel()
         return;
     }
     setConnectionState(ConnectionState::Reconnecting);
-    m_webSocket->open(QUrl(IRC_URL));
+    m_webSocket->open(QUrl(m_ircUrl));
 }
 
 void TwitchChatProvider::sendMessage(const QString& message)

@@ -104,6 +104,20 @@ void TabChatWidget::updateTab(int tabId, const Channel& channel)
     m_tabBar->updateTab(tabId, channel);
 }
 
+void TabChatWidget::setTabSplitTree(int tabId, const SplitTree& tree)
+{
+    QList<ChannelKey> channels;
+    for (const auto& leafId : tree.allLeaves()) {
+        const auto& key = tree.node(leafId)->connectionKey;
+        channels.append(ChannelKey(key.platform, key.channelId));
+    }
+    m_tabBar->setTabChannels(tabId, channels);
+
+    auto node = tree.node(tree.rootId());
+    while (node && !node->isLeaf()) node = tree.node(node->childA);
+    m_tabBar->setTabConnectionKey(tabId, node ? node->connectionKey : ConnectionKey());
+}
+
 void TabChatWidget::setTabAccountColor(int tabId, const QColor& color)
 {
     m_tabBar->setTabAccountColor(tabId, color);

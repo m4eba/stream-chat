@@ -59,6 +59,10 @@ RUN apt-get update && apt-get install -y \
     wget \
     curl \
     ca-certificates \
+    xvfb \
+    xauth \
+    xdotool \
+    libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
