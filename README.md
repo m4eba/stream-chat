@@ -148,7 +148,7 @@ loads the interface and exits unsuccessfully for QML loading/binding warnings.
 
 ## Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pushes and pull requests:
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests and pushes to `main`:
 
 - Linux desktop compilation and the C++ test suite, with JUnit results.
 - Proxy type checking, tests with coverage, compilation, and dependency audit.
