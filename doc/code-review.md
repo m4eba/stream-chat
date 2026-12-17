@@ -124,3 +124,22 @@ Protocol references: [Pusher WebSockets protocol](https://pusher.com/docs/channe
   smoke tests cannot validate the Android graphics/JNI path.
 - Compatibility is validated on Linux and Android. This change does not introduce
   Windows/macOS build guarantees or production deployments.
+
+
+## Desktop workflow replacement (December 17)
+
+Replaced the registered drag/drop, UI, and six E2E workflow suites with production
+widget/service tests. Native player/tab/pane gestures run under private Xvfb
+using XTest; they exercise the actual source drag loop and resulting layouts.
+Local IRC and HTTP fixtures replace external transports, while production
+providers, connection management, input, rendering, settings, and SQLite remain
+in the path. Separate processes verify persisted session restoration. See
+[desktop test details](../tests/GUI_TESTS.md) for precise scope and limits.
+
+The December 17 local host run passes all 54 native executables, including 13
+production UI/workflow suites. GCC/gcovr measures 49.7% line coverage
+(8,055/16,198), 58.0% function coverage, and 23.6% branch coverage. Native coverage
+still has no percentage gate; these figures describe this run, not exhaustive
+feature coverage. The new tests also exposed and fixed cancelled-tab detachment,
+pending messages reappearing after clear, stale tab names/split views, and
+provider signals reaching windows during teardown.

@@ -18,7 +18,6 @@ public:
     void validateToken(const QString& accessToken) override;
     void revokeToken(const QString& accessToken) override;
 
-    static const QString PROXY_URL;
 
 private:
     QNetworkAccessManager* m_networkManager;

@@ -37,7 +37,7 @@ jobs:
       uses: jurplel/install-qt-action@v3
       with:
         version: ${{ env.QT_VERSION }}
-        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets'
+        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets qtmultimedia'
         cache: true
 
     - name: Install dependencies
@@ -49,7 +49,8 @@ jobs:
           ninja-build \
           pkg-config \
           libssl-dev \
-          libcurl4-openssl-dev
+          libcurl4-openssl-dev \
+          xvfb xauth xdotool libgl1-mesa-dri
 
     - name: Configure CMake
       run: |
@@ -107,7 +108,7 @@ jobs:
       uses: jurplel/install-qt-action@v3
       with:
         version: ${{ env.QT_VERSION }}
-        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets'
+        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets qtmultimedia'
         cache: true
 
     - name: Install dependencies
@@ -119,7 +120,8 @@ jobs:
           ninja-build \
           pkg-config \
           libssl-dev \
-          libcurl4-openssl-dev
+          libcurl4-openssl-dev \
+          xvfb xauth xdotool libgl1-mesa-dri
 
     - name: Start mock servers
       run: |
@@ -199,7 +201,7 @@ jobs:
       uses: jurplel/install-qt-action@v3
       with:
         version: ${{ env.QT_VERSION }}
-        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets'
+        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets qtmultimedia'
         cache: true
 
     - name: Install dependencies
@@ -211,7 +213,8 @@ jobs:
           ninja-build \
           pkg-config \
           libssl-dev \
-          libcurl4-openssl-dev
+          libcurl4-openssl-dev \
+          xvfb xauth xdotool libgl1-mesa-dri
 
     - name: Configure CMake
       run: |
@@ -271,7 +274,7 @@ jobs:
       uses: jurplel/install-qt-action@v3
       with:
         version: ${{ env.QT_VERSION }}
-        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets'
+        modules: 'qtbase qtdeclarative qttools qtsql qtwebsockets qtmultimedia'
         cache: true
 
     - name: Install dependencies
@@ -283,7 +286,8 @@ jobs:
           ninja-build \
           pkg-config \
           libssl-dev \
-          libcurl4-openssl-dev
+          libcurl4-openssl-dev \
+          xvfb xauth xdotool libgl1-mesa-dri
 
     - name: Start mock servers
       run: |

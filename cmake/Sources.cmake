@@ -71,6 +71,7 @@ set(CORE_SOURCES
 set(CORE_HEADERS
     # Core
     src/core/logging.h
+    src/core/network_urls.h
 
     # Core models
     src/core/models/platform_type.h

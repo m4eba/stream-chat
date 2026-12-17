@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "twitch_emote_provider.h"
 #include "core/logging.h"
 #include "services/http_handler.h"
@@ -5,7 +6,6 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
-const QString TwitchEmoteProvider::PROXY_URL = "http://localhost:8688";
 
 TwitchEmoteProvider::TwitchEmoteProvider(QObject* parent)
     : EmoteProviderInterface(parent)
@@ -14,7 +14,7 @@ TwitchEmoteProvider::TwitchEmoteProvider(QObject* parent)
 
 void TwitchEmoteProvider::fetchGlobalEmotes()
 {
-    QString url = PROXY_URL + "/twitch/emotes/global";
+    QString url = apiProxyBaseUrl() + "/twitch/emotes/global";
     qWarning() << "TwitchEmoteProvider: Fetching global emotes from" << url;
 
     HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
@@ -43,7 +43,7 @@ void TwitchEmoteProvider::fetchGlobalEmotes()
 
 void TwitchEmoteProvider::fetchChannelEmotes(const QString& channelId)
 {
-    QString url = PROXY_URL + "/twitch/emotes/channel/" + channelId;
+    QString url = apiProxyBaseUrl() + "/twitch/emotes/channel/" + channelId;
     qCDebug(lcEmotes) << "Twitch: Fetching channel emotes from" << url;
 
     HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {

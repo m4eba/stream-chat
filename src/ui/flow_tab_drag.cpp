@@ -9,6 +9,21 @@
 #include <QApplication>
 #include <QCursor>
 #include <QPainter>
+#include <QKeyEvent>
+#include <QTimer>
+
+namespace {
+class DragCancellation : public QObject {
+public:
+    bool cancelled = false;
+protected:
+    bool eventFilter(QObject*, QEvent* event) override {
+        if (event->type() == QEvent::KeyPress &&
+            static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) cancelled = true;
+        return false;
+    }
+};
+}
 
 // DraggableTabWidget implementation
 DraggableTabWidget::DraggableTabWidget(FlowTabBar* tabBar, int dbId, QWidget* parent)
@@ -72,12 +87,21 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     drag->setHotSpot(event->pos());
 
     m_tabBar->setDragging(true);
+    DragCancellation cancellation;
+    QTimer installFilter;
+    installFilter.setSingleShot(true);
+    // Install after Qt's drag filter so Escape is observed before Qt consumes it.
+    connect(&installFilter, &QTimer::timeout, &cancellation,
+            [&]() { qApp->installEventFilter(&cancellation); });
+    installFilter.start(0);
     Qt::DropAction result = drag->exec(Qt::MoveAction | Qt::CopyAction);
+    installFilter.stop();
+    qApp->removeEventFilter(&cancellation);
     m_tabBar->setDragging(false);
     m_dragging = false;
 
-    // If drag was ignored (dropped outside all valid drop targets), emit signal
-    if (result == Qt::IgnoreAction) {
+    // Qt returns IgnoreAction for both Escape and an unhandled mouse release.
+    if (result == Qt::IgnoreAction && !cancellation.cancelled) {
         QPoint globalPos = QCursor::pos();
         // Check if cursor is outside all application windows
         bool insideAnyWindow = false;

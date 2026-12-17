@@ -95,6 +95,7 @@ void PlayerCellWidget::setupUi()
     topLayout->setContentsMargins(8, 4, 8, 4);
 
     m_channelLabel = new QLabel(m_channel.displayName());
+    m_channelLabel->setObjectName("playerChannelLabel");
     m_channelLabel->setCursor(Qt::OpenHandCursor);
     m_channelLabel->installEventFilter(this);  // For drag initiation
     topLayout->addWidget(m_channelLabel);

@@ -14,6 +14,11 @@ SplitContainer::SplitContainer(QWidget* parent)
     // Update header visibility when tab is renamed
     connect(ChatTabManager::instance(), &ChatTabManager::tabUpdated,
             this, &SplitContainer::onTabUpdated);
+    connect(ChatTabManager::instance(), &ChatTabManager::tabSplitChanged, this, [this](int dbId) {
+        if (dbId != m_currentTabId) return;
+        const auto* tab = ChatTabManager::instance()->tab(dbId);
+        if (tab && tab->splitTree.toJson() != m_tree.toJson()) loadSplitTree(tab->splitTree);
+    });
 }
 
 void SplitContainer::setEmptyStateWidget(QWidget* widget)

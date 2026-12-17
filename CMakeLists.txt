@@ -242,8 +242,9 @@ if(MOBILE_BUILD)
     endif()
 
 else()
-    # Desktop executable with Widgets
-    add_executable(${PROJECT_NAME}
+    # Share the production desktop implementation with UI and workflow tests.
+    list(REMOVE_ITEM DESKTOP_SOURCES src/main.cpp)
+    add_library(StreamChatDesktop STATIC
         ${CORE_SOURCES}
         ${CORE_HEADERS}
         ${DESKTOP_SOURCES}
@@ -251,7 +252,7 @@ else()
         ${RESOURCES}
     )
 
-    target_link_libraries(${PROJECT_NAME} PRIVATE
+    target_link_libraries(StreamChatDesktop PUBLIC
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
@@ -265,16 +266,17 @@ else()
 
     # Ensure curl-impersonate is built before StreamChat
     if(TARGET curl-impersonate)
-        add_dependencies(${PROJECT_NAME} curl-impersonate)
+        add_dependencies(StreamChatDesktop curl-impersonate)
     endif()
 
-    target_include_directories(${PROJECT_NAME} PRIVATE
+    target_include_directories(StreamChatDesktop PUBLIC
         ${CURL_INCLUDE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
     )
 
     # Video player for desktop
     if(HAVE_MULTIMEDIA)
-        target_sources(${PROJECT_NAME} PRIVATE
+        target_sources(StreamChatDesktop PRIVATE
             src/providers/twitch/twitch_video_api.cpp
             src/providers/twitch/twitch_video_api.h
             src/providers/kick/kick_video_api.cpp
@@ -295,13 +297,16 @@ else()
             src/ui/split/embedded_player_widget.cpp
             src/ui/split/embedded_player_widget.h
         )
-        target_link_libraries(${PROJECT_NAME} PRIVATE
+        target_link_libraries(StreamChatDesktop PUBLIC
             Qt6::Multimedia
             Qt6::MultimediaWidgets
             Qt6::OpenGLWidgets
         )
-        target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+        target_compile_definitions(StreamChatDesktop PUBLIC HAVE_MULTIMEDIA)
     endif()
+    add_executable(${PROJECT_NAME} src/main.cpp)
+    target_link_libraries(${PROJECT_NAME} PRIVATE StreamChatDesktop)
+
 endif()
 
 # Include directories (common)
@@ -322,7 +327,7 @@ if(NOT MOBILE_BUILD)
     option(ENABLE_TEST_MODE "Enable test mode with configurable server URLs" OFF)
 
     if(ENABLE_TEST_MODE)
-        target_compile_definitions(${PROJECT_NAME} PRIVATE ENABLE_TEST_MODE)
+        target_compile_definitions(StreamChatDesktop PUBLIC ENABLE_TEST_MODE)
         message(STATUS "Test mode enabled - Server URLs configurable via environment")
     endif()
 
