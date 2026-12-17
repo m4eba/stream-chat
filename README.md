@@ -59,6 +59,12 @@ untested compiled sources count toward the total. Coverage is off by default.
 Function variants compiled for different backends (such as Qt HTTP and curl)
 are counted separately.
 
+## Live status
+
+Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
+red dot while any of its channels is live, including channels in inactive tabs
+and detached chat windows.
+
 ## Multiple video players
 
 Click **▶** beside a channel name to open its player. Drag another player's

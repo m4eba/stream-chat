@@ -778,6 +778,7 @@ void MainWindow::onTabOpened(int dbId)
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
     m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
+    m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_sidebar->addChannel(dbId, channel, tab->accountColor);
 
     // Restore custom name if set, otherwise use auto-generated name from all channels
@@ -815,6 +816,7 @@ void MainWindow::onTabUpdated(int dbId)
     const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
+    m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
     m_sidebar->updateChannelAccountColor(dbId, tab->accountColor);
 }

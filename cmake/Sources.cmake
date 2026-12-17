@@ -148,6 +148,9 @@ set(DESKTOP_SOURCES
     src/ui/chat_tab_bar.cpp
     src/ui/flow_layout.cpp
     src/ui/flow_tab_bar.cpp
+    src/ui/flow_tab_drag.cpp
+    src/ui/flow_tab_style.cpp
+    src/ui/channel_live_indicator.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
     src/ui/join_channel_dialog.cpp
@@ -184,6 +187,7 @@ set(DESKTOP_HEADERS
     src/ui/chat_tab_bar.h
     src/ui/flow_layout.h
     src/ui/flow_tab_bar.h
+    src/ui/channel_live_indicator.h
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
     src/ui/join_channel_dialog.h
