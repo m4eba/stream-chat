@@ -186,6 +186,7 @@ set(DESKTOP_HEADERS
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
+    src/ui/elided_label.h
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
     src/ui/chat/chat_paint_view.h

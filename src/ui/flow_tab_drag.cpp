@@ -31,6 +31,8 @@ DraggableTabWidget::DraggableTabWidget(FlowTabBar* tabBar, int dbId, QWidget* pa
     , m_tabBar(tabBar)
     , m_dbId(dbId)
 {
+    // Plain QWidget subclasses ignore stylesheet backgrounds without this
+    setAttribute(Qt::WA_StyledBackground);
     setCursor(Qt::PointingHandCursor);
     setMouseTracking(true);
 }

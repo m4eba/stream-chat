@@ -223,6 +223,7 @@ signals:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
@@ -260,6 +261,7 @@ private:
     QHBoxLayout* m_accountAvatarsLayout;
     QList<AccountAvatarWidget*> m_accountAvatars;
     QPoint m_dragStartPos;
+    bool m_clickPending = false;
 };
 
 // Small clickable account avatar

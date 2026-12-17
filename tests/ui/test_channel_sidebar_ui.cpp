@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "helpers/desktop_test_harness.h"
 #include "services/channel_store.h"
+#include "ui/channel_sidebar.h"
 
 class TestChannelSidebarUI : public QObject {
     Q_OBJECT
@@ -31,6 +32,60 @@ private slots:
         ChannelStore::instance()->removeChannel({PlatformType::Twitch, "alpha"});
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!tile("alpha"));
+    }
+    void singleClickOpensTheChannelOnce() {
+        ChannelStore::instance()->addChannel({PlatformType::Twitch, "alpha"}, "alpha", "alpha");
+        QCOMPARE(app->tabs()->tabCount(), 0);
+        QTest::mouseClick(tile("alpha"), Qt::LeftButton, Qt::NoModifier, {100, 20});
+        QCOMPARE(app->tabs()->tabCount(), 1);
+        QTest::mouseDClick(tile("alpha"), Qt::LeftButton, Qt::NoModifier, {100, 20});
+        QCOMPARE(app->tabs()->tabCount(), 1);
+    }
+    void clickingASecondChannelSwitchesToItsTab() {
+        const int first = app->open("alpha");
+        const int second = app->open("bravo");
+        QTest::mouseClick(tile("alpha"), Qt::LeftButton, Qt::NoModifier, {100, 20});
+        QCOMPARE(app->tabs()->tabBar()->currentTabId(), first);
+        QTest::mouseClick(tile("bravo"), Qt::LeftButton, Qt::NoModifier, {100, 20});
+        QCOMPARE(app->tabs()->tabBar()->currentTabId(), second);
+    }
+    void releasingOutsideTheTileDoesNotOpenIt() {
+        ChannelStore::instance()->addChannel({PlatformType::Twitch, "alpha"}, "alpha", "alpha");
+        QTest::mousePress(tile("alpha"), Qt::LeftButton, Qt::NoModifier, {100, 20});
+        QTest::mouseRelease(tile("alpha"), Qt::LeftButton, Qt::NoModifier, {100, 200});
+        QCOMPARE(app->tabs()->tabCount(), 0);
+    }
+    void storedFavoritesShowInANewSidebar() {
+        const ChannelKey key{PlatformType::Twitch, "alpha"};
+        ChannelStore::instance()->addChannel(key, "alpha", "alpha");
+        ChannelStore::instance()->setFavorite(key, true);
+        ChannelSidebar restarted;
+        restarted.initialize();
+        QVERIFY(restarted.findChild<ChannelTileWidget*>()->isFavorite());
+        QVERIFY(DesktopTestHarness::button(&restarted, "★ 1"));
+    }
+    void everythingFitsAtTheNarrowestWidth() {
+        for (int i = 0; i < 100; ++i) {
+            const QString name = QString("a_very_long_channel_name_%1").arg(i);
+            ChannelStore::instance()->addChannel({PlatformType::Twitch, name}, name, name);
+        }
+        ChannelSidebar sidebar;
+        sidebar.initialize();
+        for (int i = 0; i < 100; ++i) {
+            const QString name = QString("a_very_long_channel_name_%1").arg(i);
+            ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, name}, i % 2, 123456);
+        }
+        sidebar.resize(sidebar.minimumWidth(), 600);
+        sidebar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sidebar));
+        QCOMPARE(sidebar.width(), sidebar.minimumWidth());
+        for (auto* button : sidebar.findChildren<QPushButton*>()) {
+            if (!button->isVisible()) continue;
+            QVERIFY2(button->mapTo(&sidebar, button->rect().bottomRight()).x() < sidebar.width(),
+                     qPrintable(button->text() + button->toolTip()));
+            if (!button->text().isEmpty())
+                QVERIFY2(button->width() >= button->sizeHint().width(), qPrintable(button->text()));
+        }
     }
 };
 QTEST_MAIN(TestChannelSidebarUI)

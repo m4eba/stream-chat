@@ -66,6 +66,16 @@ void FlowTabBar::updateTabStyle(int dbId)
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
 
+    // Dim the account color on other tabs, so it doesn't look like a selection marker
+    tab.colorIndicator->setVisible(tab.accountColor.isValid());
+    if (tab.accountColor.isValid()) {
+        QColor color = tab.accountColor;
+        color.setAlpha(isSelected ? 255 : 90);
+        tab.colorIndicator->setStyleSheet(
+            QString("background-color: rgba(%1, %2, %3, %4);")
+                .arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha()));
+    }
+
     bool showCloseButton = isSelected || isHovered;
 
     QString containerStyle;

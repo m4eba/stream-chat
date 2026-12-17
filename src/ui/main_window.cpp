@@ -35,6 +35,7 @@ MainWindow::MainWindow(QWidget* parent)
 {
     setWindowTitle("Stream Chat");
     setMinimumSize(400, 300);
+    resize(1100, 700);  // First launch; loadWindowState() restores later ones
 
     setupUi();
     setupConnections();
@@ -86,7 +87,7 @@ void MainWindow::setupUi()
     m_splitter->addWidget(m_tabChatWidget);
 
     // Set splitter sizes
-    m_splitter->setSizes({200, 600});
+    m_splitter->setSizes({260, 840});
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
 
@@ -564,7 +565,7 @@ void MainWindow::applyTheme()
                 background-color: rgba(255, 255, 255, 0.05);
             }
             QTabBar::close-button {
-                image: url(close.png);
+                image: url(:/icons/close.svg);
                 subcontrol-position: right;
                 padding: 4px;
             }
@@ -662,7 +663,12 @@ void MainWindow::applyTheme()
             }
             QComboBox::drop-down {
                 border: none;
-                padding-right: 8px;
+                width: 28px;
+            }
+            QComboBox::down-arrow {
+                image: url(:/icons/chevron-down.svg);
+                width: 16px;
+                height: 16px;
             }
             QComboBox QAbstractItemView {
                 background-color: #1f1f23;
@@ -676,8 +682,35 @@ void MainWindow::applyTheme()
                 background-color: #18181b;
                 border: 2px solid #3d3d3d;
                 border-radius: 6px;
-                padding: 8px 12px;
+                padding: 8px 28px 8px 12px;
                 color: #efeff1;
+            }
+            QSpinBox::up-button, QSpinBox::down-button {
+                subcontrol-origin: border;
+                width: 24px;
+                border: none;
+                background-color: transparent;
+            }
+            QSpinBox::up-button {
+                subcontrol-position: top right;
+                margin-top: 4px;
+            }
+            QSpinBox::down-button {
+                subcontrol-position: bottom right;
+                margin-bottom: 4px;
+            }
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+                background-color: #3d3d3d;
+            }
+            QSpinBox::up-arrow {
+                image: url(:/icons/chevron-up.svg);
+                width: 12px;
+                height: 12px;
+            }
+            QSpinBox::down-arrow {
+                image: url(:/icons/chevron-down.svg);
+                width: 12px;
+                height: 12px;
             }
             QSpinBox:hover {
                 border-color: #53535f;
@@ -686,23 +719,35 @@ void MainWindow::applyTheme()
                 border-color: #9147ff;
             }
 
-            /* Check boxes */
-            QCheckBox {
+            /* Check boxes and radio buttons */
+            QCheckBox, QRadioButton {
                 spacing: 8px;
             }
-            QCheckBox::indicator {
-                width: 18px;
-                height: 18px;
-                border-radius: 4px;
-                border: 2px solid #53535f;
+            QCheckBox::indicator, QRadioButton::indicator {
+                width: 14px;
+                height: 14px;
+                border: 2px solid #71717a;
                 background-color: transparent;
+            }
+            QCheckBox::indicator {
+                border-radius: 4px;
+            }
+            QRadioButton::indicator {
+                border-radius: 9px;
+            }
+            QCheckBox::indicator:hover, QRadioButton::indicator:hover {
+                border-color: #9147ff;
             }
             QCheckBox::indicator:checked {
                 background-color: #9147ff;
                 border-color: #9147ff;
+                image: url(:/icons/check.svg);
             }
-            QCheckBox::indicator:hover {
-                border-color: #9147ff;
+            QRadioButton::indicator:checked {
+                width: 8px;
+                height: 8px;
+                border: 5px solid #9147ff;
+                background-color: white;
             }
 
             /* Group box */

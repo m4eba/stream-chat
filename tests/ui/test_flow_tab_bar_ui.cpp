@@ -31,6 +31,18 @@ private slots:
         QTRY_VERIFY(!DesktopTestHarness::tabHandle(app->tabs()->tabBar(), first) ||
                 !DesktopTestHarness::tabHandle(app->tabs()->tabBar(), first)->isVisible());
     }
+    void onlyTheSelectedTabHasAFilledBackground() {
+        const int first = app->open("alpha");
+        const int second = app->open("bravo");
+        auto* bar = app->tabs()->tabBar();
+        bar->setCurrentTab(first);
+        auto background = [bar](int id) {
+            auto* tab = DesktopTestHarness::tabHandle(bar, id);
+            return bar->grab(tab->geometry()).toImage().pixelColor(4, tab->height() / 2);
+        };
+        QTRY_COMPARE(background(first), QColor("#2d2d35"));
+        QVERIFY(background(second) != background(first));
+    }
 };
 QTEST_MAIN(TestFlowTabBarUI)
 #include "test_flow_tab_bar_ui.moc"
