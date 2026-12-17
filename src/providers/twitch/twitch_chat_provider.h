@@ -53,7 +53,6 @@ private:
     ChatMessage parsePrivMsg(const QString& raw, const QHash<QString, QString>& tags);
     ChatUser parseUser(const QHash<QString, QString>& tags);
     QList<UserBadge> parseBadges(const QString& badgeString);
-    QColor parseColor(const QString& colorStr);
 
     void handleClearChat(const QHash<QString, QString>& tags, const QString& message);
     void handleClearMsg(const QHash<QString, QString>& tags);

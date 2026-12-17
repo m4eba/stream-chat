@@ -2,6 +2,7 @@
 #include "emote_widget.h"
 #include "user_badge_widget.h"
 #include "flow_layout.h"
+#include "core/color_utils.h"
 #include "services/settings_manager.h"
 #include <QPainter>
 #include <QMenu>
@@ -61,13 +62,7 @@ void ChatMessageWidget::buildLayout()
         displayName = m_message.user().username();
     }
 
-    QColor userColor = m_message.user().color();
-    if (!userColor.isValid()) {
-        userColor = QColor("#9147ff");
-    }
-    if (userColor.lightness() < 50) {
-        userColor = userColor.lighter(150);
-    }
+    QColor userColor = ColorUtils::usernameColor(m_message.user().color());
 
     m_usernameLabel = new QLabel(contentWidget);
     if (m_message.messageType() == MessageType::Action) {
@@ -205,13 +200,7 @@ QWidget* ChatMessageWidget::createContentWidget()
     SettingsManager* settings = SettingsManager::instance();
     int emoteSize = settings->emoteSizePixels();
 
-    QColor userColor = m_message.user().color();
-    if (!userColor.isValid()) {
-        userColor = QColor("#9147ff");
-    }
-    if (userColor.lightness() < 50) {
-        userColor = userColor.lighter(150);
-    }
+    QColor userColor = ColorUtils::usernameColor(m_message.user().color());
 
     bool isAction = m_message.messageType() == MessageType::Action;
     QString textColor = isAction ? userColor.name() : "#efeff1";
