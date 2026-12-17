@@ -360,7 +360,24 @@ if(MOBILE_BUILD AND NOT ANDROID)
         find_program(QML_TEST_RUNNER qmltestrunner HINTS "${Qt6_DIR}/../../../bin" REQUIRED)
         add_test(NAME test_qml_split_tree COMMAND "${QML_TEST_RUNNER}"
             -input "${CMAKE_SOURCE_DIR}/tests/mobile")
-        set_tests_properties(test_qml_startup test_qml_split_tree PROPERTIES
+
+        find_package(Qt6 REQUIRED COMPONENTS Test)
+        add_executable(test_chat_pane_pause
+            tests/mobile/test_chat_pane_pause.cpp
+            src/mobile/chat_message_model.cpp
+            src/mobile/message_painted_item.cpp
+            ${CORE_SOURCES}
+            ${CORE_HEADERS}
+        )
+        target_include_directories(test_chat_pane_pause PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        target_compile_definitions(test_chat_pane_pause PRIVATE
+            CHAT_PANE_QML="${CMAKE_SOURCE_DIR}/src/qml/components/ChatPane.qml")
+        target_link_libraries(test_chat_pane_pause PRIVATE
+            Qt6::Network Qt6::WebSockets Qt6::Sql Qt6::Concurrent Qt6::Svg
+            Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+        add_test(NAME test_chat_pane_pause COMMAND test_chat_pane_pause)
+
+        set_tests_properties(test_qml_startup test_qml_split_tree test_chat_pane_pause PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/qml-test-config;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/qml-test-data"
             TIMEOUT 30)
     endif()

@@ -33,6 +33,10 @@ add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
 
+add_desktop_test(test_chat_scroll_pause
+    test_chat_scroll_pause.cpp
+)
+
 add_streamchat_test(test_flow_layout test_flow_layout.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)
 add_streamchat_test(test_channel_live_indicator test_channel_live_indicator.cpp
