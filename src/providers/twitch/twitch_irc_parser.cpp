@@ -1,6 +1,7 @@
 #include "twitch_chat_provider.h"
 #include "core/color_utils.h"
 #include "services/badge_cache.h"
+#include "core/color_utils.h"
 #include "core/logging.h"
 #include <QUuid>
 #include <QRegularExpression>
