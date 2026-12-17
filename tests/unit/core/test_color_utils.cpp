@@ -4,6 +4,16 @@
 
 using namespace ColorUtils;
 
+// Color a translucent tint produces when painted over the chat background
+static QColor tintedRow(const QColor& tint) {
+    auto blend = [&tint](int base, int over) {
+        return qRound(base + (over - base) * tint.alpha() / 255.0);
+    };
+    return QColor(blend(CHAT_BACKGROUND.red(), tint.red()),
+                  blend(CHAT_BACKGROUND.green(), tint.green()),
+                  blend(CHAT_BACKGROUND.blue(), tint.blue()));
+}
+
 class TestColorUtils : public QObject {
     Q_OBJECT
 
@@ -36,10 +46,14 @@ void TestColorUtils::testDarkColorsBecomeReadable() {
     QFETCH(QColor, color);
 
     QColor result = usernameColor(color);
-    double ratio = contrastRatio(result, CHAT_BACKGROUND);
 
-    QVERIFY2(ratio >= MIN_TEXT_CONTRAST, qPrintable(result.name()));
-    QVERIFY2(ratio < MIN_TEXT_CONTRAST + 0.2, "lightened more than needed");
+    for (const QColor& row : {CHAT_BACKGROUND, tintedRow(HIGHLIGHT_TINT),
+                              tintedRow(SUBSCRIPTION_TINT), tintedRow(RAID_TINT)}) {
+        QVERIFY2(contrastRatio(result, row) >= MIN_TEXT_CONTRAST,
+                 qPrintable(result.name() + " on " + row.name()));
+    }
+    QVERIFY2(contrastRatio(result, LIGHTEST_ROW_BACKGROUND) < MIN_TEXT_CONTRAST + 0.2,
+             "lightened more than needed");
 
     // Hue is kept, within 8-bit rounding; grays have no hue (-1)
     if (color.hslHue() < 0) {

@@ -12,6 +12,14 @@ namespace ColorUtils {
 // Background of the chat message area
 inline const QColor CHAT_BACKGROUND("#18181b");
 
+// Translucent tints painted over the background of special messages
+inline const QColor HIGHLIGHT_TINT(145, 71, 255, 20);
+inline const QColor SUBSCRIPTION_TINT(145, 71, 255, 15);
+inline const QColor RAID_TINT(255, 107, 107, 15);
+
+// Lightest row a username can appear on: RAID_TINT over CHAT_BACKGROUND
+inline const QColor LIGHTEST_ROW_BACKGROUND("#261d20");
+
 // WCAG AA contrast ratio for normal-size text
 constexpr double MIN_TEXT_CONTRAST = 4.5;
 
@@ -63,10 +71,12 @@ inline QColor ensureReadable(const QColor& color, const QColor& background,
     return result;
 }
 
-// Color to paint a chat user's name with, given the color they chose (may be invalid)
+// Color to paint a chat user's name with, given the color they chose (may be invalid).
+// Uses the lightest row for every message so a name looks the same on all of them.
 inline QColor usernameColor(const QColor& userColor)
 {
-    return ensureReadable(userColor.isValid() ? userColor : QColor("#9147ff"), CHAT_BACKGROUND);
+    return ensureReadable(userColor.isValid() ? userColor : QColor("#9147ff"),
+                          LIGHTEST_ROW_BACKGROUND);
 }
 
 // Stable color for a Twitch user who has not chosen one
