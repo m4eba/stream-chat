@@ -15,6 +15,10 @@ add_streamchat_test(test_connection_key
     core/test_connection_key.cpp
 )
 
+add_streamchat_test(test_color_utils
+    core/test_color_utils.cpp
+)
+
 # Unit tests for database layer
 add_streamchat_test(test_database_init
     database/test_database_init.cpp
