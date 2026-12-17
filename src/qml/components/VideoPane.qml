@@ -359,7 +359,7 @@ Rectangle {
                 visible: running
             }
 
-            // Offline indicator
+            // Offline or playback error
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 16
@@ -400,7 +400,7 @@ Rectangle {
                 }
 
                 Label {
-                    text: "Offline"
+                    text: player.error.endsWith("offline") ? "Offline" : "Can't play this stream"
                     color: "#71717a"
                     font.pixelSize: 18
                     font.bold: true
