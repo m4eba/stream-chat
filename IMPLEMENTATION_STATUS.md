@@ -192,20 +192,14 @@ Complete overview of testing infrastructure implementation progress.
 #### Phase 11 ✅ - CI/CD Integration
 - **Status**: Complete - Full GitHub Actions automation
 - **Deliverables**:
-  - **tests.yml** - Direct testing workflow (unit, integration, GUI, E2E)
-  - **tests-docker.yml** - Docker-based testing
-  - **codeql.yml** - Security and code quality analysis
+  - **ci.yml** - Desktop build with all C++ tests, API proxy build
   - **release.yml** - Automated Docker image builds on tag push
   - **CI_CD_GUIDE.md** - Comprehensive documentation
   - Branch protection configuration guide
-- **Files Created**: 5 workflow files + documentation
+- **Files Created**: 2 workflow files + documentation
 - **Key Features**:
   - Automated testing on every push and PR
-  - Parallel test execution (~35 min total)
-  - Mock server integration
-  - Docker image building and pushing
-  - Code quality scanning (CodeQL)
-  - Security vulnerability detection
+  - Docker image building and pushing on release
   - Artifact management (test logs, results)
   - Release automation with versioning
   - GitHub Container Registry support
@@ -434,8 +428,6 @@ The stream-chat-qt testing infrastructure is **100% complete** with all 11 phase
 - ✅ 100% test pass rate across all test suites
 - ✅ Health checks and service verification
 - ✅ Registry push support for container images
-- ✅ Automated security scanning (CodeQL)
-- ✅ Code quality analysis
 
 ### Key Accomplishments
 
@@ -455,10 +447,8 @@ The stream-chat-qt testing infrastructure is **100% complete** with all 11 phase
    - Health checks and automatic startup
 
 4. **CI/CD Automation** (Phase 11)
-   - GitHub Actions workflows for all test categories
-   - Parallel execution (~35 minutes total)
+   - GitHub Actions build and test workflow
    - Docker image builds and registry push
-   - Security scanning and code quality checks
    - Release automation with versioning
 
 ### Technology Stack
@@ -466,7 +456,6 @@ The stream-chat-qt testing infrastructure is **100% complete** with all 11 phase
 - **Containers**: Docker, docker-compose
 - **Mocking**: Node.js, Express.js, WebSocket
 - **CI/CD**: GitHub Actions, GHCR
-- **Security**: CodeQL, SAST
 
 ### Production Ready
 The infrastructure is fully production-ready with:
