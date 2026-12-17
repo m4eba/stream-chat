@@ -393,13 +393,13 @@ void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int sele
 {
     // Draw background for special messages
     if (isHighlighted()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 20));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::HIGHLIGHT_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
     } else if (isSubscription()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(145, 71, 255, 15));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::SUBSCRIPTION_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#9147ff"));
     } else if (isRaid()) {
-        painter.fillRect(0, y, m_layoutWidth, m_height, QColor(255, 107, 107, 15));
+        painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::RAID_TINT);
         painter.fillRect(0, y, 3, m_height, QColor("#ff6b6b"));
     }
 
