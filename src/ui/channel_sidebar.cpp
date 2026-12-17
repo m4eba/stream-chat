@@ -1,5 +1,6 @@
 #include "core/network_urls.h"
 #include "channel_sidebar.h"
+#include "account_icon.h"
 #include "app_menu.h"
 #include "elided_label.h"
 #include "play_button.h"
@@ -31,6 +32,9 @@
 #include <QScrollBar>
 #include <QPointer>
 
+
+// Width of the collapsed sidebar without its scrollbar
+static constexpr int STRIP_WIDTH = 48;
 
 ChannelSidebar::ChannelSidebar(QWidget* parent)
     : QWidget(parent)
@@ -126,15 +130,15 @@ void ChannelSidebar::setupUi()
     channelsHeader->setFixedHeight(32);
     channelsHeader->setStyleSheet("background: transparent;");
     QHBoxLayout* channelsHeaderLayout = new QHBoxLayout(channelsHeader);
-    channelsHeaderLayout->setContentsMargins(16, 8, 16, 4);
+    channelsHeaderLayout->setContentsMargins(16, 0, 12, 0);
+    m_channelsHeaderLayout = channelsHeaderLayout;
 
     m_channelsLabel = new QLabel("CHANNELS", channelsHeader);
     m_channelsLabel->setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold; letter-spacing: 1px; background: transparent; border: none;");
-    channelsHeaderLayout->addWidget(m_channelsLabel);
-    channelsHeaderLayout->addStretch();
+    channelsHeaderLayout->addWidget(m_channelsLabel, 1);
 
     m_collapseButton = new QPushButton(channelsHeader);
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
     m_collapseButton->setIconSize(QSize(16, 16));
     m_collapseButton->setFixedSize(24, 24);
     m_collapseButton->setCursor(Qt::PointingHandCursor);
@@ -145,7 +149,7 @@ void ChannelSidebar::setupUi()
     );
     channelsHeaderLayout->addWidget(m_collapseButton);
     connect(m_collapseButton, &QPushButton::clicked, this, [this]() {
-        setState(m_state == SidebarState::Full ? SidebarState::IconsOnly : SidebarState::Full);
+        setState(m_state == SidebarState::Full ? SidebarState::IconsOnly : SidebarState::Collapsed);
     });
 
     m_mainLayout->addWidget(channelsHeader);
@@ -358,7 +362,7 @@ void ChannelSidebar::setupUi()
     QHBoxLayout* footerLayout = new QHBoxLayout(m_footerWidget);
     footerLayout->setContentsMargins(12, 0, 12, 0);
 
-    m_settingsButton = new QPushButton("⚙  Settings", m_footerWidget);
+    m_settingsButton = new QPushButton(QIcon(":/icons/settings.svg"), "Settings", m_footerWidget);
     m_settingsButton->setStyleSheet(
         "QPushButton { color: #a1a1aa; background: transparent; border: 1px solid #3f3f46; font-size: 13px; padding: 10px; text-align: center; border-radius: 6px; }"
         "QPushButton:hover { color: #efeff1; background-color: #2f2f35; border-color: #52525b; }"
@@ -391,7 +395,8 @@ void ChannelSidebar::setupUi()
     connect(addBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::addChannelClicked);
     iconsFooterLayout->addWidget(addBtnCompact, 0, Qt::AlignHCenter);
 
-    auto* settingsBtnCompact = new QPushButton(QString::fromUtf8("\u2699"), m_iconsOnlyFooter);
+    auto* settingsBtnCompact = new QPushButton(QIcon(":/icons/settings.svg"), QString(), m_iconsOnlyFooter);
+    settingsBtnCompact->setIconSize(QSize(16, 16));
     settingsBtnCompact->setFixedSize(36, 36);
     settingsBtnCompact->setCursor(Qt::PointingHandCursor);
     settingsBtnCompact->setToolTip("Settings");
@@ -399,15 +404,15 @@ void ChannelSidebar::setupUi()
     connect(settingsBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::settingsClicked);
     iconsFooterLayout->addWidget(settingsBtnCompact, 0, Qt::AlignHCenter);
 
-    auto* hideButton = new QPushButton(m_iconsOnlyFooter);
-    hideButton->setIcon(QIcon(":/icons/chevron-left.svg"));
-    hideButton->setIconSize(QSize(16, 16));
-    hideButton->setFixedSize(36, 28);
-    hideButton->setCursor(Qt::PointingHandCursor);
-    hideButton->setToolTip("Hide sidebar");
-    hideButton->setStyleSheet(compactBtnStyle);
-    connect(hideButton, &QPushButton::clicked, this, [this]() { setState(SidebarState::Collapsed); });
-    iconsFooterLayout->addWidget(hideButton, 0, Qt::AlignHCenter);
+    auto* expandButton = new QPushButton(m_iconsOnlyFooter);
+    expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    expandButton->setIconSize(QSize(16, 16));
+    expandButton->setFixedSize(36, 28);
+    expandButton->setCursor(Qt::PointingHandCursor);
+    expandButton->setToolTip("Expand sidebar");
+    expandButton->setStyleSheet(compactBtnStyle);
+    connect(expandButton, &QPushButton::clicked, this, [this]() { setState(SidebarState::Full); });
+    iconsFooterLayout->addWidget(expandButton, 0, Qt::AlignHCenter);
 
     m_iconsOnlyFooter->hide();
     m_mainLayout->addWidget(m_iconsOnlyFooter);
@@ -907,7 +912,7 @@ void ChannelSidebar::enterFullState()
     for (auto* tile : m_channelTiles)
         tile->setIconsOnly(false);
 
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_channelsHeaderLayout->setContentsMargins(16, 0, 12, 0);
     m_collapseButton->setToolTip("Collapse sidebar");
     show();
 
@@ -943,7 +948,8 @@ void ChannelSidebar::enterIconsOnlyState()
 
     // Set initial width based on scrollbar, then lock splitter
     bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
-    int w = hasScrollbar ? 56 : 48;
+    int w = STRIP_WIDTH + (hasScrollbar ? 8 : 0);
+    centerStripButtons(w);
     setMinimumWidth(w);
     setMaximumWidth(w);
 
@@ -963,9 +969,16 @@ void ChannelSidebar::enterIconsOnlyState()
         }
     }
 
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
-    m_collapseButton->setToolTip("Expand sidebar");
+    m_collapseButton->setToolTip("Hide sidebar");
     show();
+}
+
+void ChannelSidebar::centerStripButtons(int stripWidth)
+{
+    // Above and below the avatars, which don't move when the scrollbar appears
+    const int scrollBarWidth = stripWidth - STRIP_WIDTH;
+    m_channelsHeaderLayout->setContentsMargins(0, 0, scrollBarWidth, 0);
+    m_iconsOnlyFooter->layout()->setContentsMargins(4, 4, 4 + scrollBarWidth, 4);
 }
 
 void ChannelSidebar::enterCollapsedState()
@@ -978,10 +991,11 @@ void ChannelSidebar::updateIconsOnlyWidth()
     if (m_state != SidebarState::IconsOnly) return;
 
     bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
-    int w = hasScrollbar ? 56 : 48;
+    int w = STRIP_WIDTH + (hasScrollbar ? 8 : 0);
 
     if (minimumWidth() == w) return;
 
+    centerStripButtons(w);
     setMinimumWidth(w);
     setMaximumWidth(w);
     if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
@@ -1502,7 +1516,8 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
     // Account avatars container (inline with name)
     m_accountAvatarsWidget = new QWidget(infoWidget);
     m_accountAvatarsLayout = new QHBoxLayout(m_accountAvatarsWidget);
-    m_accountAvatarsLayout->setContentsMargins(0, 0, 0, 0);
+    // A line of text has its visual middle below the middle of its box
+    m_accountAvatarsLayout->setContentsMargins(0, 3, 0, 0);
     m_accountAvatarsLayout->setSpacing(2);
     nameRow->addWidget(m_accountAvatarsWidget);
 
@@ -1517,11 +1532,12 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
 
     // Player button
     m_playerButton = new PlayButton({key.platform, key.channelId, 0}, channel.displayName(), this);
-    m_playerButton->setIconSize(QSize(12, 12));
-    m_playerButton->setFixedSize(28, 28);
+    m_playerButton->setIconSize(QSize(20, 20));
+    m_playerButton->setFixedSize(26, 26);
     m_playerButton->setStyleSheet(
-        "QPushButton { background: rgba(145, 71, 255, 0.2); border: 1px solid #9147ff; border-radius: 4px; }"
+        "QPushButton { background: rgba(255, 255, 255, 0.1); border: none; border-radius: 13px; }"
         "QPushButton:hover { background: #9147ff; }"
+        "QPushButton:pressed { background: #772ce8; }"
     );
     connect(m_playerButton, &QPushButton::clicked, this, [this]() {
         emit openPlayerClicked(m_key);
@@ -1606,7 +1622,7 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         if (m_playerButton) m_playerButton->hide();
         m_accountAvatarsWidget->hide();
         layout()->setContentsMargins(6, 6, 6, 6);
-        setFixedWidth(48);
+        setFixedWidth(STRIP_WIDTH);
     } else {
         m_nameLabel->show();
         m_statusLabel->show();
@@ -1967,40 +1983,7 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
 
     QRectF avatarRect(1, 1, 16, 16);
 
-    if (m_isAnonymous) {
-        // Draw incognito/anonymous icon
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(63, 63, 70));
-        painter.drawEllipse(avatarRect);
-
-        // Draw simple silhouette
-        QPen pen(QColor(113, 113, 122), 1.5);
-        painter.setPen(pen);
-        painter.setBrush(Qt::NoBrush);
-
-        // Head
-        painter.drawEllipse(QRectF(6, 3, 6, 6));
-        // Body
-        painter.drawArc(QRectF(4, 9, 10, 8), 0, 180 * 16);
-    } else if (!m_profilePixmap.isNull()) {
-        // Draw profile image as circle
-        QPainterPath path;
-        path.addEllipse(avatarRect);
-        painter.setClipPath(path);
-        painter.drawPixmap(avatarRect.toRect(), m_profilePixmap);
-        painter.setClipping(false);
-    } else {
-        // No picture: the initial, like in the accounts list
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(63, 63, 70));
-        painter.drawEllipse(avatarRect);
-        QFont initialFont = font();
-        initialFont.setPixelSize(10);
-        initialFont.setBold(true);
-        painter.setFont(initialFont);
-        painter.setPen(QColor(239, 239, 241));
-        painter.drawText(avatarRect, Qt::AlignCenter, m_name.left(1).toUpper());
-    }
+    paintAccountIcon(painter, avatarRect, m_profilePixmap, m_name);
 
     // Draw state indicator
     if (m_isOpen) {
@@ -2008,7 +1991,7 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
         QPen pen(QColor(145, 71, 255), 2);
         painter.setPen(pen);
         painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(avatarRect.adjusted(-0.5, -0.5, 0.5, 0.5));
+        painter.drawEllipse(avatarRect);
     } else if (m_isHidden) {
         // Hidden tab (logger active): purple dot at bottom-right
         painter.setPen(QPen(QColor(24, 24, 27), 1));

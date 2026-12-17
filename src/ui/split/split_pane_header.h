@@ -9,6 +9,7 @@
 #include <QUuid>
 #include "services/chat_connection_manager.h"
 #include "split_tree.h"
+#include "ui/account_icon.h"
 #include "ui/play_button.h"
 
 class SplitPaneHeader : public QWidget
@@ -25,6 +26,8 @@ public:
     void setChannelName(const QString& name);
     void setConnectionState(ConnectionState state);
     void setLive(bool live);
+    // Whether the tab shows other panes next to this one
+    void setCombined(bool combined);
 
 signals:
     void closeRequested();
@@ -48,9 +51,11 @@ private:
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     bool m_isLive = false;
     int m_viewerCount = 0;
+    bool m_isCombined = false;
 
     QWidget* m_liveDot;
     QLabel* m_titleLabel;
+    AccountIcon* m_accountIcon = nullptr;
     QLabel* m_viewersLabel;
     PlayButton* m_playButton;
     QPushButton* m_closeButton;

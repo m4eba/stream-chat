@@ -1,5 +1,6 @@
 #include "core/network_urls.h"
 #include "main_window.h"
+#include "app_font.h"
 #include "core/logging.h"
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
@@ -497,13 +498,14 @@ void MainWindow::saveWindowState()
 
 void MainWindow::applyTheme()
 {
+    qApp->setFont(appFont());
+
     // Always apply dark theme
     qApp->setStyleSheet(R"(
             /* Base colors - Twitch-inspired dark theme */
             QWidget {
                 background-color: #0e0e10;
                 color: #efeff1;
-                font-family: 'Inter', 'Segoe UI', 'Roboto', sans-serif;
                 font-size: 13px;
             }
 
@@ -829,7 +831,7 @@ void MainWindow::onTabOpened(int dbId)
     if (!tab) return;
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
-    m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
+    m_tabChatWidget->addTab(dbId, channel);
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_sidebar->addChannel(dbId, channel);
 
@@ -869,11 +871,10 @@ void MainWindow::onTabUpdated(int dbId)
     if (!tab) return;
 
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
-    m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
     m_tabChatWidget->setTabName(dbId, tab->customName);
     if (tab->customName.isEmpty()) {
         const auto names = manager->getTabChannelNames(dbId);
-        if (names.size() > 1) m_tabChatWidget->setAutoTabName(dbId, names, 25);
+        if (!names.isEmpty()) m_tabChatWidget->setAutoTabName(dbId, names, 25);
     }
 }
 
@@ -989,16 +990,6 @@ void MainWindow::onSettingsClicked()
 {
     SettingsDialog dialog(this);
     connect(&dialog, &SettingsDialog::accountRemoved, m_sidebar, &ChannelSidebar::refreshAccounts);
-    connect(&dialog, &SettingsDialog::accountColorChanged, this, [this](int accountId, const QColor& color) {
-        ChatTabManager::instance()->updateAccountColor(accountId, color);
-        m_sidebar->refreshAccounts();
-        for (int dbId : ChatTabManager::instance()->tabOrder()) {
-            const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
-            if (tab && tab->accountId == accountId) {
-                m_tabChatWidget->setTabAccountColor(dbId, color);
-            }
-        }
-    });
     dialog.exec();
 }
 

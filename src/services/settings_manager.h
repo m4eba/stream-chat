@@ -18,6 +18,13 @@ enum class EmoteSize {
     Large    // 48px
 };
 
+// When a chat's header shows the picture of the account it uses
+enum class PaneAccountIcon {
+    CombinedTabs,  // Only in tabs with several chats or players
+    Always,
+    Never
+};
+
 class SettingsManager : public QObject {
     Q_OBJECT
 
@@ -40,6 +47,15 @@ public:
 
     bool showDeletedMessages() const;
     void setShowDeletedMessages(bool show);
+
+    PaneAccountIcon paneAccountIcon() const;
+    void setPaneAccountIcon(PaneAccountIcon mode);
+
+    bool showPaneLiveDot() const;
+    void setShowPaneLiveDot(bool show);
+
+    bool showPaneViewers() const;
+    void setShowPaneViewers(bool show);
 
     QFont chatFont() const;
     void setChatFont(const QFont& font);

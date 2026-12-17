@@ -119,11 +119,22 @@ private slots:
         QVERIFY(button("Expand sidebar"));
         button("Expand sidebar")->click();
         QCOMPARE(sidebar->state(), SidebarState::Full);
-        button("Collapse sidebar")->click();
-        QVERIFY(button("Hide sidebar"));
-        button("Hide sidebar")->click();
+
+        // The same arrow makes it smaller again, until only the tab bar's buttons are left
+        auto* arrow = button("Collapse sidebar");
+        QCOMPARE(arrow->geometry().center().y(), arrow->parentWidget()->rect().center().y());
+        arrow->click();
+        QTest::qWait(50);
+        QCOMPARE(button("Hide sidebar"), arrow);
+        QVERIFY(qAbs(arrow->mapTo(sidebar, arrow->rect().center()).x()
+                     - button("Expand sidebar")->mapTo(sidebar, button("Expand sidebar")->rect().center()).x()) <= 1);
+        arrow->click();
         QCOMPARE(sidebar->state(), SidebarState::Collapsed);
-        sidebar->setState(SidebarState::Full);
+        auto* expand = app->tabs()->tabBar()->findChild<QPushButton*>("expandSidebar");
+        QVERIFY(expand->isVisible());
+        expand->click();
+        QCOMPARE(sidebar->state(), SidebarState::Full);
+        QVERIFY(!expand->isVisible());
     }
     void theMenuOpensAnAnonymousChatNextToTheAccountsChat() {
         const int account = app->addAccount("viewer");

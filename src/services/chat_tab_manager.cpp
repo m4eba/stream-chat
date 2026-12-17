@@ -122,7 +122,6 @@ ChatTabManager::ChatTabManager(QObject* parent)
 void ChatTabManager::loadOpenTabs()
 {
     QList<TabRecord> savedTabs = m_tabDao->getAllTabs();
-    AccountDao accountDao;
 
     for (const TabRecord& record : savedTabs) {
         ChatTab tab;
@@ -131,11 +130,7 @@ void ChatTabManager::loadOpenTabs()
         tab.isHidden = record.isHidden;
         tab.customName = record.customName;
 
-        // Get primary connection to determine account
-        ConnectionKey primaryKey = tab.primaryConnectionKey();
-        tab.accountId = primaryKey.accountId;
-
-        // Cache channel info for all leaves and determine account color
+        // Cache channel info for all leaves
         QList<QUuid> leaves = tab.splitTree.allLeaves();
         for (const QUuid& leafId : leaves) {
             const SplitNodeData* node = tab.splitTree.node(leafId);
@@ -153,12 +148,6 @@ void ChatTabManager::loadOpenTabs()
                     m_channelCache[key] = channel;
                 }
             }
-        }
-
-        // Load account color if account exists
-        if (tab.accountId > 0) {
-            AccountRecord account = accountDao.getAccountById(tab.accountId);
-            tab.accountColor = account.color;
         }
 
         // Insert into hash
@@ -195,7 +184,8 @@ void ChatTabManager::loadOpenTabs()
                     EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
 
                     ChannelKey channelKey(key.platform, key.channelId);
-                    ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+                    if (node->contentType == PaneContentType::Chat)
+                        ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
                 }
             }
 
@@ -211,8 +201,6 @@ void ChatTabManager::loadOpenTabs()
 
 int ChatTabManager::openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId, const QUrl& profileImageUrl)
 {
-    AccountDao accountDao;
-
     // Create connection key
     ConnectionKey key;
     key.platform = platform;
@@ -238,17 +226,10 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     m_channelCache[key] = channel;
 
     ChatTab tab;
-    tab.accountId = accountId;
 
     // Create single-leaf split tree
     QUuid leafId = tab.splitTree.createLeaf(key);
     tab.splitTree.setRootId(leafId);
-
-    // Load account color if account exists
-    if (accountId > 0) {
-        AccountRecord account = accountDao.getAccountById(accountId);
-        tab.accountColor = account.color;
-    }
 
     // Save tab to database
     TabRecord tabRecord;
@@ -688,35 +669,11 @@ void ChatTabManager::removePaneFromTab(int dbId, const QUuid& nodeId)
         }
     }
 
-    // Find parent
-    QUuid parentId = tab.splitTree.findParent(nodeId);
-
-    if (parentId.isNull()) {
-        // This is the root - closing last pane closes tab
+    if (!tab.splitTree.removeLeaf(nodeId)) {
+        // Closing the last pane closes the tab
         closeTab(dbId);
         return;
     }
-
-    // Get sibling
-    const SplitNodeData* parent = tab.splitTree.node(parentId);
-    QUuid siblingId = (parent->childA == nodeId) ? parent->childB : parent->childA;
-
-    // Replace parent with sibling in grandparent
-    QUuid grandparentId = tab.splitTree.findParent(parentId);
-    if (grandparentId.isNull()) {
-        tab.splitTree.setRootId(siblingId);
-    } else {
-        SplitNodeData* grandparent = tab.splitTree.node(grandparentId);
-        if (grandparent->childA == parentId) {
-            grandparent->childA = siblingId;
-        } else {
-            grandparent->childB = siblingId;
-        }
-    }
-
-    // Remove closed node and parent
-    tab.splitTree.removeNode(nodeId);
-    tab.splitTree.removeNode(parentId);
 
     // Save updated split tree
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -761,12 +718,29 @@ void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
         QString channelName = m_channelCache.contains(key) ?
             m_channelCache[key].name() : key.channelId;
         subscribeToLeaf(dbId, key, channelName);
+        EmoteCache::instance()->loadChannelEmotes(
+            key.platform == PlatformType::Kick ? channelName : key.channelId, key.platform);
     }
+    if (!tab.isHidden) updateOpenAccounts(oldKeys + newKeys);
 
     // Save to database
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
 
     emit tabSplitChanged(dbId);
+}
+
+void ChatTabManager::updateOpenAccounts(const QSet<ConnectionKey>& keys)
+{
+    QSet<ConnectionKey> open;
+    for (int dbId : m_tabOrder) {
+        const SplitTree& tree = m_tabs[dbId].splitTree;
+        for (const QUuid& leafId : tree.allLeaves()) {
+            const SplitNodeData* leaf = tree.node(leafId);
+            if (leaf->contentType == PaneContentType::Chat) open.insert(leaf->connectionKey);
+        }
+    }
+    for (const ConnectionKey& key : keys)
+        ChannelStore::instance()->markAccountOpen({key.platform, key.channelId}, key.accountId, open.contains(key));
 }
 
 Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
@@ -932,56 +906,28 @@ QList<int> ChatTabManager::getTabsUsingAccount(int accountId) const
 {
     QList<int> result;
     for (int dbId : m_tabOrder) {
-        if (m_tabs[dbId].accountId == accountId) {
+        for (const ConnectionKey& key : m_tabs[dbId].connectionKeys()) {
+            if (key.accountId != accountId) continue;
             result.append(dbId);
+            break;
         }
     }
     return result;
 }
 
-void ChatTabManager::updateAccountColor(int accountId, const QColor& color)
+void ChatTabManager::setAccountToAnonymous(int dbId, int accountId)
 {
-    for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
-        if (it.value().accountId == accountId) {
-            it.value().accountColor = color;
-            if (m_tabOrder.contains(it.key())) {
-                emit tabUpdated(it.key());
-            }
-        }
+    if (!m_tabs.contains(dbId)) return;
+
+    SplitTree tree = m_tabs[dbId].splitTree;
+    for (const QUuid& leafId : tree.allLeaves()) {
+        ConnectionKey& key = tree.node(leafId)->connectionKey;
+        if (key.accountId != accountId) continue;
+        const QString name = getChannelForConnection(key).displayName();
+        key.accountId = 0;
+        cacheChannelForConnection(key, name.isEmpty() ? key.channelId : name);
     }
-}
-
-void ChatTabManager::setTabToAnonymous(int dbId)
-{
-    if (!m_tabs.contains(dbId)) {
-        return;
-    }
-
-    ChatTab& t = m_tabs[dbId];
-
-    // Unsubscribe from all current connections
-    unsubscribeTab(dbId);
-
-    // Update account ID
-    t.accountId = 0;
-    t.accountColor = QColor();
-
-    // Update all connection keys in tree to anonymous
-    QList<QUuid> leaves = t.splitTree.allLeaves();
-    for (const QUuid& leafId : leaves) {
-        SplitNodeData* node = t.splitTree.node(leafId);
-        if (node) {
-            node->connectionKey.accountId = 0;
-        }
-    }
-
-    // Update database - save updated split tree
-    m_tabDao->updateSplitTree(t.dbId, t.splitTree.toJson());
-
-    // Re-subscribe with anonymous connections
-    subscribeTab(dbId);
-
-    emit tabUpdated(dbId);
+    setSplitTree(dbId, tree);
 }
 
 QList<int> ChatTabManager::findTabsByConnectionKey(const ConnectionKey& key) const
@@ -1135,7 +1081,7 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     // Now load channel emotes with the correct numeric ID
     EmoteCache::instance()->loadChannelEmotes(newChannelId, oldKey.platform);
 
-    emit tabUpdated(tabIds.isEmpty() ? -1 : tabIds.first());
+    for (int id : tabIds) emit tabUpdated(id);
 }
 
 void ChatTabManager::onGlobalEmotesLoaded()

@@ -66,13 +66,31 @@ are counted separately.
 Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
 red dot while any of its channels is live, including channels in inactive tabs
 and detached chat windows.
-Each chat pane's header shows its own channel's dot and viewer count. Hover a live
+Each chat pane's header shows its own channel's dot and viewer count; both can be
+turned off under **Settings → Appearance → Chat Header**. Hover a live
 channel in the sidebar to see its thumbnail, title, and category.
+
+## Tabs and split views
+
+Drop a channel, tab or chat-pane header onto a chat to split that chat. Dropping
+it along the outer edge of a split view places it next to all chats, over the
+full width or height.
+
+A tab's name turns lighter when a chat in it has new messages and orange when
+someone mentions or replies to one of your accounts, until you open the tab. The
+line below the name has the color of the account in use; in a tab with several
+chats, each channel name has its own line.
+
+The arrow above the sidebar makes it smaller: first a strip of channel pictures,
+then hidden, with its buttons at the start of the tab bar. **<** brings it back.
 
 ## Accounts and anonymous chats
 
 Right-click a channel in the sidebar and pick **Open chat as** to open it with
 another account, or with **Anonymous (read-only)**, which needs no sign-in.
+
+Chats in a tab with several chats show the picture of their account behind the
+channel name. **Settings → Appearance → Chat Header** can show it always or never.
 
 ## Multiple video players
 

@@ -189,12 +189,6 @@ int SplitPane::subscriberId() const
     return SPLIT_PANE_ID_BASE - static_cast<int>(hash & 0x7FFFFFFF);
 }
 
-void SplitPane::setHeaderVisible(bool visible)
-{
-    m_headerVisible = visible;
-    m_header->setVisible(visible);
-}
-
 void SplitPane::setLive(bool live)
 {
     m_header->setLive(live);
@@ -253,7 +247,7 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
 }
 
 bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
-                                 int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType) const
+                                 int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType)
 {
     sourceTabDbId = -1;      // Default: not from a tab
     sourceNodeId = QUuid();  // Default: no source pane

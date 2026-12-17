@@ -11,9 +11,6 @@ SplitContainer::SplitContainer(QWidget* parent)
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
 
-    // Update header visibility when tab is renamed
-    connect(ChatTabManager::instance(), &ChatTabManager::tabUpdated,
-            this, &SplitContainer::onTabUpdated);
     connect(ChatTabManager::instance(), &ChatTabManager::tabSplitChanged, this, [this](int dbId) {
         if (dbId != m_currentTabId) return;
         const auto* tab = ChatTabManager::instance()->tab(dbId);
@@ -33,12 +30,6 @@ void SplitContainer::setEmptyStateWidget(QWidget* widget)
 bool SplitContainer::isSplitMode() const
 {
     return m_tree.allLeaves().size() > 1;
-}
-
-bool SplitContainer::shouldShowHeaders() const
-{
-    // Always show headers so channel name is visible
-    return true;
 }
 
 void SplitContainer::setCurrentTab(int dbId)
@@ -86,14 +77,6 @@ void SplitContainer::setCurrentTab(int dbId)
     qCDebug(lcSplit) << "  -> Loading split tree with" << tab->splitTree.allLeaves().size() << "leaves";
     m_tree = tab->splitTree;
     rebuildSplitView();
-
-    // Set header visibility based on leaf count
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
 }
 
 void SplitContainer::loadSplitTree(const SplitTree& tree)
@@ -128,14 +111,6 @@ void SplitContainer::loadSplitTree(const SplitTree& tree)
 
     // Rebuild
     rebuildSplitView();
-
-    // Update header visibility
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
 }
 
 QStringList SplitContainer::paneChannelNames() const
@@ -201,6 +176,7 @@ void SplitContainer::rebuildSplitView()
         m_layout->addWidget(m_contentWidget);
         m_contentWidget->show();
     }
+    for (auto* pane : m_panes) pane->setCombined(isSplitMode());
 }
 
 QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
@@ -248,6 +224,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
     connect(pane, &SplitPane::dragStarted, this, &SplitContainer::onPaneDragStarted);
     connect(pane, &SplitPane::dragCompletedWithMove, this, &SplitContainer::onPaneDragCompletedWithMove);
+    watchDrops(pane);
 
     m_panes[nodeId] = pane;
     return pane;
@@ -272,17 +249,6 @@ SplitNode* SplitContainer::createNode(const QUuid& nodeId, SplitDirection direct
     return node;
 }
 
-void SplitContainer::onTabUpdated(int dbId)
-{
-    // Update header visibility if this is the current tab
-    if (dbId == m_currentTabId) {
-        bool showHeaders = shouldShowHeaders();
-        for (auto* pane : m_panes) {
-            pane->setHeaderVisible(showHeaders);
-        }
-    }
-}
-
 void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
 {
     SplitPane* pane = m_panes.value(nodeId, nullptr);
@@ -293,59 +259,9 @@ void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
     ConnectionKey key = pane->connectionKey();
     QString channelName = pane->channelName();
 
-    // Find parent
-    QUuid parentId = m_tree.findParent(nodeId);
-
-    if (parentId.isNull()) {
-        // This is the root (only pane) - emit signal to close the tab
-        emit paneReturnedToTabBar(key, channelName);
-        clearSplitWidgets();
-        m_tree.clear();
-        m_contentWidget = nullptr;
-        emit lastPaneClosed(m_currentTabId);
-        return;
-    }
-
-    // Get sibling
-    const SplitNodeData* parentData = m_tree.node(parentId);
-    QUuid siblingId = (parentData->childA == nodeId) ? parentData->childB : parentData->childA;
-
-    // Replace parent with sibling in grandparent (or make sibling new root)
-    QUuid grandparentId = m_tree.findParent(parentId);
-
-    if (grandparentId.isNull()) {
-        // Parent is root, sibling becomes new root
-        m_tree.setRootId(siblingId);
-    } else {
-        // Update grandparent's child reference
-        SplitNodeData* grandparentData = m_tree.node(grandparentId);
-        if (grandparentData->childA == parentId) {
-            grandparentData->childA = siblingId;
-        } else {
-            grandparentData->childB = siblingId;
-        }
-    }
-
-    // Remove the closed node and parent branch
-    m_tree.removeNode(nodeId);
-    m_tree.removeNode(parentId);
-
-    // Emit signal to return closed pane to tab bar
+    // Return the closed pane to the tab bar
     emit paneReturnedToTabBar(key, channelName);
-
-    // Rebuild the view
-    rebuildSplitView();
-
-    // Update header visibility
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
-
-    emit splitLayoutChanged();
-    emit splitStructureChanged();
+    removePaneByNodeId(nodeId);
 }
 
 void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
@@ -353,38 +269,10 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
                                            bool insertFirst, const QUuid& sourceNodeId,
                                            PaneContentType contentType)
 {
-    // If source pane exists, remove it first (pane-to-pane drag)
-    if (!sourceNodeId.isNull() && m_panes.contains(sourceNodeId)) {
-        qCDebug(lcSplit) << "Removing source pane before split:" << sourceNodeId.toString();
-        // Use close logic but don't emit paneReturnedToTabBar
-        SplitPane* sourcePane = m_panes.value(sourceNodeId);
-        Q_UNUSED(sourcePane);
-        QUuid parentId = m_tree.findParent(sourceNodeId);
-
-        if (parentId.isNull()) {
-            // Source is the root - can't remove it if it's also the target
-            // This shouldn't happen in normal usage
-        } else {
-            // Get sibling
-            const SplitNodeData* parentData = m_tree.node(parentId);
-            QUuid siblingId = (parentData->childA == sourceNodeId) ? parentData->childB : parentData->childA;
-
-            // Replace parent with sibling
-            QUuid grandparentId = m_tree.findParent(parentId);
-            if (grandparentId.isNull()) {
-                m_tree.setRootId(siblingId);
-            } else {
-                SplitNodeData* grandparentData = m_tree.node(grandparentId);
-                if (grandparentData->childA == parentId) {
-                    grandparentData->childA = siblingId;
-                } else {
-                    grandparentData->childB = siblingId;
-                }
-            }
-            m_tree.removeNode(sourceNodeId);
-            m_tree.removeNode(parentId);
-        }
-    }
+    // A pane dragged within this tab moves: take it out first
+    if (!sourceNodeId.isNull() && sourceNodeId != nodeId) m_tree.removeLeaf(sourceNodeId);
+    // Without a target the pane goes next to all others
+    const QUuid targetId = nodeId.isNull() ? m_tree.rootId() : nodeId;
 
     // Cache channel info for lookup during rebuild
     ChatTabManager::instance()->cacheChannelForConnection(newKey, newChannelName);
@@ -393,20 +281,15 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
     QUuid newLeafId = m_tree.createLeaf(newKey, contentType);
 
     // Create new branch
-    QUuid childA = insertFirst ? newLeafId : nodeId;
-    QUuid childB = insertFirst ? nodeId : newLeafId;
+    QUuid childA = insertFirst ? newLeafId : targetId;
+    QUuid childB = insertFirst ? targetId : newLeafId;
     QUuid branchId = m_tree.createBranch(direction, childA, childB, 0.5);
 
     // Replace the old node with the new branch
-    m_tree.replaceNode(nodeId, branchId);
+    m_tree.replaceNode(targetId, branchId);
 
     // Rebuild
     rebuildSplitView();
-
-    // All panes should now show headers
-    for (auto* pane : m_panes) {
-        pane->setHeaderVisible(true);
-    }
 
     emit splitLayoutChanged();
     emit splitStructureChanged();
@@ -424,30 +307,8 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     ConnectionKey oldKey = oldPane->connectionKey();
     QString oldChannelName = oldPane->channelName();
 
-    // If source pane exists and is different from target, remove it first
-    if (!sourceNodeId.isNull() && sourceNodeId != nodeId && m_panes.contains(sourceNodeId)) {
-        qCDebug(lcSplit) << "Removing source pane before replace:" << sourceNodeId.toString();
-        QUuid parentId = m_tree.findParent(sourceNodeId);
-
-        if (!parentId.isNull()) {
-            const SplitNodeData* parentData = m_tree.node(parentId);
-            QUuid siblingId = (parentData->childA == sourceNodeId) ? parentData->childB : parentData->childA;
-
-            QUuid grandparentId = m_tree.findParent(parentId);
-            if (grandparentId.isNull()) {
-                m_tree.setRootId(siblingId);
-            } else {
-                SplitNodeData* grandparentData = m_tree.node(grandparentId);
-                if (grandparentData->childA == parentId) {
-                    grandparentData->childA = siblingId;
-                } else {
-                    grandparentData->childB = siblingId;
-                }
-            }
-            m_tree.removeNode(sourceNodeId);
-            m_tree.removeNode(parentId);
-        }
-    }
+    // A pane dragged within this tab moves: take it out first
+    if (!sourceNodeId.isNull() && sourceNodeId != nodeId) m_tree.removeLeaf(sourceNodeId);
 
     // Cache channel info for lookup during rebuild
     ChatTabManager::instance()->cacheChannelForConnection(newKey, newChannelName);
@@ -465,20 +326,14 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     // Rebuild
     rebuildSplitView();
 
-    // Update header visibility
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
-
     emit splitLayoutChanged();
     emit splitStructureChanged();
 }
 
 void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst)
 {
+    if (sourceTabDbId == m_currentTabId) return;  // Dropped on itself
+
     // Get the source tab's split tree
     ChatTabManager* manager = ChatTabManager::instance();
     const ChatTab* sourceTab = manager->tab(sourceTabDbId);
@@ -489,6 +344,8 @@ void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId,
     // Deep copy the source tree into our tree
     SplitTree& sourceTree = const_cast<SplitTree&>(sourceTab->splitTree);
     QUuid sourceRootId = sourceTree.rootId();
+    // Without a target the source goes next to all panes
+    const QUuid targetId = nodeId.isNull() ? m_tree.rootId() : nodeId;
 
     // Copy all nodes from source tree to our tree
     QList<QUuid> nodesToCopy;
@@ -509,20 +366,15 @@ void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId,
     }
 
     // Create a branch that combines the current node with the source tree's root
-    QUuid childA = insertFirst ? sourceRootId : nodeId;
-    QUuid childB = insertFirst ? nodeId : sourceRootId;
+    QUuid childA = insertFirst ? sourceRootId : targetId;
+    QUuid childB = insertFirst ? targetId : sourceRootId;
     QUuid branchId = m_tree.createBranch(direction, childA, childB, 0.5);
 
     // Replace the current node with the new branch in the parent
-    m_tree.replaceNode(nodeId, branchId);
+    m_tree.replaceNode(targetId, branchId);
 
     // Rebuild
     rebuildSplitView();
-
-    // All panes should show headers now
-    for (auto* pane : m_panes) {
-        pane->setHeaderVisible(true);
-    }
 
     emit splitLayoutChanged();
     emit splitStructureChanged();
@@ -552,78 +404,6 @@ void SplitContainer::onSplitRatioChanged(const QUuid& nodeId, double ratio)
     }
 }
 
-void SplitContainer::removePaneByConnection(const ConnectionKey& key)
-{
-    // Find pane with matching connection
-    QUuid targetNodeId;
-    for (auto it = m_panes.constBegin(); it != m_panes.constEnd(); ++it) {
-        if (it.value()->connectionKey() == key) {
-            targetNodeId = it.key();
-            break;
-        }
-    }
-
-    if (targetNodeId.isNull()) {
-        return;
-    }
-
-    // Use existing close logic (but don't emit paneReturnedToTabBar since it's becoming a tab)
-    SplitPane* pane = m_panes.value(targetNodeId, nullptr);
-    if (!pane) {
-        return;
-    }
-
-    // Find parent
-    QUuid parentId = m_tree.findParent(targetNodeId);
-
-    if (parentId.isNull()) {
-        // This is the root (only pane) - just clear the tree
-        clearSplitWidgets();
-        m_tree.clear();
-        m_contentWidget = nullptr;
-        emit lastPaneClosed(m_currentTabId);
-        return;
-    }
-
-    // Get sibling
-    const SplitNodeData* parentData = m_tree.node(parentId);
-    QUuid siblingId = (parentData->childA == targetNodeId) ? parentData->childB : parentData->childA;
-
-    // Replace parent with sibling in grandparent (or make sibling new root)
-    QUuid grandparentId = m_tree.findParent(parentId);
-
-    if (grandparentId.isNull()) {
-        // Parent is root, sibling becomes new root
-        m_tree.setRootId(siblingId);
-    } else {
-        // Update grandparent's child reference
-        SplitNodeData* grandparentData = m_tree.node(grandparentId);
-        if (grandparentData->childA == parentId) {
-            grandparentData->childA = siblingId;
-        } else {
-            grandparentData->childB = siblingId;
-        }
-    }
-
-    // Remove the closed node and parent branch
-    m_tree.removeNode(targetNodeId);
-    m_tree.removeNode(parentId);
-
-    // Rebuild the view
-    rebuildSplitView();
-
-    // Update header visibility
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
-
-    emit splitLayoutChanged();
-    emit splitStructureChanged();
-}
-
 void SplitContainer::removePaneByNodeId(const QUuid& nodeId)
 {
     if (nodeId.isNull() || !m_panes.contains(nodeId)) {
@@ -632,11 +412,8 @@ void SplitContainer::removePaneByNodeId(const QUuid& nodeId)
 
     qCDebug(lcSplit) << "removePaneByNodeId:" << nodeId.toString();
 
-    // Find parent
-    QUuid parentId = m_tree.findParent(nodeId);
-
-    if (parentId.isNull()) {
-        // This is the root (only pane) - just clear the tree
+    if (!m_tree.removeLeaf(nodeId)) {
+        // This was the only pane
         clearSplitWidgets();
         m_tree.clear();
         m_contentWidget = nullptr;
@@ -644,40 +421,8 @@ void SplitContainer::removePaneByNodeId(const QUuid& nodeId)
         return;
     }
 
-    // Get sibling
-    const SplitNodeData* parentData = m_tree.node(parentId);
-    QUuid siblingId = (parentData->childA == nodeId) ? parentData->childB : parentData->childA;
-
-    // Replace parent with sibling in grandparent (or make sibling new root)
-    QUuid grandparentId = m_tree.findParent(parentId);
-
-    if (grandparentId.isNull()) {
-        // Parent is root, sibling becomes new root
-        m_tree.setRootId(siblingId);
-    } else {
-        // Update grandparent's child reference
-        SplitNodeData* grandparentData = m_tree.node(grandparentId);
-        if (grandparentData->childA == parentId) {
-            grandparentData->childA = siblingId;
-        } else {
-            grandparentData->childB = siblingId;
-        }
-    }
-
-    // Remove the closed node and parent branch
-    m_tree.removeNode(nodeId);
-    m_tree.removeNode(parentId);
-
     // Rebuild the view
     rebuildSplitView();
-
-    // Update header visibility
-    QList<QUuid> leaves = m_tree.allLeaves();
-    for (const QUuid& id : leaves) {
-        if (m_panes.contains(id)) {
-            m_panes[id]->setHeaderVisible(shouldShowHeaders());
-        }
-    }
 
     emit splitLayoutChanged();
     emit splitStructureChanged();

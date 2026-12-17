@@ -124,6 +124,7 @@ private:
     void enterIconsOnlyState();
     void enterCollapsedState();
     void updateIconsOnlyWidth();
+    void centerStripButtons(int stripWidth);
 
     QVBoxLayout* m_mainLayout;
 
@@ -179,6 +180,7 @@ private:
 
     // Sidebar collapse
     SidebarState m_state = SidebarState::Full;
+    QHBoxLayout* m_channelsHeaderLayout = nullptr;
     QPushButton* m_collapseButton;
     QLabel* m_channelsLabel;
     QWidget* m_iconsOnlyFooter = nullptr;

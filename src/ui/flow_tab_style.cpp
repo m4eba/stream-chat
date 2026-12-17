@@ -9,6 +9,17 @@
 #include <QCursor>
 #include <QPainter>
 
+namespace {
+const QString SELECTED_COLOR = "#ffffff";
+const QString UNREAD_COLOR = "#d0d0d6";
+const QString MENTION_COLOR = "#ffb84d";
+const QString IDLE_COLOR = "#9d9da5";
+const QString NAME_SEPARATOR = ", ";
+const QString ELLIPSIS = "...";
+constexpr int NAME_PADDING = 6;
+constexpr int SEGMENT_GAP = 4;
+}
+
 void FlowTabBar::paintEvent(QPaintEvent* event)
 {
     QWidget::paintEvent(event);
@@ -65,43 +76,24 @@ void FlowTabBar::updateTabStyle(int dbId)
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
 
-    // Dim the account color on other tabs, so it doesn't look like a selection marker
-    tab.colorIndicator->setVisible(tab.accountColor.isValid());
-    if (tab.accountColor.isValid()) {
-        QColor color = tab.accountColor;
-        color.setAlpha(isSelected ? 255 : 90);
-        tab.colorIndicator->setStyleSheet(
-            QString("background-color: rgba(%1, %2, %3, %4);")
-                .arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha()));
-    }
+    if (isSelected) tab.activity = TabActivity::None;
 
     bool showCloseButton = isSelected || isHovered;
 
-    QString buttonStyle;
-    if (isSelected) {
-        buttonStyle =
-            "QPushButton { "
-            "   background-color: transparent; "
-            "   color: #ffffff; "
-            "   border: none; "
-            "   padding: 4px 6px; "
-            "   font-size: 12px; "
-            "   font-weight: 600; "
-            "   text-align: left; "
-            "}";
-    } else {
-        buttonStyle =
-            "QPushButton { "
-            "   background-color: transparent; "
-            "   color: #9d9da5; "
-            "   border: none; "
-            "   padding: 4px 6px; "
-            "   font-size: 12px; "
-            "   font-weight: 500; "
-            "   text-align: left; "
-            "}";
-    }
-    tab.button->setStyleSheet(buttonStyle);
+    const QString nameColor = isSelected ? SELECTED_COLOR
+        : tab.activity == TabActivity::Mention ? MENTION_COLOR
+        : tab.activity == TabActivity::Messages ? UNREAD_COLOR : IDLE_COLOR;
+    tab.button->setStyleSheet(QString(
+        "QPushButton { "
+        "   background-color: transparent; "
+        "   color: %1; "
+        "   border: none; "
+        "   padding: 4px %2px; "
+        "   font-size: 12px; "
+        "   font-weight: %3; "
+        "   text-align: left; "
+        "}").arg(nameColor).arg(NAME_PADDING).arg(isSelected ? 600 : 500));
+    updateUnderline(tab, isSelected);
 
     QString closeStyle;
     if (showCloseButton) {
@@ -133,6 +125,46 @@ void FlowTabBar::updateTabStyle(int dbId)
     tab.closeButton->setStyleSheet(closeStyle);
 }
 
+void FlowTabBar::updateUnderline(const TabData& tab, bool isSelected)
+{
+    QList<TabUnderline::Segment> segments;
+    auto add = [&](int x, int width, QColor color) {
+        if (!color.isValid() || width <= 0) return;
+        // Dimmed on other tabs, so it doesn't look like a selection marker
+        if (!isSelected) color.setAlpha(90);
+        segments.append({NAME_PADDING + x, width, color});
+    };
+
+    tab.button->ensurePolished();
+    const QFontMetrics metrics = tab.button->fontMetrics();
+    const QString name = tab.customName.isEmpty() ? tab.channel.displayName() : tab.customName;
+
+    if (tab.accountColors.size() > 1 && tab.autoNames.size() == tab.accountColors.size()) {
+        // Each channel name gets the color of its own account
+        const QString fullName = tab.autoNames.join(NAME_SEPARATOR);
+        const int visible = name == fullName ? name.size() : name.size() - ELLIPSIS.size();
+        int from = 0;
+        for (int i = 0; i < tab.autoNames.size(); ++i) {
+            const int to = from + tab.autoNames[i].size();
+            const int x = metrics.horizontalAdvance(name.left(qMin(from, visible)));
+            add(x, metrics.horizontalAdvance(name.left(qMin(to, visible))) - x, tab.accountColors[i]);
+            from = to + NAME_SEPARATOR.size();
+        }
+    } else {
+        // The name doesn't tell the chats apart: share the line between the accounts
+        QList<QColor> colors;
+        for (const auto& color : tab.accountColors)
+            if (color.isValid() && !colors.contains(color)) colors.append(color);
+        const int width = metrics.horizontalAdvance(name);
+        const int count = colors.size();
+        for (int i = 0; i < count; ++i) {
+            const int x = i * (width + SEGMENT_GAP) / count;
+            add(x, (i + 1) * (width + SEGMENT_GAP) / count - SEGMENT_GAP - x, colors[i]);
+        }
+    }
+    tab.underline->setSegments(segments);
+}
+
 QString FlowTabBar::getTabText(int dbId) const
 {
     if (!m_tabs.contains(dbId)) return QString();
@@ -152,7 +184,7 @@ void FlowTabBar::setTabName(int dbId, const QString& name)
     if (!m_tabs.contains(dbId)) return;
 
     m_tabs[dbId].customName = name;
-    m_tabs[dbId].autoName = false;
+    m_tabs[dbId].autoNames.clear();
     updateTabStyle(dbId);
 }
 
@@ -161,34 +193,17 @@ void FlowTabBar::setAutoTabName(int dbId, const QStringList& channelNames, int m
     if (!m_tabs.contains(dbId)) return;
 
     // Don't overwrite user-set custom names
-    if (!m_tabs[dbId].autoName && !m_tabs[dbId].customName.isEmpty()) return;
+    if (m_tabs[dbId].autoNames.isEmpty() && !m_tabs[dbId].customName.isEmpty()) return;
 
-    QString newName = channelNames.join(", ");
+    QString newName = channelNames.join(NAME_SEPARATOR);
 
     if (newName.length() > maxLength) {
-        newName = newName.left(maxLength - 3) + "...";
+        newName = newName.left(maxLength - ELLIPSIS.size()) + ELLIPSIS;
     }
 
     m_tabs[dbId].customName = newName;
-    m_tabs[dbId].autoName = true;
+    m_tabs[dbId].autoNames = channelNames;
     updateTabStyle(dbId);
-}
-
-void FlowTabBar::clearAutoName(int dbId)
-{
-    if (!m_tabs.contains(dbId)) return;
-
-    if (m_tabs[dbId].autoName) {
-        m_tabs[dbId].customName.clear();
-        m_tabs[dbId].autoName = false;
-        updateTabStyle(dbId);
-    }
-}
-
-bool FlowTabBar::isAutoName(int dbId) const
-{
-    if (!m_tabs.contains(dbId)) return false;
-    return m_tabs[dbId].autoName;
 }
 
 QString FlowTabBar::tabName(int dbId) const

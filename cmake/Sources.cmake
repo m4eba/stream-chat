@@ -49,6 +49,7 @@ set(CORE_SOURCES
 
     # Services
     src/services/account_manager.cpp
+    src/services/mention_detector.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
     src/services/chat_logger.cpp
@@ -111,6 +112,7 @@ set(CORE_HEADERS
 
     # Services
     src/services/account_manager.h
+    src/services/mention_detector.h
     src/services/chat_tab_manager.h
     src/services/chat_connection_manager.h
     src/services/settings_manager.h
@@ -137,6 +139,9 @@ set(DESKTOP_SOURCES
     src/ui/main_window.cpp
     src/ui/chat_window.cpp
     src/ui/tab_chat_widget.cpp
+    src/ui/tab_underline.cpp
+    src/ui/account_icon.cpp
+    src/ui/app_font.cpp
     src/ui/chat_widget.cpp
     src/ui/chat_input.cpp
     src/ui/channel_sidebar.cpp
@@ -165,6 +170,7 @@ set(DESKTOP_SOURCES
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
+    src/ui/split/split_container_drop.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -176,6 +182,9 @@ set(DESKTOP_HEADERS
     src/ui/main_window.h
     src/ui/chat_window.h
     src/ui/tab_chat_widget.h
+    src/ui/tab_underline.h
+    src/ui/account_icon.h
+    src/ui/app_font.h
     src/ui/chat_widget.h
     src/ui/chat_input.h
     src/ui/channel_sidebar.h

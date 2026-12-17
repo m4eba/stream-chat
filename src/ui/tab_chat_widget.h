@@ -11,6 +11,7 @@
 #include "services/chat_connection_manager.h"
 
 class QLabel;
+class MentionDetector;
 
 /**
  * TabChatWidget contains a FlowTabBar + SplitContainer.
@@ -36,11 +37,10 @@ public:
     QString widgetId() const { return m_widgetId; }
 
     // Tab management (called by parent window)
-    void addTab(int tabId, const Channel& channel, const QColor& accountColor = QColor());
+    void addTab(int tabId, const Channel& channel);
     void removeTab(int tabId);
     void updateTab(int tabId, const Channel& channel);
     void setTabSplitTree(int tabId, const SplitTree& tree);
-    void setTabAccountColor(int tabId, const QColor& color);
     void setTabName(int tabId, const QString& name);
     void setAutoTabName(int tabId, const QStringList& channelNames, int maxLength);
     void setTabFavorite(int tabId, bool favorite);
@@ -90,6 +90,8 @@ private slots:
 private:
     void setupUi();
     void setupConnections();
+    void updateAccountColors(int tabId);
+    void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
 
     QString m_widgetId;
     bool m_showSidebarButtons;
@@ -97,6 +99,8 @@ private:
     FlowTabBar* m_tabBar;
     SplitContainer* m_splitContainer;
     QWidget* m_emptyState;
+    MentionDetector* m_mentions;
+    QHash<int, SplitTree> m_trees;
     QVBoxLayout* m_layout;
 };
 
