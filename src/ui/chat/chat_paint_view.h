@@ -14,6 +14,7 @@
 class MessageLayout;
 class MessageLayoutElement;
 class QMovie;
+class QPushButton;
 
 // Selection state - uses message IDs to survive message additions/removals
 struct Selection {
@@ -94,6 +95,17 @@ private:
     void updateScrollBar();
     void enforceMessageLimit();
 
+    // Scroll helpers
+    struct ScrollAnchor {
+        QString messageId;  // Topmost visible message
+        int offset = 0;     // Pixels of it hidden above the viewport
+    };
+    int maxScrollOffset() const { return qMax(0, m_totalHeight - height()); }
+    void scrollByUser(int target);  // Pauses auto-scroll when moving up, resumes at the bottom
+    void updateResumeButton();
+    ScrollAnchor topAnchor() const;
+    void restoreAnchor(const ScrollAnchor& anchor);
+
     // Selection helpers
     void updateSelection(const QPoint& pos);
     void copySelection();
@@ -120,7 +132,10 @@ private:
     QScrollBar* m_scrollBar;
     int m_scrollOffset = 0;
     int m_totalHeight = 0;
-    bool m_autoScroll = true;
+    bool m_autoScroll = true;  // false while paused, i.e. the user scrolled up to read
+    static const int MAX_PAUSED_BACKLOG = 5000;  // Messages kept beyond the limit while paused
+    QPushButton* m_resumeButton;  // Shown while paused, jumps to the bottom
+    int m_newWhilePaused = 0;
 
     // Selection state
     Selection m_selection;

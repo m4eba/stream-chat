@@ -32,3 +32,14 @@ add_streamchat_test(test_chat_features
 add_streamchat_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
+
+add_streamchat_test(test_chat_scroll_pause
+    test_chat_scroll_pause.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/chat/chat_paint_view.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/chat/message_layout.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/chat/message_layout_element.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/image_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/badge_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/curl_multi_handler.cpp
+)
+target_link_libraries(test_chat_scroll_pause PRIVATE Qt6::Concurrent Qt6::Svg)
