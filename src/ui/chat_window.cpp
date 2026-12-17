@@ -35,6 +35,8 @@ ChatWindow::ChatWindow(const QString& windowId, QWidget* parent)
 
 ChatWindow::~ChatWindow()
 {
+    ChatConnectionManager::instance()->disconnect(this);
+    ChatTabManager::instance()->disconnect(this);
     // Disconnect signals FROM child widgets TO this object first
     // disconnect() alone only disconnects signals where 'this' is the sender
     if (m_tabChatWidget) {

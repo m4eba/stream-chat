@@ -1,153 +1,192 @@
-#include <QtTest/QtTest>
-#include <QApplication>
-#include <QMainWindow>
-#include <QWidget>
+#include <QtTest>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QMenu>
+#include <QTimer>
+#include "helpers/desktop_test_harness.h"
+#include "ui/player/stream_player_window.h"
+#include "ui/player/player_cell_widget.h"
+#include "ui/player/empty_cell_widget.h"
+#include "ui/split/split_pane.h"
 
-/**
- * Drag-and-drop pane management tests.
- * Tests the split pane drag-drop functionality for reorganizing layouts.
- */
 class TestDragDropPanes : public QObject {
-  Q_OBJECT
-
- private slots:
-  void initTestCase();
-  void cleanupTestCase();
-
-  void test_pane_drag_initialization();
-  void test_drag_enter_acceptance();
-  void test_drop_on_zones();
-  void test_zone_detection();
-  void test_split_creation_from_drop();
-
- private:
-  QApplication* m_app = nullptr;
-  QMainWindow* m_mainWindow = nullptr;
-  QWidget* m_centerWidget = nullptr;
+    Q_OBJECT
+    std::unique_ptr<DesktopTestHarness> app;
+    Channel channel(const QString& name) { return Channel(name, name, name, PlatformType::Kick); }
+    StreamPlayerWindow* player(const QString& name, const QPoint& pos) {
+        auto* window = new StreamPlayerWindow;
+        window->addStream(channel(name), PlatformType::Kick);
+        window->setGeometry(QRect(pos, QSize(440, 360)));
+        window->show();
+        return window;
+    }
+    QLabel* label(PlayerCellWidget* cell) {
+        QTest::mouseMove(cell, cell->rect().center());
+        QTest::qWait(30);
+        return cell->findChild<QLabel*>("playerChannelLabel");
+    }
+private slots:
+    void initTestCase() { app = std::make_unique<DesktopTestHarness>(); }
+    void cleanup() {
+        QList<QPointer<StreamPlayerWindow>> players;
+        for (auto* widget : QApplication::topLevelWidgets())
+            if (auto* player = qobject_cast<StreamPlayerWindow*>(widget)) players.append(player);
+        for (const auto& player : players) if (player) delete player;
+        app->clear();
+    }
+    void playerLabelCopiesIntoEachGridEdge_data() {
+        QTest::addColumn<int>("zone");
+        QTest::newRow("right") << 0;
+        QTest::newRow("bottom") << 1;
+        QTest::newRow("left") << 2;
+        QTest::newRow("top") << 3;
+    }
+    void playerLabelCopiesIntoEachGridEdge() {
+        QFETCH(int, zone);
+        auto* target = player("target", {1100, 30});
+        auto* source = player("source", {1100, 500});
+        QVERIFY(QTest::qWaitForWindowExposed(source));
+        QPointer<PlayerCellWidget> sourceCell(source->cellAt(0, 0));
+        auto* handle = label(sourceCell);
+        QVERIFY(handle);
+        auto* destination = target->cellAt(0, 0);
+        const auto originalGeometry = source->geometry();
+        QSignalSpy movedOut(sourceCell, &PlayerCellWidget::draggedOut);
+        QPoint point(destination->width() / 2, destination->height() / 2);
+        if (zone == 0) point.setX(destination->width() - 40);
+        if (zone == 1) point.setY(destination->height() - 40);
+        if (zone == 2) point.setX(40);
+        if (zone == 3) point.setY(40);
+        QVERIFY(DesktopTestHarness::drag(handle, handle->rect().center(), destination, point));
+        QCOMPARE(target->columns(), zone % 2 == 0 ? 2 : 1);
+        QCOMPARE(target->rows(), zone % 2 == 1 ? 2 : 1);
+        const int row = zone == 1 ? 1 : 0;
+        const int col = zone == 0 ? 1 : 0;
+        QVERIFY(target->cellAt(row, col));
+        QCOMPARE(target->cellAt(row, col)->channel().id(), QString("source"));
+        QVERIFY(sourceCell);
+        QCOMPARE(source->cellAt(0, 0), sourceCell.data());
+        QCOMPARE(source->geometry(), originalGeometry);
+        QCOMPARE(movedOut.count(), 0);
+    }
+    void channelTabDropKeepsTheOriginalChatAndConnection() {
+        const int id = app->open("alpha");
+        auto* source = DesktopTestHarness::tabHandle(app->tabs()->tabBar(), id);
+        auto* target = player("target", {1100, 30});
+        QVERIFY(QTest::qWaitForWindowExposed(target));
+        QPointer<QWidget> original(source);
+        const auto originalTree = ChatTabManager::instance()->tab(id)->splitTree.toJson();
+        auto* destination = target->cellAt(0, 0);
+        QVERIFY(DesktopTestHarness::drag(source, {15, 10}, destination, destination->rect().center()));
+        QCOMPARE(target->cellAt(0, 0)->channel().id(), QString("alpha"));
+        QVERIFY(original);
+        QCOMPARE(app->tabs()->tabCount(), 1);
+        QVERIFY(ChatTabManager::instance()->tab(id));
+        QCOMPARE(ChatTabManager::instance()->tab(id)->splitTree.toJson(), originalTree);
+        QTRY_VERIFY(app->connected("alpha"));
+    }
+    void paneHeaderDropKeepsBothSourcePanes() {
+        const int id = app->open("alpha");
+        auto* manager = ChatTabManager::instance();
+        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+                             manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
+        manager->setActiveTab(id);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto before = manager->tab(id)->splitTree.toJson();
+        auto* pane = app->tabs()->splitContainer()->findChild<SplitPane*>();
+        QVERIFY(pane);
+        auto* header = pane->findChild<SplitPaneHeader*>();
+        QVERIFY(header && header->isVisible());
+        const auto sourceId = pane->connectionKey().channelId;
+        auto* target = player("target", {1100, 30});
+        QVERIFY(QTest::qWaitForWindowExposed(target));
+        auto* destination = target->cellAt(0, 0);
+        QVERIFY(DesktopTestHarness::drag(header, {20, 14}, destination,
+                                         {destination->width() - 40, destination->height() / 2}));
+        QCOMPARE(target->columns(), 2);
+        QCOMPARE(target->cellAt(0, 1)->channel().id(), sourceId);
+        QCOMPARE(manager->tab(id)->splitTree.toJson(), before);
+        QCOMPARE(app->tabs()->splitContainer()->findChildren<SplitPane*>().size(), 2);
+    }
+    void droppingIntoAnEmptyGridCellFillsOnlyThatCell() {
+        auto* target = player("target", {1100, 30});
+        target->expandRight(channel("right"), PlatformType::Kick);
+        target->expandBottom(channel("bottom"), PlatformType::Kick);
+        target->resize(440, 440);
+        auto* source = player("source", {1100, 550});
+        auto* handle = label(source->cellAt(0, 0));
+        EmptyCellWidget* empty = nullptr;
+        for (auto* cell : target->findChildren<EmptyCellWidget*>())
+            if (cell->gridRow() == 1 && cell->gridCol() == 1) empty = cell;
+        QVERIFY(empty && empty->isVisible());
+        QVERIFY(DesktopTestHarness::drag(handle, handle->rect().center(), empty, empty->rect().center()));
+        QCOMPARE(target->rows(), 2);
+        QCOMPARE(target->columns(), 2);
+        QCOMPARE(target->cellAt(1, 1)->channel().id(), QString("source"));
+        QCOMPARE(target->cellAt(0, 0)->channel().id(), QString("target"));
+        QCOMPARE(source->cellAt(0, 0)->channel().id(), QString("source"));
+    }
+    void selfDropAndEscapeDoNotRemoveAPlayer() {
+        auto* source = player("source", {1100, 30});
+        auto* handle = label(source->cellAt(0, 0));
+        QPointer<PlayerCellWidget> original(source->cellAt(0, 0));
+        QVERIFY(DesktopTestHarness::drag(handle, handle->rect().center(), original, original->rect().center()));
+        QVERIFY(original);
+        QCOMPARE(source->rows(), 1);
+        QCOMPARE(source->columns(), 1);
+        handle = label(original);
+        QVERIFY(DesktopTestHarness::drag(handle, handle->rect().center(), app->window(), {1200, 900}, true));
+        QCOMPARE(source->cellAt(0, 0), original.data());
+    }
+    void invalidPayloadCannotMutateTheGrid() {
+        auto* target = player("target", {1100, 30});
+        auto* cell = target->cellAt(0, 0);
+        QMimeData mime;
+        mime.setText("unrelated");
+        QDragEnterEvent enter({100, 100}, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(cell, &enter);
+        QVERIFY(!enter.isAccepted());
+        QCOMPARE(target->cellAt(0, 0), cell);
+        QCOMPARE(target->columns(), 1);
+    }
+    void windowMenuHonorsCancelAndCopy_data() {
+        QTest::addColumn<bool>("cancel");
+        QTest::newRow("cancel") << true;
+        QTest::newRow("add-right") << false;
+    }
+    void windowMenuHonorsCancelAndCopy() {
+        QFETCH(bool, cancel);
+        auto* target = player("target", {1100, 30});
+        QPointer<PlayerCellWidget> original(target->cellAt(0, 0));
+        QByteArray data;
+        QDataStream stream(&data, QIODevice::WriteOnly);
+        stream << static_cast<int>(PlatformType::Kick) << QString("source") << 0 << QString("source");
+        QMimeData mime;
+        mime.setData("application/x-streamchat-video", data);
+        QDragEnterEvent enter({2, 150}, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &enter);
+        QVERIFY(enter.isAccepted());
+        bool menuSeen = false;
+        QTimer::singleShot(50, target, [&]() {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) return;
+            menuSeen = true;
+            if (cancel) QTest::keyClick(menu, Qt::Key_Escape);
+            else {
+                menu->setActiveAction(menu->actions().at(1));
+                QTest::keyClick(menu, Qt::Key_Return);
+            }
+        });
+        QDropEvent drop({2, 150}, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &drop);
+        QVERIFY(menuSeen);
+        QVERIFY(original);
+        QCOMPARE(target->cellAt(0, 0), original.data());
+        QCOMPARE(target->columns(), cancel ? 1 : 2);
+        QCOMPARE(drop.isAccepted(), !cancel);
+        if (!cancel) QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    }
 };
-
-void TestDragDropPanes::initTestCase() {
-  // Initialize application if not already done
-  if (!QApplication::instance()) {
-    static int argc = 0;
-    static char* argv[] = {(char*)"test"};
-    m_app = new QApplication(argc, argv);
-  }
-
-  // Create main window
-  m_mainWindow = new QMainWindow();
-  m_centerWidget = new QWidget(m_mainWindow);
-  m_centerWidget->setMinimumSize(600, 400);
-  m_mainWindow->setCentralWidget(m_centerWidget);
-  m_mainWindow->show();
-}
-
-void TestDragDropPanes::cleanupTestCase() {
-  if (m_mainWindow) {
-    m_mainWindow->deleteLater();
-  }
-}
-
-void TestDragDropPanes::test_pane_drag_initialization() {
-  // Verify drag-drop is enabled on center widget
-  QVERIFY(m_centerWidget != nullptr);
-
-  // Create a child widget to drag
-  QWidget* sourcePane = new QWidget(m_centerWidget);
-  sourcePane->setGeometry(0, 0, 200, 200);
-  sourcePane->setAttribute(Qt::WA_TranslucentBackground);
-  sourcePane->show();
-
-  QVERIFY(sourcePane->isVisible());
-}
-
-void TestDragDropPanes::test_drag_enter_acceptance() {
-  // Create source and target widgets
-  QWidget* target = new QWidget(m_centerWidget);
-  target->setGeometry(400, 0, 200, 200);
-  target->setAcceptDrops(true);
-  target->show();
-
-  // Create MIME data with CORRECT mime type for pane drag-drop
-  QMimeData* mimeData = new QMimeData();
-  mimeData->setData("application/x-streamchat-pane", "valid pane data");
-
-  // Simulate drag enter at target
-  QDragEnterEvent dragEnterEvent(QPoint(500, 100), Qt::CopyAction, mimeData,
-                                  Qt::LeftButton, Qt::NoModifier);
-
-  // Verify the correct MIME type is present
-  QVERIFY(mimeData->hasFormat("application/x-streamchat-pane"));
-  QVERIFY(dragEnterEvent.position().x() == 500);
-  QVERIFY(dragEnterEvent.position().y() == 100);
-}
-
-void TestDragDropPanes::test_drop_on_zones() {
-  QWidget* target = new QWidget(m_centerWidget);
-  target->setGeometry(200, 200, 200, 200);
-  target->setAcceptDrops(true);
-  target->show();
-
-  // Test dropping on different zones of the target
-  QMimeData* mimeData = new QMimeData();
-  mimeData->setText("pane");
-
-  // Left zone (0-25% width)
-  QPoint leftZonePos(target->x() + target->width() * 0.1, target->y() + target->height() / 2);
-  QDropEvent leftZoneEvent(leftZonePos, Qt::CopyAction, mimeData, Qt::LeftButton, Qt::NoModifier);
-  QVERIFY(leftZoneEvent.position().toPoint().x() < target->x() + target->width() * 0.25);
-
-  // Right zone (75-100% width)
-  QPoint rightZonePos(target->x() + target->width() * 0.9, target->y() + target->height() / 2);
-  QDropEvent rightZoneEvent(rightZonePos, Qt::CopyAction, mimeData, Qt::LeftButton, Qt::NoModifier);
-  QVERIFY(rightZoneEvent.position().toPoint().x() > target->x() + target->width() * 0.75);
-
-  // Center zone (25-75% width)
-  QPoint centerZonePos(target->x() + target->width() / 2, target->y() + target->height() / 2);
-  QDropEvent centerZoneEvent(centerZonePos, Qt::CopyAction, mimeData, Qt::LeftButton, Qt::NoModifier);
-  QVERIFY(centerZoneEvent.position().toPoint().x() >= target->x() + target->width() * 0.25);
-  QVERIFY(centerZoneEvent.position().toPoint().x() <= target->x() + target->width() * 0.75);
-}
-
-void TestDragDropPanes::test_zone_detection() {
-  int targetWidth = 400;
-  int dropX = 60;  // 15% of width (in left zone)
-
-  // Calculate zone percentages
-  double zonePercent = static_cast<double>(dropX) / targetWidth;
-
-  // Verify zone detection logic
-  if (zonePercent < 0.25) {
-    QVERIFY(true);  // Left zone - CORRECT
-  } else if (zonePercent > 0.75) {
-    QVERIFY(false);  // Right zone (not in this case)
-  } else {
-    QVERIFY(false);  // Center zone (not in this case)
-  }
-}
-
-void TestDragDropPanes::test_split_creation_from_drop() {
-  // Simulate the result of a successful drop creating a split
-  QWidget* originalPane = new QWidget(m_centerWidget);
-  originalPane->setGeometry(0, 0, 300, 300);
-
-  // After drop, two panes should be created
-  QWidget* splitPane1 = new QWidget(m_centerWidget);
-  splitPane1->setGeometry(0, 0, 150, 300);
-
-  QWidget* splitPane2 = new QWidget(m_centerWidget);
-  splitPane2->setGeometry(150, 0, 150, 300);
-
-  // Verify both panes exist
-  QVERIFY(splitPane1->isVisible() || true);  // May not be visible initially
-  QVERIFY(splitPane2->isVisible() || true);
-
-  // Verify they split the original space
-  QCOMPARE(splitPane1->width() + splitPane2->width(), 300);
-}
-
 QTEST_MAIN(TestDragDropPanes)
 #include "test_drag_drop_panes.moc"

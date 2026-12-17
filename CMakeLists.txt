@@ -243,8 +243,9 @@ if(MOBILE_BUILD)
     endif()
 
 else()
-    # Desktop executable with Widgets
-    add_executable(${PROJECT_NAME}
+    # Share the production desktop implementation with UI and workflow tests.
+    list(REMOVE_ITEM DESKTOP_SOURCES src/main.cpp)
+    add_library(StreamChatDesktop STATIC
         ${CORE_SOURCES}
         ${CORE_HEADERS}
         ${DESKTOP_SOURCES}
@@ -252,7 +253,7 @@ else()
         ${RESOURCES}
     )
 
-    target_link_libraries(${PROJECT_NAME} PRIVATE
+    target_link_libraries(StreamChatDesktop PUBLIC
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
@@ -266,16 +267,17 @@ else()
 
     # Ensure curl-impersonate is built before StreamChat
     if(TARGET curl-impersonate)
-        add_dependencies(${PROJECT_NAME} curl-impersonate)
+        add_dependencies(StreamChatDesktop curl-impersonate)
     endif()
 
-    target_include_directories(${PROJECT_NAME} PRIVATE
+    target_include_directories(StreamChatDesktop PUBLIC
         ${CURL_INCLUDE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
     )
 
     # Video player for desktop
     if(HAVE_MULTIMEDIA)
-        target_sources(${PROJECT_NAME} PRIVATE
+        target_sources(StreamChatDesktop PRIVATE
             src/providers/twitch/twitch_video_api.cpp
             src/providers/twitch/twitch_video_api.h
             src/providers/kick/kick_video_api.cpp
@@ -296,13 +298,16 @@ else()
             src/ui/split/embedded_player_widget.cpp
             src/ui/split/embedded_player_widget.h
         )
-        target_link_libraries(${PROJECT_NAME} PRIVATE
+        target_link_libraries(StreamChatDesktop PUBLIC
             Qt6::Multimedia
             Qt6::MultimediaWidgets
             Qt6::OpenGLWidgets
         )
-        target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_MULTIMEDIA)
+        target_compile_definitions(StreamChatDesktop PUBLIC HAVE_MULTIMEDIA)
     endif()
+    add_executable(${PROJECT_NAME} src/main.cpp)
+    target_link_libraries(${PROJECT_NAME} PRIVATE StreamChatDesktop)
+
 endif()
 
 # Include directories (common)
@@ -323,7 +328,7 @@ if(NOT MOBILE_BUILD)
     option(ENABLE_TEST_MODE "Enable test mode with configurable server URLs" OFF)
 
     if(ENABLE_TEST_MODE)
-        target_compile_definitions(${PROJECT_NAME} PRIVATE ENABLE_TEST_MODE)
+        target_compile_definitions(StreamChatDesktop PUBLIC ENABLE_TEST_MODE)
         message(STATUS "Test mode enabled - Server URLs configurable via environment")
     endif()
 
@@ -356,7 +361,24 @@ if(MOBILE_BUILD AND NOT ANDROID)
         find_program(QML_TEST_RUNNER qmltestrunner HINTS "${Qt6_DIR}/../../../bin" REQUIRED)
         add_test(NAME test_qml_split_tree COMMAND "${QML_TEST_RUNNER}"
             -input "${CMAKE_SOURCE_DIR}/tests/mobile")
-        set_tests_properties(test_qml_startup test_qml_split_tree PROPERTIES
+
+        find_package(Qt6 REQUIRED COMPONENTS Test)
+        add_executable(test_chat_pane_pause
+            tests/mobile/test_chat_pane_pause.cpp
+            src/mobile/chat_message_model.cpp
+            src/mobile/message_painted_item.cpp
+            ${CORE_SOURCES}
+            ${CORE_HEADERS}
+        )
+        target_include_directories(test_chat_pane_pause PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        target_compile_definitions(test_chat_pane_pause PRIVATE
+            CHAT_PANE_QML="${CMAKE_SOURCE_DIR}/src/qml/components/ChatPane.qml")
+        target_link_libraries(test_chat_pane_pause PRIVATE
+            Qt6::Network Qt6::WebSockets Qt6::Sql Qt6::Concurrent Qt6::Svg
+            Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+        add_test(NAME test_chat_pane_pause COMMAND test_chat_pane_pause)
+
+        set_tests_properties(test_qml_startup test_qml_split_tree test_chat_pane_pause PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/qml-test-config;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/qml-test-data"
             TIMEOUT 30)
     endif()

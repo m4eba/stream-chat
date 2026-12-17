@@ -71,6 +71,7 @@ set(CORE_SOURCES
 set(CORE_HEADERS
     # Core
     src/core/logging.h
+    src/core/network_urls.h
 
     # Core models
     src/core/models/platform_type.h
@@ -141,7 +142,6 @@ set(DESKTOP_SOURCES
     src/ui/chat_window.cpp
     src/ui/tab_chat_widget.cpp
     src/ui/chat_widget.cpp
-    src/ui/chat_message_widget.cpp
     src/ui/chat_input.cpp
     src/ui/channel_sidebar.cpp
     src/ui/add_account_dialog.cpp
@@ -154,11 +154,9 @@ set(DESKTOP_SOURCES
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
     src/ui/join_channel_dialog.cpp
-    src/ui/emote_widget.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
     src/ui/badge_widget.cpp
-    src/ui/user_badge_widget.cpp
 
     # UI - Custom painted chat view (message_layout is in CORE_SOURCES)
     src/ui/chat/chat_paint_view.cpp
@@ -180,7 +178,6 @@ set(DESKTOP_HEADERS
     src/ui/chat_window.h
     src/ui/tab_chat_widget.h
     src/ui/chat_widget.h
-    src/ui/chat_message_widget.h
     src/ui/chat_input.h
     src/ui/channel_sidebar.h
     src/ui/add_account_dialog.h
@@ -191,11 +188,9 @@ set(DESKTOP_HEADERS
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
     src/ui/join_channel_dialog.h
-    src/ui/emote_widget.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
-    src/ui/user_badge_widget.h
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
     src/ui/chat/chat_paint_view.h

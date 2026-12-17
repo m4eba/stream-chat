@@ -97,6 +97,7 @@ add_subdirectory(unit)
 add_subdirectory(integration)
 
 # GUI tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
 add_subdirectory(ui)
 
 # E2E tests

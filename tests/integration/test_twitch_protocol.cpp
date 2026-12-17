@@ -44,6 +44,29 @@ private slots:
         QCOMPARE(qvariant_cast<ChatMessage>(messages[0][0]).user().displayName(), QString("User Name"));
         QCOMPARE(qvariant_cast<ChatMessage>(messages[1][0]).user().displayName(), QString("User\\sName"));
     }
+    void usersWithoutColorKeepOneDefaultColor() {
+        QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
+        QSignalSpy selfUpdates(provider.get(), &ChatProvider::selfUserUpdated);
+        QString lines;
+        for (int i = 0; i < 10; ++i) {
+            lines += QString("@id=%1;user-id=123;color=;display-name=SomeUser :someuser!someuser@host PRIVMSG #example :hello\r\n").arg(i);
+        }
+        // USERSTATE has no user-id, but is what colors the user's own sent messages
+        peer->sendTextMessage(lines + "@color=;display-name=SomeUser :tmi.twitch.tv USERSTATE #example\r\n");
+        QTRY_COMPARE(selfUpdates.size(), 1);
+        QCOMPARE(messages.size(), 10);
+        const QColor expected = qvariant_cast<ChatUser>(selfUpdates[0][0]).color();
+        QVERIFY(expected.isValid());
+        for (const auto& message : messages) {
+            QCOMPARE(qvariant_cast<ChatMessage>(message[0]).user().color(), expected);
+        }
+    }
+    void chosenColorIsKept() {
+        QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
+        peer->sendTextMessage("@id=1;user-id=123;color=#1E90FF;display-name=SomeUser :someuser!someuser@host PRIVMSG #example :hello\r\n");
+        QTRY_COMPARE(messages.size(), 1);
+        QCOMPARE(qvariant_cast<ChatMessage>(messages[0][0]).user().color(), QColor("#1E90FF"));
+    }
     void malformedPrefixesDoNotProduceMessages() {
         QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
         peer->sendTextMessage("@invalid\r\n:invalid\r\n");

@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "account_manager.h"
 #include "core/logging.h"
 #include "settings_manager.h"
@@ -27,7 +28,7 @@ AccountManager::AccountManager(AccountDao* accounts, AuthProvider* twitchAuth,
     if (auto* twitch = qobject_cast<TwitchAuthProvider*>(m_twitchAuth)) {
         twitch->setClientId(SettingsManager::instance()->twitchClientId());
         twitch->setClientSecret(SettingsManager::instance()->twitchClientSecret());
-        twitch->setRedirectUri("http://localhost:8688/callback");
+        twitch->setRedirectUri(apiProxyBaseUrl() + "/callback");
     }
 
     connect(m_twitchAuth, &TwitchAuthProvider::tokenRefreshed,

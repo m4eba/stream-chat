@@ -33,6 +33,7 @@ Item {
     ChatMessageModel {
         id: messageModel
         connectionKey: root.connectionKey
+        paused: !root.followingMessages
 
         onNewMessageReceived: {
             // Auto-scroll to bottom when following
@@ -205,8 +206,7 @@ Item {
         delegate: MessagePaintedItem {
             width: messageList.width
             height: calculatedHeight > 0 ? calculatedHeight : 30
-            connectionKey: root.connectionKey
-            messageIndex: index
+            message: chatMessage
             emoteSize: 28
             fontSize: 14
             showBadges: true
@@ -214,6 +214,7 @@ Item {
 
         ScrollBar.vertical: ScrollBar {
             policy: ScrollBar.AsNeeded
+            onPressedChanged: root.followingMessages = !pressed && messageList.atYEnd
         }
 
         // Empty state
@@ -234,7 +235,7 @@ Item {
             height: 40
             radius: 20
             color: "#3f3f46"
-            visible: !messageList.atYEnd && messageList.count > 0
+            visible: !root.followingMessages && messageList.count > 0
 
             Label {
                 anchors.centerIn: parent
