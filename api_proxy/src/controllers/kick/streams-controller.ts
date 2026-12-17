@@ -20,13 +20,13 @@ export default class KickStreamsController {
       throw new ApiError(400, 'slugs parameter is required (comma-separated)', 'MISSING_PARAM');
     }
 
+    const channelSlugs = slugs.split(',').map((s) => s.trim()).filter(Boolean);
+
+    if (channelSlugs.length === 0) {
+      throw new ApiError(400, 'At least one slug is required', 'INVALID_PARAM');
+    }
+
     try {
-      const channelSlugs = slugs.split(',').map((s) => s.trim());
-
-      if (channelSlugs.length === 0) {
-        throw new ApiError(400, 'At least one slug is required', 'INVALID_PARAM');
-      }
-
       const allStreams = await this.kickService.getStreamsByChannelSlugs(channelSlugs);
       // Filter out null entries (offline channels)
       const streams = Object.fromEntries(

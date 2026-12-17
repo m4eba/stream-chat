@@ -118,7 +118,7 @@ protected:
 private:
     void setupUi();
     void updateLayout();
-    void showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform);
+    bool showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform, QWidget* source);
     QPair<int, int> findDropPosition(const QPoint& pos) const;
     void updateRemoveRowColumnButtons();
 

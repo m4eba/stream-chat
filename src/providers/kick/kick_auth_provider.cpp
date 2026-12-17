@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "kick_auth_provider.h"
 #include "core/logging.h"
 #include <QNetworkRequest>
@@ -5,7 +6,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-const QString KickAuthProvider::PROXY_URL = "http://localhost:8688";
 
 KickAuthProvider::KickAuthProvider(QObject* parent)
     : AuthProvider(parent)
@@ -18,7 +18,7 @@ QUrl KickAuthProvider::getAuthorizationUrl(const QString& state)
     // Kick OAuth is handled through the proxy server
     // This method returns the proxy URL for the OAuth flow
     Q_UNUSED(state)
-    return QUrl(PROXY_URL + "/kick/auth/url");
+    return QUrl(apiProxyBaseUrl() + "/kick/auth/url");
 }
 
 void KickAuthProvider::exchangeCodeForTokens(const QString& code)
@@ -33,7 +33,7 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
 {
     qCDebug(lcAuth) << "[KickAuth] Refreshing access token via proxy...";
 
-    QUrl url(PROXY_URL + "/kick/auth/refresh");
+    QUrl url(apiProxyBaseUrl() + "/kick/auth/refresh");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 

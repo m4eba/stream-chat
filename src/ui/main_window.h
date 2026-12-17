@@ -56,7 +56,6 @@ private:
 
     QNetworkAccessManager* m_networkManager;
 
-    static const QString PROXY_URL;
 };
 
 #endif // MAIN_WINDOW_H

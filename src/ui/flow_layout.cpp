@@ -19,6 +19,7 @@ FlowLayout::~FlowLayout()
 void FlowLayout::addItem(QLayoutItem* item)
 {
     m_itemList.append(item);
+    invalidate();
 }
 
 int FlowLayout::horizontalSpacing() const
@@ -49,8 +50,11 @@ QLayoutItem* FlowLayout::itemAt(int index) const
 
 QLayoutItem* FlowLayout::takeAt(int index)
 {
-    if (index >= 0 && index < m_itemList.size())
-        return m_itemList.takeAt(index);
+    if (index >= 0 && index < m_itemList.size()) {
+        auto* item = m_itemList.takeAt(index);
+        invalidate();
+        return item;
+    }
     return nullptr;
 }
 
@@ -117,15 +121,15 @@ int FlowLayout::doLayout(const QRect& rect, bool testOnly) const
         const QWidget* wid = item->widget();
         int spaceX = horizontalSpacing();
         if (spaceX == -1)
-            spaceX = wid->style()->layoutSpacing(
-                QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal);
+            spaceX = wid ? qMax(0, wid->style()->layoutSpacing(
+                QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal)) : 0;
         int spaceY = verticalSpacing();
         if (spaceY == -1)
-            spaceY = wid->style()->layoutSpacing(
-                QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Vertical);
+            spaceY = wid ? qMax(0, wid->style()->layoutSpacing(
+                QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Vertical)) : 0;
 
         int nextX = x + item->sizeHint().width() + spaceX;
-        if (nextX - spaceX > effectiveRect.right() && lineHeight > 0) {
+        if (nextX - spaceX > effectiveRect.right() + 1 && lineHeight > 0) {
             // End current row
             rows.append({rowStart, i - 1, lineHeight, y});
             rowStart = i;
@@ -152,8 +156,8 @@ int FlowLayout::doLayout(const QRect& rect, bool testOnly) const
                 const QWidget* wid = item->widget();
                 int spaceX = horizontalSpacing();
                 if (spaceX == -1)
-                    spaceX = wid->style()->layoutSpacing(
-                        QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal);
+                    spaceX = wid ? qMax(0, wid->style()->layoutSpacing(
+                        QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal)) : 0;
 
                 QSize itemSize = item->sizeHint();
                 // Center item vertically within the row

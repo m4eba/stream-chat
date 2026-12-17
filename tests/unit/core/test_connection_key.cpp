@@ -1,30 +1,34 @@
 #include <QtTest/QtTest>
-#include "core/models/platform_type.h"
+#include "core/models/connection_key.h"
 
-/**
- * Test ConnectionKey equality and hashing
- * Note: This is a placeholder test. Adjust based on actual ConnectionKey implementation.
- */
 class TestConnectionKey : public QObject {
     Q_OBJECT
-
 private slots:
-    void testConnectionKeyEquality();
-    void testConnectionKeyComparison();
-
+    void defaults() {
+        ConnectionKey key;
+        QCOMPARE(key.platform, PlatformType::Twitch);
+        QCOMPARE(key.accountId, 0);
+        QVERIFY(key.channelId.isEmpty());
+    }
+    void roundTrip() {
+        const ConnectionKey key{PlatformType::Kick, "5000000000", 42};
+        QCOMPARE(ConnectionKey::fromString(key.toString()), key);
+        QHash<ConnectionKey, QString> connections;
+        connections.insert(key, "kick");
+        QCOMPARE(connections.value(ConnectionKey::fromString("1:5000000000:42")), "kick");
+        QVERIFY(!connections.contains({PlatformType::Twitch, key.channelId, 42}));
+        QVERIFY(!connections.contains({PlatformType::Kick, key.channelId, 43}));
+    }
+    void malformed_data() {
+        QTest::addColumn<QString>("input");
+        for (const auto& input : {"", "1:room", "1:room:2:extra", "x:room:2",
+                                  "1:room:x", "99:room:0", "-1:room:0", "1:room:-1", "1::0"})
+            QTest::newRow(input) << QString(input);
+    }
+    void malformed() {
+        QFETCH(QString, input);
+        QVERIFY(ConnectionKey::fromString(input).channelId.isEmpty());
+    }
 };
-
-void TestConnectionKey::testConnectionKeyEquality() {
-    // Placeholder test for ConnectionKey
-    // Adjust based on actual ConnectionKey class definition
-    QVERIFY(true);
-}
-
-void TestConnectionKey::testConnectionKeyComparison() {
-    // Placeholder test for ConnectionKey
-    // Adjust based on actual ConnectionKey class definition
-    QVERIFY(true);
-}
-
-QTEST_MAIN(TestConnectionKey)
+QTEST_GUILESS_MAIN(TestConnectionKey)
 #include "test_connection_key.moc"

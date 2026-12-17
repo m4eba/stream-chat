@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "channel_sidebar.h"
 #include "core/logging.h"
 #include "services/account_manager.h"
@@ -25,7 +26,6 @@
 #include <QDropEvent>
 #include <QScrollBar>
 
-const QString ChannelSidebar::PROXY_URL = "http://localhost:8688";
 
 ChannelSidebar::ChannelSidebar(QWidget* parent)
     : QWidget(parent)
@@ -668,7 +668,7 @@ void ChannelSidebar::updateStreamStatuses()
 
     // Fetch Twitch streams
     if (!twitchLogins.isEmpty()) {
-        QString urlStr = PROXY_URL + "/twitch/streams?logins=" + twitchLogins.join(",");
+        QString urlStr = apiProxyBaseUrl() + "/twitch/streams?logins=" + twitchLogins.join(",");
         QNetworkRequest request{QUrl(urlStr)};
         QNetworkReply* reply = m_networkManager->get(request);
 
@@ -721,7 +721,7 @@ void ChannelSidebar::updateStreamStatuses()
 
     // Fetch Kick streams
     if (!kickSlugs.isEmpty()) {
-        QString urlStr = PROXY_URL + "/kick/streams?slugs=" + kickSlugs.join(",");
+        QString urlStr = apiProxyBaseUrl() + "/kick/streams?slugs=" + kickSlugs.join(",");
         QNetworkRequest request{QUrl(urlStr)};
         QNetworkReply* reply = m_networkManager->get(request);
 
@@ -796,9 +796,9 @@ void ChannelSidebar::fetchMissingProfileImages()
         // Fetch user info from proxy based on platform
         QString urlStr;
         if (key.platform == PlatformType::Kick) {
-            urlStr = PROXY_URL + "/kick/users/" + channelName.toLower();
+            urlStr = apiProxyBaseUrl() + "/kick/users/" + channelName.toLower();
         } else {
-            urlStr = PROXY_URL + "/twitch/users/" + channelName.toLower();
+            urlStr = apiProxyBaseUrl() + "/twitch/users/" + channelName.toLower();
         }
 
         QNetworkRequest request{QUrl(urlStr)};

@@ -1,6 +1,6 @@
 #include "image_cache.h"
 #include "core/logging.h"
-#include "curl_multi_handler.h"
+#include "http_handler.h"
 #include <QMutexLocker>
 #include <QBuffer>
 #include <QImageReader>
@@ -393,7 +393,9 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
     QString urlStr = url.toString();
     bool isKickUrl = urlStr.contains("kick.com") || urlStr.contains("files.kick.com");
 
-    auto callback = [this, url, isAnimated](CURLcode result, const std::string& response) {
+    QUrl fetchUrl = url;
+
+    auto callback = [this, url, isAnimated](HttpHandler::Result result, const QByteArray& data) {
         QString key = cacheKey(url);
 
         {
@@ -401,17 +403,15 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
             m_loading.remove(key);
         }
 
-        if (result != CURLE_OK) {
-            qCWarning(lcImage) << "ImageCache: Failed to load" << url.toString() << curl_easy_strerror(result);
+        if (result != HttpHandler::Result::Success) {
+            qCWarning(lcImage) << "ImageCache: Failed to load" << url.toString();
             return;
         }
 
-        if (response.empty()) {
+        if (data.isEmpty()) {
             qCWarning(lcImage) << "ImageCache: Empty response for" << url.toString();
             return;
         }
-
-        QByteArray data = QByteArray::fromStdString(response);
         qCDebug(lcImage) << "[ImageCache] Loaded:" << data.size() << "bytes (from network)" << url.toString().left(60);
 
         // Save to disk cache
@@ -513,10 +513,16 @@ void ImageCache::loadImage(const QUrl& url, bool isAnimated)
     };
 
     // Use impersonation for Kick URLs to bypass Cloudflare
+#ifdef MOBILE_BUILD
+    QString fetchUrlStr = fetchUrl.toString();
+#else
+    QString fetchUrlStr = urlStr;
+#endif
+
     if (isKickUrl) {
-        CurlMultiHandler::instance()->getImpersonated(urlStr, callback, "chrome136");
+        HttpHandler::instance()->getImpersonated(fetchUrlStr, callback);
     } else {
-        CurlMultiHandler::instance()->get(urlStr, callback);
+        HttpHandler::instance()->get(fetchUrlStr, callback);
     }
 }
 

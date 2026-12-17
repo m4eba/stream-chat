@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "twitch_auth_provider.h"
 #include "core/logging.h"
 #include <QNetworkRequest>
@@ -101,7 +102,7 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
     qCDebug(lcAuth) << "[TwitchAuth] Refreshing access token via proxy...";
 
     // Use proxy server for token refresh (it has the client credentials)
-    QUrl url("http://localhost:8688/twitch/auth/refresh");
+    QUrl url(apiProxyBaseUrl() + "/twitch/auth/refresh");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 

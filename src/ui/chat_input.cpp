@@ -387,6 +387,7 @@ ChatInput::ChatInput(QWidget* parent)
     , m_cancelReplyButton(new QPushButton(QString::fromUtf8("\xC3\x97"), this))
     , m_emotePicker(new EmotePicker(this))
 {
+    m_input->setObjectName("chatMessageInput");
     // Main layout
     QVBoxLayout* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(0, 0, 0, 0);

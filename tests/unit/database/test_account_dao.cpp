@@ -1,72 +1,65 @@
 #include <QtTest/QtTest>
 #include "database/account_dao.h"
-#include "database/database.h"
 #include "helpers/database_test_helper.h"
-#include "fixtures/database_fixtures.h"
 
 class TestAccountDAO : public QObject {
     Q_OBJECT
-
-private slots:
-    void initTestCase();
-    void cleanupTestCase();
-
-    void testAccountCreation();
-    void testAccountRetrieval();
-    void testMultipleAccounts();
-
-private:
-    DatabaseTestHelper m_dbHelper;
-};
-
-void TestAccountDAO::initTestCase() {
-    m_dbHelper.initialize();
-    m_dbHelper.reset();
-}
-
-void TestAccountDAO::cleanupTestCase() {
-    m_dbHelper.cleanup();
-}
-
-void TestAccountDAO::testAccountCreation() {
-    // Create test accounts
-    auto twitchAccount = Fixtures::createTestAccount(PlatformType::Twitch, "testuser");
-    auto kickAccount = Fixtures::createTestAccount(PlatformType::Kick, "kickuser");
-
-    // Verify creation worked
-    QVERIFY(!twitchAccount.id.isEmpty());
-    QVERIFY(!kickAccount.id.isEmpty());
-    QCOMPARE(twitchAccount.platform, PlatformType::Twitch);
-    QCOMPARE(kickAccount.platform, PlatformType::Kick);
-}
-
-void TestAccountDAO::testAccountRetrieval() {
-    // Create account
-    auto account = Fixtures::createTestAccount(PlatformType::Twitch, "retrieve_test");
-
-    // Verify we can access its properties
-    QCOMPARE(account.username, QString("retrieve_test"));
-    QCOMPARE(account.displayName, QString("retrieve_test"));
-    QVERIFY(!account.accessToken.isEmpty());
-}
-
-void TestAccountDAO::testMultipleAccounts() {
-    // Create multiple accounts
-    QList<Fixtures::TestAccount> accounts;
-    for (int i = 0; i < 3; ++i) {
-        accounts.append(Fixtures::createTestAccount(
-            i % 2 == 0 ? PlatformType::Twitch : PlatformType::Kick,
-            "user" + QString::number(i)
-        ));
+    DatabaseTestHelper database;
+    AccountRecord account(PlatformType platform = PlatformType::Twitch) {
+        AccountRecord record;
+        record.platform = platform;
+        record.userId = "123";
+        record.username = "example";
+        record.displayName = "Example";
+        record.accessToken = "test-access";
+        record.refreshToken = "test-refresh";
+        record.expiresAt = QDateTime::currentDateTime().addSecs(3600);
+        return record;
     }
-
-    // Verify all were created
-    QCOMPARE(accounts.size(), 3);
-
-    // Verify they're different
-    QVERIFY(accounts[0].id != accounts[1].id);
-    QVERIFY(accounts[1].id != accounts[2].id);
-}
-
-QTEST_MAIN(TestAccountDAO)
+private slots:
+    void init() { database.initialize(); database.reset(); }
+    void cleanup() { database.cleanup(); }
+    void roundTrip() {
+        AccountDao dao;
+        const int id = dao.insertAccount(account());
+        QVERIFY(id > 0);
+        const auto restored = dao.getAccountById(id);
+        QCOMPARE(restored.username, QString("example"));
+        QCOMPARE(restored.accessToken, QString("test-access"));
+        QCOMPARE(restored.platform, PlatformType::Twitch);
+        QCOMPARE(dao.getAccountByUserId(PlatformType::Twitch, "123").id, id);
+        QVERIFY(dao.deleteAccount(id));
+        QCOMPARE(dao.getAccountById(id).id, 0);
+    }
+    void platformScopedUniqueness() {
+        AccountDao dao;
+        QVERIFY(dao.insertAccount(account()) > 0);
+        QVERIFY(dao.insertAccount(account(PlatformType::Kick)) > 0);
+        QVERIFY(dao.insertAccount(account()) <= 0);
+        QCOMPARE(dao.getAllAccounts().size(), 2);
+    }
+    void preventsCrossPlatformActivation() {
+        AccountDao dao;
+        const int twitch = dao.insertAccount(account());
+        const int kick = dao.insertAccount(account(PlatformType::Kick));
+        QVERIFY(dao.setActiveAccount(PlatformType::Twitch, twitch));
+        QVERIFY(!dao.setActiveAccount(PlatformType::Twitch, kick));
+        QCOMPARE(dao.getActiveAccount(PlatformType::Twitch).id, twitch);
+        QVERIFY(!dao.setActiveAccount(PlatformType::Twitch, 99999));
+        QCOMPARE(dao.getActiveAccount(PlatformType::Twitch).id, twitch);
+        QVERIFY(dao.setActiveAccount(PlatformType::Twitch, 0));
+        QCOMPARE(dao.getActiveAccount(PlatformType::Twitch).id, 0);
+    }
+    void refreshTokens() {
+        AccountDao dao;
+        const int id = dao.insertAccount(account());
+        const auto expiry = QDateTime::fromSecsSinceEpoch(1900000000);
+        QVERIFY(dao.updateTokens(id, "new-access", "new-refresh", expiry));
+        const auto restored = dao.getAccountById(id);
+        QCOMPARE(restored.accessToken, QString("new-access"));
+        QCOMPARE(restored.refreshToken, QString("new-refresh"));
+        QCOMPARE(restored.expiresAt, expiry);
+    }
+};
+QTEST_GUILESS_MAIN(TestAccountDAO)
 #include "test_account_dao.moc"

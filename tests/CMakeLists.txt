@@ -18,6 +18,7 @@ set(APP_SOURCES
 
     # Database
     ${CMAKE_SOURCE_DIR}/src/database/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/database/database_migrations.cpp
     ${CMAKE_SOURCE_DIR}/src/database/account_dao.cpp
     ${CMAKE_SOURCE_DIR}/src/database/channel_dao.cpp
     ${CMAKE_SOURCE_DIR}/src/database/tab_dao.cpp
@@ -73,7 +74,6 @@ function(add_streamchat_test test_name source_file)
         Qt6::WebSockets
         Qt6::Sql
         test_helpers
-        curl-impersonate-lib
     )
 
     target_include_directories(${test_name} PRIVATE
@@ -85,7 +85,8 @@ function(add_streamchat_test test_name source_file)
 
     # Run tests with offscreen platform
     set_tests_properties(${test_name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data"
+        TIMEOUT 60
     )
 endfunction()
 
@@ -96,6 +97,7 @@ add_subdirectory(unit)
 add_subdirectory(integration)
 
 # GUI tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
 add_subdirectory(ui)
 
 # E2E tests

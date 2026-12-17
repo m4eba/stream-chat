@@ -1,0 +1,270 @@
+#include "player_cell_widget.h"
+#include "core/logging.h"
+#include "stream_player_window.h"
+#include "opengl_video_widget.h"
+#include "services/settings_manager.h"
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QPainter>
+#include <QMouseEvent>
+#include <QStyle>
+#include <QApplication>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QDataStream>
+#include <QMimeData>
+#include <QIcon>
+
+void PlayerCellWidget::setupUi()
+{
+    setMinimumSize(160, 90);
+    setAttribute(Qt::WA_Hover);
+    setMouseTracking(true);
+    setAcceptDrops(true); // Accept drops and forward to parent window
+
+    // Main layout
+    QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    // Video widget fills the cell - using custom OpenGL widget
+    layout->addWidget(m_videoWidget);
+    m_mediaPlayer->setVideoSink(m_videoWidget->videoSink());
+    m_mediaPlayer->setAudioOutput(m_audioOutput);
+    m_audioOutput->setVolume(0.5f);
+    m_audioOutput->setMuted(false); // Start unmuted
+
+    // Controls overlay - child widget positioned over video
+    m_controlsOverlay = new QWidget(this);
+    m_controlsOverlay->setObjectName("controlsOverlay");
+    m_controlsOverlay->setStyleSheet(R"(
+        #controlsOverlay {
+            background: transparent;
+        }
+        #topBar {
+            background-color: rgba(0, 0, 0, 180);
+        }
+        #bottomBar {
+            background-color: rgba(0, 0, 0, 180);
+        }
+        QLabel {
+            color: white;
+            font-weight: bold;
+        }
+        QComboBox {
+            background: rgba(0,0,0,200);
+            color: white;
+            border: 1px solid rgba(255,255,255,100);
+            border-radius: 4px;
+            padding: 2px 6px;
+            min-width: 60px;
+        }
+        QComboBox::drop-down {
+            border: none;
+        }
+        QComboBox::down-arrow {
+            image: none;
+        }
+        QSlider::groove:horizontal {
+            background: rgba(255,255,255,100);
+            height: 4px;
+            border-radius: 2px;
+        }
+        QSlider::handle:horizontal {
+            background: white;
+            width: 12px;
+            margin: -4px 0;
+            border-radius: 6px;
+        }
+        QSlider::sub-page:horizontal {
+            background: #9147ff;
+            border-radius: 2px;
+        }
+    )");
+
+    QVBoxLayout* overlayLayout = new QVBoxLayout(m_controlsOverlay);
+    overlayLayout->setContentsMargins(0, 0, 0, 0);
+    overlayLayout->setSpacing(0);
+
+    // Top bar
+    m_topBar = new QWidget();
+    m_topBar->setObjectName("topBar");
+    m_topBar->setFixedHeight(40);
+    QHBoxLayout* topLayout = new QHBoxLayout(m_topBar);
+    topLayout->setContentsMargins(8, 4, 8, 4);
+
+    m_channelLabel = new QLabel(m_channel.displayName());
+    m_channelLabel->setObjectName("playerChannelLabel");
+    m_channelLabel->setCursor(Qt::OpenHandCursor);
+    m_channelLabel->installEventFilter(this);  // For drag initiation
+    topLayout->addWidget(m_channelLabel);
+    topLayout->addStretch();
+
+    m_closeButton = new QPushButton();
+    m_closeButton->setObjectName("closeButton");
+    m_closeButton->setToolTip("Close stream");
+    m_closeButton->setFixedSize(28, 28);
+    m_closeButton->setIcon(QIcon(":/icons/close.svg"));
+    m_closeButton->setIconSize(QSize(16, 16));
+    m_closeButton->setAutoFillBackground(true);
+    m_closeButton->setStyleSheet(
+        "QPushButton { background-color: rgba(100, 100, 100, 0.6); border: none; border-radius: 4px; }"
+        "QPushButton:hover { background-color: rgba(204, 0, 0, 0.8); }"
+    );
+    topLayout->addWidget(m_closeButton);
+
+    overlayLayout->addWidget(m_topBar);
+
+    // Center area (loading/error) - transparent so video shows through
+    QWidget* centerWidget = new QWidget();
+    centerWidget->setAttribute(Qt::WA_TranslucentBackground);
+    centerWidget->setStyleSheet("background: transparent;");
+    QVBoxLayout* centerLayout = new QVBoxLayout(centerWidget);
+    centerLayout->setAlignment(Qt::AlignCenter);
+
+    m_loadingLabel = new QLabel("Loading...");
+    m_loadingLabel->setAlignment(Qt::AlignCenter);
+    m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent; text-shadow: 1px 1px 2px black;");
+    centerLayout->addWidget(m_loadingLabel);
+
+    m_errorLabel = new QLabel();
+    m_errorLabel->setAlignment(Qt::AlignCenter);
+    m_errorLabel->setWordWrap(true);
+    m_errorLabel->setStyleSheet("color: #ff6b6b; background: transparent; text-shadow: 1px 1px 2px black;");
+    m_errorLabel->hide();
+    centerLayout->addWidget(m_errorLabel);
+
+    overlayLayout->addWidget(centerWidget, 1);
+
+    // Bottom bar
+    QWidget* bottomBar = new QWidget();
+    bottomBar->setObjectName("bottomBar");
+    bottomBar->setFixedHeight(50);
+    QHBoxLayout* bottomLayout = new QHBoxLayout(bottomBar);
+    bottomLayout->setContentsMargins(8, 4, 8, 8);
+    bottomLayout->setSpacing(8);
+
+    // Play/Pause button
+    m_playPauseButton = new QPushButton();
+    m_playPauseButton->setObjectName("playPauseButton");
+    m_playPauseButton->setToolTip("Pause");
+    m_playPauseButton->setFixedSize(32, 32);
+    m_playPauseButton->setIcon(QIcon(":/icons/pause.svg"));
+    m_playPauseButton->setIconSize(QSize(20, 20));
+    m_playPauseButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
+    );
+    bottomLayout->addWidget(m_playPauseButton);
+
+    // Small volume mute button - individual mute without affecting auto-mute group
+    m_volumeMuteButton = new QPushButton();
+    m_volumeMuteButton->setObjectName("volumeMuteButton");
+    m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
+    m_volumeMuteButton->setFixedSize(28, 28);
+    // Determine initial icon based on auto-mute state which defaults to unmuted for new cell usually
+    // But constructor sets volume 0.5f and unmuted.
+    m_volumeMuteButton->setIcon(QIcon(":/icons/volume-high.svg"));
+    m_volumeMuteButton->setIconSize(QSize(18, 18));
+    m_volumeMuteButton->setAutoFillBackground(true);
+    m_volumeMuteButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
+    );
+    bottomLayout->addWidget(m_volumeMuteButton);
+
+    // Auto-mute toggle (small) - removes this cell from auto-mute group
+    m_autoMuteButton = new QPushButton();
+    m_autoMuteButton->setObjectName("autoMuteButton");
+    m_autoMuteButton->setToolTip("Toggle auto-mute participation (Linked)");
+    m_autoMuteButton->setFixedSize(28, 28);
+    m_autoMuteButton->setCheckable(true);
+    m_autoMuteButton->setChecked(true);
+    m_autoMuteButton->setIcon(QIcon(":/icons/link.svg"));
+    m_autoMuteButton->setIconSize(QSize(16, 16));
+    m_autoMuteButton->setAutoFillBackground(true);
+    m_autoMuteButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:checked { background-color: rgba(145, 71, 255, 0.3); border-radius: 4px; }"
+        "QPushButton:!checked { background-color: transparent; border-radius: 4px; opacity: 0.5; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
+    );
+    bottomLayout->addWidget(m_autoMuteButton);
+
+    // Volume slider
+    m_volumeSlider = new QSlider(Qt::Horizontal);
+    m_volumeSlider->setRange(0, 100);
+    m_volumeSlider->setValue(50);
+    m_volumeSlider->setFixedWidth(80);
+    bottomLayout->addWidget(m_volumeSlider);
+
+    bottomLayout->addStretch();
+
+    // Quality selector
+    m_qualityCombo = new QComboBox();
+    m_qualityCombo->setToolTip("Stream quality");
+    bottomLayout->addWidget(m_qualityCombo);
+
+    overlayLayout->addWidget(bottomBar);
+
+    // Stack video widget at bottom, overlay on top
+    m_videoWidget->stackUnder(m_controlsOverlay);
+    // Initially hide controls
+    m_controlsOverlay->hide();
+
+    // Persistent mute indicator - child widget, always visible when muted
+    m_persistentMuteIndicator = new QPushButton(this);
+    m_persistentMuteIndicator->setObjectName("persistentMuteIndicator");
+    m_persistentMuteIndicator->setText("");
+    m_persistentMuteIndicator->setIcon(QIcon(":/icons/volume-mute.svg"));
+    m_persistentMuteIndicator->setIconSize(QSize(20, 20));
+    m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
+    m_persistentMuteIndicator->setFixedSize(36, 36);
+    m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
+    m_persistentMuteIndicator->setStyleSheet(
+        "QPushButton { background-color: rgba(204, 0, 0, 0.8); border: none; border-radius: 18px; }"
+        "QPushButton:hover { background-color: #9147ff; }"
+    );
+    m_persistentMuteIndicator->hide(); // Hidden by default (starts unmuted)
+    m_persistentMuteIndicator->raise();
+
+    m_hideControlsTimer->setSingleShot(true);
+
+    // Create drop zone overlay (hidden by default)
+    m_dropZoneOverlay = new QWidget(this);
+    m_dropZoneOverlay->setObjectName("dropZoneOverlay");
+    m_dropZoneOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_dropZoneOverlay->hide();
+
+    // Semi-transparent background
+    m_dropZoneOverlay->setStyleSheet("background-color: rgba(0, 0, 0, 100);");
+
+    auto createDropZone = [this](const QString& text) -> QWidget* {
+        QWidget* zone = new QWidget(m_dropZoneOverlay);
+        zone->setAttribute(Qt::WA_TransparentForMouseEvents);
+        QVBoxLayout* layout = new QVBoxLayout(zone);
+        layout->setContentsMargins(4, 4, 4, 4);
+        QLabel* label = new QLabel(text);
+        label->setAlignment(Qt::AlignCenter);
+        label->setStyleSheet("color: white; font-weight: bold; font-size: 11px; background: transparent; border: none;");
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        layout->addWidget(label);
+        return zone;
+    };
+
+    // Replace zone (center)
+    m_dropZoneReplace = createDropZone("Replace");
+
+    // Right zone
+    m_dropZoneRight = createDropZone("→");
+
+    // Bottom zone
+    m_dropZoneBottom = createDropZone("↓");
+
+    // Left zone
+    m_dropZoneLeft = createDropZone("←");
+
+    // Top zone
+    m_dropZoneTop = createDropZone("↑");
+}

@@ -14,25 +14,7 @@
 #include "core/models/chat_event.h"
 #include "core/models/auth_state.h"
 #include "providers/chat_provider.h"
-
-// Unique key for a connection: platform + channelId + accountId
-struct ConnectionKey {
-    PlatformType platform;
-    QString channelId;
-    int accountId;
-
-    bool operator==(const ConnectionKey& other) const {
-        return platform == other.platform &&
-               channelId == other.channelId &&
-               accountId == other.accountId;
-    }
-};
-
-inline uint qHash(const ConnectionKey& key, uint seed = 0) {
-    return qHash(static_cast<int>(key.platform), seed) ^
-           qHash(key.channelId, seed) ^
-           qHash(key.accountId, seed);
-}
+#include "core/models/connection_key.h"
 
 // Pending connection waiting in queue
 struct PendingConnection {

@@ -1,6 +1,6 @@
 #include "kick_video_api.h"
 #include "core/logging.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -15,19 +15,19 @@ void KickVideoApi::getStreamPlaylist(const QString& channelName)
 {
     qCDebug(lcPlayer) << "[KickVideoApi] getStreamPlaylist called for:" << channelName;
 
-    // Use impersonated curl to bypass Cloudflare
+    // Use impersonated HTTP to bypass Cloudflare
     // Kick API to get channel info including playback_url
     QString url = QString("https://kick.com/api/v1/channels/%1").arg(channelName.toLower());
-    
-    CurlMultiHandler::instance()->getImpersonated(url, [this, channelName](CURLcode code, const std::string& response) {
-        if (code != CURLE_OK) {
-            QString error = QString("Failed to fetch channel info. Curl error: %1").arg(code);
+
+    HttpHandler::instance()->getImpersonated(url, this, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            QString error = "Failed to fetch channel info";
             qCDebug(lcPlayer) << "[KickVideoApi]" << error;
             emit errorOccurred(error);
             return;
         }
 
-        QString jsonResponse = QString::fromStdString(response);
+        QString jsonResponse = QString::fromUtf8(response);
         onChannelInfoReceived(channelName, jsonResponse);
     });
 }
@@ -60,15 +60,15 @@ void KickVideoApi::onChannelInfoReceived(const QString& channelName, const QStri
 
     // Now fetch the master playlist to get qualities
     // Note: Kick (IVS) master playlist is usually standard m3u8
-    CurlMultiHandler::instance()->getImpersonated(playbackUrl, [this, channelName](CURLcode code, const std::string& response) {
-        if (code != CURLE_OK) {
-             QString error = QString("Failed to fetch playlist. Curl error: %1").arg(code);
+    HttpHandler::instance()->getImpersonated(playbackUrl, this, [this, channelName](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+             QString error = "Failed to fetch playlist";
              qCDebug(lcPlayer) << "[KickVideoApi]" << error;
              emit errorOccurred(error);
              return;
         }
-        
-        QString playlistContent = QString::fromStdString(response);
+
+        QString playlistContent = QString::fromUtf8(response);
         onMasterPlaylistReceived(channelName, playlistContent);
     });
 }

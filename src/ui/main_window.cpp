@@ -1,3 +1,4 @@
+#include "core/network_urls.h"
 #include "main_window.h"
 #include "core/logging.h"
 #include "join_channel_dialog.h"
@@ -27,7 +28,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-const QString MainWindow::PROXY_URL = "http://localhost:8688";
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
@@ -60,6 +60,12 @@ MainWindow::MainWindow(QWidget* parent)
 MainWindow::~MainWindow()
 {
     saveWindowState();
+    // Destroying panes can disconnect providers and emit state changes while
+    // QWidget is deleting children, after MainWindow's destructor has finished.
+    ChatTabManager::instance()->disconnect(this);
+    SettingsManager::instance()->disconnect(this);
+    AccountManager::instance()->disconnect(this);
+    for (auto* child : findChildren<QObject*>()) child->disconnect(this);
 }
 
 void MainWindow::setupUi()
@@ -98,6 +104,7 @@ void MainWindow::setupConnections()
     connect(manager, &ChatTabManager::tabClosed, this, &MainWindow::onTabClosed);
     connect(manager, &ChatTabManager::tabMoved, this, &MainWindow::onTabMoved);
     connect(manager, &ChatTabManager::tabUpdated, this, &MainWindow::onTabUpdated);
+    connect(manager, &ChatTabManager::tabSplitChanged, this, &MainWindow::onTabUpdated);
     connect(manager, &ChatTabManager::activeTabChanged, this, &MainWindow::onActiveTabChanged);
     connect(manager, &ChatTabManager::tabHidden, this, &MainWindow::onTabHidden);
     connect(manager, &ChatTabManager::tabShown, this, &MainWindow::onTabShown);
@@ -778,6 +785,7 @@ void MainWindow::onTabOpened(int dbId)
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
     m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
+    m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_sidebar->addChannel(dbId, channel, tab->accountColor);
 
     // Restore custom name if set, otherwise use auto-generated name from all channels
@@ -815,7 +823,13 @@ void MainWindow::onTabUpdated(int dbId)
     const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
+    m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
+    m_tabChatWidget->setTabName(dbId, tab->customName);
+    if (tab->customName.isEmpty()) {
+        const auto names = manager->getTabChannelNames(dbId);
+        if (names.size() > 1) m_tabChatWidget->setAutoTabName(dbId, names, 25);
+    }
     m_sidebar->updateChannelAccountColor(dbId, tab->accountColor);
 }
 
@@ -869,7 +883,7 @@ void MainWindow::onAddChannelClicked()
 
 void MainWindow::lookupTwitchUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId)
 {
-    QNetworkRequest request(QUrl(PROXY_URL + "/twitch/users/" + channelName.toLower()));
+    QNetworkRequest request(QUrl(apiProxyBaseUrl() + "/twitch/users/" + channelName.toLower()));
     QNetworkReply* reply = m_networkManager->get(request);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, channelName, platform, accountId]() {

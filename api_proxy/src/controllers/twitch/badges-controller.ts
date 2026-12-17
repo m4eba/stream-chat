@@ -4,7 +4,7 @@
 
 import { Request, Response } from 'express';
 import { getTwitchService } from '../../services/twitch/twitch-service.js';
-import { ApiError, asyncHandler } from '../../middleware/error-handler.js';
+import { ApiError } from '../../middleware/error-handler.js';
 import { logger } from '../../services/logger/logger.js';
 
 export default class TwitchBadgesController {

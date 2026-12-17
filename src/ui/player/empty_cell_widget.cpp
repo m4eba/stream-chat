@@ -1,5 +1,6 @@
 #include "empty_cell_widget.h"
 #include "stream_player_window.h"
+#include "player_drag_data.h"
 #include <QPainter>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -53,8 +54,7 @@ void EmptyCellWidget::paintEvent(QPaintEvent* event)
 
 void EmptyCellWidget::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        event->acceptProposedAction();
+    if (acceptPlayerCopy(event)) {
 
         // Position and show overlay
         m_dropZoneOverlay->setGeometry(rect());
@@ -72,9 +72,7 @@ void EmptyCellWidget::dragEnterEvent(QDragEnterEvent* event)
 
 void EmptyCellWidget::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        event->acceptProposedAction();
-    }
+    acceptPlayerCopy(event);
 }
 
 void EmptyCellWidget::dragLeaveEvent(QDragLeaveEvent* event)
@@ -89,22 +87,14 @@ void EmptyCellWidget::dropEvent(QDropEvent* event)
     m_dropZoneOverlay->hide();
     m_showDropOverlay = false;
 
-    if (!m_parentWindow || !event->mimeData()->hasFormat("application/x-streamchat-channel")) {
+    const auto channel = playerDragChannel(event->mimeData());
+    if (!m_parentWindow || !channel || !acceptPlayerCopy(event)) {
+        event->ignore();
         return;
     }
 
-    QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
-    QDataStream stream(&data, QIODevice::ReadOnly);
-    int tabIndex; // Skip tab index
-    QString channelName, displayName;
-    int platformInt;
-    stream >> tabIndex >> channelName >> displayName >> platformInt;
-
-    PlatformType platform = static_cast<PlatformType>(platformInt);
-    Channel channel(channelName, channelName, displayName, platform);
-
     // Fill this empty cell with the stream
-    m_parentWindow->fillEmptyCell(m_gridRow, m_gridCol, channel, platform);
+    m_parentWindow->fillEmptyCell(m_gridRow, m_gridCol, *channel, channel->platform());
 
-    event->acceptProposedAction();
+    acceptPlayerCopy(event);
 }

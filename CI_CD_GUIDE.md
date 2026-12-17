@@ -11,12 +11,14 @@ branch cancels its running build.
 
 | Job | What it does |
 |-----|--------------|
-| Linux desktop and C++ tests | Builds the app, curl-impersonate and all tests, then runs the full `ctest` suite headless |
-| API proxy build | Installs `api_proxy` with `npm ci`, then runs the type check and the build |
+| Linux desktop and C++ tests | Builds the app, curl-impersonate and all tests, then runs the full `ctest` suite with coverage |
+| API proxy tests and build | Installs `api_proxy` with `npm ci`, then runs the type check, tests, build and `npm audit` |
 
-The desktop job builds curl-impersonate from source, which takes up most of its
-time. It uploads `cpp-test-results` (JUnit XML, CTest log, curl `config.log`
-files) even when it fails.
+The desktop job caches the built curl-impersonate library; without a cache hit it
+builds it from source, which takes up most of its time. It uploads
+`cpp-test-results` (JUnit XML, CTest log, curl `config.log` files, coverage) even
+when it fails. The other artifacts are the Linux build and the proxy build with
+coverage.
 
 The tests do not need the Docker mock servers. See `DOCKER_ORCHESTRATION.md` for
 running the containerized environment locally.
@@ -54,7 +56,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 
-cd api_proxy && npm ci && npm run typecheck && npm run build
+cd api_proxy && npm ci && npm run typecheck && npm test && npm run build
 ```
 
 ## Branch protection
@@ -63,7 +65,7 @@ To block merges on failing checks, require these under
 **Settings > Branches > main**:
 
 - `Linux desktop and C++ tests`
-- `API proxy build`
+- `API proxy tests and build`
 
 ## Related documentation
 

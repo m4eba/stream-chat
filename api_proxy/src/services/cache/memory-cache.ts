@@ -18,7 +18,7 @@ export class MemoryCache implements ICacheManager {
       return null;
     }
 
-    if (entry.expiresAt < Date.now()) {
+    if (entry.expiresAt <= Date.now()) {
       this.cache.delete(key);
       this.stats.misses++;
       return null;
@@ -35,12 +35,12 @@ export class MemoryCache implements ICacheManager {
       value,
       expiresAt,
     });
-    logger.debug({ key, ttl }, 'Cache entry set');
+    logger.debug({ key: key.startsWith('oauth:') ? 'oauth:[REDACTED]' : key, ttl }, 'Cache entry set');
   }
 
   delete(key: string): void {
     this.cache.delete(key);
-    logger.debug({ key }, 'Cache entry deleted');
+    logger.debug({ key: key.startsWith('oauth:') ? 'oauth:[REDACTED]' : key }, 'Cache entry deleted');
   }
 
   clear(): void {
@@ -74,7 +74,7 @@ export class MemoryCache implements ICacheManager {
     let removed = 0;
 
     for (const [key, entry] of this.cache.entries()) {
-      if (entry.expiresAt < now) {
+      if (entry.expiresAt <= now) {
         this.cache.delete(key);
         removed++;
       }
@@ -95,7 +95,7 @@ export class MemoryCache implements ICacheManager {
     const entries = [];
 
     for (const [, entry] of this.cache.entries()) {
-      if (entry.expiresAt >= now) {
+      if (entry.expiresAt > now) {
         entries.push({
           key: entry.key,
           value: entry.value,
@@ -115,7 +115,7 @@ export class MemoryCache implements ICacheManager {
     let imported = 0;
 
     for (const entry of entries) {
-      if (entry.expiresAt >= now) {
+      if (entry.expiresAt > now) {
         this.cache.set(entry.key, entry);
         imported++;
       }

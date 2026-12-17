@@ -1,6 +1,6 @@
 #include "kick_emote_provider.h"
 #include "core/logging.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -20,20 +20,19 @@ void KickEmoteProvider::fetchGlobalEmotes()
 
 void KickEmoteProvider::fetchChannelEmotes(const QString& channelId)
 {
-    // Use the direct Kick endpoint with curl-impersonate to bypass Cloudflare
+    // Use the direct Kick endpoint with browser impersonation to bypass Cloudflare
     // channelId for Kick is the channel slug/name
     QString url = QString("https://kick.com/emotes/%1").arg(channelId);
     qCDebug(lcEmotes) << "Kick: Fetching channel emotes from" << url;
 
-    CurlMultiHandler::instance()->getImpersonated(url, [this, channelId](CURLcode result, const std::string& response) {
-        if (result != CURLE_OK) {
-            QString error = QString::fromStdString(curl_easy_strerror(result));
-            qCDebug(lcEmotes) << "Kick: Channel emotes ERROR:" << error;
+    HttpHandler::instance()->getImpersonated(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
+        if (result != HttpHandler::Result::Success) {
+            qCDebug(lcEmotes) << "Kick: Channel emotes ERROR";
             emit channelEmotesLoaded(channelId, QList<Emote>());
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         if (doc.isNull()) {
             qCDebug(lcEmotes) << "Kick: Failed to parse emotes JSON";
             emit channelEmotesLoaded(channelId, QList<Emote>());

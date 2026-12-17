@@ -8,6 +8,11 @@ const logLevel = process.env.LOG_LEVEL || 'info';
 
 export const logger = pino({
   level: logLevel,
+  redact: {
+    paths: ['state', 'code', 'codeVerifier', 'access_token', 'refresh_token',
+            'token', 'clientSecret', 'req.headers.authorization', 'req.headers.cookie'],
+    censor: '[REDACTED]',
+  },
   transport:
     process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test'
       ? {

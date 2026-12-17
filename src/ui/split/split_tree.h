@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QUuid>
-#include "services/chat_connection_manager.h"
+#include "core/models/connection_key.h"
 
 enum class SplitDirection {
     None,       // Leaf node (single pane)
@@ -87,8 +87,6 @@ public:
     static SplitTree fromJson(const QJsonObject& json);
 
 private:
-    void collectLeaves(const QUuid& nodeId, QList<QUuid>& leaves) const;
-
     QUuid m_rootId;
     QHash<QUuid, SplitNodeData> m_nodes;
 };

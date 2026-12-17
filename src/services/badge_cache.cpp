@@ -1,11 +1,11 @@
+#include "core/network_urls.h"
 #include "badge_cache.h"
 #include "core/logging.h"
-#include "curl_multi_handler.h"
+#include "http_handler.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMutexLocker>
 
-const QString BadgeCache::PROXY_URL = "http://localhost:8688";
 
 BadgeCache* BadgeCache::s_instance = nullptr;
 
@@ -65,23 +65,22 @@ void BadgeCache::loadGlobalBadges()
         m_globalBadgesLoading = true;
     }
 
-    QString url = PROXY_URL + "/twitch/badges/global";
+    QString url = apiProxyBaseUrl() + "/twitch/badges/global";
     qCDebug(lcImage) << "[BadgeCache] loadGlobalBadges: fetching from proxy";
 
-    CurlMultiHandler::instance()->get(url, [this](CURLcode result, const std::string& response) {
+    HttpHandler::instance()->get(url, this, [this](HttpHandler::Result result, const QByteArray& response) {
         {
             QMutexLocker locker(&m_mutex);
             m_globalBadgesLoading = false;
         }
 
-        if (result != CURLE_OK) {
-            QString error = QString::fromStdString(curl_easy_strerror(result));
-            qWarning() << "Failed to load global badges:" << error;
-            emit errorOccurred(error);
+        if (result != HttpHandler::Result::Success) {
+            qWarning() << "Failed to load global badges";
+            emit errorOccurred("Failed to load global badges");
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonObject badges = doc.object();
 
         {
@@ -107,23 +106,22 @@ void BadgeCache::loadChannelBadges(const QString& channelId)
         m_channelBadgesLoading.insert(channelId);
     }
 
-    QString url = PROXY_URL + "/twitch/badges/channel/" + channelId;
+    QString url = apiProxyBaseUrl() + "/twitch/badges/channel/" + channelId;
     qCDebug(lcImage) << "[BadgeCache] loadChannelBadges: fetching for channel" << channelId;
 
-    CurlMultiHandler::instance()->get(url, [this, channelId](CURLcode result, const std::string& response) {
+    HttpHandler::instance()->get(url, this, [this, channelId](HttpHandler::Result result, const QByteArray& response) {
         {
             QMutexLocker locker(&m_mutex);
             m_channelBadgesLoading.remove(channelId);
         }
 
-        if (result != CURLE_OK) {
-            QString error = QString::fromStdString(curl_easy_strerror(result));
-            qWarning() << "Failed to load channel badges for" << channelId << ":" << error;
-            emit errorOccurred(error);
+        if (result != HttpHandler::Result::Success) {
+            qWarning() << "Failed to load channel badges for" << channelId;
+            emit errorOccurred("Failed to load channel badges");
             return;
         }
 
-        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        QJsonDocument doc = QJsonDocument::fromJson(response);
         QJsonObject badges = doc.object();
 
         {
