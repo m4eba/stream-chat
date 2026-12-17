@@ -197,8 +197,15 @@ void DesktopTestHarness::serveHttp()
                 const auto name = url.path().section('/', -1);
                 result = {{"id", name}, {"login", name}, {"display_name", name}};
             }
-            const auto body = QJsonDocument(result).toJson(QJsonDocument::Compact);
-            socket->write(QByteArray("HTTP/1.1 ") + (tunnel ? "502 Blocked" : "200 OK") +
+            auto body = QJsonDocument(result).toJson(QJsonDocument::Compact);
+            QByteArray status = tunnel ? "502 Blocked" : "200 OK";
+            if (url.path().contains("/twitch/emotes/user/")) {
+                const int start = bytes->indexOf("Bearer ") + 7;
+                const QString token = bytes->mid(start, bytes->indexOf("\r\n", start) - start);
+                if (signInAgain.contains(token)) status = "403 Forbidden";
+                else body = QJsonDocument(userEmotes.value(token)).toJson(QJsonDocument::Compact);
+            }
+            socket->write(QByteArray("HTTP/1.1 ") + status +
                 "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
                 QByteArray::number(body.size()) + "\r\n\r\n" + body);
             socket->disconnectFromHost();

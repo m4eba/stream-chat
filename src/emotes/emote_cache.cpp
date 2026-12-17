@@ -48,6 +48,11 @@ EmoteCache::EmoteCache(QObject* parent)
     connect(m_twitchProvider, &TwitchEmoteProvider::channelEmotesLoaded,
             this, &EmoteCache::onChannelEmotesLoaded);
 
+    connect(m_twitchProvider, &TwitchEmoteProvider::userEmotesLoaded,
+            this, &EmoteCache::onUserEmotesLoaded);
+    connect(m_twitchProvider, &TwitchEmoteProvider::userEmotesFailed,
+            this, &EmoteCache::onUserEmotesFailed);
+
     // Connect Kick signals
     connect(m_kickProvider, &KickEmoteProvider::globalEmotesLoaded,
             this, &EmoteCache::onGlobalEmotesLoaded);
@@ -154,7 +159,7 @@ void EmoteCache::unloadChannelEmotes(const QString& channelId)
     m_7tvProvider->unsubscribeFromChannel(channelId);
 }
 
-Emote EmoteCache::findEmote(const QString& code, const QString& channelId) const
+Emote EmoteCache::findEmote(const QString& code, const QString& channelId, int accountId) const
 {
     QMutexLocker locker(&m_mutex);
 
@@ -169,6 +174,10 @@ Emote EmoteCache::findEmote(const QString& code, const QString& channelId) const
             return e;
         }
     }
+
+    for (const auto& section : m_accountEmotes.value(accountId).sections)
+        for (const Emote& emote : section.emotes)
+            if (emote.code() == code) return emote;
 
     // Check global emotes
     if (m_globalEmotes.contains(code)) {
@@ -223,7 +232,8 @@ QList<Emote> EmoteCache::getChannelEmotes(const QString& channelId) const
     return QList<Emote>();
 }
 
-QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& channelId, int limit) const
+QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& channelId, int limit,
+                                      int accountId) const
 {
     if (limit <= 0) return {};
     QMutexLocker locker(&m_mutex);
@@ -243,9 +253,17 @@ QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& chann
         }
     }
 
+    for (const auto& section : m_accountEmotes.value(accountId).sections) {
+        for (const Emote& emote : section.emotes) {
+            if (!emote.code().contains(query, Qt::CaseInsensitive) || results.contains(emote)) continue;
+            results.append(emote);
+            if (results.size() >= limit) return results;
+        }
+    }
+
     // Search global emotes
     for (const Emote& emote : m_globalEmotes) {
-        if (emote.code().toLower().contains(lowerQuery)) {
+        if (!results.contains(emote) && emote.code().toLower().contains(lowerQuery)) {
             results.append(emote);
             if (results.size() >= limit) {
                 return results;

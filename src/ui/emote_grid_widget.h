@@ -35,9 +35,9 @@ public:
     explicit EmoteGridWidget(QWidget* parent = nullptr);
     ~EmoteGridWidget();
 
-    // Set emotes with optional sections
     void setEmotes(const QList<Emote>& emotes);
-    void setEmotesWithSections(const QList<Emote>& channelEmotes, const QList<Emote>& globalEmotes);
+    // Sections without a title get no header
+    void setSections(const QList<EmoteSection>& sections);
     void clear();
 
     int emoteSize() const { return m_emoteSize; }
@@ -81,7 +81,7 @@ private:
     int m_emoteSize = 32;
     int m_spacing = 4;
     int m_hoveredIndex = -1;
-    int m_globalStartIndex = -1;  // Index where global emotes start
+    QHash<int, QString> m_sectionTitles;  // Keyed by the index of the first emote
 
     bool m_needsLayout = true;
 };

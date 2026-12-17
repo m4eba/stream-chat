@@ -153,6 +153,14 @@ export async function createApp(config: Config, cacheManager: ICacheManager): Pr
     }
   );
 
+  app.get('/twitch/emotes/user/:userId', apiRateLimiter, async (req: Request, res: Response, next) => {
+    try {
+      return await emotesController.getUserEmotes(req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Twitch Users
   const TwitchUsersController = (await import('./controllers/twitch/users-controller.js')).default;
   const usersController = new TwitchUsersController();

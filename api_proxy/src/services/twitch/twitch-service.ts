@@ -4,12 +4,14 @@
  */
 
 import { logger } from '../logger/logger.js';
+import { ApiError } from '../../middleware/error-handler.js';
 import { getCacheManager } from '../cache/cache-manager.js';
 import { getMetricsService } from '../metrics/metrics-service.js';
 import { getConfigWithRedirectUris } from '../../config/index.js';
 import type {
   BadgeMap,
   TwitchEmote,
+  TwitchUserEmote,
   TwitchUser,
   TwitchStream,
 } from './types.js';
@@ -71,8 +73,12 @@ export class TwitchService {
   /**
    * Call Twitch Helix API
    */
-  private async callApi(endpoint: string, params: Record<string, any> = {}): Promise<any> {
-    const token = await this.getAppToken();
+  private async callApi(
+    endpoint: string,
+    params: Record<string, any> = {},
+    userToken?: string
+  ): Promise<any> {
+    const token = userToken ?? (await this.getAppToken());
     const config = getConfigWithRedirectUris();
     const url = new URL(`https://api.twitch.tv/helix${endpoint}`);
 
@@ -96,6 +102,11 @@ export class TwitchService {
     if (!response.ok) {
       const text = await response.text();
       logger.error({ status: response.status, endpoint, text }, 'Twitch API error');
+      if (response.status === 401 && userToken) {
+        throw text.includes('scope')
+          ? new ApiError(403, 'The Twitch sign-in lacks a permission', 'MISSING_SCOPE')
+          : new ApiError(401, 'The Twitch sign-in is not valid', 'INVALID_TOKEN');
+      }
       if (response.status === 401) {
         this.appToken = null;
         this.appTokenExpires = 0;
@@ -266,6 +277,70 @@ export class TwitchService {
       this.metrics.twitchApiCalls.labels('getChannelEmotes', 'error').inc();
       throw err;
     }
+  }
+
+  /**
+   * Get every emote a user may use in any channel, such as those of their
+   * subscriptions. Needs the user's own token and is therefore never cached.
+   */
+  async getUserEmotes(userId: string, userToken: string): Promise<TwitchUserEmote[]> {
+    try {
+      this.metrics.twitchApiCalls.labels('getUserEmotes', 'pending').inc();
+
+      const emotes: any[] = [];
+      let template = '';
+      let after: string | undefined;
+      do {
+        const page = await this.callApi('/chat/emotes/user', { user_id: userId, after }, userToken);
+        emotes.push(...(page.data || []));
+        template = page.template || template;
+        const next: string | undefined = page.pagination?.cursor || undefined;
+        after = next === after ? undefined : next;
+      } while (after);
+
+      const ownerNames = await this.getDisplayNames(
+        emotes.map((emote) => emote.owner_id).filter((id) => /^[1-9]\d*$/.test(id ?? ''))
+      );
+      const imageUrl = (id: string, scale: string) =>
+        template
+          .replace('{{id}}', id)
+          .replace('{{format}}', 'static')
+          .replace('{{theme_mode}}', 'dark')
+          .replace('{{scale}}', scale);
+
+      this.metrics.twitchApiCalls.labels('getUserEmotes', 'success').inc();
+      return emotes.map((emote) => ({
+        id: emote.id,
+        name: emote.name,
+        images: {
+          url_1x: imageUrl(emote.id, '1.0'),
+          url_2x: imageUrl(emote.id, '2.0'),
+          url_4x: imageUrl(emote.id, '3.0'),
+        },
+        format: emote.format || [],
+        scale: emote.scale || [],
+        theme_mode: emote.theme_mode || [],
+        owner_name: ownerNames.get(emote.owner_id) ?? '',
+      }));
+    } catch (err) {
+      this.metrics.twitchApiCalls.labels('getUserEmotes', 'error').inc();
+      throw err;
+    }
+  }
+
+  private async getDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const ids = [...new Set(userIds)];
+    try {
+      for (let i = 0; i < ids.length; i += 100) {
+        const users = await this.callApi('/users', { id: ids.slice(i, i + 100) });
+        for (const user of users.data || []) names.set(user.id, user.display_name);
+      }
+    } catch (err) {
+      // The emotes are still useful without their channel names
+      logger.warn({ error: err }, 'Failed to look up emote owners');
+    }
+    return names;
   }
 
   /**

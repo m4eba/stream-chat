@@ -136,7 +136,7 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    void parseMessageEmotes(ChatMessage& message, const QString& channelId);
+    void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);
