@@ -53,18 +53,16 @@ public:
     void updateConnectionState(const ChannelKey& key, ConnectionState state);
 
     // Tab-based methods (map dbId → ChannelKey internally)
-    void addChannel(int dbId, const Channel& channel, const QColor& accountColor = QColor());
+    void addChannel(int dbId, const Channel& channel);
     void updateChannel(int dbId, const Channel& channel);
     void removeChannel(int dbId);
     void setActiveChannel(int dbId);
     void updateConnectionState(int dbId, ConnectionState state);
     void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void setChannelFavorite(int dbId, bool favorite);
-    void updateChannelAccountColor(int dbId, const QColor& color);
     void clearTabMapping(int dbId);
 
     void refreshAccounts();
-    void updateAccountColor(int accountId, const QColor& color);
     void saveSplitterState();
 
     // Sidebar collapse state
@@ -195,15 +193,13 @@ class ChannelTileWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ChannelTileWidget(const ChannelKey& key, const Channel& channel,
-                                const QColor& accountColor = QColor(), QWidget* parent = nullptr);
+    explicit ChannelTileWidget(const ChannelKey& key, const Channel& channel, QWidget* parent = nullptr);
 
     void setChannel(const Channel& channel);
     void setActive(bool active);
     void setLiveStatus(bool isLive, int viewerCount = 0);
     void setConnectionState(ConnectionState state);
     void setFavorite(bool favorite);
-    void setAccountColor(const QColor& color);
     void loadProfileImage(const QUrl& url);
     void updateOpenAccounts(const QSet<int>& openAccountIds, const QSet<int>& hiddenAccountIds);
     void refreshAccounts();
@@ -243,7 +239,6 @@ private:
     ChannelKey m_key;
     int m_dbId = -1;
     Channel m_channel;
-    QColor m_accountColor;
     bool m_isActive = false;
     bool m_isHovered = false;
     bool m_isLive = false;
@@ -262,7 +257,6 @@ private:
     QLabel* m_favoriteLabel;
     QPushButton* m_favoriteButton;
     PlayButton* m_playerButton;
-    QWidget* m_accountColorIndicator;
     QWidget* m_accountAvatarsWidget;
     QHBoxLayout* m_accountAvatarsLayout;
     QList<AccountAvatarWidget*> m_accountAvatars;
