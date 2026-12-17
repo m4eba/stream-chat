@@ -16,6 +16,9 @@ class AccountManager : public QObject {
 
 public:
     static AccountManager* instance();
+    // Deletes the shared instance. Must run before QApplication is destroyed,
+    // because the HTTP threads of the auth providers still use it.
+    static void shutdown();
     // Takes ownership of dependencies; allows isolated service instances.
     AccountManager(AccountDao* accounts, AuthProvider* twitchAuth, AuthProvider* kickAuth,
                    QObject* parent = nullptr);

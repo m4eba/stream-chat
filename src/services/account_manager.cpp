@@ -13,6 +13,12 @@ AccountManager* AccountManager::instance()
     return s_instance;
 }
 
+void AccountManager::shutdown()
+{
+    delete s_instance;
+    s_instance = nullptr;
+}
+
 AccountManager::AccountManager(QObject* parent)
     : AccountManager(new AccountDao(), new TwitchAuthProvider(), new KickAuthProvider(), parent)
 {
