@@ -122,7 +122,6 @@ set(SOURCES
     src/ui/chat_window.cpp
     src/ui/tab_chat_widget.cpp
     src/ui/chat_widget.cpp
-    src/ui/chat_message_widget.cpp
     src/ui/chat_input.cpp
     src/ui/channel_sidebar.cpp
     src/ui/add_account_dialog.cpp
@@ -132,11 +131,9 @@ set(SOURCES
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
     src/ui/join_channel_dialog.cpp
-    src/ui/emote_widget.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
     src/ui/badge_widget.cpp
-    src/ui/user_badge_widget.cpp
 
     # UI - Custom painted chat view
     src/ui/chat/message_layout_element.cpp
@@ -214,7 +211,6 @@ set(HEADERS
     src/ui/chat_window.h
     src/ui/tab_chat_widget.h
     src/ui/chat_widget.h
-    src/ui/chat_message_widget.h
     src/ui/chat_input.h
     src/ui/channel_sidebar.h
     src/ui/add_account_dialog.h
@@ -224,11 +220,9 @@ set(HEADERS
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
     src/ui/join_channel_dialog.h
-    src/ui/emote_widget.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
-    src/ui/user_badge_widget.h
 
     # UI - Custom painted chat view
     src/ui/chat/message_layout_element.h
