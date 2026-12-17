@@ -170,6 +170,7 @@ if(MOBILE_BUILD)
             src/qml/components/SplitTreeModel.qml
             src/qml/components/ChatPane.qml
             src/qml/components/VideoPane.qml
+            src/qml/components/VideoPlayerPooled.qml
             src/qml/components/PaneHeader.qml
             src/qml/components/MessageDelegate.qml
             src/qml/components/ChatInputBar.qml

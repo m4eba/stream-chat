@@ -270,8 +270,10 @@ void PlayerCellWidget::hideControls()
 
 void PlayerCellWidget::showError(const QString& message)
 {
+    Q_UNUSED(message)  // Don't show raw error text
     m_loadingLabel->hide();
-    m_errorLabel->setText(message);
+    m_errorLabel->setText("📺 Offline");
+    m_errorLabel->setStyleSheet("color: #71717a; background: transparent; font-size: 18px; font-weight: bold;");
     m_errorLabel->show();
 }
 

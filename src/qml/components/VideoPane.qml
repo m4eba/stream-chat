@@ -359,25 +359,52 @@ Rectangle {
                 visible: running
             }
 
+            // Offline indicator
             ColumnLayout {
                 anchors.centerIn: parent
-                spacing: 12
+                spacing: 16
                 visible: player.error !== ""
 
-                Label {
-                    text: "\u26A0"
-                    font.pixelSize: 48
-                    color: "#ef4444"
+                // Offline icon - monitor with slash
+                Rectangle {
                     Layout.alignment: Qt.AlignHCenter
+                    width: 80
+                    height: 80
+                    radius: 40
+                    color: "#27272a"
+
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: 40
+                        height: 36
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#71717a"
+                            ctx.fillStyle = "#71717a"
+                            ctx.lineWidth = 2
+                            // Monitor outline
+                            ctx.strokeRect(2, 2, 36, 24)
+                            // Monitor stand
+                            ctx.fillRect(16, 26, 8, 4)
+                            ctx.fillRect(12, 30, 16, 3)
+                            // Diagonal slash through
+                            ctx.strokeStyle = "#ef4444"
+                            ctx.lineWidth = 3
+                            ctx.beginPath()
+                            ctx.moveTo(4, 28)
+                            ctx.lineTo(36, 4)
+                            ctx.stroke()
+                        }
+                    }
                 }
 
                 Label {
-                    text: player.error
-                    color: "#ef4444"
-                    font.pixelSize: 14
+                    text: "Offline"
+                    color: "#71717a"
+                    font.pixelSize: 18
+                    font.bold: true
                     Layout.alignment: Qt.AlignHCenter
-                    wrapMode: Text.Wrap
-                    Layout.maximumWidth: root.width - 40
                 }
 
                 Button {
@@ -389,7 +416,7 @@ Rectangle {
                         }
                     }
                     background: Rectangle {
-                        color: parent.pressed ? "#7c3aed" : "#9147ff"
+                        color: parent.pressed ? "#4f4f53" : "#3f3f46"
                         radius: 4
                     }
                     contentItem: Text {
