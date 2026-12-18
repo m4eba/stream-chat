@@ -5,6 +5,7 @@ Item {
 
     property string zone: "none"  // "left", "right", "top", "bottom", "center"
     property bool active: false
+    property bool sideBySideOnly: false  // No top and bottom zones
 
     visible: active && zone !== "none"
 
@@ -90,6 +91,7 @@ Item {
 
         if (localX < edgeSize) return "left"
         if (localX > w - edgeSize) return "right"
+        if (sideBySideOnly) return "center"
         if (localY < edgeSize) return "top"
         if (localY > h - edgeSize) return "bottom"
         return "center"
