@@ -34,6 +34,8 @@ private slots:
 
     void composed_channel_name_can_be_joined();
     void composed_word_is_sent();
+    void message_box_names_its_chat();
+    void reply_ends_when_another_chat_is_selected();
 
 private:
     void load(const QString& file);
@@ -111,8 +113,7 @@ void TestTextComposition::composed_word_is_sent()
 {
     load("ChatInputBar.qml");
     QSignalSpy sent(m_view->rootObject(), SIGNAL(sendMessage(QString)));
-    QMetaObject::invokeMethod(m_view->rootObject(), "startReply",
-                              Q_ARG(QVariant, ""), Q_ARG(QVariant, ""), Q_ARG(QVariant, ""));
+    QMetaObject::invokeMethod(m_view->rootObject(), "write");
     QQuickItem* send = button("icon.source", QUrl("qrc:/icons/send.svg"));
     QVERIFY(send);
     QVERIFY(!send->isEnabled());
@@ -130,6 +131,50 @@ void TestTextComposition::composed_word_is_sent()
     QCOMPARE(sent.size(), 2);
     QCOMPARE(sent[1][0].toString(), QString("good bye"));
     QVERIFY(!send->isEnabled());
+}
+
+void TestTextComposition::message_box_names_its_chat()
+{
+    load("ChatInputBar.qml");
+    auto* box = m_view->rootObject();
+    box->setProperty("chatName", "xQc (Kick)");
+    QQuickItem* hint = nullptr;
+    for (auto* item : box->findChildren<QQuickItem*>()) {
+        if (item->property("text").toString() == "Message xQc (Kick)") hint = item;
+    }
+    QVERIFY(hint);
+    QMetaObject::invokeMethod(box, "write");
+    QVERIFY(box->property("writing").toBool());
+    QVERIFY(hint->isVisible());
+    compose("hello");
+    QVERIFY(!hint->isVisible());
+
+    QMetaObject::invokeMethod(box, "stopWriting");
+    QVERIFY(!box->property("writing").toBool());
+}
+
+void TestTextComposition::reply_ends_when_another_chat_is_selected()
+{
+    load("ChatInputBar.qml");
+    auto* box = m_view->rootObject();
+    QSignalSpy sent(box, SIGNAL(sendMessage(QString)));
+    QSignalSpy replied(box, SIGNAL(sendReply(QString,QString)));
+    const auto reply = [box] {
+        QMetaObject::invokeMethod(box, "startReply", Q_ARG(QVariant, "id"), Q_ARG(QVariant, "User"));
+    };
+    box->setProperty("connectionKey", "0:1:0");
+    reply();
+    compose("hello");
+    QTest::keyClick(m_view.get(), Qt::Key_Return);
+    QCOMPARE(replied.size(), 1);
+    QCOMPARE(replied[0][0].toString(), QString("id"));
+
+    reply();
+    box->setProperty("connectionKey", "0:2:0");
+    compose("hello");
+    QTest::keyClick(m_view.get(), Qt::Key_Return);
+    QCOMPARE(replied.size(), 1);
+    QCOMPARE(sent.size(), 1);
 }
 
 QTEST_MAIN(TestTextComposition)

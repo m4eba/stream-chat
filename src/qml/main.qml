@@ -19,6 +19,10 @@ ApplicationWindow {
     property bool splitContainerReady: false  // Prevents early switchToTab calls
     property bool anyDrawerOpen: channelDrawer.opened || settingsDrawer.opened || emotePickerDrawer.opened || videoDrawer.opened
 
+    // The keyboard leaves little room in landscape
+    property bool roomForBars: !fullscreenMode
+        && !(splitContainer.isLandscape && inputBar.writing && Qt.inputMethod.visible)
+
     // Global drag state
     property bool isTabDragging: false
     property int draggingTabId: -1
@@ -57,7 +61,7 @@ ApplicationWindow {
         TopBar {
             id: topBar
             Layout.fillWidth: true
-            visible: !fullscreenMode
+            visible: roomForBars
             Layout.preferredHeight: visible ? 48 : 0
 
             onMenuClicked: channelDrawer.open()
@@ -69,7 +73,7 @@ ApplicationWindow {
             id: tabStrip
             Layout.fillWidth: true
             Layout.preferredHeight: expanded ? expandedHeight : collapsedHeight
-            visible: !fullscreenMode && Bridge.tabCount > 0
+            visible: roomForBars && Bridge.tabCount > 0
 
             tabs: Bridge.tabs
             currentTabId: Bridge.currentTabId
@@ -159,9 +163,17 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: Bridge.tabCount > 0
                 hideVideoTextures: root.anyDrawerOpen
+                messageBoxVisible: inputBar.visible
 
-                onReplyRequested: function(connectionKey, messageId, author) {
-                    inputBar.startReply(connectionKey, messageId, author)
+                onReplyRequested: (messageId, author) => inputBar.startReply(messageId, author)
+
+                onWriteRequested: function(connectionKey) {
+                    if (inputBar.writing && inputBar.connectionKey === connectionKey) {
+                        inputBar.stopWriting()
+                    } else {
+                        selectedChatKey = connectionKey
+                        inputBar.write()
+                    }
                 }
 
                 onPlayVideo: function(platform, channelLogin, displayName) {
@@ -201,22 +213,22 @@ ApplicationWindow {
             }
         }
 
-        // Chat input bar (only show when tab is open)
+        // Message box for the selected chat, in landscape only while writing
         ChatInputBar {
             id: inputBar
+
+            readonly property var chat: splitContainer.selectedChat
+
             Layout.fillWidth: true
-            visible: Bridge.tabCount > 0
+            visible: Bridge.tabCount > 0 && chat !== null && (!splitContainer.isLandscape || writing)
 
-            tabId: Bridge.currentTabId
-            canSend: currentTab !== null && Bridge.loggedInPlatforms.includes(currentTab.platform)
+            connectionKey: chat ? chat.connectionKey : ""
+            chatName: chat ? chat.displayName + " (" + chat.platform.charAt(0).toUpperCase() + chat.platform.slice(1) + ")" : ""
+            canSend: chat !== null && Bridge.loggedInPlatforms.includes(chat.platform)
+            pickingEmote: emotePickerDrawer.visible
 
-            onSendMessage: function(message) {
-                Bridge.sendMessage(Bridge.currentTabId, message)
-            }
-
-            onSendReply: function(connectionKey, messageId, message) {
-                Bridge.sendReply(connectionKey, messageId, message)
-            }
+            onSendMessage: (message) => Bridge.sendMessage(connectionKey, message)
+            onSendReply: (messageId, message) => Bridge.sendReply(connectionKey, messageId, message)
 
             onEmotePickerRequested: emotePickerDrawer.open()
         }
@@ -334,7 +346,11 @@ ApplicationWindow {
         width: root.width
         height: root.height * 0.5
         edge: Qt.BottomEdge
-        onAboutToShow: emotePicker.loadEmotes()
+        onAboutToShow: {
+            emotePicker.channelId = Bridge.emoteChannel(inputBar.connectionKey)
+            emotePicker.loadEmotes()
+        }
+        onClosed: if (inputBar.writing) inputBar.write()
 
         background: Rectangle {
             color: "#18181b"
@@ -351,7 +367,6 @@ ApplicationWindow {
         EmotePicker {
             id: emotePicker
             anchors.fill: parent
-            channelId: currentTab ? currentTab.emoteChannelId : ""
 
             onEmoteSelected: function(emoteName) {
                 inputBar.insertEmote(emoteName)
@@ -433,6 +448,9 @@ ApplicationWindow {
             close.accepted = false
         } else if (settingsDrawer.opened) {
             settingsDrawer.close()
+            close.accepted = false
+        } else if (splitContainer.isLandscape && inputBar.writing) {
+            inputBar.stopWriting()
             close.accepted = false
         } else if (fullscreenMode) {
             Bridge.fullscreenMode = false

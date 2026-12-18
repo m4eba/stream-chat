@@ -90,10 +90,7 @@ public:
     Q_INVOKABLE void addVideoToPane(int tabId, const QString& nodeId);
 
     // Message operations
-    Q_INVOKABLE void sendMessage(int tabId, const QString& message);
-    Q_INVOKABLE void sendMessageToConnection(const QString& platform, const QString& channelId,
-                                              int accountId, const QString& message);
-
+    Q_INVOKABLE void sendMessage(const QString& connectionKey, const QString& message);
     Q_INVOKABLE void sendReply(const QString& connectionKey, const QString& messageId, const QString& message);
     Q_INVOKABLE void copyText(const QString& text);
 
@@ -119,6 +116,8 @@ public:
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
 
     // Emote operations
+    // Channel that the emote functions below need for a chat
+    Q_INVOKABLE QString emoteChannel(const QString& connectionKey) const;
     Q_INVOKABLE QVariantList getEmotes(const QString& channelId, const QString& category) const;
     Q_INVOKABLE QVariantList searchEmotes(const QString& query, const QString& channelId, int limit = 50) const;
     Q_INVOKABLE QVariantList getRecentEmotes(const QString& channelId, int limit = 50) const;

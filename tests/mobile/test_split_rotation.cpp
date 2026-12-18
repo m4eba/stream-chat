@@ -36,9 +36,15 @@ private slots:
     void side_by_side_panes_stay_so();
     void landscape_splits_stack_in_portrait();
     void landscape_has_no_top_and_bottom_drop_zones();
+    void chats_next_to_a_video_stack_in_landscape();
+    void chats_next_to_a_video_have_no_left_and_right_drop_zones();
+    void tapped_chat_is_selected();
 
 private:
     void split(const QString& direction);
+    void playVideo();
+    QString zone(int pane, int x, int y) const;
+    QList<QQuickItem*> items(const char* property) const;  // In tree order
     void rotate(bool landscape);
     QList<QRectF> panes() const;  // In tree order
 
@@ -65,6 +71,9 @@ void TestSplitRotation::initTestCase()
                 property bool isLive; property bool canClose; property bool showBadges
                 property bool showDeletedMessages; property bool canReply; property bool hideVideoTexture
                 property int fontSize; property int emoteSize; property var splitContainer
+                property bool marked; property bool showWriteButton
+                signal selected()
+                signal writeRequested()
                 signal copyRequested(string text)
                 signal replyRequested(string messageId, string author)
                 signal closeRequested()
@@ -101,20 +110,45 @@ void TestSplitRotation::split(const QString& direction)
     const auto tree = m_view->rootObject()->property("splitTree").value<QJSValue>();
     QMetaObject::invokeMethod(m_view->rootObject(), "splitPane",
                               Q_ARG(QVariant, tree.property("id").toString()), Q_ARG(QVariant, direction),
-                              Q_ARG(QVariant, (QVariantMap{{"channelId", "2"}})), Q_ARG(QVariant, false));
+                              Q_ARG(QVariant, (QVariantMap{{"channelId", "2"}, {"connectionKey", "0:2:0"}})),
+                              Q_ARG(QVariant, false));
     QTRY_COMPARE(panes().size(), 2);
+}
+
+// Opened from the last chat
+void TestSplitRotation::playVideo()
+{
+    const auto count = panes().size();
+    QMetaObject::invokeMethod(items("paneId").last(), "videoRequested",
+                              Q_ARG(QString, "twitch"), Q_ARG(QString, "name"));
+    QTRY_COMPARE(panes().size(), count + 1);
+}
+
+QList<QQuickItem*> TestSplitRotation::items(const char* property) const
+{
+    QList<QQuickItem*> result;
+    std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+        if (item->property(property).isValid()) result.append(item);
+        for (auto* child : item->childItems()) visit(child);
+    };
+    visit(m_view->rootObject());
+    return result;
 }
 
 QList<QRectF> TestSplitRotation::panes() const
 {
     QList<QRectF> result;
-    QList<QQuickItem*> items{m_view->rootObject()};
-    for (qsizetype i = 0; i < items.size(); i++) {
-        items.append(items[i]->childItems());
-        if (items[i]->objectName() == "pane")
-            result.append(items[i]->mapRectToItem(m_view->rootObject(), items[i]->boundingRect()));
-    }
+    for (auto* pane : items("paneId"))
+        result.append(pane->mapRectToItem(m_view->rootObject(), pane->boundingRect()));
     return result;
+}
+
+QString TestSplitRotation::zone(int pane, int x, int y) const
+{
+    QVariant result;
+    QMetaObject::invokeMethod(items("canStack").at(pane), "detectZone", Q_RETURN_ARG(QVariant, result),
+                              Q_ARG(QVariant, x), Q_ARG(QVariant, y));
+    return result.toString();
 }
 
 void TestSplitRotation::stacked_panes_are_side_by_side_in_landscape()
@@ -157,22 +191,67 @@ void TestSplitRotation::landscape_splits_stack_in_portrait()
 
 void TestSplitRotation::landscape_has_no_top_and_bottom_drop_zones()
 {
-    QObject* overlay = nullptr;
-    for (auto* object : m_view->rootObject()->findChildren<QObject*>()) {
-        if (object->property("sideBySideOnly").isValid()) overlay = object;
-    }
-    QVERIFY(overlay);
-    const auto zone = [overlay](int x, int y) {
-        QVariant result;
-        QMetaObject::invokeMethod(overlay, "detectZone", Q_RETURN_ARG(QVariant, result),
-                                  Q_ARG(QVariant, x), Q_ARG(QVariant, y));
-        return result.toString();
-    };
-    QCOMPARE(zone(200, 5), QString("top"));
-    QCOMPARE(zone(5, 350), QString("left"));
+    QCOMPARE(zone(0, 200, 5), QString("top"));
+    QCOMPARE(zone(0, 5, 350), QString("left"));
     rotate(true);
-    QCOMPARE(zone(400, 5), QString("center"));
-    QCOMPARE(zone(5, 150), QString("left"));
+    QCOMPARE(zone(0, 400, 5), QString("center"));
+    QCOMPARE(zone(0, 5, 150), QString("left"));
+}
+
+void TestSplitRotation::chats_next_to_a_video_stack_in_landscape()
+{
+    split("horizontal");
+    playVideo();
+    QCOMPARE(panes().at(0), QRectF(0, 0, 400, 347));
+    QCOMPARE(panes().at(1), QRectF(0, 353, 197, 347));
+    QCOMPARE(panes().at(2), QRectF(203, 353, 197, 347));
+
+    rotate(true);
+    QCOMPARE(panes().at(0), QRectF(0, 0, 397, 300));
+    QCOMPARE(panes().at(1), QRectF(403, 0, 397, 147));
+    QCOMPARE(panes().at(2), QRectF(403, 153, 397, 147));
+}
+
+void TestSplitRotation::chats_next_to_a_video_have_no_left_and_right_drop_zones()
+{
+    playVideo();
+    rotate(true);
+    QCOMPARE(zone(0, 5, 150), QString("left"));
+    QCOMPARE(zone(0, 200, 5), QString("center"));
+    QCOMPARE(zone(1, 5, 150), QString("center"));
+    QCOMPARE(zone(1, 200, 5), QString("top"));
+}
+
+void TestSplitRotation::tapped_chat_is_selected()
+{
+    auto* container = m_view->rootObject();
+    const auto selected = [container] {
+        return container->property("selectedChat").value<QJSValue>().property("connectionKey").toString();
+    };
+    const auto marked = [this](int pane) { return items("marked").at(pane)->property("marked").toBool(); };
+    container->setProperty("messageBoxVisible", true);
+    QCOMPARE(selected(), QString("0:1:0"));
+    QVERIFY(!marked(0));  // The only chat
+
+    split("vertical");
+    QCOMPARE(selected(), QString("0:1:0"));
+    QVERIFY(marked(0) && !marked(1));
+
+    QMetaObject::invokeMethod(items("marked").at(1), "selected");
+    QCOMPARE(selected(), QString("0:2:0"));
+    QVERIFY(!marked(0) && marked(1));
+
+    // Stays selected with a new pane, which is not a chat
+    playVideo();
+    QCOMPARE(selected(), QString("0:2:0"));
+
+    container->setProperty("messageBoxVisible", false);
+    QVERIFY(!marked(2));
+
+    const QString id = items("paneId").last()->property("paneId").toString();
+    QMetaObject::invokeMethod(container, "removePane", Q_ARG(QVariant, id));
+    QTRY_COMPARE(panes().size(), 2);
+    QCOMPARE(selected(), QString("0:1:0"));
 }
 
 QTEST_MAIN(TestSplitRotation)

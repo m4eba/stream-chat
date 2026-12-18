@@ -33,6 +33,20 @@ TestCase {
         let next = model.createLeafNode({ channelId: "new" })
         verify(next.id !== model.splitTree.id)
     }
+    function test_videoGoesAboveAllChats() {
+        verify(!model.hasVideo(null))
+        compare(model.chats(null).length, 0)
+        let first = model.createLeafNode({ channelId: "1" })
+        model.splitTree = first
+        model.splitPane(first.id, "horizontal", { channelId: "2" }, false)
+        verify(!model.hasVideo(model.splitTree))
+        model.addPaneOnTop({ contentType: "video", channelId: "2" })
+        compare(model.splitTree.direction, "vertical")
+        compare(model.splitTree.childA.contentType, "video")
+        verify(model.hasVideo(model.splitTree))
+        verify(!model.hasVideo(model.splitTree.childB))
+        compare(model.chats(model.splitTree).map(chat => chat.channelId), ["1", "2"])
+    }
     function test_swapAndRatio() {
         let left = model.createLeafNode({ channelId: "left" })
         let right = model.createLeafNode({ channelId: "right" })

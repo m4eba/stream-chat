@@ -8,29 +8,52 @@ Rectangle {
     implicitHeight: 56 + (replyBanner.visible ? replyBanner.height : 0)
     color: "#18181b"
 
-    property int tabId: -1
+    property string connectionKey: ""  // Of the chat this writes to
+    property string chatName: ""
+    property bool writing: false
+    property bool pickingEmote: false  // Hides the keyboard without ending the writing
 
     property bool canSend: true  // Only with an account
 
     // displayText has the word the keyboard is still composing, text does not
     readonly property string message: messageInput.displayText.trim()
 
-    property string replyConnectionKey: ""
     property string replyMessageId: ""
     property string replyAuthor: ""
 
     signal sendMessage(string message)
-    signal sendReply(string connectionKey, string messageId, string message)
+    signal sendReply(string messageId, string message)
     signal emotePickerRequested()
 
     // A reply belongs to the chat it was started in
-    onTabIdChanged: cancelReply()
+    onConnectionKeyChanged: cancelReply()
 
-    function startReply(connectionKey, messageId, author) {
-        replyConnectionKey = connectionKey
+    function write() {
+        writing = true
+        messageInput.forceActiveFocus()
+        Qt.inputMethod.show()
+    }
+
+    function stopWriting() {
+        writing = false
+        messageInput.focus = false
+    }
+
+    Connections {
+        target: Qt.inputMethod
+        function onVisibleChanged() {
+            if (Qt.inputMethod.visible) {
+                if (messageInput.activeFocus) root.writing = true
+            } else if (!root.pickingEmote) {
+                root.stopWriting()
+            }
+        }
+    }
+
+    function startReply(messageId, author) {
         replyMessageId = messageId
         replyAuthor = author
-        messageInput.forceActiveFocus()
+        write()
     }
 
     function cancelReply() {
@@ -41,7 +64,7 @@ Rectangle {
         const message = root.message
         if (message === "" || !canSend) return
         if (replyMessageId !== "") {
-            sendReply(replyConnectionKey, replyMessageId, message)
+            sendReply(replyMessageId, message)
             cancelReply()
         } else {
             sendMessage(message)
@@ -136,19 +159,29 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             enabled: root.canSend
-            // The Material label would move out of this low field when it has focus
-            placeholderText: activeFocus || displayText !== "" ? ""
-                : root.canSend ? "Send a message" : "Log in to send messages"
             verticalAlignment: TextInput.AlignVCenter
             topPadding: 0
             bottomPadding: 0
-            placeholderTextColor: "#71717a"
             color: "#efeff1"
             font.pixelSize: 14
 
             background: Rectangle {
                 color: "#27272a"
                 radius: 8
+            }
+
+            // The Material placeholder would move out of this low field when it has focus
+            Label {
+                anchors.fill: parent
+                leftPadding: messageInput.leftPadding
+                rightPadding: messageInput.rightPadding
+                visible: messageInput.displayText === ""
+                text: root.canSend ? "Message " + root.chatName : "Log in to send messages"
+                textFormat: Text.PlainText
+                color: "#71717a"
+                font: messageInput.font
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
             }
 
             // Submit on Enter

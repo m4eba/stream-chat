@@ -296,14 +296,11 @@ void QmlBridge::addVideoToPane(int tabId, const QString& nodeId)
     Q_UNUSED(nodeId)
 }
 
-void QmlBridge::sendMessage(int tabId, const QString& message)
+void QmlBridge::sendMessage(const QString& connectionKey, const QString& message)
 {
-    ChatTab* tab = ChatTabManager::instance()->tab(tabId);
-    if (tab) {
-        ConnectionKey key = tab->primaryConnectionKey();
-        ChatTabManager::instance()->sendMessage(key, message);
-        recordEmoteUsage(key, message);
-    }
+    const ConnectionKey key = ConnectionKey::fromString(connectionKey);
+    ChatTabManager::instance()->sendMessage(key, message);
+    recordEmoteUsage(key, message);
 }
 
 void QmlBridge::sendReply(const QString& connectionKey, const QString& messageId, const QString& message)
@@ -316,13 +313,6 @@ void QmlBridge::sendReply(const QString& connectionKey, const QString& messageId
 void QmlBridge::copyText(const QString& text)
 {
     QGuiApplication::clipboard()->setText(text);
-}
-
-void QmlBridge::sendMessageToConnection(const QString& platform, const QString& channelId,
-                                         int accountId, const QString& message)
-{
-    ConnectionKey key = parseConnectionKey(platform, channelId, accountId);
-    ChatTabManager::instance()->sendMessage(key, message);
 }
 
 QVariantList QmlBridge::getAccounts() const
@@ -468,7 +458,6 @@ QVariantMap QmlBridge::tabToVariant(const ChatTab& tab) const
     ChannelKey chKey(primaryKey.platform, primaryKey.channelId);
     const SidebarChannel* ch = ChannelStore::instance()->channel(chKey);
     map["channelName"] = ch ? ch->name : primaryKey.channelId;
-    map["emoteChannelId"] = emoteChannelId(primaryKey);
 
     // Check if live
     map["isLive"] = ChatTabManager::instance()->isChannelLive(primaryKey);
@@ -542,6 +531,11 @@ QVariantList emotesToVariant(const QList<Emote>& emotes)
     for (const auto& emote : emotes) result.append(emoteToVariant(emote));
     return result;
 }
+}
+
+QString QmlBridge::emoteChannel(const QString& connectionKey) const
+{
+    return emoteChannelId(ConnectionKey::fromString(connectionKey));
 }
 
 QVariantList QmlBridge::getEmotes(const QString& channelId, const QString& category) const
