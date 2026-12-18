@@ -78,4 +78,5 @@ add_streamchat_test(test_account_manager services/test_account_manager.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_auth_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_auth_provider.cpp)
 add_streamchat_test(test_oauth_login services/test_oauth_login.cpp
-    ${CMAKE_SOURCE_DIR}/src/services/oauth_login.cpp)
+    ${CMAKE_SOURCE_DIR}/src/services/oauth_login.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/oauth_redirect_listener.cpp)

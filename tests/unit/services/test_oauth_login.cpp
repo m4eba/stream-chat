@@ -90,12 +90,29 @@ private slots:
 
         QVERIFY(!pageLoaded.isEmpty() || pageLoaded.wait());
         const QByteArray body = page->readAll();
-        QVERIFY(body.contains("You are logged in."));
         QVERIFY(body.contains("streamchat://oauth"));
         QVERIFY(!login.isActive());
         QTcpSocket socket;
         socket.connectToHost(QHostAddress::LocalHost, redirectPort);
         QVERIFY(!socket.waitForConnected(500));
+    }
+
+    void answersTheBrowserWhileTheAppIsPaused() {
+        OAuthLogin login;
+        QSignalSpy browserRequired(&login, &OAuthLogin::browserRequired);
+        QSignalSpy succeeded(&login, &OAuthLogin::succeeded);
+        login.start(PlatformType::Kick);
+        QVERIFY(browserRequired.wait());
+
+        // Blocking calls keep this thread's event loop from running
+        QTcpSocket socket;
+        socket.connectToHost(QHostAddress::LocalHost, redirectPort);
+        QVERIFY(socket.waitForConnected());
+        socket.write("GET /kick/callback?code=x&state=abc HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        QVERIFY(socket.waitForReadyRead());
+        QVERIFY(socket.readAll().startsWith("HTTP/1.1 200 OK"));
+        QVERIFY(succeeded.isEmpty());
+        QVERIFY(succeeded.wait());
     }
 
     void ignoresRedirectsOfAnotherLogin() {

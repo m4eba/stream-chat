@@ -9,8 +9,7 @@
 
 class QNetworkAccessManager;
 class QNetworkReply;
-class QTcpServer;
-class QTcpSocket;
+class OAuthRedirectListener;
 
 /**
  * Runs one browser login through the API proxy.
@@ -37,24 +36,20 @@ signals:
 
 private:
     void handleAuthorization(QNetworkReply* reply);
-    bool listenForRedirect(const QUrl& redirect);
-    void readRedirect(QTcpSocket* socket);
     void forwardRedirect(const QUrl& target);
     void pollStatus();
     void handleStatus(const QJsonObject& response);
     void fail(const QString& error);
-    void finish(const QString& browserMessage);
+    void finish();
     QNetworkReply* track(QNetworkReply* reply);
 
     QNetworkAccessManager* m_network;
-    QTcpServer* m_server;
-    QPointer<QTcpSocket> m_browser;
+    OAuthRedirectListener* m_listener;
     QPointer<QNetworkReply> m_reply;
     QTimer m_pollTimer;
     QTimer m_timeout;
     PlatformType m_platform = PlatformType::Twitch;
     QString m_state;
-    QString m_redirectPath;
     bool m_active = false;
     bool m_forwarded = false;
 };

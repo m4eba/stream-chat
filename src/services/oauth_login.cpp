@@ -1,4 +1,5 @@
 #include "oauth_login.h"
+#include "oauth_redirect_listener.h"
 #include "core/logging.h"
 #include "core/network_urls.h"
 #include <QHostAddress>
@@ -6,42 +7,23 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QUrlQuery>
 
 namespace {
 constexpr int POLL_INTERVAL_MS = 2000;
 constexpr int REQUEST_TIMEOUT_MS = 15000;
 constexpr int SESSION_TIMEOUT_MS = 600000;  // The proxy keeps login sessions for 10 minutes
-constexpr int MAX_REQUEST_BYTES = 16384;
 
 bool isLoopback(const QUrl& url)
 {
     return url.host() == "localhost" || QHostAddress(url.host()).isLoopback();
-}
-
-void respond(QTcpSocket* socket, const QByteArray& status, const QString& message)
-{
-    const QByteArray body = QStringLiteral(
-        "<!doctype html><html><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>StreamChat</title>"
-        "<style>body{font:18px sans-serif;background:#0e0e10;color:#efeff1;text-align:center;padding:20vh 24px}"
-        "a{display:inline-block;margin-top:24px;padding:14px 24px;border-radius:8px;background:#772ce8;"
-        "color:#fff;text-decoration:none}</style></head><body><p>%1</p>"
-        "<a href=\"streamchat://oauth\">Return to StreamChat</a></body></html>")
-        .arg(message.toHtmlEscaped()).toUtf8();
-    socket->write("HTTP/1.1 " + status + "\r\nContent-Type: text/html; charset=utf-8\r\n"
-                  "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: " +
-                  QByteArray::number(body.size()) + "\r\n\r\n" + body);
-    socket->disconnectFromHost();
 }
 }
 
 OAuthLogin::OAuthLogin(QObject* parent)
     : QObject(parent)
     , m_network(new QNetworkAccessManager(this))
-    , m_server(new QTcpServer(this))
+    , m_listener(new OAuthRedirectListener(this))
 {
     m_network->setTransferTimeout(REQUEST_TIMEOUT_MS);
     m_pollTimer.setInterval(POLL_INTERVAL_MS);
@@ -50,12 +32,7 @@ OAuthLogin::OAuthLogin(QObject* parent)
     m_timeout.setSingleShot(true);
     connect(&m_pollTimer, &QTimer::timeout, this, &OAuthLogin::pollStatus);
     connect(&m_timeout, &QTimer::timeout, this, [this]() { fail("The login timed out. Please try again."); });
-    connect(m_server, &QTcpServer::newConnection, this, [this]() {
-        while (auto* socket = m_server->nextPendingConnection()) {
-            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-            connect(socket, &QTcpSocket::readyRead, this, [this, socket]() { readRedirect(socket); });
-        }
-    });
+    connect(m_listener, &OAuthRedirectListener::received, this, &OAuthLogin::forwardRedirect);
 }
 
 void OAuthLogin::start(PlatformType platform)
@@ -75,7 +52,7 @@ void OAuthLogin::start(PlatformType platform)
 
 void OAuthLogin::cancel()
 {
-    if (m_active) finish("The login was cancelled.");
+    if (m_active) finish();
 }
 
 void OAuthLogin::handleAuthorization(QNetworkReply* reply)
@@ -91,7 +68,7 @@ void OAuthLogin::handleAuthorization(QNetworkReply* reply)
 
     const QUrl redirect(QUrlQuery(url).queryItemValue("redirect_uri", QUrl::FullyDecoded));
     if (isLoopback(redirect) && !isLoopback(QUrl(apiProxyBaseUrl()))) {
-        if (!listenForRedirect(redirect)) {
+        if (!m_listener->listen(redirect, m_state)) {
             fail(QString("Port %1 is in use, so the login cannot be received.").arg(redirect.port(80)));
             return;
         }
@@ -101,48 +78,17 @@ void OAuthLogin::handleAuthorization(QNetworkReply* reply)
     emit browserRequired(url);
 }
 
-bool OAuthLogin::listenForRedirect(const QUrl& redirect)
+void OAuthLogin::forwardRedirect(const QUrl& target)
 {
-    m_redirectPath = redirect.path();
-    return m_server->listen(QHostAddress::LocalHost, redirect.port(80));
-}
-
-void OAuthLogin::readRedirect(QTcpSocket* socket)
-{
-    // Wait for the complete header; the request line is all that is needed.
-    const QByteArray data = socket->peek(MAX_REQUEST_BYTES);
-    if (!data.contains("\r\n\r\n")) {
-        if (data.size() >= MAX_REQUEST_BYTES) socket->abort();
-        return;
-    }
-    socket->disconnect(this);
-    socket->readAll();
-
-    const auto requestLine = data.left(data.indexOf("\r\n")).split(' ');
-    const QUrl target = requestLine.size() == 3 && requestLine[0] == "GET"
-        ? QUrl::fromEncoded(requestLine[1], QUrl::StrictMode) : QUrl();
-    if (!m_active || target.path() != m_redirectPath ||
-        QUrlQuery(target).queryItemValue("state", QUrl::FullyDecoded) != m_state) {
-        respond(socket, "404 Not Found", "This login is no longer active.");
-        return;
-    }
-    if (m_forwarded) {
-        respond(socket, "200 OK", "The login is already being completed.");
-        return;
-    }
-
-    m_browser = socket;
-    if (QUrlQuery(target).hasQueryItem("error")) {
+    // The redirect may arrive after its login was cancelled or replaced
+    const QUrlQuery query(target);
+    if (!m_active || query.queryItemValue("state", QUrl::FullyDecoded) != m_state) return;
+    if (query.hasQueryItem("error")) {
         fail("The login was not approved.");
         return;
     }
     m_forwarded = true;
-    forwardRedirect(target);
-}
-
-void OAuthLogin::forwardRedirect(const QUrl& target)
-{
-    QUrl url(apiProxyBaseUrl() + m_redirectPath);
+    QUrl url(apiProxyBaseUrl() + target.path());
     url.setQuery(target.query(QUrl::FullyEncoded), QUrl::StrictMode);
     auto* reply = track(m_network->get(QNetworkRequest(url)));
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -194,26 +140,24 @@ void OAuthLogin::handleStatus(const QJsonObject& response)
         fail("The account details could not be loaded. Please try again.");
         return;
     }
-    finish("You are logged in.");
+    finish();
     emit succeeded(account);
 }
 
 void OAuthLogin::fail(const QString& error)
 {
-    finish(error);
+    finish();
     emit failed(error);
 }
 
-void OAuthLogin::finish(const QString& browserMessage)
+void OAuthLogin::finish()
 {
     m_active = false;
     m_forwarded = false;
     m_pollTimer.stop();
     m_timeout.stop();
     m_state.clear();
-    m_server->close();
-    if (m_browser) respond(m_browser, "200 OK", browserMessage);
-    m_browser.clear();
+    m_listener->close();
     if (auto* reply = m_reply.data()) {
         m_reply.clear();
         reply->abort();
