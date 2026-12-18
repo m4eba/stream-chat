@@ -160,6 +160,10 @@ ApplicationWindow {
                 visible: Bridge.tabCount > 0
                 hideVideoTextures: root.anyDrawerOpen
 
+                onReplyRequested: function(connectionKey, messageId, author) {
+                    inputBar.startReply(connectionKey, messageId, author)
+                }
+
                 onPlayVideo: function(platform, channelLogin, displayName) {
                     videoDrawer.videoPlatform = platform
                     videoDrawer.videoChannelId = channelLogin  // Login name for video API
@@ -204,9 +208,14 @@ ApplicationWindow {
             visible: Bridge.tabCount > 0
 
             tabId: Bridge.currentTabId
+            canSend: currentTab !== null && Bridge.loggedInPlatforms.includes(currentTab.platform)
 
             onSendMessage: function(message) {
                 Bridge.sendMessage(Bridge.currentTabId, message)
+            }
+
+            onSendReply: function(connectionKey, messageId, message) {
+                Bridge.sendReply(connectionKey, messageId, message)
             }
 
             onEmotePickerRequested: emotePickerDrawer.open()
@@ -279,6 +288,7 @@ ApplicationWindow {
     // Channel list drawer (left side)
     Drawer {
         id: channelDrawer
+        Overlay.modal: DimBackground {}
         width: Math.min(root.width * 0.85, 320)
         height: root.height
         edge: Qt.LeftEdge
@@ -291,16 +301,18 @@ ApplicationWindow {
             anchors.fill: parent
             model: channelModel
 
-            onChannelSelected: function(platform, channelId, displayName) {
-                Bridge.openChannel(platform, channelId, displayName)
+            onChannelSelected: function(platform, channelId) {
+                Bridge.openChannel(platform, channelId)
                 channelDrawer.close()
             }
+            onCloseRequested: channelDrawer.close()
         }
     }
 
     // Settings drawer (right side)
     Drawer {
         id: settingsDrawer
+        Overlay.modal: DimBackground {}
         width: Math.min(root.width * 0.85, 320)
         height: root.height
         edge: Qt.RightEdge
@@ -318,9 +330,11 @@ ApplicationWindow {
     // Emote picker drawer (bottom)
     Drawer {
         id: emotePickerDrawer
+        Overlay.modal: DimBackground {}
         width: root.width
         height: root.height * 0.5
         edge: Qt.BottomEdge
+        onAboutToShow: emotePicker.loadEmotes()
 
         background: Rectangle {
             color: "#18181b"
@@ -335,8 +349,9 @@ ApplicationWindow {
         }
 
         EmotePicker {
+            id: emotePicker
             anchors.fill: parent
-            channelId: currentTab ? currentTab.channelId : ""
+            channelId: currentTab ? currentTab.emoteChannelId : ""
 
             onEmoteSelected: function(emoteName) {
                 inputBar.insertEmote(emoteName)
@@ -348,6 +363,7 @@ ApplicationWindow {
     // Video player drawer (bottom, covers most of screen)
     Drawer {
         id: videoDrawer
+        Overlay.modal: DimBackground {}
         width: root.width
         height: root.height * 0.7
         edge: Qt.BottomEdge

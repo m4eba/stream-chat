@@ -168,6 +168,7 @@ bool Database::createTables()
     // Create index for message lookups
     query.exec("CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp)");
+    query.exec("CREATE INDEX IF NOT EXISTS idx_messages_message_id ON messages(message_id)");
 
     // Emotes cache table
     if (!query.exec(R"(

@@ -25,7 +25,7 @@ Item {
         }
 
         if (category === "recent") {
-            emotes = Bridge.getRecentEmotes(50)
+            emotes = Bridge.getRecentEmotes(channelId)
         } else if (category === "channel" && channelId !== "") {
             emotes = Bridge.getEmotes(channelId, "channel")
         } else {
@@ -177,10 +177,7 @@ Item {
                         id: mouseArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: {
-                            root.emoteSelected(modelData.code)
-                            Bridge.recordEmoteUsage(modelData.code)
-                        }
+                        onClicked: root.emoteSelected(modelData.code)
                     }
                 }
             }
@@ -189,8 +186,8 @@ Item {
             Label {
                 visible: root.emotes.length === 0
                 anchors.centerIn: parent
-                text: root.currentCategory === 0 ? "No recent emotes" :
-                      searchField.text.length > 0 ? "No emotes found" :
+                text: searchField.text.length > 0 ? "No emotes found" :
+                      root.currentCategory === 0 ? "No recent emotes" :
                       "Loading emotes..."
                 color: "#71717a"
                 font.pixelSize: 14

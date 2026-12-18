@@ -54,6 +54,7 @@ set(CORE_SOURCES
     src/services/chat_connection_manager.cpp
     src/services/chat_logger.cpp
     src/services/channel_store.cpp
+    src/services/message_history.cpp
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
@@ -125,6 +126,7 @@ set(CORE_HEADERS
     src/services/sync_manager.h
     src/services/http_handler.h
     src/services/live_status_service.h
+    src/services/message_history.h
 
     # Split tree (data structure, shared)
     src/ui/split/split_tree.h
@@ -210,8 +212,10 @@ set(DESKTOP_HEADERS
 set(MOBILE_SOURCES
     src/mobile/main_mobile.cpp
     src/mobile/http_client.cpp
+    src/mobile/channel_lookup.cpp
 )
 
 set(MOBILE_HEADERS
     src/mobile/http_client.h
+    src/mobile/channel_lookup.h
 )

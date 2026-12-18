@@ -72,15 +72,25 @@ Item {
                     paneId: root.node ? root.node.id : ""
                     connectionKey: root.node ? root.node.connectionKey : ""
                     displayName: root.node ? root.node.displayName : ""
-                    isLive: root.node ? root.node.isLive : false
+                    isLive: root.node !== null && Bridge.liveChannels.includes(platform + ":" + channelId)
                     canClose: root.splitContainer ? root.splitContainer.canClosePanes : false
                     platform: root.node ? root.node.platform : "twitch"
                     channelId: root.node ? root.node.channelId : ""
                     channelName: root.node ? root.node.channelName : ""
 
+                    fontSize: Bridge.chatFontSize
+                    emoteSize: Bridge.emoteSizePixels
+                    showBadges: Bridge.showBadges
+                    showDeletedMessages: Bridge.showDeletedMessages
+                    canReply: Bridge.loggedInPlatforms.includes(platform)
+
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
 
+                    onCopyRequested: (text) => Bridge.copyText(text)
+                    onReplyRequested: function(messageId, author) {
+                        root.splitContainer.replyRequested(connectionKey, messageId, author)
+                    }
                     onCloseRequested: root.removeRequested(root.node.id)
                     onVideoRequested: function(platform, channelName) {
                         // Split and add video pane

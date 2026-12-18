@@ -52,34 +52,28 @@ Page {
 
                 SettingsItem {
                     text: "Font Size"
-                    secondaryText: ["Small", "Medium", "Large", "Extra Large"][fontSizeCombo.currentIndex]
+                    secondaryText: fontSizeCombo.displayText
 
                     ComboBox {
                         id: fontSizeCombo
-                        model: ["Small (10pt)", "Medium (12pt)", "Large (14pt)", "Extra Large (16pt)"]
-                        currentIndex: {
-                            let size = Bridge.getSetting("chatFontSize")
-                            if (size === 10) return 0
-                            if (size === 12) return 1
-                            if (size === 14) return 2
-                            return 3
-                        }
-                        onCurrentIndexChanged: {
-                            let sizes = [10, 12, 14, 16]
-                            Bridge.setSetting("chatFontSize", sizes[currentIndex])
-                        }
+                        implicitHeight: 44
+                        readonly property var sizes: [12, 14, 16, 18]
+                        model: ["Small", "Medium", "Large", "Extra Large"]
+                        currentIndex: Math.max(0, sizes.indexOf(Bridge.chatFontSize))
+                        onActivated: Bridge.setSetting("chatFontSize", sizes[currentIndex])
                     }
                 }
 
                 SettingsItem {
                     text: "Emote Size"
-                    secondaryText: ["Small", "Medium", "Large"][emoteSizeCombo.currentIndex]
+                    secondaryText: emoteSizeCombo.displayText
 
                     ComboBox {
                         id: emoteSizeCombo
-                        model: ["Small (18px)", "Medium (28px)", "Large (48px)"]
-                        currentIndex: Bridge.getSetting("emoteSize") || 1
-                        onCurrentIndexChanged: Bridge.setSetting("emoteSize", currentIndex)
+                        implicitHeight: 44
+                        model: ["Small", "Medium", "Large"]
+                        currentIndex: Bridge.getSetting("emoteSize")
+                        onActivated: Bridge.setSetting("emoteSize", currentIndex)
                     }
                 }
 
@@ -87,8 +81,8 @@ Page {
                     text: "Show Badges"
 
                     Switch {
-                        checked: Bridge.getSetting("showBadges") !== false
-                        onCheckedChanged: Bridge.setSetting("showBadges", checked)
+                        checked: Bridge.showBadges
+                        onToggled: Bridge.setSetting("showBadges", checked)
                     }
                 }
 
@@ -96,8 +90,8 @@ Page {
                     text: "Show Deleted Messages"
 
                     Switch {
-                        checked: Bridge.getSetting("showDeletedMessages") === true
-                        onCheckedChanged: Bridge.setSetting("showDeletedMessages", checked)
+                        checked: Bridge.showDeletedMessages
+                        onToggled: Bridge.setSetting("showDeletedMessages", checked)
                     }
                 }
             }
@@ -134,13 +128,6 @@ Page {
                     text: "Version"
                     secondaryText: "1.0.0"
                 }
-
-                SettingsItem {
-                    text: "Source Code"
-                    secondaryText: "github.com/..."
-                    showArrow: true
-                    onClicked: Qt.openUrlExternally("https://github.com/...")
-                }
             }
 
             Item { height: 20 }
@@ -150,6 +137,7 @@ Page {
     // Sub-pages
     Drawer {
         id: accountsPage
+        Overlay.modal: DimBackground {}
         width: parent.width
         height: parent.height
         edge: Qt.RightEdge
@@ -162,6 +150,7 @@ Page {
 
     Drawer {
         id: syncPage
+        Overlay.modal: DimBackground {}
         width: parent.width
         height: parent.height
         edge: Qt.RightEdge
@@ -233,12 +222,14 @@ Page {
                 spacing: 2
 
                 Label {
+                    Layout.fillWidth: true
                     text: parent.parent.parent.text
                     font.pixelSize: 15
                     color: "#efeff1"
                 }
 
                 Label {
+                    Layout.fillWidth: true
                     visible: secondaryText !== ""
                     text: secondaryText
                     font.pixelSize: 13
@@ -246,10 +237,9 @@ Page {
                 }
             }
 
-            Item {
+            RowLayout {
                 id: controlContainer
-                Layout.preferredWidth: childrenRect.width
-                Layout.preferredHeight: childrenRect.height
+                Layout.fillWidth: false
             }
 
             Label {

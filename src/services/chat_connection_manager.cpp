@@ -302,6 +302,15 @@ void ChatConnectionManager::markMessageDeleted(const ConnectionKey& key, const Q
     }
 }
 
+void ChatConnectionManager::markUserMessagesDeleted(const ConnectionKey& key, const QString& userId)
+{
+    ChatConnection* conn = getConnection(key);
+    if (!conn) return;
+    for (ChatMessage& msg : conn->messages) {
+        if (msg.user().id() == userId) msg.setDeleted(true);
+    }
+}
+
 bool ChatConnectionManager::isUserTimedOut(const ConnectionKey& key, const QString& userId) const
 {
     const ChatConnection* conn = getConnection(key);

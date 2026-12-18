@@ -58,6 +58,9 @@ public:
             Result result = Result::Success;
 
             if (reply->error() != QNetworkReply::NoError) {
+                // An answer such as 404 is expected, e.g. for channels without emotes
+                if (!reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid())
+                    qWarning() << "[HttpHandler]" << reply->url().toString(QUrl::RemoveQuery) << reply->errorString();
                 switch (reply->error()) {
                     case QNetworkReply::TimeoutError:
                         result = Result::Timeout;

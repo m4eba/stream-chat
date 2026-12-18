@@ -6,6 +6,9 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include "database/channel_dao.h"
+#include "database/database.h"
+#include "database/message_dao.h"
 #include "mobile/chat_message_model.h"
 #include "mobile/message_painted_item.h"
 #include "services/chat_connection_manager.h"
@@ -29,12 +32,19 @@ private slots:
     void emote_reload_keeps_position();
     void resume_button_jumps_to_bottom_and_trims();
     void cleared_chat_is_replaced();
+    void drag_to_top_loads_stored_messages();
+    void new_message_keeps_stored_messages();
+    void stored_messages_show_after_restart();
+    void deleted_and_banned_messages_are_marked();
+    void long_press_opens_the_message_menu();
 
 private:
     static constexpr int LIMIT = 100;
 
     void addMessages(int count);
     void dragUp();
+    void storeMessages(int count);
+    QVariant role(int row, const char* name) const;
     QMap<QString, int> visibleMessages() const;
     bool paused() const { return !m_view->rootObject()->property("followingMessages").toBool(); }
 
@@ -55,6 +65,7 @@ void TestChatPanePause::initTestCase()
     qmlRegisterType<ChatMessageModel>("StreamChat", 1, 0, "ChatMessageModel");
     qmlRegisterType<MessagePaintedItem>("StreamChat", 1, 0, "MessagePaintedItem");
     SettingsManager::instance()->setMessageHistoryLimit(LIMIT);
+    QVERIFY(Database::instance()->initialize(m_settingsDir.filePath("test.db")));
 }
 
 void TestChatPanePause::init()
@@ -123,8 +134,10 @@ QMap<QString, int> TestChatPanePause::visibleMessages() const
 {
     QMap<QString, int> result;
     const auto* content = m_list->property("contentItem").value<QQuickItem*>();
-    for (auto* child : content->childItems()) {
-        auto* item = qobject_cast<MessagePaintedItem*>(child);
+    QList<QQuickItem*> items = content->childItems();
+    for (qsizetype i = 0; i < items.size(); i++) {
+        items.append(items[i]->childItems());
+        auto* item = qobject_cast<MessagePaintedItem*>(items[i]);
         if (!item) continue;
         const qreal y = item->mapToItem(m_list, QPointF()).y();
         if (y + item->height() > 0 && y < m_list->height()) {
@@ -192,6 +205,105 @@ void TestChatPanePause::cleared_chat_is_replaced()
     ChatConnectionManager::instance()->clearMessages(m_key);
     addMessages(3);
     QCOMPARE(m_model->count(), 3);
+}
+
+void TestChatPanePause::storeMessages(int count)
+{
+    ChannelRecord record;
+    record.platform = m_key.platform;
+    record.channelId = m_key.channelId;
+    record.name = m_key.channelId;
+    const int channel = ChannelDao().insertChannel(record);
+    QVERIFY(channel > 0);
+
+    QList<ChatMessage> messages;
+    for (int i = 0; i < count; i++) {
+        messages.append(ChatMessage(QString("stored-%1").arg(i), m_key.channelId,
+                                    ChatUser("1", "user", "User", m_key.platform), "old message", m_key.platform));
+        messages.last().setTimestamp(QDateTime::currentDateTime().addDays(-1));
+    }
+    // The database holds what the chat shows as well
+    QVERIFY(MessageDao().insertMessages(channel, messages + ChatConnectionManager::instance()->messages(m_key)));
+}
+
+QVariant TestChatPanePause::role(int row, const char* name) const
+{
+    return m_model->data(m_model->index(row), m_model->roleNames().key(name));
+}
+
+void TestChatPanePause::drag_to_top_loads_stored_messages()
+{
+    storeMessages(150);
+    dragUp();
+    QMetaObject::invokeMethod(m_list, "positionViewAtBeginning");
+    dragUp();
+    QCOMPARE(m_model->count(), LIMIT + 100);
+    QCOMPARE(role(0, "messageId").toString(), QString("stored-50"));
+    QVERIFY(!role(0, "timeHeader").toString().isEmpty());
+    QVERIFY(role(1, "timeHeader").toString().isEmpty());
+    QVERIFY(!role(100, "timeHeader").toString().isEmpty());
+    QVERIFY(paused());
+
+    // What was on top before is still there, with the older messages above it
+    const QString first = role(100, "messageId").toString();
+    const auto visible = visibleMessages();
+    QVERIFY2(visible.contains(first), qPrintable(QStringList(visible.keys()).join(", ")));
+
+    QCOMPARE(m_model->loadMoreHistory(), 50);
+    QCOMPARE(m_model->loadMoreHistory(), 0);
+}
+
+void TestChatPanePause::new_message_keeps_stored_messages()
+{
+    ChatConnectionManager::instance()->clearMessages(m_key);
+    emit ChatTabManager::instance()->messagesUpdated(m_key);
+    storeMessages(5);
+    QCOMPARE(m_model->loadMoreHistory(), 5);  // As after a restart, before any chat arrived
+    addMessages(2);
+    QCOMPARE(m_model->count(), 7);
+    QCOMPARE(role(0, "messageId").toString(), QString("stored-0"));
+}
+
+void TestChatPanePause::stored_messages_show_after_restart()
+{
+    storeMessages(5);
+    ChatConnectionManager::instance()->clearMessages(m_key);
+    ChatMessageModel model;
+    model.setConnectionKey(m_key.toString());
+    QCOMPARE(model.count(), 100);  // The newest ones
+    QCOMPARE(model.data(model.index(99), ChatMessageModel::IdRole).toString(), QString("id-%1").arg(m_sent - 1));
+}
+
+void TestChatPanePause::deleted_and_banned_messages_are_marked()
+{
+    const int last = m_model->count() - 1;
+    emit ChatTabManager::instance()->eventReceived(m_key, ChatEventPtr(
+        new MessageDeletedEvent(m_key.channelId, m_key.platform, role(last, "messageId").toString())));
+    QVERIFY(role(last, "isDeleted").toBool());
+    QVERIFY(!role(last - 1, "isDeleted").toBool());
+
+    emit ChatTabManager::instance()->eventReceived(m_key, ChatEventPtr(
+        new TimeoutEvent(m_key.channelId, m_key.platform, "1", "user", 60)));
+    QVERIFY(role(0, "isDeleted").toBool());
+    // Reloading emotes copies the messages again
+    emit ChatTabManager::instance()->messagesUpdated(m_key);
+    QVERIFY(role(0, "isDeleted").toBool());
+}
+
+void TestChatPanePause::long_press_opens_the_message_menu()
+{
+    const QPoint pos(150, 200);
+    QTest::mousePress(m_view.get(), Qt::LeftButton, {}, pos);
+    QTest::qWait(1000);
+    QTest::mouseRelease(m_view.get(), Qt::LeftButton, {}, pos);
+
+    QObject* menu = nullptr;
+    for (auto* object : m_view->rootObject()->findChildren<QObject*>()) {
+        if (object->metaObject()->indexOfProperty("messageText") >= 0) menu = object;
+    }
+    QVERIFY(menu);
+    QVERIFY(menu->property("opened").toBool());
+    QVERIFY(menu->property("messageText").toString().startsWith("message "));
 }
 
 QTEST_MAIN(TestChatPanePause)

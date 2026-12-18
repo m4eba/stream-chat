@@ -1,15 +1,29 @@
 #include "qml_bridge.h"
 #include "chat_message_model.h"
 #include "channel_list_model.h"
+#include "channel_lookup.h"
 #include "account_list_model.h"
 #include "core/models/chat_message.h"
 #include "services/live_status_service.h"
 #include "services/oauth_login.h"
 #include "core/color_utils.h"
+#include "database/emote_usage_dao.h"
+#include <QClipboard>
 #include <QDesktopServices>
+#include <QGuiApplication>
 #include <QUrl>
 
 QmlBridge* QmlBridge::s_instance = nullptr;
+
+namespace {
+// Kick channel emotes are cached under the channel name
+QString emoteChannelId(const ConnectionKey& key)
+{
+    if (key.platform != PlatformType::Kick) return key.channelId;
+    const auto* channel = ChannelStore::instance()->channel(ChannelKey(key.platform, key.channelId));
+    return channel ? channel->name : key.channelId;
+}
+}
 
 QmlBridge* QmlBridge::create(QQmlEngine* qmlEngine, QJSEngine* jsEngine)
 {
@@ -31,6 +45,7 @@ QmlBridge::QmlBridge(QObject* parent)
     , m_channelListModel(new ChannelListModel(this))
     , m_accountListModel(new AccountListModel(this))
     , m_oauthLogin(new OAuthLogin(this))
+    , m_channelLookup(new ChannelLookup(QUrl("https://kick.com/api/v2/channels/"), this))
 {
     setupConnections();
 
@@ -92,6 +107,8 @@ void QmlBridge::setupConnections()
         }
     });
 
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, &QmlBridge::settingsChanged);
+
     // Account changes
     connect(AccountManager::instance(), &AccountManager::accountsChanged, this, [this]() {
         m_accountListModel->refresh();
@@ -100,6 +117,7 @@ void QmlBridge::setupConnections()
 
     connect(AccountManager::instance(), &AccountManager::activeAccountChanged, this, [this]() {
         m_accountListModel->refresh();
+        emit accountsChanged();
     });
 
     // Login
@@ -109,22 +127,29 @@ void QmlBridge::setupConnections()
     connect(m_oauthLogin, &OAuthLogin::succeeded, this, &QmlBridge::saveLogin);
     connect(m_oauthLogin, &OAuthLogin::failed, this, &QmlBridge::oauthFailed);
 
+    // Joining channels
+    connect(m_channelLookup, &ChannelLookup::failed, this, &QmlBridge::channelJoinFailed);
+    connect(m_channelLookup, &ChannelLookup::found, this, [this](const ChannelLookup::Channel& channel) {
+        ChannelStore::instance()->addChannel(ChannelKey(channel.platform, channel.id), channel.name,
+                                             channel.displayName, channel.profileImageUrl);
+        openChannel(platformTypeToString(channel.platform), channel.id);
+        emit channelJoined();
+    });
+
     // Channel changes
     connect(ChannelStore::instance(), &ChannelStore::channelAdded, this, [this](const ChannelKey&) {
         m_channelListModel->refresh();
-        emit channelsChanged();
     });
     connect(ChannelStore::instance(), &ChannelStore::channelRemoved, this, [this](const ChannelKey&) {
         m_channelListModel->refresh();
-        emit channelsChanged();
     });
     connect(ChannelStore::instance(), &ChannelStore::channelUpdated, this, [this](const ChannelKey&) {
         m_channelListModel->refresh();
-        emit channelsChanged();
     });
 
     // Live status updates - refresh tabs to update isLive property
     connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey&) {
+        emit liveChannelsChanged();
         emit tabsChanged();
         m_channelListModel->refresh();
     });
@@ -161,6 +186,26 @@ QVariantList QmlBridge::tabs() const
     return result;
 }
 
+QStringList QmlBridge::liveChannels() const
+{
+    QStringList result;
+    for (const auto& channel : ChannelStore::instance()->channels()) {
+        if (channel.isLive)
+            result.append(platformTypeToString(channel.key.platform) + ":" + channel.key.channelId);
+    }
+    return result;
+}
+
+QStringList QmlBridge::loggedInPlatforms() const
+{
+    QStringList result;
+    for (const auto platform : {PlatformType::Twitch, PlatformType::Kick}) {
+        if (AccountManager::instance()->getActiveAccount(platform).id > 0)
+            result.append(platformTypeToString(platform));
+    }
+    return result;
+}
+
 void QmlBridge::setFullscreenMode(bool fullscreen)
 {
     if (m_fullscreenMode != fullscreen) {
@@ -177,11 +222,17 @@ void QmlBridge::setSidebarOpen(bool open)
     }
 }
 
-void QmlBridge::openChannel(const QString& platform, const QString& channelId,
-                            const QString& channelName, int accountId)
+void QmlBridge::openChannel(const QString& platform, const QString& channelId)
 {
-    PlatformType plt = platformTypeFromString(platform);
-    ChatTabManager::instance()->openTab(plt, channelId, channelName, accountId);
+    auto* tabs = ChatTabManager::instance();
+    const ConnectionKey key = parseConnectionKey(platform, channelId, 0);
+    const QList<int> open = tabs->findVisibleTabsForConnection(key);
+    if (!open.isEmpty()) {
+        setCurrentTabId(open.first());
+        return;
+    }
+    const auto* channel = ChannelStore::instance()->channel(ChannelKey(key.platform, channelId));
+    if (channel) tabs->openTab(key.platform, channelId, channel->name, 0, channel->profileImageUrl);
 }
 
 void QmlBridge::closeTab(int tabId)
@@ -250,7 +301,20 @@ void QmlBridge::sendMessage(int tabId, const QString& message)
     if (tab) {
         ConnectionKey key = tab->primaryConnectionKey();
         ChatTabManager::instance()->sendMessage(key, message);
+        recordEmoteUsage(key, message);
     }
+}
+
+void QmlBridge::sendReply(const QString& connectionKey, const QString& messageId, const QString& message)
+{
+    const ConnectionKey key = ConnectionKey::fromString(connectionKey);
+    ChatTabManager::instance()->sendReply(key, message, messageId);
+    recordEmoteUsage(key, message);
+}
+
+void QmlBridge::copyText(const QString& text)
+{
+    QGuiApplication::clipboard()->setText(text);
 }
 
 void QmlBridge::sendMessageToConnection(const QString& platform, const QString& channelId,
@@ -311,44 +375,20 @@ void QmlBridge::removeAccount(int accountId)
     AccountManager::instance()->deleteAccount(accountId);
 }
 
-QVariantList QmlBridge::getChannels() const
+void QmlBridge::joinChannel(const QString& platform, const QString& nameOrUrl)
 {
-    QVariantList result;
-    const auto& channels = ChannelStore::instance()->channels();
-    for (const auto& ch : channels) {
-        QVariantMap map;
-        map["platform"] = platformTypeToString(ch.key.platform);
-        map["channelId"] = ch.key.channelId;
-        map["name"] = ch.name;
-        map["displayName"] = ch.displayName;
-        map["profileImageUrl"] = ch.profileImageUrl.toString();
-        map["isFavorite"] = ch.isFavorite;
-        map["isLive"] = ch.isLive;
-        map["viewerCount"] = ch.viewerCount;
-        map["gameName"] = ch.gameName;
-        map["streamTitle"] = ch.streamTitle;
-        result.append(map);
-    }
-    return result;
+    m_channelLookup->find(nameOrUrl, platformTypeFromString(platform));
 }
 
-void QmlBridge::addChannel(const QString& platform, const QString& channelId,
-                           const QString& channelName)
+void QmlBridge::cancelJoin()
 {
-    ChannelKey key(platformTypeFromString(platform), channelId);
-    ChannelStore::instance()->addChannel(key, channelName, channelName);
+    m_channelLookup->cancel();
 }
 
 void QmlBridge::removeChannel(const QString& platform, const QString& channelId)
 {
     ChannelKey key(platformTypeFromString(platform), channelId);
     ChannelStore::instance()->removeChannel(key);
-}
-
-void QmlBridge::setChannelFavorite(const QString& platform, const QString& channelId, bool favorite)
-{
-    ChannelKey key(platformTypeFromString(platform), channelId);
-    ChannelStore::instance()->setFavorite(key, favorite);
 }
 
 bool QmlBridge::importSyncPayload(const QString& qrData)
@@ -442,6 +482,7 @@ QVariantMap QmlBridge::tabToVariant(const ChatTab& tab) const
     ChannelKey chKey(primaryKey.platform, primaryKey.channelId);
     const SidebarChannel* ch = ChannelStore::instance()->channel(chKey);
     map["channelName"] = ch ? ch->name : primaryKey.channelId;
+    map["emoteChannelId"] = emoteChannelId(primaryKey);
 
     // Check if live
     map["isLive"] = ChatTabManager::instance()->isChannelLive(primaryKey);
@@ -502,63 +543,52 @@ QVariantMap QmlBridge::messageToVariant(const ChatMessage& msg) const
 }
 
 // Emote operations
-QVariantList QmlBridge::getEmotes(const QString& channelId, const QString& category) const
+namespace {
+QVariantMap emoteToVariant(const Emote& emote)
+{
+    return {{"id", emote.id()}, {"code", emote.code()}, {"url", emote.bestUrl().toString()},
+            {"provider", static_cast<int>(emote.provider())}, {"isAnimated", emote.isAnimated()}};
+}
+
+QVariantList emotesToVariant(const QList<Emote>& emotes)
 {
     QVariantList result;
-    EmoteCache* cache = EmoteCache::instance();
-
-    QList<Emote> emotes;
-    if (category == "global" || category.isEmpty()) {
-        emotes = cache->getGlobalEmotes();
-    } else if (category == "channel") {
-        emotes = cache->getChannelEmotes(channelId);
-    } else if (category == "all") {
-        emotes = cache->getAllEmotes(channelId);
-    }
-
-    for (const auto& emote : emotes) {
-        QVariantMap map;
-        map["id"] = emote.id();
-        map["code"] = emote.code();
-        map["url"] = emote.bestUrl().toString();
-        map["provider"] = static_cast<int>(emote.provider());
-        map["isAnimated"] = emote.isAnimated();
-        result.append(map);
-    }
-
+    for (const auto& emote : emotes) result.append(emoteToVariant(emote));
     return result;
+}
+}
+
+QVariantList QmlBridge::getEmotes(const QString& channelId, const QString& category) const
+{
+    EmoteCache* cache = EmoteCache::instance();
+    if (category == "channel") return emotesToVariant(cache->getChannelEmotes(channelId));
+    if (category == "all") return emotesToVariant(cache->getAllEmotes(channelId));
+    return emotesToVariant(cache->getGlobalEmotes());
 }
 
 QVariantList QmlBridge::searchEmotes(const QString& query, const QString& channelId, int limit) const
 {
+    return emotesToVariant(EmoteCache::instance()->searchEmotes(query, channelId, limit));
+}
+
+QVariantList QmlBridge::getRecentEmotes(const QString& channelId, int limit) const
+{
     QVariantList result;
-    EmoteCache* cache = EmoteCache::instance();
-
-    QList<Emote> emotes = cache->searchEmotes(query, channelId, limit);
-
-    for (const auto& emote : emotes) {
-        QVariantMap map;
-        map["id"] = emote.id();
-        map["code"] = emote.code();
-        map["url"] = emote.bestUrl().toString();
-        map["provider"] = static_cast<int>(emote.provider());
-        map["isAnimated"] = emote.isAnimated();
-        result.append(map);
+    for (const auto& usage : EmoteUsageDao().getRecent(channelId, 0, limit)) {
+        // Emotes a channel no longer has are skipped
+        const Emote emote = EmoteCache::instance()->findEmote(usage.emoteCode, channelId);
+        if (emote.isValid()) result.append(emoteToVariant(emote));
     }
-
     return result;
 }
 
-QVariantList QmlBridge::getRecentEmotes(int limit) const
+void QmlBridge::recordEmoteUsage(const ConnectionKey& key, const QString& message)
 {
-    // TODO: Implement emote usage tracking via EmoteUsageDao
-    // For now, return empty list
-    Q_UNUSED(limit)
-    return QVariantList();
-}
-
-void QmlBridge::recordEmoteUsage(const QString& emoteCode)
-{
-    // TODO: Implement emote usage tracking via EmoteUsageDao
-    Q_UNUSED(emoteCode)
+    EmoteUsageDao usage;
+    const QString channelId = emoteChannelId(key);
+    for (const QString& word : message.split(' ', Qt::SkipEmptyParts)) {
+        const Emote emote = EmoteCache::instance()->findEmote(word, channelId);
+        // Recent emotes are per channel and shared by all accounts (id 0)
+        if (emote.isValid()) usage.recordUsage(emote.code(), emote.id(), emote.provider(), channelId, 0);
+    }
 }

@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls
 // import QtQuick.Controls.Material  -- disabled for Basic style
+import QtQuick.Effects
 import QtQuick.Layouts
 
 Rectangle {
     id: root
-    height: 64
+    implicitHeight: 64
     color: mouseArea.pressed ? "#3f3f46" : "transparent"
 
     property string displayName: ""
@@ -18,6 +19,24 @@ Rectangle {
 
     signal clicked()
     signal favoriteClicked()
+    signal removeClicked()
+
+    // Below the buttons, so they stay tappable
+    MouseArea {
+        id: mouseArea
+        anchors.fill: parent
+        onClicked: root.clicked()
+        onPressAndHold: channelMenu.popup()
+    }
+
+    Menu {
+        id: channelMenu
+
+        MenuItem {
+            text: "Remove channel"
+            onTriggered: root.removeClicked()
+        }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -38,8 +57,20 @@ Rectangle {
                 source: profileImageUrl
                 fillMode: Image.PreserveAspectCrop
                 layer.enabled: true
-                layer.effect: null // Would need ShaderEffect for rounded corners
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: circle
+                }
                 visible: profileImageUrl !== ""
+            }
+
+            Rectangle {
+                id: circle
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: width / 2
+                layer.enabled: true
+                visible: false
             }
 
             // Live indicator ring
@@ -139,12 +170,6 @@ Rectangle {
 
             onClicked: root.favoriteClicked()
         }
-    }
-
-    MouseArea {
-        id: mouseArea
-        anchors.fill: parent
-        onClicked: root.clicked()
     }
 
     // Bottom border

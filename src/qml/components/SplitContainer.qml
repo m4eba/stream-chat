@@ -9,6 +9,7 @@ Item {
     signal swipeLeft()
     signal swipeRight()
     signal swipeDownFromTop()
+    signal replyRequested(string connectionKey, string messageId, string author)
     signal playVideo(string platform, string channelLogin, string displayName)
 
     // ========== Per-Tab Split Trees ==========
@@ -18,39 +19,6 @@ Item {
 
     // Hide video textures when drawers are open (OpenGL z-order fix)
     property bool hideVideoTextures: false
-
-    // Update tree nodes when tab live status changes
-    Connections {
-        target: Bridge
-        function onTabsChanged() {
-            if (!splitTree) return
-            let tabs = Bridge.tabs
-            let updated = false
-            // Update isLive for all leaf nodes based on current tab data
-            function updateLiveStatus(node) {
-                if (!node) return
-                if (node.type === "leaf" && node.channelId) {
-                    for (let i = 0; i < tabs.length; i++) {
-                        if (tabs[i].channelId === node.channelId) {
-                            if (node.isLive !== tabs[i].isLive) {
-                                node.isLive = tabs[i].isLive
-                                updated = true
-                            }
-                            break
-                        }
-                    }
-                } else if (node.type === "branch") {
-                    updateLiveStatus(node.childA)
-                    updateLiveStatus(node.childB)
-                }
-            }
-            updateLiveStatus(splitTree)
-            if (updated) {
-                // Force QML re-render
-                splitTree = JSON.parse(JSON.stringify(splitTree))
-            }
-        }
-    }
 
     // Load split layouts from persistent storage
     function loadFromStorage() {

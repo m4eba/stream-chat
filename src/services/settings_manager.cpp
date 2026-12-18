@@ -60,7 +60,12 @@ int SettingsManager::emoteSizePixels() const
 
 int SettingsManager::chatFontSize() const
 {
-    return qMax(1, m_settings.value("appearance/chatFontSize", 10).toInt());
+#ifdef MOBILE_BUILD
+    constexpr int defaultSize = 14;  // Phones use density-independent pixels
+#else
+    constexpr int defaultSize = 10;
+#endif
+    return qMax(1, m_settings.value("appearance/chatFontSize", defaultSize).toInt());
 }
 
 void SettingsManager::setChatFontSize(int size)

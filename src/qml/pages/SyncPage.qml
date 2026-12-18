@@ -172,6 +172,9 @@ Page {
     // Manual entry dialog
     Dialog {
         id: manualEntryDialog
+        modal: true
+        focus: true
+        Overlay.modal: DimBackground {}
         title: "Enter Sync Code"
         standardButtons: Dialog.Ok | Dialog.Cancel
         anchors.centerIn: parent
@@ -199,6 +202,9 @@ Page {
     // Error dialog
     Dialog {
         id: errorDialog
+        modal: true
+        focus: true
+        Overlay.modal: DimBackground {}
         title: "Import Failed"
         standardButtons: Dialog.Ok
         anchors.centerIn: parent

@@ -11,6 +11,8 @@
 #include <memory>
 #include <optional>
 
+class EmoteLayoutElement;
+
 /**
  * QQuickPaintedItem that renders a chat message using MessageLayout (QPainter).
  * This reuses the desktop rendering code for mobile.
@@ -23,6 +25,7 @@ class MessagePaintedItem : public QQuickPaintedItem {
     Q_PROPERTY(int emoteSize READ emoteSize WRITE setEmoteSize NOTIFY emoteSizeChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
     Q_PROPERTY(bool showBadges READ showBadges WRITE setShowBadges NOTIFY showBadgesChanged)
+    Q_PROPERTY(bool showDeleted READ showDeleted WRITE setShowDeleted NOTIFY showDeletedChanged)
     Q_PROPERTY(int calculatedHeight READ calculatedHeight NOTIFY calculatedHeightChanged)
 
 public:
@@ -43,6 +46,10 @@ public:
     bool showBadges() const { return m_showBadges; }
     void setShowBadges(bool show);
 
+    // Whether the text of deleted messages stays readable
+    bool showDeleted() const { return m_showDeleted; }
+    void setShowDeleted(bool show);
+
     int calculatedHeight() const { return m_layout ? m_layout->height() : 0; }
 
 signals:
@@ -50,6 +57,7 @@ signals:
     void emoteSizeChanged();
     void fontSizeChanged();
     void showBadgesChanged();
+    void showDeletedChanged();
     void calculatedHeightChanged();
 
 protected:
@@ -59,14 +67,18 @@ private slots:
     void onAnimationTick();
 
 private:
+    void onImageLoaded(const QUrl& url);
+    void onAnimationLoaded(const QUrl& url);
     void invalidateLayout();
     void doLayout();
     void setupAnimations();
+    QList<EmoteLayoutElement*> emotes() const;
 
     std::optional<ChatMessage> m_message;
     int m_emoteSize = 28;
     int m_fontSize = 14;
     bool m_showBadges = true;
+    bool m_showDeleted = true;
     bool m_hasAnimatedEmotes = false;
 
     std::unique_ptr<MessageLayout> m_layout;
