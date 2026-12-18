@@ -111,9 +111,8 @@ public:
     Q_INVOKABLE void removeChannel(const QString& platform, const QString& channelId);
 
     // Sync operations
-    Q_INVOKABLE bool importSyncPayload(const QString& qrData);
-    Q_INVOKABLE int syncAccountCount() const;
-    Q_INVOKABLE int syncChannelCount() const;
+    // Ends with syncCompleted() or syncFailed(), or without either if the user goes back
+    Q_INVOKABLE void scanSyncCode();
 
     // Settings
     Q_INVOKABLE QVariant getSetting(const QString& key) const;

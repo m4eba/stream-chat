@@ -281,6 +281,7 @@ else()
         ${CURL_INCLUDE_DIR}
         ${CMAKE_SOURCE_DIR}/src
     )
+    target_include_directories(StreamChatDesktop SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/deps/qrcodegen)
 
     # Video player for desktop
     if(HAVE_MULTIMEDIA)

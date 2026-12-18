@@ -69,6 +69,12 @@
                 android:value="StreamChat" />
         </activity>
 
+        <!-- Scans the sync codes of the desktop app -->
+        <activity
+            android:name="com.streamchat.app.SyncScanActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false" />
+
         <!-- Audio playback service -->
         <service
             android:name="com.streamchat.app.StreamPlaybackService"

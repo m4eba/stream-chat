@@ -1,5 +1,6 @@
 #include "settings_dialog.h"
 #include "add_account_dialog.h"
+#include "sync_code_widget.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
@@ -22,7 +23,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 {
     setWindowTitle("Settings");
     setModal(true);
-    setMinimumSize(500, 450);
 
     QVBoxLayout* layout = new QVBoxLayout(this);
 
@@ -30,6 +30,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     m_tabWidget->addTab(createAppearanceTab(), "Appearance");
     m_tabWidget->addTab(createChatTab(), "Chat");
     m_tabWidget->addTab(createAccountsTab(), "Accounts");
+    m_tabWidget->addTab(new SyncCodeWidget(), "Phone");
     layout->addWidget(m_tabWidget);
 
     // Buttons
@@ -40,6 +41,10 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     layout->addLayout(buttonLayout);
 
     setLayout(layout);
+    // Room for the largest page, which has the code for the phone. The sizes are
+    // only right once the style is applied.
+    for (QWidget* child : findChildren<QWidget*>()) child->ensurePolished();
+    setMinimumSize(minimumSizeHint().expandedTo(QSize(500, 450)));
 
     connect(m_applyButton, &QPushButton::clicked, this, &SettingsDialog::onApply);
     connect(m_cancelButton, &QPushButton::clicked, this, &SettingsDialog::onCancel);

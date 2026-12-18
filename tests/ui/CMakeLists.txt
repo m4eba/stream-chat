@@ -24,6 +24,10 @@ add_desktop_test(test_settings_ui
     test_settings_ui.cpp
 )
 
+add_desktop_test(test_phone_sync
+    test_phone_sync.cpp
+)
+
 # New comprehensive UI tests
 add_desktop_test(test_chat_features
     test_chat_features.cpp
