@@ -123,18 +123,24 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
 
 // --- File management ---
 
+QString ChatLogger::channelDirectory(const QString& basePath, PlatformType platform,
+                                     const QString& channelName)
+{
+    static const QRegularExpression validChannel("^[A-Za-z0-9_-]+$");
+    if (!validChannel.match(channelName).hasMatch()) return {};
+    return basePath + "/" + platformString(platform) + "/" + channelName.toLower();
+}
+
 QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
                               const QString& channelName, const QDate& date,
                               bool isKickRaw)
 {
-    QString platformStr = platformString(platform);
-    static const QRegularExpression validChannel("^[A-Za-z0-9_-]+$");
-    if (!validChannel.match(channelName).hasMatch()) return nullptr;
-    QString channel = channelName.toLower();
+    const QString dirPath = channelDirectory(basePath, platform, channelName);
+    if (dirPath.isEmpty()) return nullptr;
     QString extension = isKickRaw ? ".jsonl" : ".txt";
     QString dateStr = date.toString("yyyy-MM-dd");
 
-    QString filePath = basePath + "/" + platformStr + "/" + channel + "/" + dateStr + extension;
+    QString filePath = dirPath + "/" + dateStr + extension;
 
     // Return cached handle if already open
     if (m_openFiles.contains(filePath)) {
@@ -143,7 +149,6 @@ QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
 
     // Create directory structure
     QDir dir;
-    QString dirPath = basePath + "/" + platformStr + "/" + channel;
     if (!dir.mkpath(dirPath)) {
         qCWarning(lcChat) << "[ChatLogger] Failed to create directory:" << dirPath;
         return nullptr;

@@ -6,11 +6,11 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
-void KickChatProvider::parseMessage(const QJsonObject& data)
+ChatMessage KickChatProvider::parseMessage(const QJsonObject& data)
 {
     QString messageId = data["id"].toString();
     QString rawContent = data["content"].toString();
-    if (messageId.isEmpty() || !data["sender"].isObject()) return;
+    if (messageId.isEmpty() || !data["sender"].isObject()) return {};
 
     // Parse inline emotes: [emote:ID:NAME] format
     // Replace with just the emote name and track positions
@@ -107,7 +107,30 @@ void KickChatProvider::parseMessage(const QJsonObject& data)
         msg.setReplyTo(replyId, metadata["original_sender"].toObject()["username"].toString());
     }
 
-    emit messageReceived(msg);
+    return msg;
+}
+
+QList<ChatMessage> KickChatProvider::parseRawLog(const QStringList& lines)
+{
+    QList<ChatMessage> messages;
+    for (const QString& line : lines) {
+        const QJsonObject frame = QJsonDocument::fromJson(line.toUtf8()).object();
+        const QString event = frame["event"].toString();
+        if (event == "App\\Events\\ChatMessageEvent") {
+            const ChatMessage message = parseMessage(frameData(frame));
+            if (message.isValid()) messages.append(message);
+        } else if (event == "App\\Events\\MessageDeletedEvent") {
+            markDeleted(messages, frameData(frame)["message"].toObject()["id"].toString());
+        }
+    }
+    return messages;
+}
+
+QJsonObject KickChatProvider::frameData(const QJsonObject& frame)
+{
+    const QJsonValue data = frame["data"];  // An object, or one written as a string
+    return data.isObject() ? data.toObject()
+        : QJsonDocument::fromJson(data.toString().toUtf8()).object();
 }
 
 void KickChatProvider::loadSubscriberBadges(const QJsonArray& badges)

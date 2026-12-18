@@ -51,6 +51,10 @@ public:
 
     void flushAll();
 
+    // Where a channel's log files are; empty if the name cannot be used in a path
+    static QString channelDirectory(const QString& basePath, PlatformType platform,
+                                    const QString& channelName);
+
 private:
     explicit ChatLogger(QObject* parent = nullptr);
 

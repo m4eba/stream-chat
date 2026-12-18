@@ -72,7 +72,7 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
     finalizeLine();
 
     // Finalize height
-    m_height = m_currentY + m_lineHeight + MARGIN_BOTTOM;
+    m_height = m_currentY + m_lineHeight + MARGIN_BOTTOM + dividerHeight();
     m_totalSelectionCount = m_selectionIndex;
     m_needsLayout = false;
 }
@@ -159,7 +159,7 @@ void MessageLayout::newLine()
 void MessageLayout::addTimestamp()
 {
     SettingsManager* settings = SettingsManager::instance();
-    QDateTime timestamp = m_message.timestamp();
+    QDateTime timestamp = m_message.timestamp().toLocalTime();  // Kick sends UTC
     QString text;
 
     switch (settings->timestampFormat()) {
@@ -397,6 +397,9 @@ void MessageLayout::addMessageContent()
 
 void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int selectionEnd)
 {
+    painter.save();
+    if (m_message.isRestored()) painter.setOpacity(RESTORED_OPACITY);
+
     // Draw background for special messages
     if (isHighlighted()) {
         painter.fillRect(0, y, m_layoutWidth, m_height, ColorUtils::HIGHLIGHT_TINT);
@@ -413,6 +416,39 @@ void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int sele
     for (MessageLayoutElement* element : m_elements) {
         element->paint(painter, y, selectionStart, selectionEnd);
     }
+    painter.restore();
+
+    if (m_message.isLastRestored()) paintDivider(painter, y + m_height - dividerHeight());
+}
+
+int MessageLayout::dividerHeight() const
+{
+    return m_message.isLastRestored() ? QFontMetrics(getFont()).height() + 2 * DIVIDER_MARGIN : 0;
+}
+
+void MessageLayout::paintDivider(QPainter& painter, int y) const
+{
+    const QDateTime last = m_message.timestamp().toLocalTime();
+    const bool is12h = SettingsManager::instance()->timestampFormat() == TimestampFormat::Time12h;
+    QString until = last.toString(is12h ? "h:mm AP" : "HH:mm");
+    if (last.date() != QDate::currentDate()) until.prepend(last.toString("d MMM yyyy, "));
+    const QString text = QString("Earlier messages, until %1").arg(until);
+
+    const QFont font = getFont();
+    const int textWidth = QFontMetrics(font).horizontalAdvance(text);
+    const QRect area(MARGIN_LEFT, y, m_layoutWidth - MARGIN_LEFT - MARGIN_RIGHT, dividerHeight());
+    const int lineWidth = (area.width() - textWidth) / 2 - DIVIDER_MARGIN;
+
+    painter.save();
+    if (lineWidth > 0) {
+        const int lineY = area.center().y();
+        painter.fillRect(area.left(), lineY, lineWidth, 1, QColor("#3a3a40"));
+        painter.fillRect(area.right() - lineWidth + 1, lineY, lineWidth, 1, QColor("#3a3a40"));
+    }
+    painter.setFont(font);
+    painter.setPen(QColor("#adadb8"));
+    painter.drawText(area, Qt::AlignCenter, text);
+    painter.restore();
 }
 
 QString MessageLayout::getSelectedText(int startIndex, int endIndex) const
