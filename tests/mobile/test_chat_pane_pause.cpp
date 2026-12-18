@@ -40,6 +40,8 @@ private slots:
     void deleted_and_banned_messages_are_marked();
     void long_press_opens_the_message_menu();
     void badges_appear_once_their_list_is_loaded();
+    void resizing_keeps_the_newest_message_in_view();
+    void resizing_keeps_the_place_when_paused();
 
 private:
     static constexpr int LIMIT = 100;
@@ -340,6 +342,32 @@ void TestChatPanePause::badges_appear_once_their_list_is_loaded()
     BadgeCache::instance()->loadChannelBadges(m_key.channelId);
     QTRY_COMPARE(shownBadge().imageUrl, image);
     qunsetenv("STREAMCHAT_PROXY_URL");
+}
+
+void TestChatPanePause::resizing_keeps_the_newest_message_in_view()
+{
+    const QString newest = QString("id-%1").arg(m_sent - 1);
+    for (const QSize size : {QSize(700, 200), QSize(360, 500), QSize(250, 200), QSize(360, 500)}) {
+        m_view->resize(size);
+        QTRY_COMPARE(m_view->rootObject()->size().toSize(), size);
+        QTest::qWait(200);
+        QVERIFY(!paused());
+        QVERIFY2(visibleMessages().contains(newest), qPrintable(QString("%1x%2").arg(size.width()).arg(size.height())));
+        QVERIFY(m_list->property("atYEnd").toBool());
+    }
+}
+
+void TestChatPanePause::resizing_keeps_the_place_when_paused()
+{
+    dragUp();
+    dragUp();
+    QVERIFY(paused());
+    const auto before = visibleMessages();
+    m_view->resize(700, 200);
+    QTest::qWait(300);
+    QVERIFY(paused());
+    const auto after = visibleMessages();
+    QVERIFY(std::any_of(after.keyBegin(), after.keyEnd(), [&](const QString& id) { return before.contains(id); }));
 }
 
 QTEST_MAIN(TestChatPanePause)
