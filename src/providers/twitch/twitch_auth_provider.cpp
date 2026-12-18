@@ -39,6 +39,7 @@ QStringList TwitchAuthProvider::defaultScopes()
         "chat:read",
         "chat:edit",
         "user:read:email",
+        "user:read:emotes",
         "moderator:read:followers"
     };
 }

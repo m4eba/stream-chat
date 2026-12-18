@@ -101,6 +101,63 @@ describe('HTTP API using production controllers, services and middleware', () =>
     }
   );
 
+  it('collects every page of a user\'s emotes with the user\'s own token', async () => {
+    const page = (id: string, owner_id: string, cursor?: string) => ({
+      data: [{ id, name: `emote${id}`, owner_id, format: ['static'] }],
+      template: 'https://cdn.test/{{id}}/{{format}}/{{theme_mode}}/{{scale}}',
+      pagination: cursor ? { cursor } : {},
+    });
+    fetcher.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/token'))
+        return json({ access_token: 'app-token', expires_in: 3600 });
+      if (url.pathname.endsWith('/chat/emotes/user'))
+        return json(url.searchParams.get('after') ? page('2', '0') : page('1', '42', 'next'));
+      return json({ data: [user] });
+    });
+    const get = () =>
+      request(proxy.app).get('/twitch/emotes/user/7').set('Authorization', 'Bearer user-token');
+
+    const result = await get().expect(200);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.body).toMatchObject([
+      {
+        id: '1',
+        name: 'emote1',
+        owner_name: 'Example',
+        images: { url_1x: 'https://cdn.test/1/static/dark/1.0', url_4x: 'https://cdn.test/1/static/dark/3.0' },
+      },
+      { id: '2', name: 'emote2', owner_name: '' },
+    ]);
+    const emoteCalls = () =>
+      fetcher.mock.calls.filter(([url]) => String(url).includes('/chat/emotes/user'));
+    expect(emoteCalls()).toHaveLength(2);
+    for (const [url, options] of emoteCalls()) {
+      expect(new URL(String(url)).searchParams.get('user_id')).toBe('7');
+      expect(options?.headers).toMatchObject({ Authorization: 'Bearer user-token' });
+    }
+    await get().expect(200);
+    expect(emoteCalls()).toHaveLength(4);
+  });
+
+  it.each([
+    ['Missing scope: user:read:emotes', 403, 'MISSING_SCOPE'],
+    ['Invalid OAuth token', 401, 'INVALID_TOKEN'],
+  ])('reports "%s" so the app can ask for a new sign-in', async (message, status, error) => {
+    fetcher.mockResolvedValue(json({ status: 401, message }, 401));
+    const result = await request(proxy.app)
+      .get('/twitch/emotes/user/7')
+      .set('Authorization', 'Bearer user-token')
+      .expect(status);
+    expect(result.body.error).toBe(error);
+  });
+
+  it('refuses to list user emotes without a token', async () => {
+    const result = await request(proxy.app).get('/twitch/emotes/user/7').expect(401);
+    expect(result.body.error).toBe('MISSING_TOKEN');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it.each(['/twitch/users/example', '/twitch/users/id/42'])(
     'looks up users through %s with authentication headers',
     async (route) => {

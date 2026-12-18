@@ -1,4 +1,5 @@
 #include "emote_picker.h"
+#include "add_account_dialog.h"
 #include "app_menu.h"
 #include "emote_grid_widget.h"
 #include "emotes/emote_cache.h"
@@ -12,6 +13,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QScrollBar>
+#include <QTimer>
 #include <QApplication>
 
 EmotePicker::EmotePicker(QWidget* parent)
@@ -172,6 +174,29 @@ void EmotePicker::setupUi()
     connect(m_gridWidget, &EmoteGridWidget::emoteHovered, this, &EmotePicker::onEmoteHovered);
     connect(m_gridWidget, &EmoteGridWidget::emoteContextMenu, this, &EmotePicker::onEmoteContextMenu);
 
+    m_signInButton = new QPushButton("Sign in to Twitch again to load your subscriber emotes", this);
+    m_signInButton->setObjectName("emoteSignIn");
+    m_signInButton->setCursor(Qt::PointingHandCursor);
+    m_signInButton->setStyleSheet(R"(
+        QPushButton {
+            background-color: #2a1a40;
+            border: 1px solid #9147ff;
+            border-radius: 4px;
+            padding: 6px;
+            color: #efeff1;
+            font-size: 12px;
+            font-weight: normal;
+        }
+        QPushButton:hover { background-color: #3b2360; }
+    )");
+    m_signInButton->hide();
+    connect(m_signInButton, &QPushButton::clicked, this, &EmotePicker::signInAgain);
+    containerLayout->addWidget(m_signInButton);
+
+    connect(emoteCache(), &EmoteCache::accountEmotesChanged, this, [this](int accountId) {
+        if (accountId == m_accountId && isVisible()) refreshEmotes();
+    });
+
     // Status bar
     m_statusLabel = new QLabel(this);
     m_statusLabel->setStyleSheet(R"(
@@ -296,6 +321,7 @@ void EmotePicker::showEvent(QShowEvent* event)
     m_searchInput->clear();
     m_searchInput->setFocus();
     m_isSearching = false;
+    emoteCache()->refreshAccountEmotes(m_accountId);
 
     // Update emote size from settings
     m_gridWidget->setEmoteSize(SettingsManager::instance()->emoteSizePixels());
@@ -333,6 +359,7 @@ void EmotePicker::onSearchTextChanged(const QString& text)
 {
     m_isSearching = !text.isEmpty();
     if (m_isSearching) {
+        m_signInButton->hide();
         populateSearchResults(text);
     } else {
         onTabChanged(m_tabBar->currentIndex());
@@ -350,6 +377,7 @@ void EmotePicker::onTabChanged(int index)
 
 void EmotePicker::populateGrid(Tab tab)
 {
+    m_signInButton->setVisible(tab == Tab::Twitch && emoteCache()->accountNeedsSignIn(m_accountId));
     switch (tab) {
         case Tab::Frequent:
             populateFrequent();
@@ -380,7 +408,7 @@ void EmotePicker::populateGrid(Tab tab)
 
 void EmotePicker::populateSearchResults(const QString& query)
 {
-    QList<Emote> results = emoteCache()->searchEmotes(query, m_channelId, 100);
+    QList<Emote> results = emoteCache()->searchEmotes(query, m_channelId, 100, m_accountId);
     m_gridWidget->setEmotes(results);
     updateStatusBar(QString("%1 results").arg(results.size()));
 }
@@ -394,7 +422,7 @@ void EmotePicker::populateFrequent()
     QSet<QString> mostUsedCodes;
 
     for (const EmoteUsage& usage : mostUsed) {
-        Emote emote = emoteCache()->findEmote(usage.emoteCode, m_channelId);
+        Emote emote = emoteCache()->findEmote(usage.emoteCode, m_channelId, m_accountId);
         if (emote.isValid()) {
             emotes.append(emote);
             mostUsedCodes.insert(usage.emoteCode);
@@ -406,7 +434,7 @@ void EmotePicker::populateFrequent()
 
     for (const EmoteUsage& usage : recent) {
         if (!mostUsedCodes.contains(usage.emoteCode)) {
-            Emote emote = emoteCache()->findEmote(usage.emoteCode, m_channelId);
+            Emote emote = emoteCache()->findEmote(usage.emoteCode, m_channelId, m_accountId);
             if (emote.isValid()) {
                 emotes.append(emote);
                 if (emotes.size() >= 24) break;
@@ -429,7 +457,7 @@ void EmotePicker::populateFavorites()
     QList<EmoteFavorite> favorites = m_usageDao->getFavorites();
 
     for (const EmoteFavorite& fav : favorites) {
-        Emote emote = emoteCache()->findEmote(fav.emoteCode, m_channelId);
+        Emote emote = emoteCache()->findEmote(fav.emoteCode, m_channelId, m_accountId);
         if (emote.isValid()) {
             emotes.append(emote);
         }
@@ -462,17 +490,39 @@ void EmotePicker::populateProvider(EmoteProvider provider)
         }
     }
 
-    // Use sections if we have both channel and global emotes
-    if (!channelEmotes.isEmpty() && !globalEmotes.isEmpty()) {
-        m_gridWidget->setEmotesWithSections(channelEmotes, globalEmotes);
-    } else {
-        // Just show all emotes without sections
-        QList<Emote> allEmotes = channelEmotes + globalEmotes;
-        m_gridWidget->setEmotes(allEmotes);
-    }
+    // Each emote appears once: with this channel, else with the account's
+    // other channels, else as global
+    QSet<QString> shown;
+    for (const Emote& emote : channelEmotes + globalEmotes) shown.insert(emote.id());
 
-    int total = channelEmotes.size() + globalEmotes.size();
+    QList<EmoteSection> sections{{QString(), channelEmotes}};
+    if (provider == EmoteProvider::Twitch) {
+        for (auto section : emoteCache()->accountEmotes(m_accountId)) {
+            section.emotes.removeIf([&shown](const Emote& emote) { return shown.contains(emote.id()); });
+            if (section.title.isEmpty()) section.title = "Other";
+            sections.append(section);
+        }
+    }
+    sections.append({"Global", globalEmotes});
+
+    int total = 0;
+    QList<EmoteSection> filled;
+    for (const auto& section : sections) {
+        if (section.emotes.isEmpty()) continue;
+        total += section.emotes.size();
+        filled.append(section);
+    }
+    if (filled.size() == 1 && !globalEmotes.isEmpty()) filled.first().title.clear();
+    m_gridWidget->setSections(filled);
     updateStatusBar(QString("%1 emotes").arg(total));
+}
+
+void EmotePicker::signInAgain()
+{
+    hide();
+    // The chat, and this picker with it, may be replaced while the dialog is open
+    auto* owner = parentWidget()->window();
+    QTimer::singleShot(0, owner, [owner] { AddAccountDialog(owner).exec(); });
 }
 
 void EmotePicker::populateEmoji()

@@ -82,6 +82,14 @@ or player to place the stream there. Drag another player's channel label, a chan
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.
 
+## Emotes
+
+The **Twitch** tab of the emote picker lists every emote your account may use,
+grouped by channel, including channels you are subscribed to. Accounts connected
+before this was added have to sign in to Twitch once more; the tab then shows a
+button for it. Kick's API does not offer this, so Kick only shows global emotes
+and those of the open channel.
+
 ## API proxy
 
 Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:

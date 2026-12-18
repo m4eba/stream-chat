@@ -9,6 +9,8 @@
 #include "emotes/twemoji.h"
 #include <QRegularExpression>
 
+static const QString SENT_MESSAGE_PREFIX = QStringLiteral("sent_");
+
 // ChatTab helper method implementations
 QList<ConnectionKey> ChatTab::connectionKeys() const
 {
@@ -106,6 +108,12 @@ ChatTabManager::ChatTabManager(QObject* parent)
 
     // Load global emotes
     EmoteCache::instance()->loadGlobalEmotes();
+
+    // Load the emotes of each account, and again after a new sign-in
+    auto loadAccountEmotes = [] { EmoteCache::instance()->setAccounts(AccountManager::instance()->getAllAccounts()); };
+    connect(AccountManager::instance(), &AccountManager::accountsChanged, this, loadAccountEmotes);
+    connect(AccountManager::instance(), &AccountManager::authStateChanged, this, loadAccountEmotes);
+    loadAccountEmotes();
 
     // Load saved open tabs
     loadOpenTabs();
@@ -864,10 +872,10 @@ void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& messag
                 user.setColor(QColor("#9147ff"));
             }
 
-            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
+            QString msgId = SENT_MESSAGE_PREFIX + QString::number(QDateTime::currentMSecsSinceEpoch());
             ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
             chatMsg.setTimestamp(QDateTime::currentDateTime());
-            parseMessageEmotes(chatMsg, key.channelId);
+            parseMessageEmotes(chatMsg, key);
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
             emit messageReceived(key, chatMsg);
@@ -899,11 +907,11 @@ void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message,
                 user.setColor(QColor("#9147ff"));
             }
 
-            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
+            QString msgId = SENT_MESSAGE_PREFIX + QString::number(QDateTime::currentMSecsSinceEpoch());
             ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
             chatMsg.setTimestamp(QDateTime::currentDateTime());
             chatMsg.setReplyTo(replyToId, "");
-            parseMessageEmotes(chatMsg, key.channelId);
+            parseMessageEmotes(chatMsg, key);
 
             ChatConnectionManager::instance()->appendMessage(key, chatMsg);
             emit messageReceived(key, chatMsg);
@@ -1037,7 +1045,7 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
 {
     // Parse emotes and store in connection (shared by all tabs)
     ChatMessage parsedMessage = message;
-    parseMessageEmotes(parsedMessage, key.channelId);
+    parseMessageEmotes(parsedMessage, key);
     ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
     // Emit once - all panes with this key will receive it
@@ -1139,7 +1147,7 @@ void ChatTabManager::onGlobalEmotesLoaded()
         QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
         if (messages) {
             for (ChatMessage& msg : *messages) {
-                parseMessageEmotes(msg, key.channelId);
+                parseMessageEmotes(msg, key);
             }
         }
 
@@ -1157,7 +1165,7 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
             QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
             if (messages) {
                 for (ChatMessage& msg : *messages) {
-                    parseMessageEmotes(msg, channelId);
+                    parseMessageEmotes(msg, key);
                 }
             }
 
@@ -1166,8 +1174,11 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
     }
 }
 
-void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& channelId)
+void ChatTabManager::parseMessageEmotes(ChatMessage& message, const ConnectionKey& key)
 {
+    // The account's own emotes only count in what it sent from here. Twitch
+    // marks the emotes in all other messages.
+    const int senderAccountId = message.id().startsWith(SENT_MESSAGE_PREFIX) ? key.accountId : 0;
     QString text = message.rawContent();
     std::vector<MessageFragment> newFragments;
 
@@ -1209,7 +1220,7 @@ void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& cha
                     continue;
                 }
 
-                Emote emote = EmoteCache::instance()->findEmote(word, channelId);
+                Emote emote = EmoteCache::instance()->findEmote(word, key.channelId, senderAccountId);
                 if (emote.isValid()) {
                     if (!pendingText.isEmpty()) {
                         newFragments.push_back(MessageFragment::createText(pendingText));

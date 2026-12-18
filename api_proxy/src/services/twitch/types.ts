@@ -31,6 +31,10 @@ export interface TwitchEmote {
   theme_mode: string[];
 }
 
+export interface TwitchUserEmote extends TwitchEmote {
+  owner_name: string; // Empty for emotes that belong to no channel
+}
+
 export interface TwitchUser {
   id: string;
   login: string;

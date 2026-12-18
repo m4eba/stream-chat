@@ -115,6 +115,7 @@ npm run format
 - `GET /twitch/badges/channel/id/:broadcasterId` - Channel badges by ID
 - `GET /twitch/emotes/global` - Global emotes
 - `GET /twitch/emotes/channel/:broadcasterId` - Channel emotes
+- `GET /twitch/emotes/user/:userId` - All emotes the user may use, for example from subscriptions. Needs the header `Authorization: Bearer <user token>` with the scope `user:read:emotes`
 - `GET /twitch/users/:username` - User lookup by name
 - `GET /twitch/users/id/:userId` - User lookup by ID
 - `GET /twitch/streams?logins=login1,login2` - Bulk stream status

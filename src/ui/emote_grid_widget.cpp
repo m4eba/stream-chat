@@ -30,60 +30,28 @@ EmoteGridWidget::~EmoteGridWidget()
 
 void EmoteGridWidget::setEmotes(const QList<Emote>& emotes)
 {
-    cleanupMovies();
-    m_cells.clear();
-    m_headers.clear();
-    m_urlToCellIndices.clear();
-    m_hoveredIndex = -1;
-    m_globalStartIndex = -1;
-
-    m_cells.reserve(emotes.size());
-    for (int i = 0; i < emotes.size(); ++i) {
-        EmoteCell cell;
-        cell.emote = emotes[i];
-        m_cells.append(cell);
-
-        // Track URL -> cell index for async loading
-        QUrl url = cell.emote.bestUrl(m_emoteSize);
-        m_urlToCellIndices[url].append(i);
-    }
-
-    m_needsLayout = true;
-    layoutEmotes();
-
-    // Images are lazy-loaded in paintEvent when cells become visible
-    update();
+    setSections({{QString(), emotes}});
 }
 
-void EmoteGridWidget::setEmotesWithSections(const QList<Emote>& channelEmotes, const QList<Emote>& globalEmotes)
+void EmoteGridWidget::setSections(const QList<EmoteSection>& sections)
 {
     cleanupMovies();
     m_cells.clear();
     m_headers.clear();
+    m_sectionTitles.clear();
     m_urlToCellIndices.clear();
     m_hoveredIndex = -1;
 
-    // Add channel emotes first (no header needed - they come first)
-    for (int i = 0; i < channelEmotes.size(); ++i) {
-        EmoteCell cell;
-        cell.emote = channelEmotes[i];
-        m_cells.append(cell);
-
-        QUrl url = cell.emote.bestUrl(m_emoteSize);
-        m_urlToCellIndices[url].append(m_cells.size() - 1);
-    }
-
-    // Mark where global emotes start
-    m_globalStartIndex = m_cells.size();
-
-    // Add global emotes
-    for (int i = 0; i < globalEmotes.size(); ++i) {
-        EmoteCell cell;
-        cell.emote = globalEmotes[i];
-        m_cells.append(cell);
-
-        QUrl url = cell.emote.bestUrl(m_emoteSize);
-        m_urlToCellIndices[url].append(m_cells.size() - 1);
+    for (const auto& section : sections) {
+        if (!section.title.isEmpty() && !section.emotes.isEmpty())
+            m_sectionTitles.insert(m_cells.size(), section.title);
+        for (const Emote& emote : section.emotes) {
+            EmoteCell cell;
+            cell.emote = emote;
+            // Track URL -> cell index for async loading
+            m_urlToCellIndices[emote.bestUrl(m_emoteSize)].append(m_cells.size());
+            m_cells.append(cell);
+        }
     }
 
     m_needsLayout = true;
@@ -100,7 +68,7 @@ void EmoteGridWidget::clear()
     m_headers.clear();
     m_urlToCellIndices.clear();
     m_hoveredIndex = -1;
-    m_globalStartIndex = -1;
+    m_sectionTitles.clear();
     m_animationTimer->stop();
     setMinimumHeight(0);
     update();
@@ -157,8 +125,7 @@ void EmoteGridWidget::layoutEmotes()
     const int headerHeight = 20;
 
     for (int i = 0; i < m_cells.size(); ++i) {
-        // Check if we need to add "Global:" header
-        if (i == m_globalStartIndex && m_globalStartIndex > 0) {
+        if (m_sectionTitles.contains(i)) {
             // Start new row for header
             if (x > m_spacing) {
                 y += rowHeight + m_spacing;
@@ -166,7 +133,7 @@ void EmoteGridWidget::layoutEmotes()
             }
 
             SectionHeader header;
-            header.title = "Global:";
+            header.title = m_sectionTitles.value(i);
             header.rect = QRect(m_spacing, y, availableWidth, headerHeight);
             m_headers.append(header);
             y += headerHeight + m_spacing;

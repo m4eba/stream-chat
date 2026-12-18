@@ -55,7 +55,7 @@ public:
 
     // Replace images<>text for mode switching
     void replaceEmoteImagesWithText();
-    void replaceEmoteTextWithImages(const QString& channelId);
+    void replaceEmoteTextWithImages(const QString& channelId, int accountId);
 
     // Extract plain text with emote codes restored (for sending)
     QString toMessageText() const;
