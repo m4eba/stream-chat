@@ -156,6 +156,7 @@ void PlayerCellWidget::setupUi()
     centerLayout->setAlignment(Qt::AlignCenter);
 
     m_loadingLabel = new QLabel("Loading...");
+    m_loadingLabel->setObjectName("playerLoading");
     m_loadingLabel->setAlignment(Qt::AlignCenter);
     m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent;");
     centerLayout->addWidget(m_loadingLabel);

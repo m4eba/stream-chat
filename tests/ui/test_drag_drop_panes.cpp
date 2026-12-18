@@ -3,6 +3,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMenu>
+#include <QVideoSink>
 #include <QTimer>
 #include "helpers/desktop_test_harness.h"
 #include "ui/player/stream_player_window.h"
@@ -117,6 +118,29 @@ private slots:
         QCOMPARE(cell->findChild<QLabel*>("playerStreamTitle")->text(), QString("Morning news"));
         ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "target"}, false, 0);
         QVERIFY(cell->findChild<QLabel*>("playerViewers")->isHidden());
+    }
+    void bufferingIsOnlyShownWhenThePictureStops() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* loading = cell->findChild<QLabel*>("playerLoading");
+        auto* media = cell->findChild<QMediaPlayer*>();
+        auto* sink = cell->findChild<QVideoSink*>();
+        QVERIFY(loading && media && sink);
+        cell->findChild<KickVideoApi*>()->disconnect(cell);  // Its failed request would end the playback
+        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
+        QVERIFY(!loading->isHidden());
+
+        auto showPicture = [sink] {
+            sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
+        };
+        showPicture();
+        QVERIFY(loading->isHidden());
+        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
+        QVERIFY(loading->isHidden());
+
+        QTRY_VERIFY(!loading->isHidden());
+        QCOMPARE(loading->text(), QString("Buffering..."));
+        showPicture();
+        QVERIFY(loading->isHidden());
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

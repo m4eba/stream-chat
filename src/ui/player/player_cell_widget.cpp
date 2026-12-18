@@ -19,6 +19,7 @@
 
 const int PlayerCellWidget::CONTROLS_HIDE_DELAY;
 const int PlayerCellWidget::DROP_ZONE_SIZE;
+const int PlayerCellWidget::STALL_DELAY;
 
 PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform,
                                      StreamPlayerWindow* parentWindow, QWidget* parent)
@@ -32,7 +33,10 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
     , m_videoApi(new TwitchVideoApi(this))
     , m_kickVideoApi(new KickVideoApi(this))
     , m_hideControlsTimer(new QTimer(this))
+    , m_stallTimer(new QTimer(this))
 {
+    m_stallTimer->setSingleShot(true);
+    m_stallTimer->setInterval(STALL_DELAY);
     setupUi();
     setupConnections();
 
@@ -73,7 +77,11 @@ void PlayerCellWidget::setupConnections()
             this, [this](QMediaPlayer::PlaybackState){ updatePlayPauseButton(); });
     connect(m_mediaPlayer, &QMediaPlayer::errorOccurred,
             this, &PlayerCellWidget::onMediaErrorOccurred);
-
+    connect(m_videoWidget->videoSink(), &QVideoSink::videoFrameChanged,
+            this, &PlayerCellWidget::onVideoFrame);
+    connect(m_stallTimer, &QTimer::timeout, this, [this] {
+        if (m_mediaPlayer->playbackState() != QMediaPlayer::PausedState) showBuffering();
+    });
 
     connect(m_closeButton, &QPushButton::clicked,
             this, &PlayerCellWidget::onCloseClicked);
@@ -159,8 +167,8 @@ void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
             m_loadingLabel->show();
             break;
         case QMediaPlayer::BufferingMedia:
-            m_loadingLabel->setText("Buffering...");
-            m_loadingLabel->show();
+            // Also reported while the video keeps running from a buffer that isn't full
+            if (!m_stallTimer->isActive()) showBuffering();
             break;
         case QMediaPlayer::BufferedMedia:
         case QMediaPlayer::LoadedMedia:
@@ -176,6 +184,19 @@ void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
         default:
             break;
     }
+}
+
+void PlayerCellWidget::onVideoFrame(const QVideoFrame& frame)
+{
+    if (!frame.isValid()) return;
+    m_loadingLabel->hide();
+    m_stallTimer->start();
+}
+
+void PlayerCellWidget::showBuffering()
+{
+    m_loadingLabel->setText("Buffering...");
+    m_loadingLabel->show();
 }
 
 void PlayerCellWidget::onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message)
@@ -276,6 +297,7 @@ void PlayerCellWidget::hideControls()
 void PlayerCellWidget::showError(const QString& message)
 {
     qCDebug(lcPlayer) << "[PlayerCell] Error:" << message;
+    m_stallTimer->stop();
     m_loadingLabel->hide();
     m_errorLabel->setText(message.endsWith("offline") ? "📺 Offline" : "Can't play this stream");
     m_errorLabel->setToolTip(message);
@@ -380,6 +402,7 @@ void PlayerCellWidget::setGridPosition(int row, int col, int totalRows, int tota
 void PlayerCellWidget::play()
 {
     if (m_currentQualityIndex >= 0 && m_currentQualityIndex < m_qualities.size()) {
+        m_stallTimer->stop();
         m_loadingLabel->setText("Starting playback...");
         m_loadingLabel->show();
         m_mediaPlayer->setSource(QUrl(m_qualities[m_currentQualityIndex].url));
@@ -389,6 +412,7 @@ void PlayerCellWidget::play()
 
 void PlayerCellWidget::stop()
 {
+    m_stallTimer->stop();
     m_mediaPlayer->stop();
 }
 

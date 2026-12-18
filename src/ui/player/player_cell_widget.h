@@ -3,6 +3,7 @@
 
 #include <QWidget>
 #include <QMediaPlayer>
+#include <QVideoFrame>
 #include <QAudioOutput>
 #include <QPushButton>
 #include <QLabel>
@@ -77,6 +78,7 @@ private slots:
     void onStreamPlaylistReceived(const QString& channelName, const QList<StreamQuality>& qualities);
     void onPlaylistError(const QString& error);
     void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
+    void onVideoFrame(const QVideoFrame& frame);
     void onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message);
     void onMuteClicked();
     void onPlayPauseClicked();
@@ -94,6 +96,7 @@ private:
     void fetchStream();
     void updateControlsVisibility();
     void showError(const QString& message);
+    void showBuffering();
     void updatePlayPauseButton();
 
     StreamPlayerWindow* m_parentWindow;
@@ -131,6 +134,7 @@ private:
     QLabel* m_loadingLabel;
 
     QTimer* m_hideControlsTimer;
+    QTimer* m_stallTimer;  // Runs while pictures arrive
     bool m_controlsVisible = false;
     bool m_inAutoMuteGroup = true;
     bool m_embedded = false;
@@ -147,6 +151,7 @@ private:
 
     static const int CONTROLS_HIDE_DELAY = 2000;
     static const int DROP_ZONE_SIZE = 60;
+    static const int STALL_DELAY = 1500;
 };
 
 #endif // PLAYER_CELL_WIDGET_H
