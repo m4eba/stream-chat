@@ -18,6 +18,21 @@ ChatConnectionManager* ChatConnectionManager::instance()
     return s_instance;
 }
 
+void ChatConnectionManager::shutdown()
+{
+    delete s_instance;
+    s_instance = nullptr;
+}
+
+ChatConnectionManager::~ChatConnectionManager()
+{
+    for (const auto& connection : std::as_const(m_connections)) {
+        if (!connection.provider) continue;
+        connection.provider->disconnect(this);
+        delete connection.provider;
+    }
+}
+
 ChatConnectionManager::ChatConnectionManager(QObject* parent)
     : QObject(parent)
     , m_connectionTimer(new QTimer(this))
