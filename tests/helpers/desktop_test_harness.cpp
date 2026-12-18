@@ -3,6 +3,7 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
+#include "core/shared_network.h"
 #include "database/database.h"
 #include "ui/player/stream_player_window.h"
 #include <QtTest>
@@ -71,6 +72,7 @@ DesktopTestHarness::~DesktopTestHarness()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();
+    shutdownSharedNetwork();
     Database::instance()->close();
 }
 

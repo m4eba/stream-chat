@@ -8,6 +8,7 @@
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/window_manager.h"
+#include "core/shared_network.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
 #include <QTimer>
@@ -79,6 +80,7 @@ int main(int argc, char *argv[])
     // Cleanup
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();
+    shutdownSharedNetwork();
     Database::instance()->close();
 
     return result;
