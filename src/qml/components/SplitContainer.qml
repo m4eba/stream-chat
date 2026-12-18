@@ -141,14 +141,40 @@ Item {
     // ========== Selected Chat ==========
     // The message box writes to this chat, which is the first one until another is selected
     property string selectedChatKey: ""
-    property bool messageBoxVisible: false
     readonly property var chats: treeModel.chats(splitTree)
     readonly property var selectedChat:
         chats.find(chat => chat.connectionKey === selectedChatKey) || chats[0] || null
 
+    property real messageBoxHeight: 0
+    property real keyboardHeight: 0
+    readonly property real coveredHeight: messageBoxHeight + keyboardHeight
+
+    // Next to a video only the chat's own column makes room for the message box and
+    // the keyboard. Null if everything does.
+    readonly property var messageBoxColumn: stackChats && selectedChat
+        ? treeModel.chatColumn(splitTree, selectedChat.connectionKey, 0, width) : null
+
+    // With the keyboard open there is only room for the video and one chat
+    property bool typing: false
+    readonly property bool tight: typing && (isLandscape || treeModel.hasVideo(splitTree))
+
+    // Share of the height for the upper one of two stacked panes
+    function stackRatio(node, width, height) {
+        if (!tight || !selectedChat) return node.splitRatio
+        if (node.childA.contentType === "video") {
+            // The picture keeps its size, below a header of 40 pixels
+            const video = Math.min(width * 9 / 16 + 43, (height + coveredHeight) * node.splitRatio)
+            return Math.min(0.8, video / height)
+        }
+        if (treeModel.hasVideo(node)) return node.splitRatio
+        const isSelected = chat => chat.connectionKey === selectedChat.connectionKey
+        if (treeModel.chats(node.childA).some(isSelected)) return 1
+        return treeModel.chats(node.childB).some(isSelected) ? 0 : node.splitRatio
+    }
+
     // Only where it could be another chat
     function isMarked(connectionKey) {
-        return messageBoxVisible && chats.length > 1 && selectedChat.connectionKey === connectionKey
+        return messageBoxHeight > 0 && chats.length > 1 && selectedChat.connectionKey === connectionKey
     }
 
     // ========== Drag State ==========

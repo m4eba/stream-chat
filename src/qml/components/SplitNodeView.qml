@@ -21,6 +21,9 @@ Item {
     // Hide video textures when drawers are open (OpenGL z-order fix)
     property bool hideVideoTextures: false
 
+    readonly property bool makesRoom: node !== null && splitContainer !== null
+        && splitContainer.messageBoxColumn !== null && splitContainer.messageBoxColumn.id === node.id
+
     // Signals for tree modifications
     signal splitRequested(string nodeId, string direction, var newPaneData, bool insertFirst)
     signal removeRequested(string nodeId)
@@ -30,6 +33,7 @@ Item {
     Loader {
         id: contentLoader
         anchors.fill: parent
+        anchors.bottomMargin: root.makesRoom ? root.splitContainer.coveredHeight : 0
         sourceComponent: {
             if (!root.node) return emptyComponent
             if (root.node.type === "leaf") return leafComponent
@@ -145,6 +149,9 @@ Item {
 
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
+
+                    partlyCovered: root.splitContainer !== null && root.splitContainer.tight
+                        && root.splitContainer.isLandscape
 
                     // Hide video texture when drawers are open (OpenGL z-order fix)
                     hideVideoTexture: root.hideVideoTextures
@@ -351,11 +358,16 @@ Item {
                 }
                 return root.node !== null && root.node.direction === "horizontal"
             }
-            property real ratio: root.node ? root.node.splitRatio : 0.5
+            property real ratio: {
+                if (!root.node) return 0.5
+                return isHorizontal || !root.splitContainer ? root.node.splitRatio
+                    : root.splitContainer.stackRatio(root.node, width, height)
+            }
 
             // First child (left or top) - use Loader to break recursion
             Loader {
                 id: childALoader
+                visible: branchItem.ratio > 0
                 source: "SplitNodeView.qml"
 
                 x: 0
@@ -386,6 +398,7 @@ Item {
             // Second child (right or bottom) - use Loader to break recursion
             Loader {
                 id: childBLoader
+                visible: branchItem.ratio < 1
                 source: "SplitNodeView.qml"
 
                 x: branchItem.isHorizontal ? (parent.width * branchItem.ratio + 3) : 0
@@ -416,6 +429,7 @@ Item {
             // Resize handle - declared LAST so it renders on top and receives touch events
             DragHandle {
                 id: handle
+                visible: branchItem.ratio > 0 && branchItem.ratio < 1
                 z: 1000  // Ensure handle is above everything
                 isHorizontal: branchItem.isHorizontal
                 currentRatio: branchItem.ratio
