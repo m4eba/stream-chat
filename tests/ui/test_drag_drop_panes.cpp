@@ -142,6 +142,20 @@ private slots:
         showPicture();
         QVERIFY(loading->isHidden());
     }
+    void closingAPlayerWithAPictureIsSafe() {
+        auto* window = player("target", {1100, 30});
+        auto* cell = window->cellAt(0, 0);
+        auto* sink = cell->findChild<QVideoSink*>();
+        sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
+        // Qt clears the picture while it deletes the player, after the destructor of the cell
+        bool cleared = false;
+        connect(cell, &QObject::destroyed, sink, [&cleared, sink] {
+            sink->setVideoFrame(QVideoFrame());
+            cleared = true;
+        });
+        delete window;
+        QVERIFY(cleared);
+    }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();

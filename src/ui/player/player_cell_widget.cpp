@@ -57,6 +57,8 @@ PlayerCellWidget::~PlayerCellWidget()
 {
     StreamPlayerManager::instance()->unregisterAutoMuteCell(this);
     m_mediaPlayer->stop();
+    // Qt clears the last picture when it deletes the player, which is too late for onVideoFrame()
+    m_videoWidget->videoSink()->disconnect(this);
 }
 
 void PlayerCellWidget::setupConnections()
