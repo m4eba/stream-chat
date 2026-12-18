@@ -250,6 +250,23 @@ bool ChannelDao::updateLiveStatus(int id, bool isLive, int viewerCount, const QS
     return true;
 }
 
+bool ChannelDao::updateProfileImageUrl(int id, const QUrl& url)
+{
+    QSqlQuery query(Database::instance()->db());
+
+    query.prepare("UPDATE channels SET profile_image_url = ?, updated_at = strftime('%s', 'now') WHERE id = ?");
+    query.addBindValue(url.toString());
+    query.addBindValue(id);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to update profile image:" << query.lastError().text();
+        return false;
+    }
+
+    emit channelsChanged();
+    return true;
+}
+
 bool ChannelDao::updateChannelId(int id, const QString& newChannelId)
 {
     QSqlQuery query(Database::instance()->db());

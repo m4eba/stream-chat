@@ -205,6 +205,7 @@ void DesktopTestHarness::serveHttp()
                 if (signInAgain.contains(token)) status = "403 Forbidden";
                 else body = QJsonDocument(userEmotes.value(token)).toJson(QJsonDocument::Compact);
             }
+            if (files.contains(url.path())) body = files.value(url.path());
             socket->write(QByteArray("HTTP/1.1 ") + status +
                 "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
                 QByteArray::number(body.size()) + "\r\n\r\n" + body);

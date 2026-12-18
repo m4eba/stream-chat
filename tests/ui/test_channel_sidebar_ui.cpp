@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QBuffer>
 #include <QMenu>
 #include <QSplitter>
 #include <QTimer>
@@ -180,6 +181,27 @@ private slots:
 
         tile("alpha")->findChild<PlayButton*>()->click();
         QVERIFY(!preview->isVisible());
+    }
+    void aPictureThatFailedToLoadIsTriedAgain() {
+        const ChannelKey key{PlatformType::Twitch, "alpha"};
+        const QUrl url("http://pictures.test/alpha.png");
+        ChannelStore::instance()->addChannel(key, "alpha", "alpha", url);
+        auto shown = [this]() {
+            for (auto* label : tile("alpha")->findChildren<QLabel*>())
+                if (!label->pixmap(Qt::ReturnByValue).isNull() && label->width() == 36) return true;
+            return false;
+        };
+        QTRY_VERIFY(!app->httpRequests.filter("alpha.png").isEmpty());
+        QTest::qWait(100);
+        QVERIFY(!shown());
+
+        QPixmap picture(40, 40);
+        picture.fill(Qt::red);
+        QBuffer png;
+        picture.save(&png, "PNG");
+        app->files.insert("/alpha.png", png.data());
+        tile("alpha")->loadProfileImage(url);
+        QTRY_VERIFY(shown());
     }
     void theIconStripStillShowsWhoIsLive() {
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();

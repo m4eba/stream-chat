@@ -9,6 +9,7 @@
 #include "core/viewer_count.h"
 #include "core/logging.h"
 #include "services/account_manager.h"
+#include "services/channel_picture_updater.h"
 #include "services/chat_tab_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
@@ -46,13 +47,13 @@ ChannelSidebar::ChannelSidebar(QWidget* parent)
     setupUi();
 
     // Update stream statuses every 60 seconds
-    connect(m_streamStatusTimer, &QTimer::timeout, this, &ChannelSidebar::onStreamStatusUpdate);
+    connect(m_streamStatusTimer, &QTimer::timeout, this, &ChannelSidebar::updateStreamStatuses);
     m_streamStatusTimer->start(60000);
 
     refreshAccounts();
 
     // Check stream status immediately on startup
-    QTimer::singleShot(0, this, &ChannelSidebar::onStreamStatusUpdate);
+    QTimer::singleShot(0, this, &ChannelSidebar::updateStreamStatuses);
 }
 
 void ChannelSidebar::initialize()
@@ -93,6 +94,12 @@ void ChannelSidebar::initialize()
 
     updateFilterCounts();
     applyFilter();
+
+    auto* pictures = new ChannelPictureUpdater(this);
+    connect(pictures, &ChannelPictureUpdater::pictureFound, this, [this](const ChannelKey& key, const QUrl& url) {
+        if (ChannelTileWidget* tile = m_channelTiles.value(key)) tile->loadProfileImage(url);
+    });
+    pictures->refresh();
 }
 
 void ChannelSidebar::connectTile(ChannelTileWidget* tile)
@@ -457,7 +464,7 @@ void ChannelSidebar::addChannel(int dbId, const Channel& channel)
     applyFilter();
 
     // Trigger stream status update
-    QTimer::singleShot(500, this, &ChannelSidebar::onStreamStatusUpdate);
+    QTimer::singleShot(500, this, &ChannelSidebar::updateStreamStatuses);
 }
 
 void ChannelSidebar::updateChannel(int dbId, const Channel& channel)
@@ -657,17 +664,6 @@ void ChannelSidebar::onDefaultAccountClicked(int accountId)
     }
 }
 
-void ChannelSidebar::onStreamStatusUpdate()
-{
-    updateStreamStatuses();
-
-    // Only fetch profile images once on initial load
-    if (!m_initialProfileFetchDone) {
-        m_initialProfileFetchDone = true;
-        fetchMissingProfileImages();
-    }
-}
-
 void ChannelSidebar::updateStreamStatuses()
 {
     if (m_channelTiles.isEmpty()) return;
@@ -723,64 +719,6 @@ void ChannelSidebar::fetchStreamStatuses(PlatformType platform, const QString& p
         updateFilterCounts();
         applyFilter();
     });
-}
-
-void ChannelSidebar::fetchMissingProfileImages()
-{
-    if (m_channelTiles.isEmpty()) return;
-
-    for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-        ChannelKey key = it.key();
-        ChannelTileWidget* tile = it.value();
-        QString channelName = tile->channelName();
-        if (channelName.isEmpty()) continue;
-
-        // Skip if we're already fetching this one (use channelId as tracking key)
-        if (m_pendingProfileImageRequests.contains(key.channelId)) {
-            continue;
-        }
-
-        // TODO: Check if tile already has a profile image loaded
-        // For now, just fetch all missing images
-
-        m_pendingProfileImageRequests.insert(key.channelId);
-
-        // Fetch user info from proxy based on platform
-        QString urlStr;
-        if (key.platform == PlatformType::Kick) {
-            urlStr = apiProxyBaseUrl() + "/kick/users/" + channelName.toLower();
-        } else {
-            urlStr = apiProxyBaseUrl() + "/twitch/users/" + channelName.toLower();
-        }
-
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply, key, channelName]() {
-            reply->deleteLater();
-            m_pendingProfileImageRequests.remove(key.channelId);
-
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch user info for" << channelName << ":" << reply->errorString();
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject user = doc.object();
-
-            if (user.contains("profile_image_url")) {
-                QUrl profileUrl = QUrl(user["profile_image_url"].toString());
-
-                // Update the tile directly
-                if (m_channelTiles.contains(key)) {
-                    m_channelTiles[key]->loadProfileImage(profileUrl);
-                }
-
-                // Update ChannelStore
-                ChannelStore::instance()->setProfileImageUrl(key, profileUrl);
-            }
-        });
-    }
 }
 
 void ChannelSidebar::setChannelFavorite(int dbId, bool favorite)
@@ -1590,24 +1528,26 @@ void ChannelTileWidget::loadProfileImage(const QUrl& url)
     QNetworkReply* reply = sharedNetworkManager()->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
         reply->deleteLater();
-        if (reply->error() == QNetworkReply::NoError) {
-            QByteArray data = reply->readAll();
-            QPixmap pixmap;
-            if (pixmap.loadFromData(data)) {
-                // Create circular mask (32x32 to fit inside 2px border)
-                int imgSize = 32;
-                QPixmap rounded(imgSize, imgSize);
-                rounded.fill(Qt::transparent);
-                QPainter painter(&rounded);
-                painter.setRenderHint(QPainter::Antialiasing);
-                QPainterPath path;
-                path.addEllipse(0, 0, imgSize, imgSize);
-                painter.setClipPath(path);
-                painter.drawPixmap(0, 0, pixmap.scaled(imgSize, imgSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
-                m_avatarLabel->setPixmap(rounded);
-                m_avatarLabel->setText("");
-            }
+        if (url != m_loadedProfileImageUrl) return;  // Replaced by a newer picture
+
+        QPixmap pixmap;
+        if (reply->error() != QNetworkReply::NoError || !pixmap.loadFromData(reply->readAll())) {
+            m_loadedProfileImageUrl.clear();  // Try again next time
+            return;
         }
+
+        // Create circular mask (32x32 to fit inside 2px border)
+        int imgSize = 32;
+        QPixmap rounded(imgSize, imgSize);
+        rounded.fill(Qt::transparent);
+        QPainter painter(&rounded);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath path;
+        path.addEllipse(0, 0, imgSize, imgSize);
+        painter.setClipPath(path);
+        painter.drawPixmap(0, 0, pixmap.scaled(imgSize, imgSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+        m_avatarLabel->setPixmap(rounded);
+        m_avatarLabel->setText("");
     });
 }
 

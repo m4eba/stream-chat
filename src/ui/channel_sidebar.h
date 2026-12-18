@@ -88,7 +88,7 @@ signals:
 private slots:
     void onChannelClicked(const ChannelKey& key);
     void onChannelClickedLegacy(int dbId);
-    void onStreamStatusUpdate();
+    void updateStreamStatuses();
     void onFilterChanged(ChannelFilter filter);
     void onSearchTextChanged(const QString& text);
     void onDefaultAccountClicked(int accountId);
@@ -112,9 +112,7 @@ private:
     void setupUi();
     void connectTile(ChannelTileWidget* tile);
     void fetchAccountAvatar(const AccountRecord& account);
-    void updateStreamStatuses();
     void fetchStreamStatuses(PlatformType platform, const QString& path);
-    void fetchMissingProfileImages();
     void applyFilter();
     void updateFilterCounts();
     int getDropIndex(const QPoint& pos) const;
@@ -175,8 +173,6 @@ private:
     QNetworkAccessManager* m_networkManager;
     StreamPreview* m_preview;
     QSet<int> m_requestedAccountAvatars;
-    QSet<QString> m_pendingProfileImageRequests;  // Uses channelId string for tracking
-    bool m_initialProfileFetchDone = false;
 
     // Sidebar collapse
     SidebarState m_state = SidebarState::Full;

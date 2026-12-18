@@ -212,12 +212,7 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     Channel channel;
     if (channelRecord.id > 0) {
         channel = m_channelDao->toChannel(channelRecord);
-        // Update profile image if we have a better one
-        if (!profileImageUrl.isEmpty() && channelRecord.profileImageUrl.isEmpty()) {
-            channelRecord.profileImageUrl = profileImageUrl;
-            m_channelDao->updateChannel(channelRecord);
-            channel.setProfileImageUrl(profileImageUrl);
-        }
+        if (!profileImageUrl.isEmpty()) channel.setProfileImageUrl(profileImageUrl);
     } else {
         // Channel not in sidebar yet, create minimal channel object
         channel = Channel(channelId, channelName, channelName, platform);
@@ -253,6 +248,8 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     if (!ChannelStore::instance()->hasChannel(channelKey)) {
         // Add to sidebar if not already there
         ChannelStore::instance()->addChannel(channelKey, channelName, channelName, profileImageUrl);
+    } else {
+        ChannelStore::instance()->setProfileImageUrl(channelKey, profileImageUrl);
     }
     ChannelStore::instance()->markAccountOpen(channelKey, accountId, true);
 
@@ -1028,10 +1025,7 @@ void ChatTabManager::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& 
     // Update channel in sidebar (channels table)
     ChannelRecord record = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
     if (record.id > 0) {
-        if (record.profileImageUrl.isEmpty() && !profileImageUrl.isEmpty()) {
-            record.profileImageUrl = profileImageUrl;
-            m_channelDao->updateChannel(record);
-        }
+        ChannelStore::instance()->setProfileImageUrl({key.platform, key.channelId}, profileImageUrl);
         // Update live status in sidebar
         m_channelDao->updateLiveStatus(record.id, isLive, viewerCount, record.gameName, record.streamTitle);
     }

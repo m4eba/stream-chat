@@ -48,14 +48,14 @@ private slots:
         QVERIFY(firstDot && secondDot);
         app->setLive("bravo", true);
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();
-        QVERIFY(QMetaObject::invokeMethod(sidebar, "onStreamStatusUpdate"));
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "updateStreamStatuses"));
         const ChannelKey liveKey{PlatformType::Twitch, "bravo"};
         QTRY_VERIFY2(ChannelStore::instance()->channel(liveKey)->isLive,
                      qPrintable(app->httpRequests.filter("/streams").join('\n')));
         QTRY_VERIFY(!firstDot->isHidden());
         QTRY_VERIFY(!secondDot->isHidden());
         app->setLive("bravo", false);
-        QVERIFY(QMetaObject::invokeMethod(sidebar, "onStreamStatusUpdate"));
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "updateStreamStatuses"));
         QTRY_VERIFY(firstDot->isHidden());
         QTRY_VERIFY(secondDot->isHidden());
         QVERIFY(!app->httpRequests.filter("/twitch/streams").isEmpty());
@@ -68,7 +68,7 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         app->setLive("bravo", true);
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();
-        QVERIFY(QMetaObject::invokeMethod(sidebar, "onStreamStatusUpdate"));
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "updateStreamStatuses"));
 
         QHash<QString, QWidget*> dots;
         for (auto* pane : app->tabs()->splitContainer()->findChildren<SplitPane*>())

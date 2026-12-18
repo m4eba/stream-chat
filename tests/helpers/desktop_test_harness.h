@@ -33,6 +33,7 @@ public:
     // What /twitch/emotes/user answers, keyed by access token; a token that is
     // in signInAgain lacks the permission
     QHash<QString, QJsonArray> userEmotes;
+    QHash<QString, QByteArray> files;  // Answers by path, e.g. pictures
     QSet<QString> signInAgain;
     QString root() const { return m_root; }
     QJsonObject snapshot() const;
