@@ -33,6 +33,8 @@ public:
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
 
+    QList<ChatMessage> parseRawLog(const QStringList& lines) override;
+
     TwitchApi* api() const { return m_api; }
 
 private slots:
@@ -48,6 +50,14 @@ private:
     void setConnectionState(ConnectionState state);
     void authenticate();
     void joinChannel();
+    // One protocol line: its tags, and the rest from the command on
+    struct IrcLine {
+        QHash<QString, QString> tags;
+        QString command;
+        QString message;
+        QString text() const;  // What follows the colon
+    };
+    static IrcLine splitIrcLine(const QString& rawMessage);
     void parseIrcMessage(const QString& rawMessage);
 
     ChatMessage parsePrivMsg(const QString& raw, const QHash<QString, QString>& tags);
@@ -57,6 +67,8 @@ private:
     void handleClearChat(const QHash<QString, QString>& tags, const QString& message);
     void handleClearMsg(const QHash<QString, QString>& tags);
     void handleUserNotice(const QHash<QString, QString>& tags, const QString& message);
+    // The line shown for a sub or raid; invalid for other notices
+    ChatMessage userNoticeMessage(const QHash<QString, QString>& tags) const;
     void handleRoomState(const QHash<QString, QString>& tags);
 
     QWebSocket* m_webSocket;

@@ -31,6 +31,8 @@ public:
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
 
+    QList<ChatMessage> parseRawLog(const QStringList& lines) override;
+
 private slots:
     void onConnected();
     void onDisconnected();
@@ -43,7 +45,8 @@ private:
     void loadSubscriberBadges(const QJsonArray& badges);
     void subscribeToChatroom();
     void sendChatRequest(const QString& message, const QString& replyToId);
-    void parseMessage(const QJsonObject& data);
+    static QJsonObject frameData(const QJsonObject& frame);
+    ChatMessage parseMessage(const QJsonObject& data);  // Invalid if data is incomplete
     void parseEvent(const QString& event, const QJsonObject& data);
     QUrl getBadgeImageUrl(const QString& badgeType, int count = 0);
 

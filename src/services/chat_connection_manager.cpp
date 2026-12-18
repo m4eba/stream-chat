@@ -1,5 +1,6 @@
 #include "chat_connection_manager.h"
 #include "account_manager.h"
+#include "chat_history.h"
 #include "chat_logger.h"
 #include "settings_manager.h"
 #include "core/logging.h"
@@ -447,8 +448,25 @@ void ChatConnectionManager::onConnectionStateChanged(ConnectionState state)
             }
         }
 
+        // Only now: Kick's subscriber badges arrive while connecting
+        if (oldState == ConnectionState::Connecting && state != ConnectionState::Connecting) {
+            restoreHistory(key);
+        }
+
         emit connectionStateChanged(key, state);
     }
+}
+
+void ChatConnectionManager::restoreHistory(const ConnectionKey& key)
+{
+    ChatConnection& conn = m_connections[key];
+    if (conn.historyRestored) return;
+    conn.historyRestored = true;
+
+    const QList<ChatMessage> logged = ChatHistory::load(conn.provider, conn.channelName);
+    if (logged.isEmpty()) return;
+    conn.messages = logged + conn.messages;
+    emit historyRestored(key);
 }
 
 void ChatConnectionManager::onSelfUserUpdated(const ChatUser& user)

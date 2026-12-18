@@ -210,6 +210,10 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
     m_activeAnimationUrls.clear();
     m_lastFrameNumbers.clear();
 
+    // The waiting messages are in the new list too
+    m_batchTimer->stop();
+    m_pendingMessages.clear();
+
     // Clear existing messages
     m_messageMap.clear();
     qDeleteAll(m_messages);

@@ -3,6 +3,10 @@
 Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
 account management, saved split layouts, chat logging, and optional video playback.
 
+With logging enabled in the settings, a chat starts with its last 100 messages from
+the log. The raw log brings back emotes, badges, and colors; the plain chat log only
+times, names, and text.
+
 ## Desktop build (Ubuntu 24.04)
 
 ```bash

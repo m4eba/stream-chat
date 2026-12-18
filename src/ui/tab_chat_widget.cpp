@@ -103,6 +103,7 @@ void TabChatWidget::removeTab(int tabId)
 {
     m_trees.remove(tabId);
     m_tabBar->removeTab(tabId);
+    if (m_tabBar->count() == 0) m_splitContainer->setCurrentTab(-1);  // Nothing else replaces its view
 }
 
 void TabChatWidget::updateTab(int tabId, const Channel& channel)

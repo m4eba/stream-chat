@@ -314,9 +314,7 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
     QString event = obj["event"].toString();
     qCDebug(lcKick) << "[Kick] Received event:" << event;
 
-    const QJsonValue value = obj["data"];
-    const QJsonObject data = value.isObject() ? value.toObject()
-        : QJsonDocument::fromJson(value.toString().toUtf8()).object();
+    const QJsonObject data = frameData(obj);
     if (event.startsWith("App\\Events\\") && obj.contains("channel") &&
         obj["channel"].toString() != "chatrooms." + m_chatroomId + ".v2") return;
     if (event == "pusher:ping") {
@@ -342,7 +340,8 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
         }
     }
     else if (event == "App\\Events\\ChatMessageEvent") {
-        parseMessage(data);
+        const ChatMessage chatMessage = parseMessage(data);
+        if (chatMessage.isValid()) emit messageReceived(chatMessage);
     }
     else if (event == "App\\Events\\MessageDeletedEvent") {
         QString messageId = data["message"].toObject()["id"].toString();
