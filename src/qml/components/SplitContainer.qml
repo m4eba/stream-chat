@@ -123,8 +123,14 @@ Item {
     // Can panes be closed? (Only if more than one pane exists)
     property bool canClosePanes: countLeaves(splitTree) > 1
 
-    // Auto-detect orientation for new splits
-    property bool isLandscape: width > height
+    // In landscape there is no room to stack panes, so all of them are side by side.
+    // Not the size of this item, which the keyboard changes as well.
+    property bool isLandscape: Screen.width > Screen.height
+
+    // The tree holds the portrait layout. Splits made in landscape stack in portrait.
+    function splitDirection(sideBySide) {
+        return sideBySide && !isLandscape ? "horizontal" : "vertical"
+    }
 
     // ========== Drag State ==========
     property bool dragging: false
@@ -218,51 +224,6 @@ Item {
             accountId: tabData.accountId || 0
         })
 
-        splitTreeChanged()
-    }
-
-    // Add a pane (splits the last pane)
-    function addPane(tabData) {
-        if (!tabData) return
-
-        let platform = tabData.platform || "twitch"
-        let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
-        let connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
-
-        // Check if already exists
-        let leaves = getAllLeaves(splitTree, [])
-        for (let i = 0; i < leaves.length; i++) {
-            if (leaves[i].connectionKey === connectionKey) {
-                console.log("Pane already exists for: " + connectionKey)
-                return
-            }
-        }
-
-        if (!splitTree) {
-            // First pane
-            setFromTab(tabData)
-            return
-        }
-
-        // Find last leaf and split it
-        let lastLeaf = leaves[leaves.length - 1]
-        let direction = isLandscape ? "horizontal" : "vertical"
-
-        splitPane(lastLeaf.id, direction, {
-            contentType: "chat",
-            connectionKey: connectionKey,
-            displayName: tabData.displayName || "Chat",
-            platform: platform,
-            channelId: tabData.channelId || "",
-            channelName: tabData.channelName || tabData.channelId || "",
-            isLive: tabData.isLive || false,
-            accountId: tabData.accountId || 0
-        }, false)
-    }
-
-    // Clear all panes
-    function clearPanes() {
-        splitTree = null
         splitTreeChanged()
     }
 

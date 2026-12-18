@@ -94,7 +94,7 @@ Item {
                     onCloseRequested: root.removeRequested(root.node.id)
                     onVideoRequested: function(platform, channelName) {
                         // Split and add video pane
-                        let direction = root.width > root.height ? "horizontal" : "vertical"
+                        let direction = root.splitContainer.splitDirection(root.width > root.height)
                         root.splitRequested(root.node.id, direction, {
                             contentType: "video",
                             platform: platform,
@@ -216,7 +216,7 @@ Item {
                             }
                         } else if (zone !== "none" && sourcePaneId) {
                             // Split in the indicated direction
-                            let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                            let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                             let insertFirst = (zone === "left" || zone === "top")
 
                             if (root.splitContainer) {
@@ -247,7 +247,7 @@ Item {
                             }
                         } else if (tabTree && zone !== "center") {
                             // Tab has a split layout - merge entire tree as sibling
-                            let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                            let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                             let insertFirst = (zone === "left" || zone === "top")
                             console.log("Merging tab tree into pane " + root.node.id)
                             if (root.splitContainer) {
@@ -300,7 +300,7 @@ Item {
                                     root.splitContainer.replaceNodeContent(root.node.id, newPaneData)
                                 }
                             } else {
-                                let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                                let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                                 let insertFirst = (zone === "left" || zone === "top")
                                 root.splitRequested(root.node.id, direction, newPaneData, insertFirst)
                             }
@@ -318,6 +318,7 @@ Item {
                 id: dropOverlay
                 anchors.fill: parent
                 active: dropArea.containsDrag
+                sideBySideOnly: root.splitContainer !== null && root.splitContainer.isLandscape
                 zone: "none"
             }
         }
@@ -329,7 +330,8 @@ Item {
         Item {
             id: branchItem
 
-            property bool isHorizontal: root.node && root.node.direction === "horizontal"
+            property bool isHorizontal: (root.node && root.node.direction === "horizontal")
+                || (root.splitContainer && root.splitContainer.isLandscape) || false
             property real ratio: root.node ? root.node.splitRatio : 0.5
 
             // First child (left or top) - use Loader to break recursion

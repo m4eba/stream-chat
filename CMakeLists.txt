@@ -396,19 +396,21 @@ if(MOBILE_BUILD AND NOT ANDROID)
         target_link_libraries(test_channel_lookup PRIVATE Qt6::Network Qt6::Test)
         add_test(NAME test_channel_lookup COMMAND test_channel_lookup)
 
-        add_executable(test_text_composition tests/mobile/test_text_composition.cpp)
-        target_compile_definitions(test_text_composition PRIVATE
-            QML_COMPONENTS="${CMAKE_SOURCE_DIR}/src/qml/components")
-        target_link_libraries(test_text_composition PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
-        add_test(NAME test_text_composition COMMAND test_text_composition)
+        foreach(test_name test_text_composition test_split_rotation)
+            add_executable(${test_name} tests/mobile/${test_name}.cpp)
+            target_compile_definitions(${test_name} PRIVATE
+                QML_COMPONENTS="${CMAKE_SOURCE_DIR}/src/qml/components")
+            target_link_libraries(${test_name} PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+            add_test(NAME ${test_name} COMMAND ${test_name})
+        endforeach()
 
         # Away from the StreamChat module in the build directory, which would be
         # loaded instead of the QML files under test
-        set_target_properties(test_chat_pane_pause test_channel_lookup test_text_composition PROPERTIES
+        set_target_properties(test_chat_pane_pause test_channel_lookup test_text_composition test_split_rotation PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 
         set_tests_properties(test_qml_startup test_qml_split_tree test_chat_pane_pause
-            test_channel_lookup test_text_composition PROPERTIES
+            test_channel_lookup test_text_composition test_split_rotation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/qml-test-config;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/qml-test-data"
             TIMEOUT 30)
     endif()
