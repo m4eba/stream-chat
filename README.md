@@ -66,11 +66,18 @@ are counted separately.
 Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
 red dot while any of its channels is live, including channels in inactive tabs
 and detached chat windows.
+Each chat pane's header shows its own channel's dot and viewer count. Hover a live
+channel in the sidebar to see its thumbnail, title, and category.
+
+## Accounts and anonymous chats
+
+Right-click a channel in the sidebar and pick **Open chat as** to open it with
+another account, or with **Anonymous (read-only)**, which needs no sign-in.
 
 ## Multiple video players
 
-Click **▶** beside a channel name to open its player. Drag another player's
-channel label, a channel tab, or a chat-pane header onto the player's **→** or
+Click **▶** beside a channel name to open its player, or drag **▶** onto a chat
+or player to place the stream there. Drag another player's channel label, a channel tab, or a chat-pane header onto the player's **→** or
 **↓** drop zone to add a stream beside or below it. The original channel/player
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.

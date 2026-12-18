@@ -32,6 +32,7 @@ export interface KickChannel {
   livestream?: {
     id: number;
     session_title: string;
+    category?: string;
     is_live: boolean;
     viewer_count: number;
     started_at: string;
@@ -44,6 +45,7 @@ export interface KickStream {
   id: number;
   slug: string;
   title: string;
+  game_name: string;
   language: string;
   thumbnail_url: string;
   viewer_count: number;

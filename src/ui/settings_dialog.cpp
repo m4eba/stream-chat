@@ -254,6 +254,7 @@ QWidget* SettingsDialog::createAccountsTab()
     videoLayout->addRow("", videoHelpLabel);
 
     layout->addWidget(videoGroup);
+    layout->addStretch();
 
     // Connect signals
     connect(m_accountList, &QListWidget::itemSelectionChanged,
@@ -296,6 +297,11 @@ void SettingsDialog::refreshAccountList()
 
         m_accountList->addItem(item);
     }
+
+    // Only as tall as its rows; longer lists scroll
+    const int rows = qBound(1, m_accountList->count(), 8);
+    const int rowHeight = qMax(m_accountList->sizeHintForRow(0), m_accountList->fontMetrics().height() + 8);
+    m_accountList->setFixedHeight(rows * rowHeight + 2 * m_accountList->frameWidth() + 8);
 
     m_removeAccountButton->setEnabled(false);
     m_colorButton->setEnabled(false);

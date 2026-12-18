@@ -1,4 +1,5 @@
 #include "emote_picker.h"
+#include "app_menu.h"
 #include "emote_grid_widget.h"
 #include "emotes/emote_cache.h"
 #include "emotes/twemoji.h"
@@ -10,7 +11,6 @@
 #include <QKeyEvent>
 #include <QIcon>
 #include <QLabel>
-#include <QMenu>
 #include <QScrollBar>
 #include <QApplication>
 
@@ -736,23 +736,7 @@ void EmotePicker::onEmoteHovered(const Emote& emote)
 
 void EmotePicker::onEmoteContextMenu(const Emote& emote, const QPoint& pos)
 {
-    QMenu menu(this);
-    menu.setStyleSheet(R"(
-        QMenu {
-            background-color: #18181b;
-            border: 1px solid #3d3d3d;
-            border-radius: 4px;
-            padding: 4px;
-        }
-        QMenu::item {
-            color: #efeff1;
-            padding: 8px 16px;
-            border-radius: 4px;
-        }
-        QMenu::item:selected {
-            background-color: rgba(145, 71, 255, 0.3);
-        }
-    )");
+    AppMenu menu(this);
 
     bool isFav = m_usageDao->isFavorite(emote.code(), emote.provider());
 

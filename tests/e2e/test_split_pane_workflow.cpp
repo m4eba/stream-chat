@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QJsonArray>
 #include "helpers/desktop_test_harness.h"
+#include "services/channel_store.h"
 #include "services/window_manager.h"
 #include "ui/split/split_pane.h"
 #include "ui/chat_window.h"
@@ -45,6 +46,25 @@ private slots:
         QCOMPARE(inserted->connectionKey.channelId, QString("bravo"));
         QCOMPARE(app->tabs()->splitContainer()->findChildren<SplitPane*>().size(), 2);
         QCOMPARE(app->tabs()->tabCount(), 1);
+    }
+    void everyPaneShowsItsOwnLiveStatus() {
+        const int id = app->open("alpha");
+        ChatTabManager::instance()->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+            ChatTabManager::instance()->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
+        ChannelStore::instance()->addChannel({PlatformType::Twitch, "bravo"}, "bravo", "bravo");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto live = [this](const QString& channel) {
+            for (auto* pane : app->tabs()->splitContainer()->findChildren<SplitPane*>())
+                if (pane->channelName() == channel)
+                    return pane->findChild<QWidget*>("paneLiveDot")->isVisible();
+            return false;
+        };
+        QVERIFY(!live("alpha") && !live("bravo"));
+        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "bravo"}, true, 710);
+        QVERIFY(!live("alpha"));
+        QVERIFY(live("bravo"));
+        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "bravo"}, false, 0);
+        QVERIFY(!live("bravo"));
     }
     void escapeOutsideTheWindowKeepsTheOriginalTab() {
         const int id = app->open("alpha");

@@ -3,6 +3,9 @@
 #include "stream_player_window.h"
 #include "opengl_video_widget.h"
 #include "services/settings_manager.h"
+#include "services/channel_store.h"
+#include "core/viewer_count.h"
+#include "ui/elided_label.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -15,6 +18,17 @@
 #include <QDataStream>
 #include <QMimeData>
 #include <QIcon>
+
+void PlayerCellWidget::updateStreamInfo()
+{
+    const auto* stream = ChannelStore::instance()->channel({m_platform, m_channel.id()});
+    const bool live = stream && stream->isLive;
+    m_viewersLabel->setVisible(live);
+    m_streamTitleLabel->setVisible(live && !stream->streamTitle.isEmpty());
+    if (!live) return;
+    m_viewersLabel->setText(formatViewerCount(stream->viewerCount) + " viewers");
+    m_streamTitleLabel->setText(stream->streamTitle);
+}
 
 void PlayerCellWidget::setupUi()
 {
@@ -88,18 +102,36 @@ void PlayerCellWidget::setupUi()
     overlayLayout->setSpacing(0);
 
     // Top bar
-    m_topBar = new QWidget();
-    m_topBar->setObjectName("topBar");
-    m_topBar->setFixedHeight(40);
-    QHBoxLayout* topLayout = new QHBoxLayout(m_topBar);
+    QWidget* topBar = new QWidget();
+    topBar->setObjectName("topBar");
+    topBar->setFixedHeight(48);
+    QHBoxLayout* topLayout = new QHBoxLayout(topBar);
     topLayout->setContentsMargins(8, 4, 8, 4);
 
     m_channelLabel = new QLabel(m_channel.displayName());
     m_channelLabel->setObjectName("playerChannelLabel");
     m_channelLabel->setCursor(Qt::OpenHandCursor);
     m_channelLabel->installEventFilter(this);  // For drag initiation
-    topLayout->addWidget(m_channelLabel);
-    topLayout->addStretch();
+
+    m_viewersLabel = new QLabel();
+    m_viewersLabel->setObjectName("playerViewers");
+    m_viewersLabel->setStyleSheet("color: #ff6b6b; font-size: 12px;");
+
+    m_streamTitleLabel = new ElidedLabel();
+    m_streamTitleLabel->setObjectName("playerStreamTitle");
+    m_streamTitleLabel->setTextFormat(Qt::PlainText);
+    m_streamTitleLabel->setStyleSheet("color: #dedee3; font-size: 12px; font-weight: normal;");
+
+    QHBoxLayout* nameLayout = new QHBoxLayout();
+    nameLayout->setSpacing(8);
+    nameLayout->addWidget(m_channelLabel);
+    nameLayout->addWidget(m_viewersLabel);
+    nameLayout->addStretch();
+    QVBoxLayout* infoLayout = new QVBoxLayout();
+    infoLayout->setSpacing(1);
+    infoLayout->addLayout(nameLayout);
+    infoLayout->addWidget(m_streamTitleLabel);
+    topLayout->addLayout(infoLayout, 1);
 
     m_closeButton = new QPushButton();
     m_closeButton->setObjectName("closeButton");
@@ -114,7 +146,7 @@ void PlayerCellWidget::setupUi()
     );
     topLayout->addWidget(m_closeButton);
 
-    overlayLayout->addWidget(m_topBar);
+    overlayLayout->addWidget(topBar);
 
     // Center area (loading/error) - transparent so video shows through
     QWidget* centerWidget = new QWidget();
@@ -125,13 +157,13 @@ void PlayerCellWidget::setupUi()
 
     m_loadingLabel = new QLabel("Loading...");
     m_loadingLabel->setAlignment(Qt::AlignCenter);
-    m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent; text-shadow: 1px 1px 2px black;");
+    m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent;");
     centerLayout->addWidget(m_loadingLabel);
 
     m_errorLabel = new QLabel();
     m_errorLabel->setAlignment(Qt::AlignCenter);
     m_errorLabel->setWordWrap(true);
-    m_errorLabel->setStyleSheet("color: #ff6b6b; background: transparent; text-shadow: 1px 1px 2px black;");
+    m_errorLabel->setStyleSheet("QLabel { color: #ff6b6b; background: transparent; }");
     m_errorLabel->hide();
     centerLayout->addWidget(m_errorLabel);
 
@@ -205,6 +237,7 @@ void PlayerCellWidget::setupUi()
     m_qualityCombo = new QComboBox();
     m_qualityCombo->setToolTip("Stream quality");
     bottomLayout->addWidget(m_qualityCombo);
+    m_qualityCombo->hide();
 
     overlayLayout->addWidget(bottomBar);
 

@@ -209,6 +209,22 @@ bool AccountDao::updateAccount(const AccountRecord& account)
     return true;
 }
 
+bool AccountDao::setProfileImageUrl(int id, const QUrl& url)
+{
+    QSqlQuery query(Database::instance()->db());
+    query.prepare("UPDATE accounts SET profile_image_url = ?, updated_at = strftime('%s', 'now') WHERE id = ?");
+    query.addBindValue(url.toString());
+    query.addBindValue(id);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to update profile image:" << query.lastError().text();
+        return false;
+    }
+
+    emit accountsChanged();
+    return true;
+}
+
 bool AccountDao::deleteAccount(int id)
 {
     QSqlQuery query(Database::instance()->db());

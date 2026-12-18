@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QComboBox>
+#include <QListWidget>
 #include <QSpinBox>
 #include "helpers/desktop_test_harness.h"
 #include "services/settings_manager.h"
@@ -31,6 +32,19 @@ private slots:
         QTest::mouseClick(DesktopTestHarness::button(&dialog, "Apply"), Qt::LeftButton);
         QCOMPARE(SettingsManager::instance()->chatFontSize(), 16);
         QCOMPARE(changed.count(), 1);
+    }
+    void theAccountListIsOnlyAsTallAsItsRows() {
+        auto listHeight = [] {
+            SettingsDialog dialog;
+            dialog.show();
+            return dialog.findChild<QListWidget*>("linkedAccounts")->height();
+        };
+        app->addAccount("one");
+        const int single = listHeight();
+        QVERIFY2(single < 60, qPrintable(QString::number(single)));
+        app->addAccount("two");
+        QVERIFY(listHeight() > single);
+        app->clear();
     }
 };
 QTEST_MAIN(TestSettingsUI)

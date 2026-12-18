@@ -1,10 +1,11 @@
 #include "split_pane_header.h"
+#include "core/viewer_count.h"
+#include "services/channel_store.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QDrag>
 #include <QMimeData>
 #include <QApplication>
-#include <QStyle>
 #include <QIcon>
 #include <cstdio>
 
@@ -21,18 +22,28 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
 
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 2, 4, 2);
-    layout->setSpacing(4);
+    layout->setSpacing(6);
+
+    m_liveDot = new QWidget(this);
+    m_liveDot->setObjectName("paneLiveDot");
+    m_liveDot->setFixedSize(6, 6);
+    m_liveDot->setStyleSheet("background-color: #eb0400; border-radius: 3px;");
+    m_liveDot->setToolTip("Live");
+    layout->addWidget(m_liveDot);
 
     m_titleLabel = new QLabel(this);
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
 
-    m_playButton = new QPushButton(this);
+    m_viewersLabel = new QLabel(this);
+    m_viewersLabel->setObjectName("paneViewers");
+    m_viewersLabel->setStyleSheet("color: #ef4444; font-size: 11px;");
+    layout->addWidget(m_viewersLabel);
+
+    m_playButton = new PlayButton(key, channelName, this);
     m_playButton->setFixedSize(20, 20);
     m_playButton->setFlat(true);
-    m_playButton->setIcon(QIcon(":/icons/play.svg"));
     m_playButton->setIconSize(QSize(14, 14));
-    m_playButton->setToolTip("Open in player");
     m_playButton->setStyleSheet(
         "QPushButton { border: none; padding: 2px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
@@ -45,7 +56,11 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_closeButton = new QPushButton(this);
     m_closeButton->setFixedSize(20, 20);
     m_closeButton->setFlat(true);
-    m_closeButton->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
+    m_closeButton->setObjectName("paneClose");
+    m_closeButton->setIcon(QIcon(":/icons/close.svg"));
+    m_closeButton->setIconSize(QSize(14, 14));
+    m_closeButton->setCursor(Qt::PointingHandCursor);
+    m_closeButton->setToolTip(contentType == PaneContentType::Video ? "Close this stream" : "Close this chat");
     m_closeButton->setStyleSheet(
         "QPushButton { border: none; padding: 2px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
@@ -56,17 +71,28 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     });
     layout->addWidget(m_closeButton);
 
-    // Hide play button for video panes (they already show video)
-    if (m_contentType == PaneContentType::Video) {
-        m_playButton->hide();
-    }
+    // The store knows the live status of every channel, not only of the tab's first one
+    connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey& changed) {
+        if (changed.platform == m_connectionKey.platform && changed.channelId == m_connectionKey.channelId)
+            refreshFromStore();
+    });
 
     updateDisplay();
+    refreshFromStore();
+}
+
+void SplitPaneHeader::refreshFromStore()
+{
+    const auto* channel = ChannelStore::instance()->channel({m_connectionKey.platform, m_connectionKey.channelId});
+    if (!channel) return;
+    m_viewerCount = channel->viewerCount;
+    setLive(channel->isLive);
 }
 
 void SplitPaneHeader::setChannelName(const QString& name)
 {
     m_channelName = name;
+    m_playButton->setChannel(m_connectionKey, name);
     updateDisplay();
 }
 
@@ -94,7 +120,11 @@ void SplitPaneHeader::updateDisplay()
     }
 
     m_titleLabel->setText(text);
-    m_playButton->setVisible(m_isLive);
+    m_liveDot->setVisible(m_isLive);
+    m_viewersLabel->setVisible(m_isLive && m_viewerCount > 0);
+    m_viewersLabel->setText(formatViewerCount(m_viewerCount) + " viewers");
+    // Video panes already show the stream
+    m_playButton->setVisible(m_isLive && m_contentType != PaneContentType::Video);
 }
 
 void SplitPaneHeader::mousePressEvent(QMouseEvent* event)

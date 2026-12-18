@@ -1,4 +1,5 @@
 #include "stream_player_window.h"
+#include "ui/app_menu.h"
 #include "player_drag_data.h"
 #include "core/logging.h"
 #include "player_cell_widget.h"
@@ -12,7 +13,6 @@
 #include <QMimeData>
 #include <QDataStream>
 #include <QDrag>
-#include <QMenu>
 #include <QPushButton>
 #include <QLabel>
 
@@ -81,7 +81,7 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
 
 bool StreamPlayerWindow::showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform, QWidget* source)
 {
-    QMenu menu(this);
+    AppMenu menu(this);
 
     QAction* replaceAction = menu.addAction("Replace current stream");
     QAction* expandRightAction = menu.addAction("Add to the right");

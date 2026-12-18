@@ -89,6 +89,7 @@ private slots:
 
 private:
     void setupUi();
+    void updateStreamInfo();
     void setupConnections();
     void fetchStream();
     void updateControlsVisibility();
@@ -114,8 +115,9 @@ private:
 
     // UI Controls overlay
     QWidget* m_controlsOverlay;
-    QWidget* m_topBar;
     QLabel* m_channelLabel;
+    QLabel* m_viewersLabel;
+    QLabel* m_streamTitleLabel;
     QPushButton* m_closeButton;
     QPushButton* m_playPauseButton;
     QPushButton* m_volumeMuteButton; // Small mute in bottom bar (individual mute only)

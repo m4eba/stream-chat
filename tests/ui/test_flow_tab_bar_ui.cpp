@@ -31,6 +31,17 @@ private slots:
         QTRY_VERIFY(!DesktopTestHarness::tabHandle(app->tabs()->tabBar(), first) ||
                 !DesktopTestHarness::tabHandle(app->tabs()->tabBar(), first)->isVisible());
     }
+    void theSelectedTabHasNoBoxAroundIt() {
+        const int first = app->open("alpha");
+        const int second = app->open("bravo");
+        auto* bar = app->tabs()->tabBar();
+        bar->setCurrentTab(first);
+        auto corner = [bar](int id) {
+            auto* tab = DesktopTestHarness::tabHandle(bar, id);
+            return bar->grab(tab->geometry()).toImage().pixelColor(0, tab->height() / 2);
+        };
+        QCOMPARE(corner(first), corner(second));
+    }
 };
 QTEST_MAIN(TestFlowTabBarUI)
 #include "test_flow_tab_bar_ui.moc"

@@ -38,6 +38,7 @@ public:
 
     int insertAccount(const AccountRecord& account);
     bool updateAccount(const AccountRecord& account);
+    bool setProfileImageUrl(int id, const QUrl& url);
     bool deleteAccount(int id);
 
     bool setActiveAccount(PlatformType platform, int accountId);

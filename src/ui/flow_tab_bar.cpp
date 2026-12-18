@@ -1,7 +1,7 @@
 #include "flow_tab_bar.h"
+#include "app_menu.h"
 #include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
@@ -33,7 +33,7 @@ FlowTabBar::FlowTabBar(QWidget* parent)
     )";
 
     m_expandButton = new QPushButton(this);
-    m_expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_expandButton->setIcon(QIcon(":/icons/chevron-right.svg"));
     m_expandButton->setIconSize(QSize(16, 16));
     m_expandButton->setFixedSize(28, 28);
     m_expandButton->setCursor(Qt::PointingHandCursor);
@@ -97,13 +97,6 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     // Color indicator (underline under the name)
     tab.colorIndicator = new QWidget(buttonArea);
     tab.colorIndicator->setFixedHeight(2);
-    if (accountColor.isValid()) {
-        tab.colorIndicator->setStyleSheet(
-            QString("background-color: %1;").arg(accountColor.name())
-        );
-    } else {
-        tab.colorIndicator->setVisible(false);
-    }
     buttonAreaLayout->addWidget(tab.colorIndicator);
 
     // Player button - hidden but kept for signal compatibility
@@ -144,7 +137,7 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     connect(tab.container, &QWidget::customContextMenuRequested, this, [this, dbId](const QPoint& pos) {
         if (!m_tabs.contains(dbId)) return;
 
-        QMenu menu(this);
+        AppMenu menu(this);
 
         QAction* renameAction = menu.addAction("Rename Tab");
         connect(renameAction, &QAction::triggered, this, [this, dbId]() {
@@ -231,16 +224,7 @@ void FlowTabBar::setTabAccountColor(int dbId, const QColor& color)
     if (!m_tabs.contains(dbId)) return;
 
     m_tabs[dbId].accountColor = color;
-    TabData& tab = m_tabs[dbId];
-
-    if (color.isValid()) {
-        tab.colorIndicator->setStyleSheet(
-            QString("background-color: %1;").arg(color.name())
-        );
-        tab.colorIndicator->setVisible(true);
-    } else {
-        tab.colorIndicator->setVisible(false);
-    }
+    updateTabStyle(dbId);
 }
 
 void FlowTabBar::setCurrentTab(int dbId)

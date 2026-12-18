@@ -1,6 +1,6 @@
 #include "chat_tab_bar.h"
+#include "app_menu.h"
 #include <QMouseEvent>
-#include <QMenu>
 
 ChatTabBar::ChatTabBar(QWidget* parent)
     : QTabBar(parent)
@@ -141,7 +141,7 @@ void ChatTabBar::contextMenuEvent(QContextMenuEvent* event)
     int index = tabAt(event->pos());
     if (index < 0) return;
 
-    QMenu menu(this);
+    AppMenu menu(this);
 
     // Favorite toggle
     bool isFavorite = m_tabData.contains(index) ? m_tabData[index].isFavorite : false;

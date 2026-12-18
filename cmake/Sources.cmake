@@ -146,6 +146,9 @@ set(DESKTOP_SOURCES
     src/ui/flow_tab_drag.cpp
     src/ui/flow_tab_style.cpp
     src/ui/channel_live_indicator.cpp
+    src/ui/app_menu.cpp
+    src/ui/play_button.cpp
+    src/ui/stream_preview.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
     src/ui/join_channel_dialog.cpp
@@ -186,6 +189,10 @@ set(DESKTOP_HEADERS
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
+    src/ui/elided_label.h
+    src/ui/app_menu.h
+    src/ui/play_button.h
+    src/ui/stream_preview.h
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
     src/ui/chat/chat_paint_view.h

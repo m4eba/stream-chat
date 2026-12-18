@@ -22,6 +22,9 @@
 class ChannelTileWidget;
 class ChannelStore;
 class AccountTileWidget;
+class PlayButton;
+class StreamPreview;
+struct AccountRecord;
 
 enum class ChannelFilter {
     All,
@@ -50,18 +53,16 @@ public:
     void updateConnectionState(const ChannelKey& key, ConnectionState state);
 
     // Tab-based methods (map dbId → ChannelKey internally)
-    void addChannel(int dbId, const Channel& channel, const QColor& accountColor = QColor());
+    void addChannel(int dbId, const Channel& channel);
     void updateChannel(int dbId, const Channel& channel);
     void removeChannel(int dbId);
     void setActiveChannel(int dbId);
     void updateConnectionState(int dbId, ConnectionState state);
     void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void setChannelFavorite(int dbId, bool favorite);
-    void updateChannelAccountColor(int dbId, const QColor& color);
     void clearTabMapping(int dbId);
 
     void refreshAccounts();
-    void updateAccountColor(int accountId, const QColor& color);
     void saveSplitterState();
 
     // Sidebar collapse state
@@ -110,11 +111,12 @@ protected:
 
 private:
     void setupUi();
+    void connectTile(ChannelTileWidget* tile);
+    void fetchAccountAvatar(const AccountRecord& account);
     void updateStreamStatuses();
     void fetchMissingProfileImages();
     void applyFilter();
     void updateFilterCounts();
-    QString formatViewerCount(int count);
     int getDropIndex(const QPoint& pos) const;
     void updateDropIndicator(int index);
     ChannelTileWidget* getTileAtPosition(const QPoint& pos) const;
@@ -170,6 +172,8 @@ private:
     QSplitter* m_sidebarSplitter;
     QTimer* m_streamStatusTimer;
     QNetworkAccessManager* m_networkManager;
+    StreamPreview* m_preview;
+    QSet<int> m_requestedAccountAvatars;
     QSet<QString> m_pendingProfileImageRequests;  // Uses channelId string for tracking
     bool m_initialProfileFetchDone = false;
 
@@ -189,15 +193,13 @@ class ChannelTileWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ChannelTileWidget(const ChannelKey& key, const Channel& channel,
-                                const QColor& accountColor = QColor(), QWidget* parent = nullptr);
+    explicit ChannelTileWidget(const ChannelKey& key, const Channel& channel, QWidget* parent = nullptr);
 
     void setChannel(const Channel& channel);
     void setActive(bool active);
     void setLiveStatus(bool isLive, int viewerCount = 0);
     void setConnectionState(ConnectionState state);
     void setFavorite(bool favorite);
-    void setAccountColor(const QColor& color);
     void loadProfileImage(const QUrl& url);
     void updateOpenAccounts(const QSet<int>& openAccountIds, const QSet<int>& hiddenAccountIds);
     void refreshAccounts();
@@ -218,11 +220,13 @@ signals:
     void openPlayerClicked(const ChannelKey& key);
     void accountAvatarClicked(const ChannelKey& key, int accountId);
     void removeRequested(const ChannelKey& key);
+    void hoverChanged(bool hovered);
     void droppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
@@ -231,12 +235,10 @@ protected:
 
 private:
     void updateDisplay();
-    void setupAccountAvatars();
 
     ChannelKey m_key;
     int m_dbId = -1;
     Channel m_channel;
-    QColor m_accountColor;
     bool m_isActive = false;
     bool m_isHovered = false;
     bool m_isLive = false;
@@ -254,12 +256,12 @@ private:
     QLabel* m_statusLabel;
     QLabel* m_favoriteLabel;
     QPushButton* m_favoriteButton;
-    QPushButton* m_playerButton;
-    QWidget* m_accountColorIndicator;
+    PlayButton* m_playerButton;
     QWidget* m_accountAvatarsWidget;
     QHBoxLayout* m_accountAvatarsLayout;
     QList<AccountAvatarWidget*> m_accountAvatars;
     QPoint m_dragStartPos;
+    bool m_clickPending = false;
 };
 
 // Small clickable account avatar
@@ -268,7 +270,7 @@ class AccountAvatarWidget : public QWidget {
 
 public:
     explicit AccountAvatarWidget(int accountId, const ChannelKey& channelKey, const QUrl& profileImageUrl,
-                                  const QColor& color, bool isAnonymous = false,
+                                  const QString& name,
                                   QWidget* parent = nullptr);
     void setOpen(bool open);
     void setHidden(bool hidden);
@@ -288,7 +290,7 @@ protected:
 private:
     int m_accountId;
     ChannelKey m_channelKey;
-    QColor m_color;
+    QString m_name;
     bool m_isAnonymous;
     bool m_isOpen = false;
     bool m_isHidden = false;

@@ -1,7 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
@@ -66,35 +65,17 @@ void FlowTabBar::updateTabStyle(int dbId)
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
 
-    bool showCloseButton = isSelected || isHovered;
-
-    QString containerStyle;
-    if (isSelected) {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: #2d2d35; "
-            "   border: 1px solid #9147ff; "
-            "   border-bottom: 2px solid #9147ff; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
-    } else if (isHovered) {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: rgba(255, 255, 255, 0.06); "
-            "   border: 1px solid #4d4d55; "
-            "   border-bottom: none; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
-    } else {
-        containerStyle =
-            "DraggableTabWidget { "
-            "   background-color: transparent; "
-            "   border: 1px solid transparent; "
-            "   border-bottom: none; "
-            "   border-radius: 4px 4px 0 0; "
-            "}";
+    // Dim the account color on other tabs, so it doesn't look like a selection marker
+    tab.colorIndicator->setVisible(tab.accountColor.isValid());
+    if (tab.accountColor.isValid()) {
+        QColor color = tab.accountColor;
+        color.setAlpha(isSelected ? 255 : 90);
+        tab.colorIndicator->setStyleSheet(
+            QString("background-color: rgba(%1, %2, %3, %4);")
+                .arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha()));
     }
-    tab.container->setStyleSheet(containerStyle);
+
+    bool showCloseButton = isSelected || isHovered;
 
     QString buttonStyle;
     if (isSelected) {

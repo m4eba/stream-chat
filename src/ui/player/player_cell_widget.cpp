@@ -3,6 +3,7 @@
 #include "stream_player_window.h"
 #include "opengl_video_widget.h"
 #include "services/settings_manager.h"
+#include "services/channel_store.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -87,6 +88,11 @@ void PlayerCellWidget::setupConnections()
     connect(m_qualityCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &PlayerCellWidget::onQualityChanged);
 
+    connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey& key) {
+        if (key == ChannelKey(m_platform, m_channel.id())) updateStreamInfo();
+    });
+    updateStreamInfo();
+
     connect(m_hideControlsTimer, &QTimer::timeout,
             this, &PlayerCellWidget::hideControls);
 
@@ -130,6 +136,7 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
         }
         m_qualityCombo->addItem(label);
     }
+    m_qualityCombo->setVisible(!qualities.isEmpty());
 
     // Select highest quality by default
     if (!qualities.isEmpty()) {
@@ -250,13 +257,11 @@ void PlayerCellWidget::setEmbeddedMode(bool embedded)
 {
     m_embedded = embedded;
     if (embedded) {
-        // Hide the top bar (SplitPaneHeader will handle channel name/close)
-        m_topBar->hide();
+        // SplitPaneHeader has the close button
         m_closeButton->hide();
         // Disable drops - SplitPane handles drop zones
         setAcceptDrops(false);
     } else {
-        m_topBar->show();
         m_closeButton->show();
         setAcceptDrops(true);
     }
@@ -270,8 +275,11 @@ void PlayerCellWidget::hideControls()
 
 void PlayerCellWidget::showError(const QString& message)
 {
+    qCDebug(lcPlayer) << "[PlayerCell] Error:" << message;
     m_loadingLabel->hide();
-    m_errorLabel->setText(message);
+    m_errorLabel->setText(message.endsWith("offline") ? "📺 Offline" : "Can't play this stream");
+    m_errorLabel->setToolTip(message);
+    m_errorLabel->setStyleSheet("QLabel { color: #71717a; background: transparent; font-size: 18px; font-weight: bold; }");
     m_errorLabel->show();
 }
 
@@ -279,6 +287,7 @@ void PlayerCellWidget::enterEvent(QEnterEvent* event)
 {
     Q_UNUSED(event)
     m_controlsVisible = true;
+    updateStreamInfo();
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->show();
     m_controlsOverlay->raise();

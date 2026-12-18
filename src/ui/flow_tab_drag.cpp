@@ -1,7 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
 #include <QHBoxLayout>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
