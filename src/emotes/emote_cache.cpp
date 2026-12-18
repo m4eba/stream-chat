@@ -12,6 +12,12 @@ EmoteCache* EmoteCache::instance()
     return s_instance;
 }
 
+void EmoteCache::shutdown()
+{
+    delete s_instance;
+    s_instance = nullptr;
+}
+
 EmoteCache::EmoteCache(QObject* parent)
     : QObject(parent)
     , m_bttvProvider(new BetterTTVProvider(this))
