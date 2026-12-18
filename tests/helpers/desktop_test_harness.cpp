@@ -4,6 +4,7 @@
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
 #include "database/database.h"
+#include "emotes/emote_cache.h"
 #include "ui/player/stream_player_window.h"
 #include <QtTest>
 #include <QDir>
@@ -69,6 +70,7 @@ DesktopTestHarness::~DesktopTestHarness()
     m_window.reset();
     for (const auto& client : m_clients) if (client) client->abort();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();
     Database::instance()->close();

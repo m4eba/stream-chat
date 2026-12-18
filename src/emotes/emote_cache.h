@@ -20,6 +20,9 @@ class EmoteCache : public QObject {
 public:
     explicit EmoteCache(QObject* parent = nullptr);
     static EmoteCache* instance();
+    // Deletes the shared instance. Must run before QApplication is destroyed,
+    // because the network thread of the Twitch provider still uses it.
+    static void shutdown();
 
     // Load emotes for a channel
     void loadGlobalEmotes();
