@@ -65,6 +65,20 @@ private slots:
         QCOMPARE(app->tabs()->splitContainer()->findChildren<SplitPane*>().size(), 2);
         QCOMPARE(manager->tab(id)->splitTree.allLeaves().size(), 2);
     }
+    void selectingTheShownTabKeepsItsPanes() {
+        const int first = openSplit();
+        app->open("charlie");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        app->tabs()->setCurrentTab(first);
+        // Includes panes that were built and thrown away at once
+        QCOMPARE(container()->findChildren<SplitPane*>().size(), 1 + 2);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto panes = container()->findChildren<SplitPane*>();
+        QCOMPARE(panes.size(), 2);
+        app->tabs()->setCurrentTab(first);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(container()->findChildren<SplitPane*>(), panes);
+    }
     void replacingAConnectionRebuildsTheDisplayedPane() {
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();

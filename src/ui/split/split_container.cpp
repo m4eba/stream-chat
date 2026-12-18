@@ -35,6 +35,11 @@ bool SplitContainer::isSplitMode() const
 void SplitContainer::setCurrentTab(int dbId)
 {
     qCDebug(lcSplit) << "setCurrentTab:" << dbId;
+    const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
+
+    // A tab switch arrives here more than once. Building the same view again would restart its players.
+    if (dbId >= 0 && dbId == m_currentTabId && m_contentWidget && m_contentWidget != m_emptyState
+        && tab && tab->splitTree.toJson() == m_tree.toJson()) return;
     m_currentTabId = dbId;
 
     // Hide current content
@@ -60,7 +65,6 @@ void SplitContainer::setCurrentTab(int dbId)
     }
 
     // Load the tab's split tree from ChatTabManager
-    const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
     if (!tab || !tab->splitTree.hasRoot()) {
         // No tree data - show empty state
         qCDebug(lcSplit) << "  -> Tab not found or no split tree:" << (tab ? "tab exists" : "tab null")

@@ -9,6 +9,10 @@
 #include "services/window_manager.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
+#include <QTimer>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -55,6 +59,14 @@ int main(int argc, char *argv[])
             mainWindow.activateWindow();
         }
     });
+
+#ifdef __GLIBC__
+    // Video players free large buffers from many threads, and glibc keeps that memory
+    // for each thread: hundreds of MB after opening some streams.
+    QTimer trimTimer;
+    QObject::connect(&trimTimer, &QTimer::timeout, [] { malloc_trim(0); });
+    trimTimer.start(60 * 1000);
+#endif
 
     int result = app.exec();
 
