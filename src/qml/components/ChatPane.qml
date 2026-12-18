@@ -312,6 +312,10 @@ Item {
                 }
             }
 
+            // Rotating the phone, the keyboard or dragging the split handle
+            onWidthChanged: scrollToBottomTimer.restart()
+            onHeightChanged: scrollToBottomTimer.restart()
+
             delegate: Column {
                 width: messageList.width
 
