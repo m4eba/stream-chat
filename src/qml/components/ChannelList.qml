@@ -70,7 +70,7 @@ Item {
                     id: searchField
                     Layout.fillWidth: true
                     // The Material label would move out of this low field when it has focus
-                    placeholderText: activeFocus || text !== "" ? "" : "Search channels..."
+                    placeholderText: activeFocus || displayText !== "" ? "" : "Search channels..."
                     inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                     placeholderTextColor: "#71717a"
                     color: "#efeff1"
@@ -90,7 +90,7 @@ Item {
 
             delegate: ChannelListItem {
                 readonly property bool matches: model.displayName.toLowerCase().includes(
-                    searchField.text.trim().toLowerCase())
+                    searchField.displayText.trim().toLowerCase())
 
                 width: channelListView.width
                 height: matches ? implicitHeight : 0
@@ -154,10 +154,14 @@ Item {
         property bool joining: false
         property string error: ""
 
+        // displayText has the word the keyboard is still composing, text does not
+        readonly property string channelName: channelNameField.displayText.trim()
+
         function join() {
+            channelNameField.text = channelName  // Read-only would drop the composed word
             error = ""
             joining = true
-            Bridge.joinChannel(platformCombo.currentText.toLowerCase(), channelNameField.text)
+            Bridge.joinChannel(platformCombo.currentText.toLowerCase(), channelName)
         }
 
         title: "Add Channel"
@@ -206,7 +210,7 @@ Item {
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
                 readOnly: addChannelDialog.joining
                 EnterKey.type: Qt.EnterKeyGo
-                onAccepted: if (text.trim() !== "" && !addChannelDialog.joining) addChannelDialog.join()
+                onAccepted: if (addChannelDialog.channelName !== "" && !addChannelDialog.joining) addChannelDialog.join()
             }
 
             Label {
@@ -228,7 +232,7 @@ Item {
             Button {
                 text: addChannelDialog.joining ? "Joining..." : "Join"
                 flat: true
-                enabled: !addChannelDialog.joining && channelNameField.text.trim() !== ""
+                enabled: !addChannelDialog.joining && addChannelDialog.channelName !== ""
                 onClicked: addChannelDialog.join()
             }
             Button {
