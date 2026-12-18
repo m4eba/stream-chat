@@ -121,9 +121,9 @@ Item {
                     font.pixelSize: 13
                     background: null
 
-                    onTextChanged: {
-                        if (text.length > 0) {
-                            root.emotes = Bridge.searchEmotes(text, root.channelId, 50)
+                    onDisplayTextChanged: {
+                        if (displayText.length > 0) {
+                            root.emotes = Bridge.searchEmotes(displayText, root.channelId, 50)
                         } else {
                             loadEmotes()
                         }
@@ -186,7 +186,7 @@ Item {
             Label {
                 visible: root.emotes.length === 0
                 anchors.centerIn: parent
-                text: searchField.text.length > 0 ? "No emotes found" :
+                text: searchField.displayText.length > 0 ? "No emotes found" :
                       root.currentCategory === 0 ? "No recent emotes" :
                       "Loading emotes..."
                 color: "#71717a"

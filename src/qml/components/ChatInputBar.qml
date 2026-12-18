@@ -12,6 +12,9 @@ Rectangle {
 
     property bool canSend: true  // Only with an account
 
+    // displayText has the word the keyboard is still composing, text does not
+    readonly property string message: messageInput.displayText.trim()
+
     property string replyConnectionKey: ""
     property string replyMessageId: ""
     property string replyAuthor: ""
@@ -35,7 +38,7 @@ Rectangle {
     }
 
     function submit() {
-        let message = messageInput.text.trim()
+        const message = root.message
         if (message === "" || !canSend) return
         if (replyMessageId !== "") {
             sendReply(replyConnectionKey, replyMessageId, message)
@@ -43,10 +46,11 @@ Rectangle {
         } else {
             sendMessage(message)
         }
-        messageInput.text = ""
+        messageInput.clear()
     }
 
     function insertEmote(emoteName) {
+        Qt.inputMethod.commit()
         let cursorPos = messageInput.cursorPosition
         let text = messageInput.text
         let newText = text.substring(0, cursorPos) + emoteName + " " + text.substring(cursorPos)
@@ -133,7 +137,7 @@ Rectangle {
             Layout.fillHeight: true
             enabled: root.canSend
             // The Material label would move out of this low field when it has focus
-            placeholderText: activeFocus || text !== "" ? ""
+            placeholderText: activeFocus || displayText !== "" ? ""
                 : root.canSend ? "Send a message" : "Log in to send messages"
             verticalAlignment: TextInput.AlignVCenter
             topPadding: 0
@@ -155,7 +159,7 @@ Rectangle {
         ToolButton {
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
-            enabled: root.canSend && messageInput.text.trim() !== ""
+            enabled: root.canSend && root.message !== ""
 
             icon.source: "qrc:/icons/send.svg"
             icon.color: enabled ? "white" : "#71717a"
