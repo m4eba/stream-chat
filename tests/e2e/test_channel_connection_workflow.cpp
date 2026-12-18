@@ -37,6 +37,13 @@ private slots:
         app->publish("alpha", "After reconnect");
         QTRY_COMPARE(view->messageCount(), before + 1);
     }
+    void closingTheLastTabClosesItsChat() {
+        const int tab = app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        ChatTabManager::instance()->closeTab(tab);
+        QTRY_VERIFY(!app->tabs()->findChild<ChatPaintView*>());
+        QVERIFY(ChatConnectionManager::instance()->allConnectionKeys().isEmpty());
+    }
     void pollingUpdatesStandaloneAndSplitTabDots() {
         const int first = app->open("alpha");
         const int second = app->open("bravo");
