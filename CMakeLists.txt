@@ -195,6 +195,7 @@ if(MOBILE_BUILD)
             resources/icons/send.svg
             resources/icons/emoji.svg
             resources/icons/close.svg
+            resources/icons/pencil.svg
             resources/icons/play.svg
             resources/icons/pip.svg
     )

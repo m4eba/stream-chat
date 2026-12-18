@@ -40,6 +40,8 @@ private slots:
     void deleted_and_banned_messages_are_marked();
     void long_press_opens_the_message_menu();
     void badges_appear_once_their_list_is_loaded();
+    void tapping_selects_the_chat();
+    void write_button_is_only_there_when_wanted();
     void resizing_keeps_the_newest_message_in_view();
     void resizing_keeps_the_place_when_paused();
 
@@ -342,6 +344,40 @@ void TestChatPanePause::badges_appear_once_their_list_is_loaded()
     BadgeCache::instance()->loadChannelBadges(m_key.channelId);
     QTRY_COMPARE(shownBadge().imageUrl, image);
     qunsetenv("STREAMCHAT_PROXY_URL");
+}
+
+void TestChatPanePause::tapping_selects_the_chat()
+{
+    QSignalSpy selected(m_view->rootObject(), SIGNAL(selected()));
+    QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, {150, 250});
+    QCOMPARE(selected.size(), 1);
+    QVERIFY(!paused());
+    QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, {50, 16});
+    QCOMPARE(selected.size(), 2);
+
+    dragUp();
+    QCOMPARE(selected.size(), 2);
+
+    m_view->rootObject()->setProperty("connectionKey", "2:empty:0");
+    QTRY_COMPARE(m_model->rowCount(), 0);
+    QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, {150, 400});
+    QCOMPARE(selected.size(), 3);
+}
+
+void TestChatPanePause::write_button_is_only_there_when_wanted()
+{
+    QSignalSpy selected(m_view->rootObject(), SIGNAL(selected()));
+    QSignalSpy write(m_view->rootObject(), SIGNAL(writeRequested()));
+    const QPoint button(360 - 4 - 28 - 8 - 14, 16);  // Left of the close button
+    QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, button);
+    QCOMPARE(write.size(), 0);
+    QCOMPARE(selected.size(), 1);
+
+    m_view->rootObject()->setProperty("showWriteButton", true);
+    QTest::qWait(50);
+    QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, button);
+    QCOMPARE(write.size(), 1);
+    QCOMPARE(selected.size(), 1);
 }
 
 void TestChatPanePause::resizing_keeps_the_newest_message_in_view()

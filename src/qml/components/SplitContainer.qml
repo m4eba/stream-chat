@@ -9,7 +9,8 @@ Item {
     signal swipeLeft()
     signal swipeRight()
     signal swipeDownFromTop()
-    signal replyRequested(string connectionKey, string messageId, string author)
+    signal replyRequested(string messageId, string author)  // In the selected chat
+    signal writeRequested(string connectionKey)
     signal playVideo(string platform, string channelLogin, string displayName)
 
     // ========== Per-Tab Split Trees ==========
@@ -123,13 +124,33 @@ Item {
     // Can panes be closed? (Only if more than one pane exists)
     property bool canClosePanes: countLeaves(splitTree) > 1
 
-    // In landscape there is no room to stack panes, so all of them are side by side.
+    // In landscape there is no room to stack panes, so they are side by side. Only
+    // chats next to a video share a column.
     // Not the size of this item, which the keyboard changes as well.
     property bool isLandscape: Screen.width > Screen.height
 
     // The tree holds the portrait layout. Splits made in landscape stack in portrait.
     function splitDirection(sideBySide) {
         return sideBySide && !isLandscape ? "horizontal" : "vertical"
+    }
+
+    readonly property bool stackChats: isLandscape && treeModel.hasVideo(splitTree)
+
+    function isChatColumn(node) {
+        return stackChats && !treeModel.hasVideo(node)
+    }
+
+    // ========== Selected Chat ==========
+    // The message box writes to this chat, which is the first one until another is selected
+    property string selectedChatKey: ""
+    property bool messageBoxVisible: false
+    readonly property var chats: treeModel.chats(splitTree)
+    readonly property var selectedChat:
+        chats.find(chat => chat.connectionKey === selectedChatKey) || chats[0] || null
+
+    // Only where it could be another chat
+    function isMarked(connectionKey) {
+        return messageBoxVisible && chats.length > 1 && selectedChat.connectionKey === connectionKey
     }
 
     // ========== Drag State ==========
@@ -192,6 +213,7 @@ Item {
     function replaceNodeInTree(tree, oldId, newNode) { return treeModel.replaceNodeInTree(tree, oldId, newNode) }
     function updateRatio(nodeId, newRatio) { return treeModel.updateRatio(nodeId, newRatio) }
     function splitPane(nodeId, direction, newPaneData, insertFirst) { return treeModel.splitPane(nodeId, direction, newPaneData, insertFirst) }
+    function addPaneOnTop(paneData) { return treeModel.addPaneOnTop(paneData) }
     function splitPaneWithTree(nodeId, direction, newTree, insertFirst) { return treeModel.splitPaneWithTree(nodeId, direction, newTree, insertFirst) }
     function removePane(nodeId) { return treeModel.removePane(nodeId) }
     function replaceNodeWithTree(nodeId, newTree) { return treeModel.replaceNodeWithTree(nodeId, newTree) }

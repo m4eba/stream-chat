@@ -83,19 +83,23 @@ Item {
                     showBadges: Bridge.showBadges
                     showDeletedMessages: Bridge.showDeletedMessages
                     canReply: Bridge.loggedInPlatforms.includes(platform)
+                    marked: root.splitContainer !== null && root.splitContainer.isMarked(connectionKey)
+                    // Elsewhere the message box is always there
+                    showWriteButton: root.splitContainer !== null && root.splitContainer.isLandscape
 
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
 
                     onCopyRequested: (text) => Bridge.copyText(text)
+                    onSelected: root.splitContainer.selectedChatKey = connectionKey
+                    onWriteRequested: root.splitContainer.writeRequested(connectionKey)
                     onReplyRequested: function(messageId, author) {
-                        root.splitContainer.replyRequested(connectionKey, messageId, author)
+                        root.splitContainer.selectedChatKey = connectionKey
+                        root.splitContainer.replyRequested(messageId, author)
                     }
                     onCloseRequested: root.removeRequested(root.node.id)
                     onVideoRequested: function(platform, channelName) {
-                        // Split and add video pane
-                        let direction = root.splitContainer.splitDirection(root.width > root.height)
-                        root.splitRequested(root.node.id, direction, {
+                        root.splitContainer.addPaneOnTop({
                             contentType: "video",
                             platform: platform,
                             channelId: root.node.channelId,
@@ -103,7 +107,7 @@ Item {
                             displayName: root.node.displayName,
                             connectionKey: root.node.connectionKey,
                             isLive: true
-                        }, true)  // insertFirst = video on top/left
+                        })
                     }
 
                     // Pane drag handling - update ghost position
@@ -316,9 +320,12 @@ Item {
             // Drop zone overlay for visual feedback (on top of DropArea)
             DropZoneOverlay {
                 id: dropOverlay
+                readonly property bool inChatColumn: root.splitContainer !== null
+                    && root.splitContainer.isChatColumn(root.node)
                 anchors.fill: parent
                 active: dropArea.containsDrag
-                sideBySideOnly: root.splitContainer !== null && root.splitContainer.isLandscape
+                canStack: root.splitContainer === null || !root.splitContainer.isLandscape || inChatColumn
+                canSplitSideways: !inChatColumn
                 zone: "none"
             }
         }
@@ -330,8 +337,12 @@ Item {
         Item {
             id: branchItem
 
-            property bool isHorizontal: (root.node && root.node.direction === "horizontal")
-                || (root.splitContainer && root.splitContainer.isLandscape) || false
+            property bool isHorizontal: {
+                if (root.splitContainer && root.splitContainer.isLandscape) {
+                    return !root.splitContainer.isChatColumn(root.node)
+                }
+                return root.node !== null && root.node.direction === "horizontal"
+            }
             property real ratio: root.node ? root.node.splitRatio : 0.5
 
             // First child (left or top) - use Loader to break recursion

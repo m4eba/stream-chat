@@ -5,7 +5,8 @@ Item {
 
     property string zone: "none"  // "left", "right", "top", "bottom", "center"
     property bool active: false
-    property bool sideBySideOnly: false  // No top and bottom zones
+    property bool canStack: true  // Has top and bottom zones
+    property bool canSplitSideways: true  // Has left and right zones
 
     visible: active && zone !== "none"
 
@@ -89,11 +90,10 @@ Item {
         let h = height
         let edgeSize = Math.min(w, h) / 4
 
-        if (localX < edgeSize) return "left"
-        if (localX > w - edgeSize) return "right"
-        if (sideBySideOnly) return "center"
-        if (localY < edgeSize) return "top"
-        if (localY > h - edgeSize) return "bottom"
+        if (canSplitSideways && localX < edgeSize) return "left"
+        if (canSplitSideways && localX > w - edgeSize) return "right"
+        if (canStack && localY < edgeSize) return "top"
+        if (canStack && localY > h - edgeSize) return "bottom"
         return "center"
     }
 }
