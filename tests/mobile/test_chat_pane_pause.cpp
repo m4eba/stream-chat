@@ -6,11 +6,13 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include "../helpers/http_test_server.h"
 #include "database/channel_dao.h"
 #include "database/database.h"
 #include "database/message_dao.h"
 #include "mobile/chat_message_model.h"
 #include "mobile/message_painted_item.h"
+#include "services/badge_cache.h"
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
 #include "services/settings_manager.h"
@@ -37,6 +39,7 @@ private slots:
     void stored_messages_show_after_restart();
     void deleted_and_banned_messages_are_marked();
     void long_press_opens_the_message_menu();
+    void badges_appear_once_their_list_is_loaded();
 
 private:
     static constexpr int LIMIT = 100;
@@ -304,6 +307,39 @@ void TestChatPanePause::long_press_opens_the_message_menu()
     QVERIFY(menu);
     QVERIFY(menu->property("opened").toBool());
     QVERIFY(menu->property("messageText").toString().startsWith("message "));
+}
+
+void TestChatPanePause::badges_appear_once_their_list_is_loaded()
+{
+    ChatUser user("1", "user", "User", m_key.platform);
+    user.setBadges({{"subscriber/3", "subscriber", {}, {}}});
+    const ChatMessage message("with-badge", m_key.channelId, user, "hello", m_key.platform);
+    ChatConnectionManager::instance()->appendMessage(m_key, message);
+    emit ChatTabManager::instance()->messageReceived(m_key, message);
+    QTest::qWait(200);
+
+    const auto shownBadge = [this]() {
+        const auto* content = m_list->property("contentItem").value<QQuickItem*>();
+        QList<QQuickItem*> items = content->childItems();
+        for (qsizetype i = 0; i < items.size(); i++) {
+            items.append(items[i]->childItems());
+            const auto* item = qobject_cast<MessagePaintedItem*>(items[i]);
+            if (!item) continue;
+            const auto shown = item->message().value<ChatMessage>();
+            if (shown.id() == "with-badge") return shown.user().badges().value(0);
+        }
+        return UserBadge{};
+    };
+    QCOMPARE(shownBadge().id, QString("subscriber/3"));
+    QVERIFY(shownBadge().imageUrl.isEmpty());
+
+    HttpTestServer proxy;
+    const QUrl image = proxy.url().resolved(QUrl("badge.png"));
+    proxy.responseBody = "{\"subscriber/3\": \"" + image.toEncoded() + "\"}";
+    qputenv("STREAMCHAT_PROXY_URL", proxy.url().toEncoded());
+    BadgeCache::instance()->loadChannelBadges(m_key.channelId);
+    QTRY_COMPARE(shownBadge().imageUrl, image);
+    qunsetenv("STREAMCHAT_PROXY_URL");
 }
 
 QTEST_MAIN(TestChatPanePause)

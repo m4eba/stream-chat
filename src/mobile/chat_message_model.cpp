@@ -1,4 +1,5 @@
 #include "chat_message_model.h"
+#include "services/badge_cache.h"
 #include "services/chat_tab_manager.h"
 #include "services/message_history.h"
 #include "services/settings_manager.h"
@@ -12,18 +13,14 @@ ChatMessageModel::ChatMessageModel(QObject* parent)
     connect(tabManager, &ChatTabManager::connectionStateChanged, this, &ChatMessageModel::onConnectionStateChanged);
     connect(tabManager, &ChatTabManager::messagesUpdated, this, &ChatMessageModel::onMessagesUpdated);
     connect(tabManager, &ChatTabManager::eventReceived, this, &ChatMessageModel::onEventReceived);
+    connect(BadgeCache::instance(), &BadgeCache::globalBadgesLoaded, this, &ChatMessageModel::onBadgesLoaded);
+    connect(BadgeCache::instance(), &BadgeCache::channelBadgesLoaded, this, &ChatMessageModel::onBadgesLoaded);
 }
 
 ChatMessageModel::ChatMessageModel(const ConnectionKey& key, QObject* parent)
-    : QAbstractListModel(parent)
-    , m_connectionKey(key)
+    : ChatMessageModel(parent)
 {
-    auto* tabManager = ChatTabManager::instance();
-
-    connect(tabManager, &ChatTabManager::messageReceived, this, &ChatMessageModel::onMessageReceived);
-    connect(tabManager, &ChatTabManager::connectionStateChanged, this, &ChatMessageModel::onConnectionStateChanged);
-    connect(tabManager, &ChatTabManager::messagesUpdated, this, &ChatMessageModel::onMessagesUpdated);
-    connect(tabManager, &ChatTabManager::eventReceived, this, &ChatMessageModel::onEventReceived);
+    m_connectionKey = key;
 
     // Get initial state
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
@@ -103,7 +100,7 @@ QVariant ChatMessageModel::data(const QModelIndex& index, int role) const
     case TimeHeaderRole:
         return timeHeader(index.row());
     case ChatMessageRole:
-        return QVariant::fromValue(msg);
+        return QVariant::fromValue(withBadgeImages(msg));
     default:
         return QVariant();
     }
@@ -288,6 +285,26 @@ void ChatMessageModel::onMessageReceived(const ConnectionKey& key, const ChatMes
     }
     emit countChanged();
     emit newMessageReceived();
+}
+
+// Messages can arrive, and be stored, before the badge list is there
+ChatMessage ChatMessageModel::withBadgeImages(ChatMessage message) const
+{
+    ChatUser user = message.user();
+    QList<UserBadge> badges = user.badges();
+    const auto* connection = ChatConnectionManager::instance()->getConnection(m_connectionKey);
+    const QString channel = connection ? connection->channelName.toLower() : QString();
+    for (auto& badge : badges) {
+        if (badge.imageUrl.isEmpty()) badge.imageUrl = BadgeCache::instance()->getBadgeUrl(badge.id, channel);
+    }
+    user.setBadges(badges);
+    message.setUser(user);
+    return message;
+}
+
+void ChatMessageModel::onBadgesLoaded()
+{
+    if (!m_messages.isEmpty()) emit dataChanged(index(0), index(m_messages.size() - 1), {ChatMessageRole});
 }
 
 void ChatMessageModel::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)

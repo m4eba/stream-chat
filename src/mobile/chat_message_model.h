@@ -74,11 +74,13 @@ private slots:
     void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onMessagesUpdated(const ConnectionKey& key);
+    void onBadgesLoaded();
     void onEventReceived(const ConnectionKey& key, const ChatEventPtr& event);
 
 private:
     QVariantList parseMessageElements(const ChatMessage& msg) const;
     const QList<ChatMessage>& connectionMessages() const;
+    ChatMessage withBadgeImages(ChatMessage message) const;
     void syncMessages();
     QString timeHeader(int row) const;
     template <typename Predicate> void markDeleted(Predicate matches);
