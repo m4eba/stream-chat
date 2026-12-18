@@ -69,6 +69,8 @@ DesktopTestHarness::~DesktopTestHarness()
     m_window.reset();
     for (const auto& client : m_clients) if (client) client->abort();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    ChatConnectionManager::shutdown();
+    AccountManager::shutdown();
     Database::instance()->close();
 }
 

@@ -3,15 +3,15 @@
 #include "ui/settings_dialog.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
 #include <QSpinBox>
 #include <QFile>
 #include <QJsonDocument>
 #include <QtTest>
 
-int main(int argc, char** argv)
+namespace {
+int runSession(char** argv)
 {
-    QApplication app(argc, argv);
-    if (argc != 3) return 2;
     DesktopTestHarness session(QString::fromLocal8Bit(argv[1]));
     if (QString::fromLocal8Bit(argv[2]) == "seed") {
         const int account = session.addAccount("session-user");
@@ -40,4 +40,29 @@ int main(int argc, char** argv)
     if (!file.open(QIODevice::WriteOnly)) return 5;
     file.write(QJsonDocument(snapshot).toJson());
     return 0;
+}
+
+// A network thread that outlives the session can crash while QApplication is destroyed.
+bool networkThreadRunning()
+{
+    const QDir tasks("/proc/self/task");
+    for (const auto& id : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile name(tasks.filePath(id + "/comm"));
+        if (name.open(QIODevice::ReadOnly) && name.readAll().startsWith("QNetworkAccess")) return true;
+    }
+    return false;
+}
+}
+
+int main(int argc, char** argv)
+{
+    QApplication app(argc, argv);
+    if (argc != 3) return 2;
+    const int result = runSession(argv);
+    // A finished thread can stay listed in /proc for a moment.
+    if (result == 0 && !QTest::qWaitFor([] { return !networkThreadRunning(); }, 2000)) {
+        qWarning() << "Network threads still run after the session was closed";
+        return 6;
+    }
+    return result;
 }
