@@ -14,6 +14,7 @@ Item {
     property string platform: "twitch"
     property string channelId: ""
     property string channelName: ""  // Login name for video API
+    readonly property string platformName: platform.charAt(0).toUpperCase() + platform.slice(1)
 
     property int fontSize: 14
     property int emoteSize: 28
@@ -136,8 +137,17 @@ Item {
                     font.pixelSize: 13
                     font.bold: true
                     elide: Text.ElideRight
+                    Layout.maximumWidth: implicitWidth
                     Layout.fillWidth: true
                 }
+
+                Label {
+                    text: root.platformName
+                    color: "#71717a"
+                    font.pixelSize: 12
+                }
+
+                Item { Layout.fillWidth: true }
 
                 // Write button
                 Rectangle {
