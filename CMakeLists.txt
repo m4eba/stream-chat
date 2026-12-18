@@ -186,6 +186,7 @@ if(MOBILE_BUILD)
             src/qml/components/DropZoneOverlay.qml
             src/qml/components/DragHandle.qml
             src/qml/components/SplitNodeView.qml
+            src/qml/components/SwipeArea.qml
             src/qml/pages/SettingsPage.qml
             src/qml/pages/SyncPage.qml
             src/qml/pages/AccountsPage.qml

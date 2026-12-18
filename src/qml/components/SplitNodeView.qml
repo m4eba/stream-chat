@@ -66,6 +66,14 @@ Item {
                 }
             }
 
+            SwipeArea {
+                anchors.fill: parent
+                // Not where the header and the resize handles are dragged
+                anchors.topMargin: 32
+                anchors.bottomMargin: 12
+                onSwiped: (up) => root.splitContainer.swiped(up)
+            }
+
             Component {
                 id: chatPaneComponent
                 ChatPane {
