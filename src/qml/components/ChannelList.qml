@@ -164,13 +164,18 @@ Item {
             Bridge.joinChannel(platformCombo.currentText.toLowerCase(), channelName)
         }
 
-        title: "Add Channel"
+        // Wide and low in landscape, where the keyboard leaves little height
+        property bool isLandscape: Screen.width > Screen.height
+
+        title: isLandscape ? "" : "Add Channel"
         modal: true
         focus: true
         // Leaves room for the keyboard
         x: 24
-        y: 24
-        width: parent.width - 48
+        y: isLandscape ? 0 : 24
+        width: isLandscape ? 560 : parent.width - 48
+        topPadding: isLandscape ? 16 : undefined
+        bottomPadding: isLandscape ? 0 : undefined
 
         onOpened: channelNameField.forceActiveFocus()
         onClosed: {
@@ -192,13 +197,15 @@ Item {
             }
         }
 
-        ColumnLayout {
+        GridLayout {
             anchors.fill: parent
-            spacing: 16
+            columns: addChannelDialog.isLandscape ? 2 : 1
+            rowSpacing: 16
+            columnSpacing: 16
 
             ComboBox {
                 id: platformCombo
-                Layout.fillWidth: true
+                Layout.fillWidth: !addChannelDialog.isLandscape
                 model: ["Twitch", "Kick"]
                 enabled: !addChannelDialog.joining
             }
@@ -215,6 +222,7 @@ Item {
 
             Label {
                 Layout.fillWidth: true
+                Layout.columnSpan: parent.columns
                 visible: addChannelDialog.error !== ""
                 text: addChannelDialog.error
                 textFormat: Text.PlainText
