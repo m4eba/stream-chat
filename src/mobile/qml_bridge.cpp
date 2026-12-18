@@ -4,6 +4,8 @@
 #include "account_list_model.h"
 #include "core/models/chat_message.h"
 #include "services/live_status_service.h"
+#include "services/oauth_login.h"
+#include "core/color_utils.h"
 #include <QDesktopServices>
 #include <QUrl>
 
@@ -28,6 +30,7 @@ QmlBridge::QmlBridge(QObject* parent)
     : QObject(parent)
     , m_channelListModel(new ChannelListModel(this))
     , m_accountListModel(new AccountListModel(this))
+    , m_oauthLogin(new OAuthLogin(this))
 {
     setupConnections();
 
@@ -94,6 +97,17 @@ void QmlBridge::setupConnections()
         m_accountListModel->refresh();
         emit accountsChanged();
     });
+
+    connect(AccountManager::instance(), &AccountManager::activeAccountChanged, this, [this]() {
+        m_accountListModel->refresh();
+    });
+
+    // Login
+    connect(m_oauthLogin, &OAuthLogin::browserRequired, this, [](const QUrl& url) {
+        QDesktopServices::openUrl(url);
+    });
+    connect(m_oauthLogin, &OAuthLogin::succeeded, this, &QmlBridge::saveLogin);
+    connect(m_oauthLogin, &OAuthLogin::failed, this, &QmlBridge::oauthFailed);
 
     // Channel changes
     connect(ChannelStore::instance(), &ChannelStore::channelAdded, this, [this](const ChannelKey&) {
@@ -265,15 +279,31 @@ QVariantList QmlBridge::getAccounts() const
 
 void QmlBridge::startOAuth(const QString& platform)
 {
-    PlatformType plt = platformTypeFromString(platform);
-    AuthProvider* provider = AccountManager::instance()->getAuthProvider(plt);
-    if (provider) {
-        QString state = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QUrl url = provider->getAuthorizationUrl(state);
-        // Open in system browser
-        QDesktopServices::openUrl(url);
-        emit oauthRequired(url.toString());
+    m_oauthLogin->start(platformTypeFromString(platform));
+}
+
+void QmlBridge::cancelOAuth()
+{
+    m_oauthLogin->cancel();
+}
+
+void QmlBridge::saveLogin(const AccountRecord& login)
+{
+    auto* manager = AccountManager::instance();
+    AccountRecord account = login;
+    QList<QColor> colors;
+    for (const auto& existing : manager->getAllAccounts()) colors.append(existing.color);
+    account.color = ColorUtils::generateDistinctiveColor(colors);
+
+    if (!manager->saveAccount(account)) {
+        emit oauthFailed("The account could not be saved.");
+        return;
     }
+    // Use the account right away: chats on mobile follow the active account
+    for (const auto& saved : manager->getAccountsForPlatform(account.platform)) {
+        if (saved.userId == account.userId) manager->setActiveAccount(saved.platform, saved.id);
+    }
+    emit oauthFinished();
 }
 
 void QmlBridge::removeAccount(int accountId)

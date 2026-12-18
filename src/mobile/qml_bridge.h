@@ -16,6 +16,7 @@
 class ChatMessageModel;
 class ChannelListModel;
 class AccountListModel;
+class OAuthLogin;
 
 /**
  * Bridge class to expose C++ services to QML.
@@ -75,6 +76,7 @@ public:
     // Account operations
     Q_INVOKABLE QVariantList getAccounts() const;
     Q_INVOKABLE void startOAuth(const QString& platform);
+    Q_INVOKABLE void cancelOAuth();
     Q_INVOKABLE void removeAccount(int accountId);
 
     // Channel operations
@@ -115,11 +117,13 @@ signals:
     void channelsChanged();
     void syncCompleted(int accounts, int channels);
     void syncFailed(const QString& error);
-    void oauthRequired(const QString& url);
+    void oauthFinished();
+    void oauthFailed(const QString& error);
 
 private:
     explicit QmlBridge(QObject* parent = nullptr);
     void setupConnections();
+    void saveLogin(const AccountRecord& account);
     ConnectionKey parseConnectionKey(const QString& platform, const QString& channelId, int accountId) const;
     QVariantMap tabToVariant(const ChatTab& tab) const;
     QVariantMap messageToVariant(const ChatMessage& msg) const;
@@ -133,6 +137,7 @@ private:
     QHash<int, ChatMessageModel*> m_messageModels;
     ChannelListModel* m_channelListModel;
     AccountListModel* m_accountListModel;
+    OAuthLogin* m_oauthLogin;
 };
 
 #endif // QML_BRIDGE_H

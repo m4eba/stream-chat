@@ -852,9 +852,10 @@ void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& messag
     ChatConnectionManager::instance()->sendMessage(key, message);
 
     // Local echo for Twitch (IRC doesn't support echo-message cap)
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
+    if (key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
+        AccountRecord account = key.accountId > 0 ? accountDao.getAccountById(key.accountId)
+                                                  : accountDao.getActiveAccount(key.platform);
         if (!account.userId.isEmpty()) {
             ChatUser user;
             if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
@@ -887,9 +888,10 @@ void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message,
     ChatConnectionManager::instance()->sendReply(key, message, replyToId);
 
     // Local echo for Twitch
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
+    if (key.platform == PlatformType::Twitch) {
         AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
+        AccountRecord account = key.accountId > 0 ? accountDao.getAccountById(key.accountId)
+                                                  : accountDao.getActiveAccount(key.platform);
         if (!account.userId.isEmpty()) {
             ChatUser user;
             if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {

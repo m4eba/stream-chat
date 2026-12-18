@@ -115,7 +115,12 @@ bool AccountManager::saveAccount(const AccountRecord& account)
     if (existing.id > 0) {
         AccountRecord updated = account;
         updated.id = existing.id;
-        return m_accountDao->updateAccount(updated);
+        updated.isActive = existing.isActive;
+        if (existing.color.isValid()) updated.color = existing.color;
+        if (!m_accountDao->updateAccount(updated)) return false;
+        if (updated.isActive) m_authStates[updated.platform] = m_accountDao->toAuthState(updated);
+        emit authStateChanged(updated.platform);
+        return true;
     } else {
         return m_accountDao->insertAccount(account) > 0;
     }

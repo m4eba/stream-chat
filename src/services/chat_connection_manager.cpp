@@ -482,18 +482,32 @@ void ChatConnectionManager::onChannelIdResolved(const QString& numericId)
 
 void ChatConnectionManager::onAuthStateChanged(PlatformType platform)
 {
-    // Update auth state on all active connections for this platform
+    const auto userId = [](const AuthStatePtr& state) {
+        const auto auth = std::dynamic_pointer_cast<AuthenticatedAuthState>(state);
+        return auth ? auth->userId() : QString();
+    };
+
     AccountDao accountDao;
+    QList<QPair<ConnectionKey, AuthStatePtr>> reconnects;
     for (auto it = m_connections.begin(); it != m_connections.end(); ++it) {
         const ConnectionKey& key = it.key();
         ChatConnection& conn = it.value();
-        if (key.platform == platform && key.accountId > 0 && conn.provider) {
-            AccountRecord account = accountDao.getAccountById(key.accountId);
-            if (account.id > 0) {
-                qCDebug(lcChat) << "[ConnectionManager] Updating auth state for"
-                                << key.channelId << "account:" << key.accountId;
-                conn.provider->setAuthState(accountDao.toAuthState(account));
-            }
+        if (key.platform != platform || !conn.provider) continue;
+
+        // Connections without their own account follow the active one
+        const AccountRecord account = key.accountId > 0 ? accountDao.getAccountById(key.accountId)
+                                                        : accountDao.getActiveAccount(platform);
+        if (account.id <= 0 && key.accountId > 0) continue;
+        AuthStatePtr authState = std::make_shared<AnonymousAuthState>(platform);
+        if (account.id > 0) authState = accountDao.toAuthState(account);
+
+        if (userId(authState) == userId(conn.provider->authState())) {
+            conn.provider->setAuthState(authState);
+        } else {
+            // The chat server only learns about a different user on a new connection
+            conn.hasCachedSelfUser = false;
+            reconnects.append({key, authState});
         }
     }
+    for (const auto& [key, authState] : reconnects) updateAuth(key, authState);
 }

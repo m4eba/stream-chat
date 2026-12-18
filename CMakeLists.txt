@@ -17,6 +17,11 @@ if(ENABLE_COVERAGE)
     add_link_options(--coverage)
 endif()
 
+set(STREAMCHAT_PROXY_URL "" CACHE STRING "Default API proxy URL (empty: http://localhost:8688)")
+if(STREAMCHAT_PROXY_URL)
+    add_compile_definitions(STREAMCHAT_DEFAULT_PROXY_URL="${STREAMCHAT_PROXY_URL}")
+endif()
+
 # Detect mobile build
 option(MOBILE_BUILD "Build for mobile (Android/iOS)" OFF)
 if(ANDROID OR ANDROID_ABI OR CMAKE_SYSTEM_NAME STREQUAL "Android")

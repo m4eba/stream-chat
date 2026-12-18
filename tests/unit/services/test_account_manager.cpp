@@ -70,6 +70,20 @@ private slots:
         QCOMPARE(active->userId(), QString("2"));
         QCOMPARE(active->accessToken(), QString("access2"));
     }
+    void loggingInAgainKeepsTheAccountActive() {
+        const int id = addAccount("1", false);
+        AccountManager manager(new AccountDao(), new FakeAuthProvider(PlatformType::Twitch),
+                               new FakeAuthProvider(PlatformType::Kick));
+        QVERIFY(manager.setActiveAccount(PlatformType::Twitch, id));
+        AccountRecord login = AccountDao().getAccountById(id);
+        login.id = 0;
+        login.isActive = false;
+        login.accessToken = "new-access";
+        QVERIFY(manager.saveAccount(login));
+        QCOMPARE(manager.getActiveAccount(PlatformType::Twitch).id, id);
+        const auto active = std::dynamic_pointer_cast<AuthenticatedAuthState>(manager.getAuthState(PlatformType::Twitch));
+        QCOMPARE(active->accessToken(), QString("new-access"));
+    }
 };
 QTEST_GUILESS_MAIN(TestAccountManager)
 #include "test_account_manager.moc"

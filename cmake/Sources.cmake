@@ -48,6 +48,7 @@ set(CORE_SOURCES
 
     # Services
     src/services/account_manager.cpp
+    src/services/oauth_login.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
     src/services/chat_logger.cpp
@@ -113,6 +114,7 @@ set(CORE_HEADERS
 
     # Services
     src/services/account_manager.h
+    src/services/oauth_login.h
     src/services/chat_tab_manager.h
     src/services/chat_connection_manager.h
     src/services/settings_manager.h

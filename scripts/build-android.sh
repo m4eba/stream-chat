@@ -34,13 +34,18 @@ if [[ ! -x "$QT_ANDROID/bin/qt-cmake" ]]; then
     exit 1
 fi
 
+if [[ -z "${STREAMCHAT_PROXY_URL:-}" ]]; then
+    echo "STREAMCHAT_PROXY_URL is not set: login, Twitch emotes and badges will not work on a phone" >&2
+fi
+
 "$QT_ANDROID/bin/qt-cmake" -S "$PROJECT_DIR" -B "$BUILD_DIR" -G Ninja \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
     -DANDROID_ABI="$ABI" \
     -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
     -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
     -DQT_HOST_PATH="$QT_HOST_PATH" \
-    -DANDROID_OPENSSL_ROOT="$ANDROID_OPENSSL_ROOT"
+    -DANDROID_OPENSSL_ROOT="$ANDROID_OPENSSL_ROOT" \
+    -DSTREAMCHAT_PROXY_URL="${STREAMCHAT_PROXY_URL:-}"
 cmake --build "$BUILD_DIR" --target apk --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 printf 'APK outputs:\n'
 find "$BUILD_DIR/android-build" -type f -name '*.apk' -print
