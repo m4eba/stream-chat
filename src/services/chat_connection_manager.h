@@ -41,6 +41,10 @@ class ChatConnectionManager : public QObject {
 
 public:
     static ChatConnectionManager* instance();
+    // Deletes the shared instance and all its connections. Must run before
+    // QApplication is destroyed, because the providers' HTTP threads still use it.
+    static void shutdown();
+    ~ChatConnectionManager() override;
 
     // Subscribe a tab to a connection (creates if needed)
     void subscribe(int tabId, const ConnectionKey& key, const QString& channelName);
