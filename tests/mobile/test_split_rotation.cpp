@@ -5,7 +5,6 @@
 
 class FakeBridge : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool fullscreenMode MEMBER off CONSTANT)
     Q_PROPERTY(bool showBadges MEMBER off CONSTANT)
     Q_PROPERTY(bool showDeletedMessages MEMBER off CONSTANT)
     Q_PROPERTY(int chatFontSize MEMBER size CONSTANT)
@@ -39,6 +38,7 @@ private slots:
     void chats_next_to_a_video_stack_in_landscape();
     void chats_next_to_a_video_have_no_left_and_right_drop_zones();
     void tapped_chat_is_selected();
+    void vertical_swipes_are_noticed();
 
 private:
     void split(const QString& direction);
@@ -49,14 +49,16 @@ private:
     QList<QRectF> panes() const;  // In tree order
 
     QTemporaryDir m_dir;
-    FakeBridge m_bridge;
     std::unique_ptr<QQuickView> m_view;
 };
 
 void TestSplitRotation::initTestCase()
 {
-    qmlRegisterSingletonInstance("StreamChat", 1, 0, "Bridge", &m_bridge);
-    for (const char* name : {"SplitContainer", "SplitNodeView", "SplitTreeModel", "DragHandle", "DropZoneOverlay"}) {
+    // Every test has its own engine, and an instance can only be used by one
+    qmlRegisterSingletonType<FakeBridge>("StreamChat", 1, 0, "Bridge",
+                                         [](QQmlEngine*, QJSEngine*) -> QObject* { return new FakeBridge; });
+    for (const char* name : {"SplitContainer", "SplitNodeView", "SplitTreeModel", "DragHandle", "DropZoneOverlay",
+                             "SwipeArea"}) {
         const QString file = QString("/%1.qml").arg(name);
         QVERIFY(QFile::copy(QML_COMPONENTS + file, m_dir.path() + file));
     }
@@ -252,6 +254,30 @@ void TestSplitRotation::tapped_chat_is_selected()
     QMetaObject::invokeMethod(container, "removePane", Q_ARG(QVariant, id));
     QTRY_COMPARE(panes().size(), 2);
     QCOMPARE(selected(), QString("0:1:0"));
+}
+
+void TestSplitRotation::vertical_swipes_are_noticed()
+{
+    QSignalSpy swiped(m_view->rootObject(), SIGNAL(swiped(bool)));
+    const auto drag = [this](QPoint from, QPoint to) {
+        QTest::mousePress(m_view.get(), Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; i++) QTest::mouseMove(m_view.get(), from + (to - from) * i / 10, 5);
+        QTest::mouseRelease(m_view.get(), Qt::LeftButton, {}, to);
+    };
+    drag({200, 400}, {200, 350});
+    QCOMPARE(swiped.size(), 1);
+    QCOMPARE(swiped.takeFirst().at(0).toBool(), true);
+    drag({200, 350}, {200, 400});
+    QCOMPARE(swiped.size(), 1);
+    QCOMPARE(swiped.takeFirst().at(0).toBool(), false);
+
+    drag({50, 350}, {300, 360});  // Sideways
+    drag({200, 400}, {200, 380});  // Short
+    drag({200, 10}, {200, 300});  // Header
+    split("vertical");
+    drag({200, 350}, {200, 450});  // Resize handle
+    QCOMPARE(panes().at(0).height(), 447.0);
+    QCOMPARE(swiped.size(), 0);
 }
 
 QTEST_MAIN(TestSplitRotation)

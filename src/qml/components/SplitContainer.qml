@@ -6,9 +6,7 @@ import StreamChat
 Item {
     id: root
 
-    signal swipeLeft()
-    signal swipeRight()
-    signal swipeDownFromTop()
+    signal swiped(bool up)
     signal replyRequested(string messageId, string author)  // In the selected chat
     signal writeRequested(string connectionKey)
     signal playVideo(string platform, string channelLogin, string displayName)
@@ -283,44 +281,6 @@ Item {
             color: "#71717a"
             font.pixelSize: 16
             Layout.alignment: Qt.AlignHCenter
-        }
-    }
-
-    // ========== Gesture Handling ==========
-
-    property real startX: 0
-    property real startY: 0
-
-    MouseArea {
-        anchors.fill: parent
-        propagateComposedEvents: true
-        enabled: Bridge.fullscreenMode
-
-        onPressed: function(mouse) {
-            startX = mouse.x
-            startY = mouse.y
-            mouse.accepted = false
-        }
-
-        onReleased: function(mouse) {
-            var dx = mouse.x - startX
-            var dy = mouse.y - startY
-
-            // Horizontal swipe - change tabs
-            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 80) {
-                if (dx > 0) {
-                    root.swipeRight()
-                } else {
-                    root.swipeLeft()
-                }
-            }
-
-            // Swipe down from top edge - exit fullscreen
-            if (startY < 50 && dy > 60) {
-                root.swipeDownFromTop()
-            }
-
-            mouse.accepted = false
         }
     }
 
