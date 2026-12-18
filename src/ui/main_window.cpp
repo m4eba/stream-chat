@@ -12,7 +12,7 @@
 #include "services/account_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include "services/window_manager.h"
 #include "chat_window.h"
 #include "core/models/channel_key.h"
@@ -948,12 +948,12 @@ void MainWindow::lookupKickUserAndOpenTab(const QString& channelName, PlatformTy
 {
     QString url = "https://kick.com/api/v2/channels/" + channelName.toLower();
 
-    CurlMultiHandler::instance()->getImpersonated(url, [this, channelName, platform, accountId](CURLcode code, const std::string& response) {
+    HttpHandler::instance()->getImpersonated(url, this, [channelName, platform, accountId](HttpHandler::Result result, const QByteArray& response) {
         QString channelId = channelName;
         QUrl profileImageUrl;
 
-        if (code == CURLE_OK) {
-            QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        if (result == HttpHandler::Result::Success) {
+            QJsonDocument doc = QJsonDocument::fromJson(response);
             QJsonObject obj = doc.object();
             if (obj.contains("id")) {
                 channelId = QString::number(obj["id"].toInt());
@@ -966,12 +966,10 @@ void MainWindow::lookupKickUserAndOpenTab(const QString& channelName, PlatformTy
                 }
             }
         } else {
-            qWarning() << "Failed to lookup Kick user" << channelName << ":" << curl_easy_strerror(code);
+            qWarning() << "Failed to lookup Kick user" << channelName;
         }
 
-        QMetaObject::invokeMethod(this, [=]() {
-            ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
-        }, Qt::QueuedConnection);
+        ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
     }, "chrome136");
 }
 
