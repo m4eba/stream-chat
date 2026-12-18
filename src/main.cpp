@@ -5,6 +5,7 @@
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
 #include "services/channel_store.h"
+#include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/window_manager.h"
 #include "core/single_instance.h"
@@ -41,26 +42,31 @@ int main(int argc, char *argv[])
     ChatTabManager::instance();
     ImageCache::instance();
 
-    // Create and show main window
-    MainWindow mainWindow;
-    mainWindow.show();
+    int result = 0;
+    {
+        // Create and show main window
+        MainWindow mainWindow;
+        mainWindow.show();
 
-    // Restore any saved ChatWindows
-    WindowManager::instance()->restoreWindows();
+        // Restore any saved ChatWindows
+        WindowManager::instance()->restoreWindows();
 
-    // Handle messages from secondary instances
-    QObject::connect(&instance, &SingleInstance::messageReceived, [&mainWindow](const QString& msg) {
-        if (msg == "raise") {
-            mainWindow.raise();
-            mainWindow.activateWindow();
-        }
-    });
+        // Handle messages from secondary instances
+        QObject::connect(&instance, &SingleInstance::messageReceived, &mainWindow, [&mainWindow](const QString& msg) {
+            if (msg == "raise") {
+                mainWindow.raise();
+                mainWindow.activateWindow();
+            }
+        });
 
-    int result = app.exec();
+        result = app.exec();
+    }
 
     // Note: ChatWindows are saved and closed in MainWindow::closeEvent
 
     // Cleanup
+    ChatConnectionManager::shutdown();
+    AccountManager::shutdown();
     Database::instance()->close();
 
     return result;
