@@ -5,6 +5,7 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUrl>
+#include <functional>
 #include <memory>
 
 class HttpTestServer : public QObject {
@@ -13,6 +14,7 @@ public:
     QByteArray responseBody = "{}";
     QByteArray lastRequest;
     int status = 200;
+    std::function<void(const QByteArray& request)> onRequest;  // May set status and responseBody
     int requestCount = 0;
     int delayMs = 0;
 
@@ -34,6 +36,7 @@ public:
                     if (request->size() < headerEnd + 4 + contentLength) return;
                     lastRequest = *request;
                     ++requestCount;
+                    if (onRequest) onRequest(lastRequest);
                     disconnect(socket, &QTcpSocket::readyRead, socket, nullptr);
                     const QByteArray response = "HTTP/1.1 " + QByteArray::number(status) + " Test\r\n"
                         "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " +

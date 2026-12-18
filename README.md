@@ -107,6 +107,9 @@ run the tests.
 The default port is 8688. Register Twitch's redirect URI as
 `http://localhost:8688/callback` and Kick's as
 `http://localhost:8688/kick/callback`. `PORT` changes both redirect URIs.
+Both can stay registered that way when the proxy runs on another machine: the
+Android app receives the redirect on the phone's own `localhost` and passes it on
+to the proxy ([oauth_login.cpp](src/services/oauth_login.cpp)).
 OAuth sessions stay in memory; polling consumes a successful token response once.
 Restarting the proxy cancels pending login sessions. Cached channel data persists
 without OAuth sessions or tokens.
@@ -132,8 +135,12 @@ export QT_HOST_PATH=/path/to/Qt/6.10.2/gcc_64
 export ANDROID_SDK_ROOT=/path/to/android/sdk
 export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
 export ANDROID_OPENSSL_ROOT=/path/to/android_openssl/ssl_3/arm64-v8a
+export STREAMCHAT_PROXY_URL=https://your-api-proxy.example
 scripts/build-android.sh arm64-v8a Debug
 ```
+
+`STREAMCHAT_PROXY_URL` is built into the app, because a phone cannot reach the
+default `localhost` proxy. Login, token refresh, Twitch emotes and badges need it.
 
 APKs are written below `build-android-arm64-v8a/android-build/`.
 `BUILD_DIR` and `CMAKE_BUILD_PARALLEL_LEVEL` can override the output directory and

@@ -9,6 +9,12 @@ Page {
 
     signal closeRequested()
 
+    function login(platform) {
+        oauthWaitingDialog.error = ""
+        oauthWaitingDialog.open()
+        bridge.startOAuth(platform)
+    }
+
     background: Rectangle {
         color: "#0e0e10"
     }
@@ -179,7 +185,7 @@ Page {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: bridge.startOAuth("twitch")
+                        onClicked: root.login("twitch")
                     }
 
                     Button {
@@ -193,7 +199,7 @@ Page {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: bridge.startOAuth("kick")
+                        onClicked: root.login("kick")
                     }
                 }
             }
@@ -234,35 +240,40 @@ Page {
     Connections {
         target: bridge
 
-        function onOauthRequired(url) {
-            // System browser will open
-            // Show waiting indicator
-            oauthWaitingDialog.open()
+        function onOauthFinished() {
+            oauthWaitingDialog.close()
         }
 
-        function onAccountsChanged() {
-            oauthWaitingDialog.close()
+        function onOauthFailed(error) {
+            oauthWaitingDialog.error = error
+            oauthWaitingDialog.open()
         }
     }
 
     // OAuth waiting dialog
     Dialog {
         id: oauthWaitingDialog
-        title: "Waiting for Login"
+
+        property string error: ""
+
+        title: error ? "Login Failed" : "Waiting for Login"
         anchors.centerIn: parent
         width: Math.max(1, root.width - 48)
-        standardButtons: Dialog.Cancel
+        standardButtons: error ? Dialog.Close : Dialog.Cancel
+        onRejected: bridge.cancelOAuth()
 
         contentItem: ColumnLayout {
             spacing: 16
             width: oauthWaitingDialog.availableWidth
 
             BusyIndicator {
+                visible: !oauthWaitingDialog.error
                 Layout.alignment: Qt.AlignHCenter
             }
 
             Label {
-                text: "Complete the login in your browser, then return to this app."
+                text: oauthWaitingDialog.error
+                      || "Complete the login in your browser, then return to this app."
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter

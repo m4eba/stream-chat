@@ -55,28 +55,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- OAuth callback deep link -->
-            <intent-filter android:autoVerify="true">
+            <!-- Lets the browser return to the app after a login -->
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="streamchat" android:host="oauth" />
-            </intent-filter>
-
-            <!-- Twitch OAuth callback -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="streamchat" android:host="twitch" />
-            </intent-filter>
-
-            <!-- Kick OAuth callback -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="streamchat" android:host="kick" />
             </intent-filter>
 
             <meta-data
