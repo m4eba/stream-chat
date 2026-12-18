@@ -1,5 +1,4 @@
 #include "split_container.h"
-#include <QCoreApplication>
 #include <QDropEvent>
 
 static constexpr int MIN_EDGE = 24;
@@ -75,9 +74,10 @@ bool SplitContainer::eventFilter(QObject* watched, QEvent* event)
     }
 
     if (zone != DropZone::None && m_edgeZone == DropZone::None) {
-        // The pane below must not show its own zone as well
+        // The pane below must not show its own zone as well. Not with sendEvent(): that makes Qt
+        // forget the drop target, so the real leave and drop events would never arrive
         QDragLeaveEvent leave;
-        QCoreApplication::sendEvent(watched, &leave);
+        watched->event(&leave);
     }
     setEdgeZone(zone);
     if (zone == DropZone::None) return QWidget::eventFilter(watched, event);

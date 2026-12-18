@@ -6,6 +6,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QTextEdit>
+#include <QWindow>
 
 class TestSplitPaneAdvanced : public QObject {
     Q_OBJECT
@@ -20,15 +21,18 @@ class TestSplitPaneAdvanced : public QObject {
         return id;
     }
     SplitContainer* container() { return app->tabs()->splitContainer(); }
-    // Drops a channel of the sidebar, or the pane sourceNode, at a point of the split view
-    bool dropAt(const QPoint& pos, const QString& name, const QUuid& sourceNode = {}) {
+    static void fillDragData(QMimeData& mime, const QString& name, const QUuid& sourceNode = {}) {
         QByteArray data;
         QDataStream stream(&data, QIODevice::WriteOnly);
         stream << static_cast<int>(PlatformType::Twitch) << name << 0 << name << sourceNode
                << static_cast<int>(PaneContentType::Chat);
-        QMimeData mime;
         mime.setData("application/x-streamchat-pane", data);
         mime.setText(name);
+    }
+    // Drops a channel of the sidebar, or the pane sourceNode, at a point of the split view
+    bool dropAt(const QPoint& pos, const QString& name, const QUuid& sourceNode = {}) {
+        QMimeData mime;
+        fillDragData(mime, name, sourceNode);
         QWidget* target = container()->childAt(pos);
         while (target && !target->acceptDrops()) target = target->parentWidget();
         if (!target) return false;
@@ -107,6 +111,43 @@ private slots:
         QVERIFY(dropped->isLeaf());
         QCOMPARE(dropped->connectionKey.channelId, QString(movesPane ? "alpha" : "charlie"));
         QCOMPARE(tree.allLeaves().size(), movesPane ? 2 : 3);
+    }
+    // Sends the events to the window, so Qt picks the target widgets like in a real drag
+    void theHighlightGoesAwayWhenTheDragLeavesTheWindow() {
+        openSplit();
+        QMimeData mime;
+        fillDragData(mime, "charlie");
+        QWidget* topLevel = container()->window();
+        QWindow* window = topLevel->windowHandle();
+        const int inside = container()->width() * 3 / 4;
+        const int edge = container()->width() - 5;
+        auto inWindow = [&](int x) {
+            return container()->mapTo(topLevel, QPoint(x, container()->height() / 2));
+        };
+        auto moveTo = [&](int x) {
+            QDragMoveEvent move(inWindow(x), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &move);
+        };
+        QDragEnterEvent enter(inWindow(inside), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &enter);
+        moveTo(edge);
+        auto* marker = container()->findChild<QWidget*>("edgeDropHighlight");
+        QVERIFY(marker && marker->isVisible());
+        moveTo(inside);
+        QVERIFY(!marker->isVisible());
+
+        moveTo(edge);
+        QVERIFY(marker->isVisible());
+        QDragLeaveEvent leave;
+        QCoreApplication::sendEvent(window, &leave);
+        QVERIFY(!marker->isVisible());
+
+        QCoreApplication::sendEvent(window, &enter);
+        moveTo(edge);
+        QDropEvent drop(inWindow(edge), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &drop);
+        QVERIFY(!marker->isVisible());
+        QCOMPARE(container()->splitTree().allLeaves().size(), 3);
     }
     void droppingInsideAPaneStillSplitsOnlyThatPane() {
         openSplit();
