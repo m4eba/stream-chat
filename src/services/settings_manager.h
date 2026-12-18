@@ -123,6 +123,8 @@ public:
     // Sidebar state
     int sidebarState() const;
     void setSidebarState(int state);
+    int channelFilter() const;
+    void setChannelFilter(int filter);
 
 signals:
     void settingsChanged();

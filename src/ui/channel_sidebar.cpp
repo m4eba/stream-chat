@@ -93,7 +93,8 @@ void ChannelSidebar::initialize()
     }
 
     updateFilterCounts();
-    applyFilter();
+    const int filter = SettingsManager::instance()->channelFilter();
+    onFilterChanged(static_cast<ChannelFilter>(qBound(0, filter, static_cast<int>(ChannelFilter::Favorites))));
 
     auto* pictures = new ChannelPictureUpdater(this);
     connect(pictures, &ChannelPictureUpdater::pictureFound, this, [this](const ChannelKey& key, const QUrl& url) {
@@ -868,6 +869,7 @@ void ChannelSidebar::updateIconsOnlyWidth()
 void ChannelSidebar::onFilterChanged(ChannelFilter filter)
 {
     m_currentFilter = filter;
+    SettingsManager::instance()->setChannelFilter(static_cast<int>(filter));
 
     // Update button states
     m_filterAll->setChecked(filter == ChannelFilter::All);

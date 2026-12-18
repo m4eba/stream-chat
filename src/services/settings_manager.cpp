@@ -358,3 +358,13 @@ void SettingsManager::setSidebarState(int state)
 {
     m_settings.setValue("window/sidebarState", state);
 }
+
+int SettingsManager::channelFilter() const
+{
+    return m_settings.value("window/channelFilter", 0).toInt();
+}
+
+void SettingsManager::setChannelFilter(int filter)
+{
+    m_settings.setValue("window/channelFilter", filter);
+}

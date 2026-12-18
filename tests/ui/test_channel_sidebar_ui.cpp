@@ -71,6 +71,25 @@ private slots:
         QVERIFY(restarted.findChild<ChannelTileWidget*>()->isFavorite());
         QVERIFY(DesktopTestHarness::button(&restarted, "★ 1"));
     }
+    void theFilterIsKeptForTheNextStart() {
+        for (const QString name : {"alpha", "bravo"})
+            ChannelStore::instance()->addChannel({PlatformType::Twitch, name}, name, name);
+        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "alpha"}, true, 5);
+        auto* sidebar = app->window()->findChild<ChannelSidebar*>();
+        DesktopTestHarness::button(sidebar, "Live 1")->click();
+
+        ChannelSidebar restarted;
+        restarted.initialize();
+        restarted.updateChannelInfo({PlatformType::Twitch, "alpha"}, {}, true, 5);  // The first status check
+        auto* live = DesktopTestHarness::button(&restarted, "Live 1");
+        auto* all = DesktopTestHarness::button(&restarted, "All 2");
+        QVERIFY(live && live->isChecked());
+        QVERIFY(all && !all->isChecked());
+        for (auto* tile : restarted.findChildren<ChannelTileWidget*>())
+            QCOMPARE(tile->isHidden(), tile->channelName() != "alpha");
+
+        DesktopTestHarness::button(sidebar, "All 2")->click();
+    }
     void theWindowKeepsTheSidebarWideEnough() {
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();
         auto* splitter = qobject_cast<QSplitter*>(sidebar->parentWidget());
