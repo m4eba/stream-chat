@@ -88,6 +88,9 @@ int main(int argc, char *argv[])
     qputenv("QT_QUICK_CONTROLS_MATERIAL_BACKGROUND", "#1f1f23");
 
 #ifdef Q_OS_ANDROID
+    // In landscape the keyboard would cover the app with a text view of its own
+    qputenv("QT_ANDROID_NO_FULLSCREEN_KEYBOARD", "1");
+
     addSymbolFont();
 #endif
 

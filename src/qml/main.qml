@@ -19,6 +19,11 @@ ApplicationWindow {
     property bool splitContainerReady: false  // Prevents early switchToTab calls
     property bool anyDrawerOpen: channelDrawer.opened || settingsDrawer.opened || emotePickerDrawer.opened || videoDrawer.opened
 
+    // Height of the window that is under the keyboard. Since Android 15 the window
+    // keeps its size, before that Android made it smaller. Qt has device pixels here.
+    readonly property real keyboardHeight: Qt.inputMethod.visible
+        ? Math.max(0, height - Qt.inputMethod.keyboardRectangle.y / Screen.devicePixelRatio) : 0
+
     // The keyboard leaves little room in landscape
     property bool roomForBars: !fullscreenMode
         && !(splitContainer.isLandscape && inputBar.writing && Qt.inputMethod.visible)
@@ -55,6 +60,9 @@ ApplicationWindow {
     // Main layout
     ColumnLayout {
         anchors.fill: parent
+        // The content ends above the navigation bar, which the keyboard covers as well
+        anchors.bottomMargin: Math.max(0, root.keyboardHeight
+            - (root.height - root.contentItem.y - root.contentItem.height))
         spacing: 0
 
         // Top bar (hideable in fullscreen)
@@ -344,7 +352,7 @@ ApplicationWindow {
         id: emotePickerDrawer
         Overlay.modal: DimBackground {}
         width: root.width
-        height: root.height * 0.5
+        height: Math.min(root.height, root.height * 0.5 + root.keyboardHeight)
         edge: Qt.BottomEdge
         onAboutToShow: {
             emotePicker.channelId = Bridge.emoteChannel(inputBar.connectionKey)
@@ -367,6 +375,7 @@ ApplicationWindow {
         EmotePicker {
             id: emotePicker
             anchors.fill: parent
+            anchors.bottomMargin: root.keyboardHeight
 
             onEmoteSelected: function(emoteName) {
                 inputBar.insertEmote(emoteName)

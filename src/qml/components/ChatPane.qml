@@ -137,7 +137,7 @@ Item {
                     font.pixelSize: 13
                     font.bold: true
                     elide: Text.ElideRight
-                    Layout.maximumWidth: implicitWidth
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     Layout.fillWidth: true
                 }
 
