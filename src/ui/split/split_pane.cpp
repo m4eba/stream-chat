@@ -189,11 +189,6 @@ int SplitPane::subscriberId() const
     return SPLIT_PANE_ID_BASE - static_cast<int>(hash & 0x7FFFFFFF);
 }
 
-void SplitPane::setLive(bool live)
-{
-    m_header->setLive(live);
-}
-
 void SplitPane::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
 {
     if (key == m_connectionKey && m_contentType == PaneContentType::Chat) {
@@ -227,7 +222,8 @@ void SplitPane::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profi
     Q_UNUSED(profileImageUrl);
     Q_UNUSED(viewerCount);
 
-    if (key == m_connectionKey) {
+    // The header follows the store for channels in the sidebar
+    if (key == m_connectionKey && !ChannelStore::instance()->channel({key.platform, key.channelId})) {
         m_header->setLive(isLive);
     }
 }

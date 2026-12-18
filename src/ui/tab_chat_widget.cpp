@@ -91,9 +91,6 @@ void TabChatWidget::setupConnections()
                 m_tabBar->updateTab(tabId, channel);
             }
         }
-
-        // Also update pane live status
-        m_splitContainer->updatePaneLiveStatus(key, isLive);
     });
 }
 

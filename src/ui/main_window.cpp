@@ -134,17 +134,6 @@ void MainWindow::setupConnections()
     });
     connect(m_tabChatWidget->tabBar(), &FlowTabBar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
-    connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {
-        ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(dbId);
-        if (tab) {
-            Channel updatedChannel = manager->getChannelForConnection(tab->primaryConnectionKey());
-            updatedChannel.setLive(isLive);
-            updatedChannel.setViewerCount(viewerCount);
-            m_tabChatWidget->updateTab(dbId, updatedChannel);
-            m_tabChatWidget->splitContainer()->updatePaneLiveStatus(tab->primaryConnectionKey(), isLive);
-        }
-    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](const ChannelKey& key) {
         qCDebug(lcUI) << "[Player] openPlayerRequested received for channel:" << key.channelId;
@@ -895,10 +884,10 @@ void MainWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionSt
 
 void MainWindow::onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    Q_UNUSED(key)
+    Q_UNUSED(dbId)
 
     // Update sidebar (tab updates are handled by TabChatWidget)
-    m_sidebar->updateChannelInfo(dbId, profileImageUrl, isLive, viewerCount);
+    m_sidebar->updateChannelInfo({key.platform, key.channelId}, profileImageUrl, isLive, viewerCount);
 }
 
 void MainWindow::onChannelSelected(int dbId)

@@ -58,7 +58,7 @@ public:
     void removeChannel(int dbId);
     void setActiveChannel(int dbId);
     void updateConnectionState(int dbId, ConnectionState state);
-    void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void updateChannelInfo(const ChannelKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void setChannelFavorite(int dbId, bool favorite);
     void clearTabMapping(int dbId);
 
@@ -81,7 +81,6 @@ signals:
     void settingsClicked();
     void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
-    void liveStatusChanged(int dbId, bool isLive, int viewerCount);
     void stateChanged(SidebarState state);
     // Emitted when a channel tile is dropped outside all windows
     void channelDroppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
@@ -114,6 +113,7 @@ private:
     void connectTile(ChannelTileWidget* tile);
     void fetchAccountAvatar(const AccountRecord& account);
     void updateStreamStatuses();
+    void fetchStreamStatuses(PlatformType platform, const QString& path);
     void fetchMissingProfileImages();
     void applyFilter();
     void updateFilterCounts();

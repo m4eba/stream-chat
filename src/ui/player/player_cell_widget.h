@@ -97,6 +97,8 @@ private:
     void updateControlsVisibility();
     void showError(const QString& message);
     void showBuffering();
+    void stopStallTimers();
+    void centerErrorLabel();
     void updatePlayPauseButton();
 
     StreamPlayerWindow* m_parentWindow;
@@ -135,6 +137,7 @@ private:
 
     QTimer* m_hideControlsTimer;
     QTimer* m_stallTimer;  // Runs while pictures arrive
+    QTimer* m_reconnectTimer;  // Runs while they don't
     bool m_controlsVisible = false;
     bool m_inAutoMuteGroup = true;
     bool m_embedded = false;
@@ -152,6 +155,7 @@ private:
     static const int CONTROLS_HIDE_DELAY = 2000;
     static const int DROP_ZONE_SIZE = 60;
     static const int STALL_DELAY = 1500;
+    static const int RECONNECT_DELAY = 20000;
 };
 
 #endif // PLAYER_CELL_WIDGET_H

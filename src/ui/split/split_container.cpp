@@ -230,15 +230,6 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     return pane;
 }
 
-void SplitContainer::updatePaneLiveStatus(const ConnectionKey& key, bool isLive)
-{
-    for (auto* pane : m_panes) {
-        if (pane->connectionKey() == key) {
-            pane->setLive(isLive);
-        }
-    }
-}
-
 SplitNode* SplitContainer::createNode(const QUuid& nodeId, SplitDirection direction)
 {
     SplitNode* node = new SplitNode(nodeId, direction, this);

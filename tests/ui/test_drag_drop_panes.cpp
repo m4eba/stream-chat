@@ -142,6 +142,35 @@ private slots:
         showPicture();
         QVERIFY(loading->isHidden());
     }
+    void offlineIsShownWithoutTheControls() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* api = cell->findChild<KickVideoApi*>();
+        auto* error = cell->findChild<QLabel*>("playerError");
+        QVERIFY(error);
+        cell->findChild<QWidget*>("controlsOverlay")->hide();
+        emit api->errorOccurred("Stream is offline");
+        QVERIFY(error->isVisible());
+        QVERIFY(error->text().contains("Offline"));
+        QVERIFY((error->geometry().center() - cell->rect().center()).manhattanLength() <= 2);
+    }
+    void reconnectingKeepsTheChosenQuality() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* api = cell->findChild<KickVideoApi*>();
+        auto* quality = cell->findChild<QComboBox*>();
+        auto stream = [](const QString& name) {
+            StreamQuality q;
+            q.quality = name;
+            q.url = "http://127.0.0.1:9/" + name + ".m3u8";
+            return q;
+        };
+        emit api->streamPlaylistReceived("target", {stream("1080p"), stream("480p")});
+        QCOMPARE(quality->currentIndex(), 0);
+        quality->setCurrentIndex(1);
+        emit api->streamPlaylistReceived("target", {stream("1080p"), stream("720p"), stream("480p")});
+        QCOMPARE(quality->currentText(), QString("480p"));
+        emit api->streamPlaylistReceived("target", {stream("1080p")});
+        QCOMPARE(quality->currentText(), QString("1080p"));
+    }
     void closingAPlayerWithAPictureIsSafe() {
         auto* window = player("target", {1100, 30});
         auto* cell = window->cellAt(0, 0);

@@ -45,7 +45,6 @@ public:
     void removePaneByNodeId(const QUuid& nodeId);
 
     // Update live status on panes matching the given connection key
-    void updatePaneLiveStatus(const ConnectionKey& key, bool isLive);
 
 signals:
     // Emitted when a pane is closed and should return to tab bar

@@ -1,4 +1,5 @@
 #include "core/network_urls.h"
+#include "core/shared_network.h"
 #include "channel_sidebar.h"
 #include "account_icon.h"
 #include "app_menu.h"
@@ -547,26 +548,17 @@ void ChannelSidebar::updateConnectionState(int dbId, ConnectionState state)
     }
 }
 
-void ChannelSidebar::updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void ChannelSidebar::updateChannelInfo(const ChannelKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    if (m_dbIdToKey.contains(dbId)) {
-        ChannelKey key = m_dbIdToKey[dbId];
-        if (m_channelTiles.contains(key)) {
-            ChannelTileWidget* tile = m_channelTiles[key];
+    ChannelTileWidget* tile = m_channelTiles.value(key);
+    if (!tile) return;
 
-            // Update profile image if provided
-            if (!profileImageUrl.isEmpty()) {
-                tile->loadProfileImage(profileImageUrl);
-            }
+    if (!profileImageUrl.isEmpty()) tile->loadProfileImage(profileImageUrl);
+    tile->setLiveStatus(isLive, viewerCount);
 
-            // Update live status
-            tile->setLiveStatus(isLive, viewerCount);
-
-            // Update filter counts since live status may have changed
-            updateFilterCounts();
-            applyFilter();
-        }
-    }
+    // Live status may have changed
+    updateFilterCounts();
+    applyFilter();
 }
 
 void ChannelSidebar::refreshAccounts()
@@ -696,113 +688,41 @@ void ChannelSidebar::updateStreamStatuses()
         }
     }
 
-    // Fetch Twitch streams
-    if (!twitchLogins.isEmpty()) {
-        QString urlStr = apiProxyBaseUrl() + "/twitch/streams?logins=" + twitchLogins.join(",");
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
+    if (!twitchLogins.isEmpty())
+        fetchStreamStatuses(PlatformType::Twitch, "/twitch/streams?logins=" + twitchLogins.join(","));
+    if (!kickSlugs.isEmpty())
+        fetchStreamStatuses(PlatformType::Kick, "/kick/streams?slugs=" + kickSlugs.join(","));
+}
 
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
+void ChannelSidebar::fetchStreamStatuses(PlatformType platform, const QString& path)
+{
+    QNetworkReply* reply = m_networkManager->get(QNetworkRequest{QUrl(apiProxyBaseUrl() + path)});
+    connect(reply, &QNetworkReply::finished, this, [this, reply, platform]() {
+        reply->deleteLater();
 
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch Twitch stream statuses:" << reply->errorString();
-                return;
-            }
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "Failed to fetch stream statuses:" << reply->errorString();
+            return;
+        }
 
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject root = doc.object();
-            QJsonObject streams = root["streams"].toObject();
+        const QJsonObject streams = QJsonDocument::fromJson(reply->readAll()).object()["streams"].toObject();
+        for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
+            if (it.key().platform != platform) continue;
 
-            // Update Twitch tiles
-            for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                ChannelKey key = it.key();
-                if (key.platform != PlatformType::Twitch) continue;
+            // Channels that aren't in the answer are offline
+            const QString channelName = it.value()->channelName().toLower();
+            const bool isLive = streams.contains(channelName);
+            const QJsonObject stream = streams[channelName].toObject();
+            const int viewers = stream["viewer_count"].toInt();
+            // Update ChannelStore (persists to DB)
+            ChannelStore::instance()->setLiveStatus(it.key(), isLive, viewers, stream["game_name"].toString(),
+                                                    stream["title"].toString(), stream["thumbnail_url"].toString());
+            it.value()->setLiveStatus(isLive, viewers);
+        }
 
-                QString channelName = it.value()->channelName().toLower();
-                bool isLive = false;
-                int viewers = 0;
-                QString gameName, streamTitle, thumbnailUrl;
-
-                if (streams.contains(channelName)) {
-                    QJsonObject stream = streams[channelName].toObject();
-                    viewers = stream["viewer_count"].toInt();
-                    gameName = stream["game_name"].toString();
-                    streamTitle = stream["title"].toString();
-                    thumbnailUrl = stream["thumbnail_url"].toString();
-                    isLive = true;
-                }
-                // Update ChannelStore (persists to DB)
-                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle, thumbnailUrl);
-                it.value()->setLiveStatus(isLive, viewers);
-
-                // Emit liveStatusChanged with dbId if we have one
-                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
-                    if (tabIt.value() == key) {
-                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
-                        break;
-                    }
-                }
-            }
-
-            updateFilterCounts();
-            applyFilter();
-        });
-    }
-
-    // Fetch Kick streams
-    if (!kickSlugs.isEmpty()) {
-        QString urlStr = apiProxyBaseUrl() + "/kick/streams?slugs=" + kickSlugs.join(",");
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch Kick stream statuses:" << reply->errorString();
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject root = doc.object();
-            QJsonObject streams = root["streams"].toObject();
-
-            // Update Kick tiles
-            for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                ChannelKey key = it.key();
-                if (key.platform != PlatformType::Kick) continue;
-
-                QString channelName = it.value()->channelName().toLower();
-                bool isLive = false;
-                int viewers = 0;
-                QString gameName, streamTitle, thumbnailUrl;
-
-                if (streams.contains(channelName)) {
-                    QJsonObject stream = streams[channelName].toObject();
-                    viewers = stream["viewer_count"].toInt();
-                    gameName = stream["game_name"].toString();
-                    streamTitle = stream["title"].toString();
-                    thumbnailUrl = stream["thumbnail_url"].toString();
-                    isLive = true;
-                }
-                // Update ChannelStore (persists to DB)
-                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle, thumbnailUrl);
-                it.value()->setLiveStatus(isLive, viewers);
-
-                // Emit liveStatusChanged with dbId if we have one
-                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
-                    if (tabIt.value() == key) {
-                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
-                        break;
-                    }
-                }
-            }
-
-            updateFilterCounts();
-            applyFilter();
-        });
-    }
+        updateFilterCounts();
+        applyFilter();
+    });
 }
 
 void ChannelSidebar::fetchMissingProfileImages()
@@ -1666,9 +1586,8 @@ void ChannelTileWidget::loadProfileImage(const QUrl& url)
 
     m_loadedProfileImageUrl = url;
 
-    QNetworkAccessManager* nam = new QNetworkAccessManager(this);
     QNetworkRequest request(url);
-    QNetworkReply* reply = nam->get(request);
+    QNetworkReply* reply = sharedNetworkManager()->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) {
@@ -1947,9 +1866,8 @@ AccountAvatarWidget::AccountAvatarWidget(int accountId, const ChannelKey& channe
 
     // Load profile image if available
     if (!m_isAnonymous && profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
-        QNetworkAccessManager* nam = new QNetworkAccessManager(this);
         QNetworkRequest request(profileImageUrl);
-        QNetworkReply* reply = nam->get(request);
+        QNetworkReply* reply = sharedNetworkManager()->get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             reply->deleteLater();
             if (reply->error() == QNetworkReply::NoError) {
@@ -2116,9 +2034,8 @@ AccountTileWidget::AccountTileWidget(int accountId, const QString& username, con
 
     // Load profile image if available
     if (profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
-        QNetworkAccessManager* nam = new QNetworkAccessManager(this);
         QNetworkRequest request(profileImageUrl);
-        QNetworkReply* reply = nam->get(request);
+        QNetworkReply* reply = sharedNetworkManager()->get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             reply->deleteLater();
             if (reply->error() == QNetworkReply::NoError) {

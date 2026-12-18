@@ -35,7 +35,6 @@ public:
 #endif
 
     void setCombined(bool combined) { m_header->setCombined(combined); }
-    void setLive(bool live);
 
     // Generate unique subscriber ID from node UUID
     int subscriberId() const;
