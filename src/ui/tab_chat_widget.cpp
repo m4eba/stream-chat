@@ -1,11 +1,14 @@
 #include "tab_chat_widget.h"
+#include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/mention_detector.h"
 #include <QLabel>
 
 TabChatWidget::TabChatWidget(const QString& widgetId, bool showSidebarButtons, QWidget* parent)
     : QWidget(parent)
     , m_widgetId(widgetId)
     , m_showSidebarButtons(showSidebarButtons)
+    , m_mentions(new MentionDetector(this))
 {
     setupUi();
     setupConnections();
@@ -68,6 +71,11 @@ void TabChatWidget::setupConnections()
     connect(m_splitContainer, &SplitContainer::lastPaneClosed, this, &TabChatWidget::lastPaneClosed);
     connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, &TabChatWidget::paneReturnedToTabBar);
 
+    connect(ChatTabManager::instance(), &ChatTabManager::messageReceived, this, &TabChatWidget::onMessageReceived);
+    connect(AccountManager::instance(), &AccountManager::accountsChanged, this, [this]() {
+        for (int tabId : m_tabBar->tabIds()) updateAccountColors(tabId);
+    });
+
     // Live status updates - find tabs by ConnectionKey and update them
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelInfoUpdated,
             this, [this](const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount) {
@@ -83,19 +91,17 @@ void TabChatWidget::setupConnections()
                 m_tabBar->updateTab(tabId, channel);
             }
         }
-
-        // Also update pane live status
-        m_splitContainer->updatePaneLiveStatus(key, isLive);
     });
 }
 
-void TabChatWidget::addTab(int tabId, const Channel& channel, const QColor& accountColor)
+void TabChatWidget::addTab(int tabId, const Channel& channel)
 {
-    m_tabBar->addTab(tabId, channel, accountColor);
+    m_tabBar->addTab(tabId, channel);
 }
 
 void TabChatWidget::removeTab(int tabId)
 {
+    m_trees.remove(tabId);
     m_tabBar->removeTab(tabId);
 }
 
@@ -106,6 +112,9 @@ void TabChatWidget::updateTab(int tabId, const Channel& channel)
 
 void TabChatWidget::setTabSplitTree(int tabId, const SplitTree& tree)
 {
+    m_trees[tabId] = tree;
+    updateAccountColors(tabId);
+
     QList<ChannelKey> channels;
     for (const auto& leafId : tree.allLeaves()) {
         const auto& key = tree.node(leafId)->connectionKey;
@@ -118,9 +127,35 @@ void TabChatWidget::setTabSplitTree(int tabId, const SplitTree& tree)
     m_tabBar->setTabConnectionKey(tabId, node ? node->connectionKey : ConnectionKey());
 }
 
-void TabChatWidget::setTabAccountColor(int tabId, const QColor& color)
+void TabChatWidget::updateAccountColors(int tabId)
 {
-    m_tabBar->setTabAccountColor(tabId, color);
+    QHash<int, QColor> colorOf;
+    for (const auto& account : AccountManager::instance()->getAllAccounts()) colorOf[account.id] = account.color;
+
+    QList<QColor> colors;
+    const SplitTree& tree = m_trees[tabId];
+    for (const auto& leafId : tree.allLeaves()) {
+        const auto* leaf = tree.node(leafId);
+        colors.append(leaf->contentType == PaneContentType::Chat
+            ? colorOf.value(leaf->connectionKey.accountId) : QColor());
+    }
+    m_tabBar->setTabAccountColors(tabId, colors);
+}
+
+void TabChatWidget::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
+{
+    if (message.messageType() == MessageType::System || m_mentions->isOwn(message)) return;
+
+    for (auto it = m_trees.cbegin(); it != m_trees.cend(); ++it) {
+        if (it.key() == currentTabId()) continue;
+        for (const auto& leafId : it->allLeaves()) {
+            const auto* leaf = it->node(leafId);
+            if (leaf->contentType != PaneContentType::Chat || leaf->connectionKey != key) continue;
+            m_tabBar->addTabActivity(it.key(),
+                m_mentions->isMention(message) ? TabActivity::Mention : TabActivity::Messages);
+            break;
+        }
+    }
 }
 
 void TabChatWidget::setTabName(int tabId, const QString& name)

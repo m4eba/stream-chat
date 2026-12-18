@@ -1,4 +1,5 @@
 #include "twitch_api.h"
+#include "core/shared_network.h"
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -8,7 +9,6 @@ const QString TwitchApi::API_BASE_URL = "https://api.twitch.tv/helix";
 
 TwitchApi::TwitchApi(QObject* parent)
     : QObject(parent)
-    , m_networkManager(new QNetworkAccessManager(this))
 {
 }
 
@@ -30,7 +30,7 @@ void TwitchApi::makeRequest(const QString& endpoint, const QString& signalName, 
     request.setRawHeader("Client-ID", m_clientId.toUtf8());
     request.setRawHeader("Authorization", ("Bearer " + m_accessToken).toUtf8());
 
-    QNetworkReply* reply = m_networkManager->get(request);
+    QNetworkReply* reply = sharedNetworkManager()->get(request);
     reply->setProperty("signalName", signalName);
     reply->setProperty("context", context);
 

@@ -3,6 +3,7 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
+#include "core/shared_network.h"
 #include "database/database.h"
 #include "emotes/emote_cache.h"
 #include "ui/player/stream_player_window.h"
@@ -73,6 +74,7 @@ DesktopTestHarness::~DesktopTestHarness()
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();
+    shutdownSharedNetwork();
     Database::instance()->close();
 }
 
@@ -209,6 +211,7 @@ void DesktopTestHarness::serveHttp()
                 if (signInAgain.contains(token)) status = "403 Forbidden";
                 else body = QJsonDocument(userEmotes.value(token)).toJson(QJsonDocument::Compact);
             }
+            if (files.contains(url.path())) body = files.value(url.path());
             socket->write(QByteArray("HTTP/1.1 ") + status +
                 "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
                 QByteArray::number(body.size()) + "\r\n\r\n" + body);

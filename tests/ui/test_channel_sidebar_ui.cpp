@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QBuffer>
 #include <QMenu>
 #include <QSplitter>
 #include <QTimer>
@@ -70,6 +71,25 @@ private slots:
         QVERIFY(restarted.findChild<ChannelTileWidget*>()->isFavorite());
         QVERIFY(DesktopTestHarness::button(&restarted, "★ 1"));
     }
+    void theFilterIsKeptForTheNextStart() {
+        for (const QString name : {"alpha", "bravo"})
+            ChannelStore::instance()->addChannel({PlatformType::Twitch, name}, name, name);
+        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "alpha"}, true, 5);
+        auto* sidebar = app->window()->findChild<ChannelSidebar*>();
+        DesktopTestHarness::button(sidebar, "Live 1")->click();
+
+        ChannelSidebar restarted;
+        restarted.initialize();
+        restarted.updateChannelInfo({PlatformType::Twitch, "alpha"}, {}, true, 5);  // The first status check
+        auto* live = DesktopTestHarness::button(&restarted, "Live 1");
+        auto* all = DesktopTestHarness::button(&restarted, "All 2");
+        QVERIFY(live && live->isChecked());
+        QVERIFY(all && !all->isChecked());
+        for (auto* tile : restarted.findChildren<ChannelTileWidget*>())
+            QCOMPARE(tile->isHidden(), tile->channelName() != "alpha");
+
+        DesktopTestHarness::button(sidebar, "All 2")->click();
+    }
     void theWindowKeepsTheSidebarWideEnough() {
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();
         auto* splitter = qobject_cast<QSplitter*>(sidebar->parentWidget());
@@ -119,11 +139,22 @@ private slots:
         QVERIFY(button("Expand sidebar"));
         button("Expand sidebar")->click();
         QCOMPARE(sidebar->state(), SidebarState::Full);
-        button("Collapse sidebar")->click();
-        QVERIFY(button("Hide sidebar"));
-        button("Hide sidebar")->click();
+
+        // The same arrow makes it smaller again, until only the tab bar's buttons are left
+        auto* arrow = button("Collapse sidebar");
+        QCOMPARE(arrow->geometry().center().y(), arrow->parentWidget()->rect().center().y());
+        arrow->click();
+        QTest::qWait(50);
+        QCOMPARE(button("Hide sidebar"), arrow);
+        QVERIFY(qAbs(arrow->mapTo(sidebar, arrow->rect().center()).x()
+                     - button("Expand sidebar")->mapTo(sidebar, button("Expand sidebar")->rect().center()).x()) <= 1);
+        arrow->click();
         QCOMPARE(sidebar->state(), SidebarState::Collapsed);
-        sidebar->setState(SidebarState::Full);
+        auto* expand = app->tabs()->tabBar()->findChild<QPushButton*>("expandSidebar");
+        QVERIFY(expand->isVisible());
+        expand->click();
+        QCOMPARE(sidebar->state(), SidebarState::Full);
+        QVERIFY(!expand->isVisible());
     }
     void theMenuOpensAnAnonymousChatNextToTheAccountsChat() {
         const int account = app->addAccount("viewer");
@@ -169,6 +200,27 @@ private slots:
 
         tile("alpha")->findChild<PlayButton*>()->click();
         QVERIFY(!preview->isVisible());
+    }
+    void aPictureThatFailedToLoadIsTriedAgain() {
+        const ChannelKey key{PlatformType::Twitch, "alpha"};
+        const QUrl url("http://pictures.test/alpha.png");
+        ChannelStore::instance()->addChannel(key, "alpha", "alpha", url);
+        auto shown = [this]() {
+            for (auto* label : tile("alpha")->findChildren<QLabel*>())
+                if (!label->pixmap(Qt::ReturnByValue).isNull() && label->width() == 36) return true;
+            return false;
+        };
+        QTRY_VERIFY(!app->httpRequests.filter("alpha.png").isEmpty());
+        QTest::qWait(100);
+        QVERIFY(!shown());
+
+        QPixmap picture(40, 40);
+        picture.fill(Qt::red);
+        QBuffer png;
+        picture.save(&png, "PNG");
+        app->files.insert("/alpha.png", png.data());
+        tile("alpha")->loadProfileImage(url);
+        QTRY_VERIFY(shown());
     }
     void theIconStripStillShowsWhoIsLive() {
         auto* sidebar = app->window()->findChild<ChannelSidebar*>();

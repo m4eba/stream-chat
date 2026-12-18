@@ -18,8 +18,6 @@
 struct ChatTab {
     int dbId = 0;
     SplitTree splitTree;           // Tree of panes (single leaf for simple tab, multi-leaf for split)
-    int accountId = 0;             // Default account for this tab (0 = anonymous)
-    QColor accountColor;           // Color for tab indicator
     bool isHidden = false;         // Hidden tab (connection alive, not in tab bar)
     QString customName;            // User-set custom tab name (empty = auto-name from channels)
 
@@ -96,8 +94,8 @@ public:
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;
-    void setTabToAnonymous(int dbId);
-    void updateAccountColor(int accountId, const QColor& color);
+    // Switches the panes that use the account to anonymous
+    void setAccountToAnonymous(int dbId, int accountId);
 
     // Tab lookup
     QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
@@ -143,6 +141,8 @@ private:
     void unsubscribeTab(int dbId);
     void subscribeToLeaf(int dbId, const ConnectionKey& key, const QString& channelName);
     void unsubscribeFromLeaf(int dbId, const ConnectionKey& key);
+    // Tells the sidebar which of these accounts still have a chat in a visible tab
+    void updateOpenAccounts(const QSet<ConnectionKey>& keys);
 
     static ChatTabManager* s_instance;
 

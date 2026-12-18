@@ -2,7 +2,6 @@
 #define TWITCH_API_H
 
 #include <QObject>
-#include <QNetworkAccessManager>
 #include <QJsonObject>
 #include <QJsonArray>
 #include "core/models/channel.h"
@@ -55,7 +54,6 @@ signals:
 private:
     void makeRequest(const QString& endpoint, const QString& signalName, const QVariant& context = QVariant());
 
-    QNetworkAccessManager* m_networkManager;
     QString m_clientId;
     QString m_accessToken;
 

@@ -93,6 +93,40 @@ void SettingsManager::setShowDeletedMessages(bool show)
     emit settingsChanged();
 }
 
+PaneAccountIcon SettingsManager::paneAccountIcon() const
+{
+    return static_cast<PaneAccountIcon>(m_settings.value("appearance/paneAccountIcon",
+        static_cast<int>(PaneAccountIcon::CombinedTabs)).toInt());
+}
+
+void SettingsManager::setPaneAccountIcon(PaneAccountIcon mode)
+{
+    m_settings.setValue("appearance/paneAccountIcon", static_cast<int>(mode));
+    emit settingsChanged();
+}
+
+bool SettingsManager::showPaneLiveDot() const
+{
+    return m_settings.value("appearance/showPaneLiveDot", true).toBool();
+}
+
+void SettingsManager::setShowPaneLiveDot(bool show)
+{
+    m_settings.setValue("appearance/showPaneLiveDot", show);
+    emit settingsChanged();
+}
+
+bool SettingsManager::showPaneViewers() const
+{
+    return m_settings.value("appearance/showPaneViewers", true).toBool();
+}
+
+void SettingsManager::setShowPaneViewers(bool show)
+{
+    m_settings.setValue("appearance/showPaneViewers", show);
+    emit settingsChanged();
+}
+
 QFont SettingsManager::chatFont() const
 {
 #ifdef MOBILE_BUILD
@@ -323,4 +357,14 @@ int SettingsManager::sidebarState() const
 void SettingsManager::setSidebarState(int state)
 {
     m_settings.setValue("window/sidebarState", state);
+}
+
+int SettingsManager::channelFilter() const
+{
+    return m_settings.value("window/channelFilter", 0).toInt();
+}
+
+void SettingsManager::setChannelFilter(int filter)
+{
+    m_settings.setValue("window/channelFilter", filter);
 }

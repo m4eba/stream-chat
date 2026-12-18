@@ -309,6 +309,14 @@ void EmoteTextEdit::resizeEvent(QResizeEvent* event)
     positionToggleButton();
 }
 
+bool EmoteTextEdit::canInsertFromMimeData(const QMimeData* source) const
+{
+    // Dragged tabs, panes and streams carry their name as text, but belong to the split view
+    for (const auto& format : source->formats())
+        if (format.startsWith("application/x-streamchat-")) return false;
+    return source->hasText();
+}
+
 void EmoteTextEdit::insertFromMimeData(const QMimeData* source)
 {
     if (source->hasText()) {

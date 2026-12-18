@@ -29,7 +29,6 @@ KickChatProvider::KickChatProvider(const QUrl& websocketUrl, const QUrl& channel
     , m_websocketUrl(websocketUrl)
     , m_channelApiUrl(channelApiUrl)
     , m_chatApiUrl(chatApiUrl)
-    , m_networkManager(new QNetworkAccessManager(this))
 {
     QObject::connect(m_webSocket, &QWebSocket::connected, this, &KickChatProvider::onConnected);
     QObject::connect(m_webSocket, &QWebSocket::disconnected, this, &KickChatProvider::onDisconnected);

@@ -1,6 +1,7 @@
 #include "split_pane_header.h"
 #include "core/viewer_count.h"
 #include "services/channel_store.h"
+#include "services/settings_manager.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QDrag>
@@ -34,6 +35,11 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_titleLabel = new QLabel(this);
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
+
+    if (contentType == PaneContentType::Chat) {
+        m_accountIcon = new AccountIcon(key.accountId, this);
+        layout->addWidget(m_accountIcon);
+    }
 
     m_viewersLabel = new QLabel(this);
     m_viewersLabel->setObjectName("paneViewers");
@@ -77,6 +83,8 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
             refreshFromStore();
     });
 
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, &SplitPaneHeader::updateDisplay);
+
     updateDisplay();
     refreshFromStore();
 }
@@ -108,8 +116,15 @@ void SplitPaneHeader::setLive(bool live)
     updateDisplay();
 }
 
+void SplitPaneHeader::setCombined(bool combined)
+{
+    m_isCombined = combined;
+    updateDisplay();
+}
+
 void SplitPaneHeader::updateDisplay()
 {
+    const auto* settings = SettingsManager::instance();
     QString text = m_channelName;
 
     // Add connection state indicator
@@ -120,8 +135,13 @@ void SplitPaneHeader::updateDisplay()
     }
 
     m_titleLabel->setText(text);
-    m_liveDot->setVisible(m_isLive);
-    m_viewersLabel->setVisible(m_isLive && m_viewerCount > 0);
+    if (m_accountIcon) {
+        const auto mode = settings->paneAccountIcon();
+        m_accountIcon->setVisible(mode == PaneAccountIcon::Always
+                                  || (mode == PaneAccountIcon::CombinedTabs && m_isCombined));
+    }
+    m_liveDot->setVisible(m_isLive && settings->showPaneLiveDot());
+    m_viewersLabel->setVisible(m_isLive && m_viewerCount > 0 && settings->showPaneViewers());
     m_viewersLabel->setText(formatViewerCount(m_viewerCount) + " viewers");
     // Video panes already show the stream
     m_playButton->setVisible(m_isLive && m_contentType != PaneContentType::Video);

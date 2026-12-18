@@ -15,7 +15,7 @@ class FlowTabBar;
  * SplitContainer manages the split view system.
  *
  * Every tab is displayed via its split tree (even single-channel tabs use a
- * single-leaf tree). Headers are shown on panes only when multiple leaves exist.
+ * single-leaf tree).
  */
 class SplitContainer : public QWidget
 {
@@ -31,9 +31,6 @@ public:
     // Whether the current tree has multiple leaves (i.e. a split view)
     bool isSplitMode() const;
 
-    // Whether headers should be shown (multiple panes or custom tab name)
-    bool shouldShowHeaders() const;
-
     // Split tree access
     const SplitTree& splitTree() const { return m_tree; }
     void loadSplitTree(const SplitTree& tree);
@@ -44,14 +41,10 @@ public:
     // Empty state widget (shown when no tab is selected)
     void setEmptyStateWidget(QWidget* widget);
 
-    // Remove pane by connection key (used when pane becomes a tab)
-    void removePaneByConnection(const ConnectionKey& key);
-
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
     // Update live status on panes matching the given connection key
-    void updatePaneLiveStatus(const ConnectionKey& key, bool isLive);
 
 signals:
     // Emitted when a pane is closed and should return to tab bar
@@ -67,8 +60,10 @@ signals:
     // Emitted when play button is clicked on a pane header
     void openInPlayerRequested(const ConnectionKey& key, const QString& channelName);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private slots:
-    void onTabUpdated(int dbId);
     void onPaneCloseRequested(const QUuid& nodeId);
     void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
                                const ConnectionKey& newKey, const QString& newChannelName,
@@ -87,12 +82,20 @@ private:
     void clearSplitWidgets();
     SplitPane* createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
                           PaneContentType contentType = PaneContentType::Chat);
+    // Dropping along the outer edge of a tab with several panes puts the pane
+    // next to all of them, over the full width or height
+    void watchDrops(QWidget* pane);
+    DropZone edgeZoneAt(const QPoint& pos) const;
+    void setEdgeZone(DropZone zone);
+    bool dropOnEdge(const QMimeData* mimeData, DropZone zone);
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
     // Layout
     QVBoxLayout* m_layout;
     QWidget* m_contentWidget = nullptr;
     QWidget* m_emptyState = nullptr;
+    QWidget* m_edgeHighlight = nullptr;
+    DropZone m_edgeZone = DropZone::None;
     int m_currentTabId = -1;
 
     // Split tree (always active, even for single-leaf tabs)

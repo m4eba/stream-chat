@@ -219,12 +219,12 @@ void ChannelStore::setFavorite(const ChannelKey& key, bool favorite)
 void ChannelStore::setProfileImageUrl(const ChannelKey& key, const QUrl& url)
 {
     SidebarChannel* ch = channel(key);
-    if (!ch || ch->profileImageUrl == url) {
+    if (!ch || url.isEmpty() || ch->profileImageUrl == url) {
         return;
     }
 
     ch->profileImageUrl = url;
-    // TODO: Add updateProfileImageUrl to ChannelDao if needed
+    m_channelDao->updateProfileImageUrl(ch->dbId, url);
     emit channelUpdated(key);
 }
 

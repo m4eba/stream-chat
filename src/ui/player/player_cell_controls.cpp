@@ -156,16 +156,18 @@ void PlayerCellWidget::setupUi()
     centerLayout->setAlignment(Qt::AlignCenter);
 
     m_loadingLabel = new QLabel("Loading...");
+    m_loadingLabel->setObjectName("playerLoading");
     m_loadingLabel->setAlignment(Qt::AlignCenter);
     m_loadingLabel->setStyleSheet("font-size: 16px; background: transparent;");
     centerLayout->addWidget(m_loadingLabel);
 
-    m_errorLabel = new QLabel();
-    m_errorLabel->setAlignment(Qt::AlignCenter);
-    m_errorLabel->setWordWrap(true);
-    m_errorLabel->setStyleSheet("QLabel { color: #ff6b6b; background: transparent; }");
+    // Outside the overlay, so it is also visible while the controls are hidden
+    m_errorLabel = new QLabel(this);
+    m_errorLabel->setObjectName("playerError");
+    m_errorLabel->setStyleSheet(
+        "QLabel { color: #efeff1; background-color: rgba(14, 14, 16, 220); border-radius: 8px;"
+        " padding: 8px 14px; font-size: 18px; font-weight: bold; }");
     m_errorLabel->hide();
-    centerLayout->addWidget(m_errorLabel);
 
     overlayLayout->addWidget(centerWidget, 1);
 

@@ -4,7 +4,6 @@
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QMovie>
-#include <QBuffer>
 
 EmoteGridWidget::EmoteGridWidget(QWidget* parent)
     : QWidget(parent)
@@ -23,11 +22,6 @@ EmoteGridWidget::EmoteGridWidget(QWidget* parent)
             this, &EmoteGridWidget::onAnimationLoaded);
 }
 
-EmoteGridWidget::~EmoteGridWidget()
-{
-    cleanupMovies();
-}
-
 void EmoteGridWidget::setEmotes(const QList<Emote>& emotes)
 {
     setSections({{QString(), emotes}});
@@ -35,7 +29,6 @@ void EmoteGridWidget::setEmotes(const QList<Emote>& emotes)
 
 void EmoteGridWidget::setSections(const QList<EmoteSection>& sections)
 {
-    cleanupMovies();
     m_cells.clear();
     m_headers.clear();
     m_sectionTitles.clear();
@@ -48,6 +41,7 @@ void EmoteGridWidget::setSections(const QList<EmoteSection>& sections)
         for (const Emote& emote : section.emotes) {
             EmoteCell cell;
             cell.emote = emote;
+            cell.animated = emote.isAnimated();
             // Track URL -> cell index for async loading
             m_urlToCellIndices[emote.bestUrl(m_emoteSize)].append(m_cells.size());
             m_cells.append(cell);
@@ -63,7 +57,6 @@ void EmoteGridWidget::setSections(const QList<EmoteSection>& sections)
 
 void EmoteGridWidget::clear()
 {
-    cleanupMovies();
     m_cells.clear();
     m_headers.clear();
     m_urlToCellIndices.clear();
@@ -163,30 +156,14 @@ void EmoteGridWidget::layoutEmotes()
 
 void EmoteGridWidget::loadEmoteImage(EmoteCell& cell)
 {
-    QUrl url = cell.emote.bestUrl(m_emoteSize);
+    if (cell.animated) return;  // paintEvent() gets the movie
 
-    if (cell.emote.isAnimated()) {
-        // Get shared movie from ImageCache (do NOT delete)
-        QMovie* movie = ImageCache::instance()->getAnimation(url);
-        if (movie && movie->isValid()) {
-            cell.movie = movie;
-            m_activeMovies.insert(movie);
-            // Movie is already started by ImageCache
-        }
-    } else {
-        QPixmap pixmap = ImageCache::instance()->getImage(url);
-        if (!pixmap.isNull()) {
-            cell.pixmap = pixmap.scaledToHeight(m_emoteSize, Qt::SmoothTransformation);
-            // Re-layout since we now know the actual width
-            m_needsLayout = true;
-        }
+    QPixmap pixmap = ImageCache::instance()->getImage(cell.emote.bestUrl(m_emoteSize));
+    if (!pixmap.isNull()) {
+        cell.pixmap = pixmap.scaledToHeight(m_emoteSize, Qt::SmoothTransformation);
+        // Re-layout since we now know the actual width
+        m_needsLayout = true;
     }
-}
-
-void EmoteGridWidget::cleanupMovies()
-{
-    // Movies are owned by ImageCache, just clear our references
-    m_activeMovies.clear();
 }
 
 void EmoteGridWidget::paintEvent(QPaintEvent* event)
@@ -238,35 +215,31 @@ void EmoteGridWidget::paintEvent(QPaintEvent* event)
                            QColor(255, 255, 255, 30));
         }
 
-        QPixmap pixmap;
-
-        // Re-fetch movie if it was evicted from cache
-        if (!cell.movie && cell.emote.isAnimated()) {
-            QUrl url = cell.emote.bestUrl(m_emoteSize);
-            cell.movie = ImageCache::instance()->getAnimation(url);
+        // Ask every time: ImageCache deletes movies nobody asked for in a while
+        if (cell.animated) {
+            cell.movie = ImageCache::instance()->getAnimation(cell.emote.bestUrl(m_emoteSize));
         }
 
-        if (cell.movie && cell.movie->state() == QMovie::Running) {
+        if (cell.movie && cell.movie->isValid()) {
+            // The chat shares the movie and stops it when the emote scrolls out of its view
+            if (cell.movie->state() != QMovie::Running) cell.movie->start();
             hasRunningAnimations = true;
-            // Animated emote - get current frame
+
             int currentFrame = cell.movie->currentFrameNumber();
             if (currentFrame != cell.lastFrameNumber || cell.scaledFrame.isNull()) {
                 QImage frame = cell.movie->currentImage();
                 if (!frame.isNull()) {
-                    pixmap = QPixmap::fromImage(frame).scaledToHeight(m_emoteSize, Qt::SmoothTransformation);
-                    cell.scaledFrame = pixmap;
+                    cell.scaledFrame = QPixmap::fromImage(frame).scaledToHeight(m_emoteSize, Qt::SmoothTransformation);
                     cell.lastFrameNumber = currentFrame;
                     // Update rect width if needed
-                    if (pixmap.width() != cell.rect.width()) {
+                    if (cell.scaledFrame.width() != cell.rect.width()) {
                         m_needsLayout = true;
                     }
                 }
-            } else {
-                pixmap = cell.scaledFrame;
             }
-        } else if (!cell.pixmap.isNull()) {
-            pixmap = cell.pixmap;
         }
+        // Keeps the last frame while a movie is loaded again
+        const QPixmap pixmap = cell.scaledFrame.isNull() ? cell.pixmap : cell.scaledFrame;
 
         if (!pixmap.isNull()) {
             // Center the pixmap vertically in the cell
@@ -365,7 +338,7 @@ void EmoteGridWidget::onAnimationFrame()
     bool hasActiveAnimations = false;
 
     for (const auto& cell : m_cells) {
-        if (cell.movie && cell.movie->state() == QMovie::Running) {
+        if (cell.movie) {
             hasActiveAnimations = true;
             break;
         }
@@ -402,20 +375,9 @@ void EmoteGridWidget::onAnimationLoaded(const QUrl& url, QMovie* movie)
 
     const auto& indices = m_urlToCellIndices[url];
     for (int i : indices) {
-        // Accept animation regardless of isAnimated() flag - ImageCache auto-detects
-        if (i < m_cells.size() && !m_cells[i].movie) {
-            // Get shared movie from ImageCache (do NOT delete)
-            QMovie* sharedMovie = ImageCache::instance()->getAnimation(url);
-            if (sharedMovie && sharedMovie->isValid()) {
-                m_cells[i].movie = sharedMovie;
-                m_activeMovies.insert(sharedMovie);
-                // Movie is already started by ImageCache
-            }
-        }
+        // Regardless of isAnimated() - ImageCache auto-detects
+        if (i < m_cells.size()) m_cells[i].animated = true;
     }
 
-    if (!m_animationTimer->isActive()) {
-        m_animationTimer->start(33);
-    }
     update();
 }

@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QListWidget>
 #include <QSpinBox>
@@ -32,6 +33,27 @@ private slots:
         QTest::mouseClick(DesktopTestHarness::button(&dialog, "Apply"), Qt::LeftButton);
         QCOMPARE(SettingsManager::instance()->chatFontSize(), 16);
         QCOMPARE(changed.count(), 1);
+    }
+    void theChatHeaderOptionsAreStored() {
+        auto* settings = SettingsManager::instance();
+        QCOMPARE(settings->paneAccountIcon(), PaneAccountIcon::CombinedTabs);
+        QVERIFY(settings->showPaneLiveDot() && settings->showPaneViewers());
+        {
+            SettingsDialog dialog;
+            auto* icon = dialog.findChild<QComboBox*>("paneAccountIcon");
+            icon->setCurrentIndex(icon->findData(static_cast<int>(PaneAccountIcon::Always)));
+            dialog.findChild<QCheckBox*>("showPaneLiveDot")->setChecked(false);
+            dialog.findChild<QCheckBox*>("showPaneViewers")->setChecked(false);
+            DesktopTestHarness::button(&dialog, "Apply")->click();
+        }
+        QCOMPARE(settings->paneAccountIcon(), PaneAccountIcon::Always);
+        QVERIFY(!settings->showPaneLiveDot() && !settings->showPaneViewers());
+        SettingsDialog reopened;
+        QCOMPARE(reopened.findChild<QComboBox*>("paneAccountIcon")->currentText(), QString("Always"));
+        QVERIFY(!reopened.findChild<QCheckBox*>("showPaneViewers")->isChecked());
+        settings->setPaneAccountIcon(PaneAccountIcon::CombinedTabs);
+        settings->setShowPaneLiveDot(true);
+        settings->setShowPaneViewers(true);
     }
     void theAccountListIsOnlyAsTallAsItsRows() {
         auto listHeight = [] {

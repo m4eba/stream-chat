@@ -71,6 +71,8 @@ public:
     // Tree modification
     void removeNode(const QUuid& id);
     void replaceNode(const QUuid& oldId, const QUuid& newId);
+    // Removes a leaf; its sibling takes the place of their branch. False for the only leaf.
+    bool removeLeaf(const QUuid& id);
     void insertNode(const QUuid& id, const SplitNodeData& data);
 
     // Find parent of a node

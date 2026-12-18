@@ -34,11 +34,13 @@ public:
     EmbeddedPlayerWidget* embeddedPlayerWidget() const;
 #endif
 
-    void setHeaderVisible(bool visible);
-    void setLive(bool live);
+    void setCombined(bool combined) { m_header->setCombined(combined); }
 
     // Generate unique subscriber ID from node UUID
     int subscriberId() const;
+
+    static bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
+                                int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType);
 
 signals:
     void closeRequested(const QUuid& nodeId);
@@ -72,8 +74,6 @@ private:
     void setupVideoContent();
 #endif
     DropZone detectDropZone(const QPoint& pos) const;
-    bool extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
-                         int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType) const;
     void handleDropWithZone(QDropEvent* event, DropZone zone);
 
     QUuid m_nodeId;
@@ -86,7 +86,6 @@ private:
     QVBoxLayout* m_layout;
 
     DropZone m_currentDropZone = DropZone::None;
-    bool m_headerVisible = true;
 };
 
 #endif // SPLIT_PANE_H

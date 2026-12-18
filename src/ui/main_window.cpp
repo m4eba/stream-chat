@@ -1,5 +1,6 @@
 #include "core/network_urls.h"
 #include "main_window.h"
+#include "app_font.h"
 #include "core/logging.h"
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
@@ -11,7 +12,7 @@
 #include "services/account_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
-#include "services/curl_multi_handler.h"
+#include "services/http_handler.h"
 #include "services/window_manager.h"
 #include "chat_window.h"
 #include "core/models/channel_key.h"
@@ -133,17 +134,6 @@ void MainWindow::setupConnections()
     });
     connect(m_tabChatWidget->tabBar(), &FlowTabBar::settingsClicked, this, &MainWindow::onSettingsClicked);
     connect(m_sidebar, &ChannelSidebar::favoriteToggled, this, &MainWindow::onFavoriteToggled);
-    connect(m_sidebar, &ChannelSidebar::liveStatusChanged, this, [this](int dbId, bool isLive, int viewerCount) {
-        ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(dbId);
-        if (tab) {
-            Channel updatedChannel = manager->getChannelForConnection(tab->primaryConnectionKey());
-            updatedChannel.setLive(isLive);
-            updatedChannel.setViewerCount(viewerCount);
-            m_tabChatWidget->updateTab(dbId, updatedChannel);
-            m_tabChatWidget->splitContainer()->updatePaneLiveStatus(tab->primaryConnectionKey(), isLive);
-        }
-    });
 #ifdef HAVE_MULTIMEDIA
     connect(m_sidebar, &ChannelSidebar::openPlayerRequested, this, [](const ChannelKey& key) {
         qCDebug(lcUI) << "[Player] openPlayerRequested received for channel:" << key.channelId;
@@ -497,13 +487,14 @@ void MainWindow::saveWindowState()
 
 void MainWindow::applyTheme()
 {
+    qApp->setFont(appFont());
+
     // Always apply dark theme
     qApp->setStyleSheet(R"(
             /* Base colors - Twitch-inspired dark theme */
             QWidget {
                 background-color: #0e0e10;
                 color: #efeff1;
-                font-family: 'Inter', 'Segoe UI', 'Roboto', sans-serif;
                 font-size: 13px;
             }
 
@@ -829,7 +820,7 @@ void MainWindow::onTabOpened(int dbId)
     if (!tab) return;
 
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
-    m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
+    m_tabChatWidget->addTab(dbId, channel);
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_sidebar->addChannel(dbId, channel);
 
@@ -869,11 +860,10 @@ void MainWindow::onTabUpdated(int dbId)
     if (!tab) return;
 
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
-    m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
     m_tabChatWidget->setTabName(dbId, tab->customName);
     if (tab->customName.isEmpty()) {
         const auto names = manager->getTabChannelNames(dbId);
-        if (names.size() > 1) m_tabChatWidget->setAutoTabName(dbId, names, 25);
+        if (!names.isEmpty()) m_tabChatWidget->setAutoTabName(dbId, names, 25);
     }
 }
 
@@ -894,10 +884,10 @@ void MainWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionSt
 
 void MainWindow::onChannelInfoUpdated(int dbId, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    Q_UNUSED(key)
+    Q_UNUSED(dbId)
 
     // Update sidebar (tab updates are handled by TabChatWidget)
-    m_sidebar->updateChannelInfo(dbId, profileImageUrl, isLive, viewerCount);
+    m_sidebar->updateChannelInfo({key.platform, key.channelId}, profileImageUrl, isLive, viewerCount);
 }
 
 void MainWindow::onChannelSelected(int dbId)
@@ -958,12 +948,12 @@ void MainWindow::lookupKickUserAndOpenTab(const QString& channelName, PlatformTy
 {
     QString url = "https://kick.com/api/v2/channels/" + channelName.toLower();
 
-    CurlMultiHandler::instance()->getImpersonated(url, [this, channelName, platform, accountId](CURLcode code, const std::string& response) {
+    HttpHandler::instance()->getImpersonated(url, this, [channelName, platform, accountId](HttpHandler::Result result, const QByteArray& response) {
         QString channelId = channelName;
         QUrl profileImageUrl;
 
-        if (code == CURLE_OK) {
-            QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
+        if (result == HttpHandler::Result::Success) {
+            QJsonDocument doc = QJsonDocument::fromJson(response);
             QJsonObject obj = doc.object();
             if (obj.contains("id")) {
                 channelId = QString::number(obj["id"].toInt());
@@ -976,12 +966,10 @@ void MainWindow::lookupKickUserAndOpenTab(const QString& channelName, PlatformTy
                 }
             }
         } else {
-            qWarning() << "Failed to lookup Kick user" << channelName << ":" << curl_easy_strerror(code);
+            qWarning() << "Failed to lookup Kick user" << channelName;
         }
 
-        QMetaObject::invokeMethod(this, [=]() {
-            ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
-        }, Qt::QueuedConnection);
+        ChatTabManager::instance()->openTab(platform, channelId, channelName, accountId, profileImageUrl);
     }, "chrome136");
 }
 
@@ -989,16 +977,6 @@ void MainWindow::onSettingsClicked()
 {
     SettingsDialog dialog(this);
     connect(&dialog, &SettingsDialog::accountRemoved, m_sidebar, &ChannelSidebar::refreshAccounts);
-    connect(&dialog, &SettingsDialog::accountColorChanged, this, [this](int accountId, const QColor& color) {
-        ChatTabManager::instance()->updateAccountColor(accountId, color);
-        m_sidebar->refreshAccounts();
-        for (int dbId : ChatTabManager::instance()->tabOrder()) {
-            const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
-            if (tab && tab->accountId == accountId) {
-                m_tabChatWidget->setTabAccountColor(dbId, color);
-            }
-        }
-    });
     dialog.exec();
 }
 

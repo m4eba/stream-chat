@@ -5,7 +5,9 @@
 #include "helpers/desktop_test_harness.h"
 #include "services/account_manager.h"
 #include "services/chat_connection_manager.h"
+#include "services/image_cache.h"
 #include "ui/add_account_dialog.h"
+#include "ui/emote_grid_widget.h"
 #include "ui/emote_picker.h"
 
 class TestSubscriberEmotes : public QObject {
@@ -34,9 +36,31 @@ class TestSubscriberEmotes : public QObject {
         for (auto* label : widget->findChildren<QLabel*>()) if (label->text() == text) return true;
         return false;
     }
+    // Shows something in the top left cell
+    static bool drawn(EmoteGridWidget& grid) {
+        return grid.grab().toImage().pixelColor(20, 20) != grid.palette().window().color();
+    }
 private slots:
     void initTestCase() { app = std::make_unique<DesktopTestHarness>(); }
     void cleanup() { app->clear(); }
+    void animatedKickEmotesDontVanish() {
+        app->files["/kick-emote"] = QByteArray::fromBase64("R0lGODlhCAAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACH/C0ltYWdlTWFnaWNrDmdhbW1hPTAuNDU0NTQ1ACwAAAAACAAIAAACB4SPqcvtXQAAIfkEAAoAAAAh/wtJbWFnZU1hZ2ljaw5nYW1tYT0wLjQ1NDU0NQAsAAAAAAgACACAAP8AAAAAAgeEj6nL7V0AADs=");
+        const QUrl url("http://127.0.0.1:1/kick-emote");
+        EmoteGridWidget grid;
+        grid.resize(300, 100);
+        grid.show();
+        grid.setEmotes({Emote("1", "kickDance", EmoteProvider::Kick, url, url, url)});  // Not marked as animated
+        QTRY_VERIFY(drawn(grid));
+
+        ImageCache::instance()->clear();  // Deletes the animation, as after some seconds without use
+        QVERIFY(drawn(grid));
+        QTRY_VERIFY(ImageCache::instance()->hasAnimation(url));
+        auto* movie = ImageCache::instance()->getAnimation(url);
+        QVERIFY(movie);
+        movie->stop();  // By a chat that no longer shows it
+        QVERIFY(drawn(grid));
+        QCOMPARE(movie->state(), QMovie::Running);
+    }
     void emotesFromOtherChannelsCanBeUsedByTheirAccountOnly() {
         auto* cache = EmoteCache::instance();
         app->userEmotes["subscribed"] = {emote("2", "zoeWave", "Zoe"), emote("1", "bobHype", "Bob"),

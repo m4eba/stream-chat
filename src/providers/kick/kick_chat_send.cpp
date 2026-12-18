@@ -1,5 +1,6 @@
 #include "kick_chat_provider.h"
 #include "core/logging.h"
+#include "core/shared_network.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
@@ -49,7 +50,7 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
     QByteArray postData = QJsonDocument(body).toJson(QJsonDocument::Compact);
     qCDebug(lcKick) << "[Kick] Chat request body:" << postData;
 
-    QNetworkReply* reply = m_networkManager->post(request, postData);
+    QNetworkReply* reply = sharedNetworkManager()->post(request, postData);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();

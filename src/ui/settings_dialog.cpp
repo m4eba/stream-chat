@@ -84,6 +84,27 @@ QWidget* SettingsDialog::createAppearanceTab()
     msgLayout->addRow("", m_showDeletedCheck);
 
     layout->addWidget(msgGroup);
+
+    // Header above each chat
+    QGroupBox* headerGroup = new QGroupBox("Chat Header", widget);
+    QFormLayout* headerLayout = new QFormLayout(headerGroup);
+
+    m_paneAccountCombo = new QComboBox(headerGroup);
+    m_paneAccountCombo->setObjectName("paneAccountIcon");
+    m_paneAccountCombo->addItem("Only in combined tabs", static_cast<int>(PaneAccountIcon::CombinedTabs));
+    m_paneAccountCombo->addItem("Always", static_cast<int>(PaneAccountIcon::Always));
+    m_paneAccountCombo->addItem("Never", static_cast<int>(PaneAccountIcon::Never));
+    headerLayout->addRow("Account Picture:", m_paneAccountCombo);
+
+    m_paneLiveDotCheck = new QCheckBox("Show live dot", headerGroup);
+    m_paneLiveDotCheck->setObjectName("showPaneLiveDot");
+    headerLayout->addRow("", m_paneLiveDotCheck);
+
+    m_paneViewersCheck = new QCheckBox("Show viewer count", headerGroup);
+    m_paneViewersCheck->setObjectName("showPaneViewers");
+    headerLayout->addRow("", m_paneViewersCheck);
+
+    layout->addWidget(headerGroup);
     layout->addStretch();
 
     return widget;
@@ -401,7 +422,7 @@ void SettingsDialog::onRemoveAccount()
         } else if (msgBox.clickedButton() == switchToAnonBtn) {
             // Switch all affected channels to anonymous
             for (int tabIndex : affectedTabs) {
-                ChatTabManager::instance()->setTabToAnonymous(tabIndex);
+                ChatTabManager::instance()->setAccountToAnonymous(tabIndex, m_selectedAccountId);
             }
         }
 
@@ -430,10 +451,7 @@ void SettingsDialog::onChangeAccountColor()
         if (account.id > 0) {
             int accountId = m_selectedAccountId;  // Save before refreshAccountList clears it
             account.color = newColor;
-            accountDao.updateAccount(account);
-
-            // Notify that account color changed (before refreshAccountList which resets m_selectedAccountId)
-            emit accountColorChanged(accountId, newColor);
+            AccountManager::instance()->saveAccount(account);
 
             refreshAccountList();
 
@@ -461,6 +479,10 @@ void SettingsDialog::loadSettings()
         m_emoteSizeCombo->findData(static_cast<int>(settings->emoteSize())));
     m_showBadgesCheck->setChecked(settings->showBadges());
     m_showDeletedCheck->setChecked(settings->showDeletedMessages());
+    m_paneAccountCombo->setCurrentIndex(
+        m_paneAccountCombo->findData(static_cast<int>(settings->paneAccountIcon())));
+    m_paneLiveDotCheck->setChecked(settings->showPaneLiveDot());
+    m_paneViewersCheck->setChecked(settings->showPaneViewers());
 
     // Chat
     if (settings->tabCloseHides()) {
@@ -496,6 +518,10 @@ void SettingsDialog::saveSettings()
         static_cast<EmoteSize>(m_emoteSizeCombo->currentData().toInt()));
     settings->setShowBadges(m_showBadgesCheck->isChecked());
     settings->setShowDeletedMessages(m_showDeletedCheck->isChecked());
+    settings->setPaneAccountIcon(
+        static_cast<PaneAccountIcon>(m_paneAccountCombo->currentData().toInt()));
+    settings->setShowPaneLiveDot(m_paneLiveDotCheck->isChecked());
+    settings->setShowPaneViewers(m_paneViewersCheck->isChecked());
 
     // Chat
     settings->setTabCloseHides(m_closeHidesRadio->isChecked());

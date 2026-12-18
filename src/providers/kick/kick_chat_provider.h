@@ -5,7 +5,6 @@
 #include <QWebSocket>
 #include <QTimer>
 #include <QMap>
-#include <QNetworkAccessManager>
 
 class KickChatProvider : public ChatProvider {
     Q_OBJECT
@@ -73,7 +72,6 @@ private:
     static const int MAX_RECONNECT_ATTEMPTS = 5;
     static const QString PUSHER_URL;
 
-    QNetworkAccessManager* m_networkManager;
 };
 
 #endif // KICK_CHAT_PROVIDER_H

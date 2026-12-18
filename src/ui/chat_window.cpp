@@ -167,21 +167,13 @@ void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelNam
     tab.channelName = channelName;
     tab.dbTabId = dbTabId;  // Store database tab ID for split tree lookup
 
-    // Get account color if available
-    for (const auto& account : AccountManager::instance()->getAllAccounts()) {
-        if (account.id == key.accountId) {
-            tab.accountColor = account.color;
-            break;
-        }
-    }
-
     m_tabs.append(tab);
 
     // Create channel object for tab bar
     Channel channel(key.channelId, channelName, channelName, key.platform);
 
     // Add to UI
-    m_tabChatWidget->addTab(tab.id, channel, tab.accountColor);
+    m_tabChatWidget->addTab(tab.id, channel);
 
     // Set the ConnectionKey for cross-window drag/drop
     m_tabChatWidget->tabBar()->setTabConnectionKey(tab.id, key);
@@ -410,7 +402,11 @@ void ChatWindow::saveState()
     settings.setValue(prefix + "tabKeys", tabKeys);
     settings.setValue(prefix + "tabNames", tabNames);
     settings.setValue(prefix + "tabSplitTrees", tabSplitTrees);
-    settings.setValue(prefix + "activeTabId", m_activeTabId);
+    // Saved as a position, because IDs are assigned anew
+    int activePosition = -1;
+    for (int i = 0; i < m_tabs.size(); ++i)
+        if (m_tabs[i].id == m_activeTabId) activePosition = i + 1;
+    settings.setValue(prefix + "activeTabId", activePosition);
     settings.sync();  // Ensure settings are written to disk
 }
 
@@ -475,8 +471,7 @@ void ChatWindow::restoreState()
     // Restore active tab and load its split tree
     int activeId = settings.value(prefix + "activeTabId", -1).toInt();
     if (activeId >= 0 && activeId <= m_tabs.size()) {
-        // Map saved activeId (1-based index from previous session) to current tab
-        // The tabs are restored in order, so we can use the index
+        // Saved as a 1-based position; the tabs are restored in order
         if (activeId <= m_tabs.size() && activeId > 0) {
             int tabId = m_tabs[activeId - 1].id;
             m_tabChatWidget->setCurrentTab(tabId);

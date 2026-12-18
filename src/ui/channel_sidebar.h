@@ -58,7 +58,7 @@ public:
     void removeChannel(int dbId);
     void setActiveChannel(int dbId);
     void updateConnectionState(int dbId, ConnectionState state);
-    void updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount);
+    void updateChannelInfo(const ChannelKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void setChannelFavorite(int dbId, bool favorite);
     void clearTabMapping(int dbId);
 
@@ -81,7 +81,6 @@ signals:
     void settingsClicked();
     void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
-    void liveStatusChanged(int dbId, bool isLive, int viewerCount);
     void stateChanged(SidebarState state);
     // Emitted when a channel tile is dropped outside all windows
     void channelDroppedOutside(const ChannelKey& key, int accountId, const QString& channelName, const QPoint& globalPos);
@@ -89,7 +88,7 @@ signals:
 private slots:
     void onChannelClicked(const ChannelKey& key);
     void onChannelClickedLegacy(int dbId);
-    void onStreamStatusUpdate();
+    void updateStreamStatuses();
     void onFilterChanged(ChannelFilter filter);
     void onSearchTextChanged(const QString& text);
     void onDefaultAccountClicked(int accountId);
@@ -113,8 +112,7 @@ private:
     void setupUi();
     void connectTile(ChannelTileWidget* tile);
     void fetchAccountAvatar(const AccountRecord& account);
-    void updateStreamStatuses();
-    void fetchMissingProfileImages();
+    void fetchStreamStatuses(PlatformType platform, const QString& path);
     void applyFilter();
     void updateFilterCounts();
     int getDropIndex(const QPoint& pos) const;
@@ -124,6 +122,7 @@ private:
     void enterIconsOnlyState();
     void enterCollapsedState();
     void updateIconsOnlyWidth();
+    void centerStripButtons(int stripWidth);
 
     QVBoxLayout* m_mainLayout;
 
@@ -174,11 +173,10 @@ private:
     QNetworkAccessManager* m_networkManager;
     StreamPreview* m_preview;
     QSet<int> m_requestedAccountAvatars;
-    QSet<QString> m_pendingProfileImageRequests;  // Uses channelId string for tracking
-    bool m_initialProfileFetchDone = false;
 
     // Sidebar collapse
     SidebarState m_state = SidebarState::Full;
+    QHBoxLayout* m_channelsHeaderLayout = nullptr;
     QPushButton* m_collapseButton;
     QLabel* m_channelsLabel;
     QWidget* m_iconsOnlyFooter = nullptr;
