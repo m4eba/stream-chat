@@ -24,9 +24,12 @@ ApplicationWindow {
     readonly property real keyboardHeight: Qt.inputMethod.visible
         ? Math.max(0, height - Qt.inputMethod.keyboardRectangle.y / Screen.devicePixelRatio) : 0
 
-    // Without tabs there is nothing to swipe. The keyboard leaves little room in landscape.
-    property bool roomForBars: !(fullscreenMode && Bridge.tabCount > 0)
-        && !(splitContainer.isLandscape && inputBar.writing && Qt.inputMethod.visible)
+    // The content ends above the navigation bar, which the keyboard covers as well
+    readonly property real coveredContentHeight: Math.max(0, keyboardHeight
+        - (height - contentItem.y - contentItem.height))
+
+    // Without tabs there is nothing to swipe
+    property bool roomForBars: !(fullscreenMode && Bridge.tabCount > 0) && !splitContainer.tight
 
     // Global drag state
     property bool isTabDragging: false
@@ -60,9 +63,6 @@ ApplicationWindow {
     // Main layout
     ColumnLayout {
         anchors.fill: parent
-        // The content ends above the navigation bar, which the keyboard covers as well
-        anchors.bottomMargin: Math.max(0, root.keyboardHeight
-            - (root.height - root.contentItem.y - root.contentItem.height))
         spacing: 0
 
         // Top bar and tabs, which slide up and out of the way
@@ -184,9 +184,12 @@ ApplicationWindow {
             SplitContainer {
                 id: splitContainer
                 anchors.fill: parent
+                anchors.bottomMargin: messageBoxColumn ? 0 : coveredHeight
                 visible: Bridge.tabCount > 0
                 hideVideoTextures: root.anyDrawerOpen
-                messageBoxVisible: inputBar.visible
+                messageBoxHeight: inputBar.visible ? inputBar.height : 0
+                keyboardHeight: root.coveredContentHeight
+                typing: inputBar.writing && Qt.inputMethod.visible
 
                 onSwiped: (up) => Bridge.fullscreenMode = up
 
@@ -236,26 +239,32 @@ ApplicationWindow {
                     onClicked: channelDrawer.open()
                 }
             }
-        }
 
-        // Message box for the selected chat, in landscape only while writing
-        ChatInputBar {
-            id: inputBar
+            // Message box for the selected chat, in landscape only while writing
+            ChatInputBar {
+                id: inputBar
 
-            readonly property var chat: splitContainer.selectedChat
+                readonly property var chat: splitContainer.selectedChat
 
-            Layout.fillWidth: true
-            visible: Bridge.tabCount > 0 && chat !== null && (!splitContainer.isLandscape || writing)
+                // Null if the box goes below everything
+                readonly property var column: splitContainer.messageBoxColumn
 
-            connectionKey: chat ? chat.connectionKey : ""
-            chatName: chat ? chat.displayName + " (" + chat.platform.charAt(0).toUpperCase() + chat.platform.slice(1) + ")" : ""
-            canSend: chat !== null && Bridge.loggedInPlatforms.includes(chat.platform)
-            pickingEmote: emotePickerDrawer.visible
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: root.coveredContentHeight
+                x: column ? column.x : 0
+                width: column ? column.width : parent.width
+                visible: Bridge.tabCount > 0 && chat !== null && (!splitContainer.isLandscape || writing)
 
-            onSendMessage: (message) => Bridge.sendMessage(connectionKey, message)
-            onSendReply: (messageId, message) => Bridge.sendReply(connectionKey, messageId, message)
+                connectionKey: chat ? chat.connectionKey : ""
+                chatName: chat ? chat.displayName + " (" + chat.platform.charAt(0).toUpperCase() + chat.platform.slice(1) + ")" : ""
+                canSend: chat !== null && Bridge.loggedInPlatforms.includes(chat.platform)
+                pickingEmote: emotePickerDrawer.visible
 
-            onEmotePickerRequested: emotePickerDrawer.open()
+                onSendMessage: (message) => Bridge.sendMessage(connectionKey, message)
+                onSendReply: (messageId, message) => Bridge.sendReply(connectionKey, messageId, message)
+
+                onEmotePickerRequested: emotePickerDrawer.open()
+            }
         }
     }
 

@@ -47,6 +47,16 @@ TestCase {
         verify(!model.hasVideo(model.splitTree.childB))
         compare(model.chats(model.splitTree).map(chat => chat.channelId), ["1", "2"])
     }
+    function test_chatColumnIsBesideTheVideo() {
+        const chat = key => model.createLeafNode({ connectionKey: key })
+        const video = () => model.createLeafNode({ contentType: "video", connectionKey: "a" })
+        const branch = (a, b) => model.createBranchNode("vertical", a, b, 0.5)
+        compare(model.chatColumn(video(), "a", 0, 800), null)
+        const column = branch(chat("a"), chat("b"))
+        compare(model.chatColumn(branch(video(), column), "b", 0, 800), { id: column.id, x: 403, width: 397 })
+        const left = chat("a")
+        compare(model.chatColumn(branch(left, branch(video(), chat("b"))), "a", 0, 800), { id: left.id, x: 0, width: 397 })
+    }
     function test_swapAndRatio() {
         let left = model.createLeafNode({ channelId: "left" })
         let right = model.createLeafNode({ channelId: "right" })

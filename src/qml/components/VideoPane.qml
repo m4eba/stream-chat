@@ -17,6 +17,9 @@ Rectangle {
     // Hide video texture when drawers are open (OpenGL z-order fix)
     property bool hideVideoTexture: false
 
+    // The keyboard lies over the lower part, so the picture moves to the top
+    property bool partlyCovered: false
+
     signal closeRequested()
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
@@ -58,6 +61,7 @@ Rectangle {
             id: headerRect
             Layout.fillWidth: true
             Layout.preferredHeight: 40
+            visible: !root.partlyCovered
             color: root.isBeingDragged ? "#2f2f33" : "#18181b"
 
             // Long-press timer for drag
@@ -339,9 +343,8 @@ Rectangle {
                 width: parentAspect > aspectRatio ? areaHeight * aspectRatio : areaWidth
                 height: parentAspect > aspectRatio ? areaHeight : areaWidth / aspectRatio
 
-                // Center in parent
                 x: (areaWidth - width) / 2
-                y: (areaHeight - height) / 2
+                y: root.partlyCovered ? 0 : (areaHeight - height) / 2
 
                 playerId: player.playing ? player.exoPlayerId : -1
                 visible: player.playing && !root.hideVideoTexture  // Hide when drawers open

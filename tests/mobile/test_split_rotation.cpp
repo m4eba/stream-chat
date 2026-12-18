@@ -39,6 +39,8 @@ private slots:
     void chats_next_to_a_video_have_no_left_and_right_drop_zones();
     void tapped_chat_is_selected();
     void vertical_swipes_are_noticed();
+    void message_box_is_only_below_the_chats_next_to_a_video();
+    void keyboard_leaves_room_for_the_video_and_one_chat();
 
 private:
     void split(const QString& direction);
@@ -73,7 +75,7 @@ void TestSplitRotation::initTestCase()
                 property bool isLive; property bool canClose; property bool showBadges
                 property bool showDeletedMessages; property bool canReply; property bool hideVideoTexture
                 property int fontSize; property int emoteSize; property var splitContainer
-                property bool marked; property bool showWriteButton
+                property bool marked; property bool showWriteButton; property bool partlyCovered
                 signal selected()
                 signal writeRequested()
                 signal copyRequested(string text)
@@ -231,7 +233,7 @@ void TestSplitRotation::tapped_chat_is_selected()
         return container->property("selectedChat").value<QJSValue>().property("connectionKey").toString();
     };
     const auto marked = [this](int pane) { return items("marked").at(pane)->property("marked").toBool(); };
-    container->setProperty("messageBoxVisible", true);
+    container->setProperty("messageBoxHeight", 56);
     QCOMPARE(selected(), QString("0:1:0"));
     QVERIFY(!marked(0));  // The only chat
 
@@ -247,7 +249,7 @@ void TestSplitRotation::tapped_chat_is_selected()
     playVideo();
     QCOMPARE(selected(), QString("0:2:0"));
 
-    container->setProperty("messageBoxVisible", false);
+    container->setProperty("messageBoxHeight", 0);
     QVERIFY(!marked(2));
 
     const QString id = items("paneId").last()->property("paneId").toString();
@@ -278,6 +280,50 @@ void TestSplitRotation::vertical_swipes_are_noticed()
     drag({200, 350}, {200, 450});  // Resize handle
     QCOMPARE(panes().at(0).height(), 447.0);
     QCOMPARE(swiped.size(), 0);
+}
+
+void TestSplitRotation::message_box_is_only_below_the_chats_next_to_a_video()
+{
+    m_view->rootObject()->setProperty("messageBoxHeight", 56);
+    split("vertical");
+    rotate(true);
+    QCOMPARE(panes().at(0).height(), 300.0);  // Below everything, so not part of this item
+
+    rotate(false);
+    playVideo();
+    QCOMPARE(panes().at(0).height(), 347.0);
+    rotate(true);
+    QCOMPARE(panes().at(0), QRectF(0, 0, 397, 300));
+    QCOMPARE(panes().at(1), QRectF(403, 0, 397, 119));
+    QCOMPARE(panes().at(2), QRectF(403, 125, 397, 119));
+}
+
+void TestSplitRotation::keyboard_leaves_room_for_the_video_and_one_chat()
+{
+    split("vertical");
+    playVideo();
+    rotate(true);
+    QMetaObject::invokeMethod(items("marked").at(2), "selected");
+    m_view->rootObject()->setProperty("messageBoxHeight", 56);
+    m_view->rootObject()->setProperty("keyboardHeight", 100);
+    m_view->rootObject()->setProperty("typing", true);
+    const auto shown = [this](int pane) { return items("paneId").at(pane)->isVisible(); };
+    QVERIFY(shown(0) && !shown(1) && shown(2));
+    QCOMPARE(panes().at(0), QRectF(0, 0, 397, 300));  // The keyboard covers the video
+    const auto covered = [this] { return items("partlyCovered").at(0)->property("partlyCovered").toBool(); };
+    QVERIFY(covered());
+    QCOMPARE(panes().at(2), QRectF(403, 3, 397, 141));
+
+    // This item ends above the keyboard in portrait
+    rotate(false);
+    m_view->resize(400, 544);
+    QTRY_COMPARE(panes().at(2), QRectF(0, 274, 400, 270));
+    QCOMPARE(panes().at(0), QRectF(0, 0, 400, 265));
+    QVERIFY(!covered());
+    QVERIFY(shown(0) && !shown(1) && shown(2));
+
+    m_view->rootObject()->setProperty("typing", false);
+    QVERIFY(shown(0) && shown(1) && shown(2));
 }
 
 QTEST_MAIN(TestSplitRotation)
