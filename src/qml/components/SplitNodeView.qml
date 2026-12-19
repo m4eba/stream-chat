@@ -155,6 +155,8 @@ Item {
                         && root.splitContainer.isLandscape
 
                     showHeader: root.splitContainer === null || root.splitContainer.showHeaders
+                    volume: root.splitContainer ? root.splitContainer.videoVolume(platform, channelId) : 1
+                    onVolumeRequested: (volume) => root.splitContainer.setVideoVolume(platform, channelId, volume)
 
                     // Hide video texture when drawers are open (OpenGL z-order fix)
                     hideVideoTexture: root.hideVideoTextures

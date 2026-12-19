@@ -21,6 +21,17 @@ Item {
 
     property bool showHeaders: true
 
+    // Per channel, so it stays when a pane is created again, like after switching tabs
+    property var videoVolumes: ({})
+
+    function videoVolume(platform, channelId) {
+        return videoVolumes[platform + ":" + channelId] ?? 1
+    }
+
+    function setVideoVolume(platform, channelId, volume) {
+        videoVolumes = Object.assign({}, videoVolumes, { [platform + ":" + channelId]: volume })
+    }
+
     // Load split layouts from persistent storage
     function loadFromStorage() {
         let data = Bridge.getSetting("splitLayoutData")

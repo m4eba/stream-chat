@@ -40,6 +40,7 @@ private slots:
     void tapped_chat_is_selected();
     void vertical_swipes_are_noticed();
     void headers_are_hidden_together();
+    void every_video_has_its_own_volume();
     void message_box_is_only_below_the_chats_next_to_a_video();
     void keyboard_leaves_room_for_the_video_and_one_chat();
 
@@ -77,7 +78,8 @@ void TestSplitRotation::initTestCase()
                 property bool showDeletedMessages; property bool canReply; property bool hideVideoTexture
                 property int fontSize; property int emoteSize; property var splitContainer
                 property bool marked; property bool showWriteButton; property bool partlyCovered
-                property bool showHeader
+                property bool showHeader; property real volume
+                signal volumeRequested(real volume)
                 signal selected()
                 signal writeRequested()
                 signal copyRequested(string text)
@@ -302,6 +304,30 @@ void TestSplitRotation::headers_are_hidden_together()
     m_view->rootObject()->setProperty("messageBoxHeight", 56);
     m_view->rootObject()->setProperty("typing", true);
     QCOMPARE(panes().at(0).height(), 225.0);
+}
+
+void TestSplitRotation::every_video_has_its_own_volume()
+{
+    const auto openVideo = [this](const QString& channel) {
+        QMetaObject::invokeMethod(items("paneId").last(), "videoRequested",
+                                  Q_ARG(QString, "twitch"), Q_ARG(QString, channel));
+    };
+    const auto volumes = [this] {
+        QMap<QString, double> result;
+        for (auto* pane : items("volume")) {
+            if (pane->property("channelId").toString() != "1")  // The chat
+                result[pane->property("channelId").toString()] = pane->property("volume").toDouble();
+        }
+        return result;
+    };
+    openVideo("first");
+    QTRY_COMPARE(volumes(), (QMap<QString, double>{{"first", 1.0}}));
+    QMetaObject::invokeMethod(items("volume").first(), "volumeRequested", Q_ARG(double, 0.25));
+    QTRY_COMPARE(volumes(), (QMap<QString, double>{{"first", 0.25}}));
+
+    // The first pane is created again here
+    openVideo("second");
+    QTRY_COMPARE(volumes(), (QMap<QString, double>{{"first", 0.25}, {"second", 1.0}}));
 }
 
 void TestSplitRotation::message_box_is_only_below_the_chats_next_to_a_video()
