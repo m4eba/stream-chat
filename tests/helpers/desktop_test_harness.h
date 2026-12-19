@@ -22,7 +22,7 @@ public:
     int addAccount(const QString& username, PlatformType platform = PlatformType::Twitch);
     void clear();
     bool connected(const QString& name, int accountId = 0) const;
-    void publish(const QString& channel, const QString& text, const QString& id = {});
+    void publish(const QString& channel, const QString& text, const QString& id = {}, const QString& user = "Fixture");
     void disconnectChat(const QString& channel);
     void setLive(const QString& channel, bool live);
     QStringList frames;

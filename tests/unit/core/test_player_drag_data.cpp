@@ -39,6 +39,14 @@ private slots:
         QVERIFY(event.isAccepted());
         QCOMPARE(event.dropAction(), Qt::CopyAction);
     }
+    void rejectsLogSearches() {
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << static_cast<int>(PlatformType::Twitch) << QString("@search/e30") << 0 << QString("Search");
+        QMimeData mime;
+        mime.setData("application/x-streamchat-pane", bytes);
+        QVERIFY(!playerDragChannel(&mime));
+    }
     void acceptsLegacyChannelTabs() {
         QByteArray bytes;
         QDataStream stream(&bytes, QIODevice::WriteOnly);

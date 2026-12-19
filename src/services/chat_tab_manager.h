@@ -6,6 +6,7 @@
 #include <QList>
 #include <QColor>
 #include "core/models/channel.h"
+#include "core/models/message_query.h"
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
@@ -35,6 +36,9 @@ struct ChatTab {
     // Access messages through connection manager (for primary connection)
     const QList<ChatMessage>& messages() const;
     const QSet<QString>& timedOutUsers() const;
+
+    // Only searches and filters, no channel
+    bool isQueryOnly() const;
 };
 
 class ChatTabManager : public QObject {
@@ -45,6 +49,8 @@ public:
 
     // Tab management - all identifiers are dbId (stable database ID)
     int openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId = 0, const QUrl& profileImageUrl = QUrl());
+    // Shows the tab with this search or filter, or opens one
+    int openQuery(const MessageQuery& query);
     void closeTab(int dbId);
     void hideTab(int dbId);
     int showHiddenTab(const ConnectionKey& key);
@@ -136,7 +142,8 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    void parseMessageEmotes(ChatMessage& message, const QString& channelId);
+    void echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId = {});
+    static void loadChannelEmotes(const ConnectionKey& key, const QString& channelName);
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);

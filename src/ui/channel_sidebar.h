@@ -79,6 +79,8 @@ signals:
     void addChannelClicked();
     void addAccountClicked();
     void settingsClicked();
+    void searchLogsClicked();
+    void filterChatsClicked();
     void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
     void liveStatusChanged(int dbId, bool isLive, int viewerCount);
@@ -179,6 +181,8 @@ private:
 
     // Sidebar collapse
     SidebarState m_state = SidebarState::Full;
+    QPushButton* m_searchLogsButton;
+    QPushButton* m_filterChatsButton;
     QPushButton* m_collapseButton;
     QLabel* m_channelsLabel;
     QWidget* m_iconsOnlyFooter = nullptr;

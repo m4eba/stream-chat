@@ -94,7 +94,7 @@ void KickChatProvider::fetchChannelInfo()
         m_chatroomId = query.value(0).toString();
         m_channelId = query.value(1).toString();
         m_broadcasterUserId = query.value(2).toString();
-        loadSubscriberBadges(badgeData.array());
+        m_subscriberBadges = KickMessage::parseSubscriberBadges(badgeData.array());
 
         qCDebug(lcKick) << "[Kick]" << m_channelName << "Using cached chatroom ID:" << m_chatroomId;
 
@@ -193,7 +193,7 @@ void KickChatProvider::fetchChannelInfo()
         emit channelInfoUpdated(profileImageUrl, isLive, viewerCount);
 
         // Parse subscriber badges
-        loadSubscriberBadges(subBadges);
+        m_subscriberBadges = KickMessage::parseSubscriberBadges(subBadges);
 
         qCDebug(lcKick) << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
 
@@ -343,7 +343,8 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
         }
     }
     else if (event == "App\\Events\\ChatMessageEvent") {
-        parseMessage(data);
+        if (const auto message = KickMessage::parse(data, m_channelId, m_subscriberBadges))
+            emit messageReceived(*message);
     }
     else if (event == "App\\Events\\MessageDeletedEvent") {
         QString messageId = data["message"].toObject()["id"].toString();

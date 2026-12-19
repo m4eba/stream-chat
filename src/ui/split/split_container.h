@@ -80,6 +80,7 @@ private slots:
     void onPaneDragStarted(const QUuid& nodeId);
     void onPaneDragCompletedWithMove(const QUuid& nodeId);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);
+    void onPaneQueryChanged(const QUuid& nodeId, const ConnectionKey& newKey);
 
 private:
     QWidget* buildWidgetForNode(const QUuid& nodeId);

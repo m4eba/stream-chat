@@ -7,6 +7,7 @@
 #include "tab_chat_widget.h"
 #include "split/split_tree.h"
 #include "core/models/connection_state.h"
+#include "core/models/message_query.h"
 #include "services/chat_connection_manager.h"
 
 class ChatTabManager;
@@ -35,6 +36,12 @@ public:
     // Open a channel in this window
     void openChannel(const ConnectionKey& key, const QString& channelName);
 
+    // Show the tab with this search or filter, or open one
+    void openQuery(const MessageQuery& query);
+
+    // Switch to a tab that shows this chat. Returns false if there is none.
+    bool activateTabWith(const ConnectionKey& key);
+
     // State persistence
     void saveState();
     void restoreState();
@@ -56,6 +63,7 @@ private slots:
     void onTabCreatedFromDrop(const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId);
     void onTabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName, int position, bool isCopy);
     void onLastPaneClosed(int tabId);
+    void onSplitTreeChanged();
 
     // Connection signals
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);

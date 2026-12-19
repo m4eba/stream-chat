@@ -1,5 +1,6 @@
 #include "core/network_urls.h"
 #include "main_window.h"
+#include "chat/find_bar.h"
 #include "core/logging.h"
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
@@ -436,7 +437,7 @@ void MainWindow::setupConnections()
 
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(currentDbId);
-        if (!tab) return;
+        if (!tab || tab->primaryConnectionKey().isQuery()) return;
 
         Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
         if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
@@ -456,6 +457,18 @@ void MainWindow::setupConnections()
         auto* window = WindowManager::instance()->createWindow();
         window->show();
     });
+
+    FindBar::addShortcut(this);
+
+    // Shortcuts or the sidebar buttons to search the saved chat logs and to filter the open chats
+    const auto openSearch = []() { ChatTabManager::instance()->openQuery({}); };
+    const auto openFilter = []() { ChatTabManager::instance()->openQuery(MessageQuery({}, MessageQuery::Kind::Filter)); };
+    auto* searchShortcut = new QShortcut(QKeySequence("Ctrl+Shift+S"), this);
+    connect(searchShortcut, &QShortcut::activated, this, openSearch);
+    connect(m_sidebar, &ChannelSidebar::searchLogsClicked, this, openSearch);
+    auto* filterShortcut = new QShortcut(QKeySequence("Ctrl+Shift+F"), this);
+    connect(filterShortcut, &QShortcut::activated, this, openFilter);
+    connect(m_sidebar, &ChannelSidebar::filterChatsClicked, this, openFilter);
 
     // Initialize sidebar with channels from store (after all connections are set up)
     m_sidebar->initialize();
@@ -831,7 +844,7 @@ void MainWindow::onTabOpened(int dbId)
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
     m_tabChatWidget->addTab(dbId, channel, tab->accountColor);
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
-    m_sidebar->addChannel(dbId, channel);
+    if (!tab->primaryConnectionKey().isQuery()) m_sidebar->addChannel(dbId, channel);
 
     // Restore custom name if set, otherwise use auto-generated name from all channels
     if (!tab->customName.isEmpty()) {
@@ -868,6 +881,9 @@ void MainWindow::onTabUpdated(int dbId)
     const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
+    const Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
+    if (channel.id() != m_tabChatWidget->tabBar()->channelForTab(dbId).id())
+        m_tabChatWidget->updateTab(dbId, channel);  // Another first pane, or an edited search
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_tabChatWidget->setTabAccountColor(dbId, tab->accountColor);
     m_tabChatWidget->setTabName(dbId, tab->customName);
@@ -1004,7 +1020,9 @@ void MainWindow::onSettingsClicked()
 
 void MainWindow::onTabCloseRequested(int dbId)
 {
-    if (SettingsManager::instance()->tabCloseHides()) {
+    const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
+    // Hidden tabs come back through their channel in the sidebar, which a search doesn't have
+    if (SettingsManager::instance()->tabCloseHides() && tab && !tab->isQueryOnly()) {
         ChatTabManager::instance()->hideTab(dbId);
     } else {
         ChatTabManager::instance()->closeTab(dbId);

@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "core/models/message_query.h"
 #include "ui/split/split_tree.h"
 
 class TestSplitTree : public QObject {
@@ -20,6 +21,17 @@ private slots:
         QCOMPARE(restored.node(restored.rootId())->splitRatio, 0.35);
         QCOMPARE(restored.node(restored.allLeaves().last())->contentType, PaneContentType::Video);
         QCOMPARE(restored.node(restored.allLeaves().first())->connectionKey.accountId, 7);
+    }
+    void searchPaneKeepsItsTypeAndQuery() {
+        const MessageQuery query("pog: champ");
+        SplitTree tree;
+        // Drags and tabs only know the key, so the type has to follow from it
+        const auto leaf = tree.createLeaf(query.toKey(), PaneContentType::Chat);
+        tree.setRootId(leaf);
+        const auto restored = SplitTree::fromJson(tree.toJson());
+        QCOMPARE(restored.node(leaf)->contentType, PaneContentType::Query);
+        QCOMPARE(MessageQuery::fromKey(restored.node(leaf)->connectionKey).input, query.input);
+        QCOMPARE(contentTypeForKey({PlatformType::Twitch, "xqc", 0}, PaneContentType::Query), PaneContentType::Chat);
     }
     void malformed_data() {
         QTest::addColumn<QString>("mutation");

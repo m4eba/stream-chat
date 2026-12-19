@@ -74,6 +74,58 @@ channel in the sidebar to see its thumbnail, title, and category.
 Right-click a channel in the sidebar and pick **Open chat as** to open it with
 another account, or with **Anonymous (read-only)**, which needs no sign-in.
 
+## Filter open chats
+
+Click a name in front of a message, or a highlighted `@mention`, to open a floating filter
+with that user's messages. It starts with the messages still in memory and adds new ones as
+they come in. Change the filter in its text field, for example remove `in:` to cover all open
+chats. Click a message to jump to it in its chat.
+
+**Open as tab** or **Open as window** keeps the filter; the next name you click then opens a
+new one. **Ctrl+Shift+F** or the funnel above the channel list opens a filter tab for all open
+chats. A filter tab works like a chat tab: drag it into a split or to another window, and it is
+still there after a restart, but without its old messages.
+
+It takes words and `from:`, `mentions:` and `in:` like the search below, and suggests the
+names of users who wrote recently. **Search logs** searches the saved chat for the same.
+
+## Find in a view
+
+**Ctrl+F** opens a small find bar over the chat, search or filter you are in. It finds text and
+names in the messages loaded there; older chat needs the search below. **Enter** or **Up** goes
+to the next older match, **Shift+Enter** or **Down** to the next newer one, **Esc** closes it.
+
+## Search saved chat
+
+With chat logging on (**Settings**), press **Ctrl+Shift+S** or the magnifier above the
+channel list to search the log files. A search is a tab like a chat: drag it into a split
+or to another window, and it is still there after a restart.
+
+Messages need every word you type, in any order; put a phrase in `"quotes"`. Click the
+search bar to pick a modifier, or type it:
+
+| Modifier | Finds |
+| --- | --- |
+| `from:anna` | messages anna wrote; `from:*ann*` for every name containing "ann" |
+| `mentions:anna` | messages with @anna |
+| `in:alpha` | messages in this channel; `in:kick/alpha` if both platforms have one |
+| `during:2026-03` | messages of a day, month or year, `today`, `yesterday`, or the last `24h` or `7d` |
+| `after:2026-03-01` | messages from this day on |
+| `before:2026-03-01` | messages from earlier days |
+
+Use `from:`, `mentions:` or `in:` several times to search for any of them.
+
+Messages from the raw log look like they did in chat. The plain text log has no colors,
+badges or emotes, so its messages get a fixed color per name and plain text. Twitch
+messages you send from this app are only in the plain text log.
+
+### Messages around a result
+
+Point at a message in a search or filter and click the arrows on its right to show the 10
+messages before and after it, dimmed and in place. Click the arrows on one of those to load more
+from there, or on the message itself to hide them again. They come from the saved logs, so this
+needs chat logging, also in a filter.
+
 ## Multiple video players
 
 Click **▶** beside a channel name to open its player, or drag **▶** onto a chat

@@ -86,7 +86,7 @@ add_streamchat_test(test_kick_protocol
     test_kick_protocol.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_chat_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_chat_send.cpp
-    ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_message_parser.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_message.cpp
     ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
 )
 target_compile_definitions(test_kick_protocol PRIVATE
@@ -98,6 +98,7 @@ add_streamchat_test(test_twitch_protocol
     test_twitch_protocol.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_chat_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_irc_parser.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_message.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_api.cpp
     ${CMAKE_SOURCE_DIR}/src/services/badge_cache.cpp
     ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp

@@ -1,6 +1,7 @@
 #include "split_pane_header.h"
 #include "core/viewer_count.h"
 #include "services/channel_store.h"
+#include "ui/search/search_style.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QDrag>
@@ -31,6 +32,13 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_liveDot->setToolTip("Live");
     layout->addWidget(m_liveDot);
 
+    if (contentType == PaneContentType::Query) {
+        auto* queryLabel = new QLabel(this);
+        queryLabel->setObjectName("paneQueryIcon");
+        queryLabel->setPixmap(QIcon(queryIcon(key.isFilter())).pixmap(14, 14));
+        layout->addWidget(queryLabel);
+    }
+
     m_titleLabel = new QLabel(this);
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
@@ -60,7 +68,8 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_closeButton->setIcon(QIcon(":/icons/close.svg"));
     m_closeButton->setIconSize(QSize(14, 14));
     m_closeButton->setCursor(Qt::PointingHandCursor);
-    m_closeButton->setToolTip(contentType == PaneContentType::Video ? "Close this stream" : "Close this chat");
+    m_closeButton->setToolTip(contentType == PaneContentType::Video ? "Close this stream"
+        : contentType == PaneContentType::Query ? key.isFilter() ? "Close this filter" : "Close this search" : "Close this chat");
     m_closeButton->setStyleSheet(
         "QPushButton { border: none; padding: 2px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
@@ -93,6 +102,13 @@ void SplitPaneHeader::setChannelName(const QString& name)
 {
     m_channelName = name;
     m_playButton->setChannel(m_connectionKey, name);
+    updateDisplay();
+}
+
+void SplitPaneHeader::setQuery(const ConnectionKey& key, const QString& title)
+{
+    m_connectionKey = key;
+    m_channelName = title;
     updateDisplay();
 }
 

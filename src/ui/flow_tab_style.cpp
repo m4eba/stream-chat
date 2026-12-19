@@ -1,5 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
+#include "ui/search/search_style.h"
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QDrag>
@@ -64,6 +65,12 @@ void FlowTabBar::updateTabStyle(int dbId)
 
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
+    const bool isQuery = tab.connectionKey.isQuery();
+    const bool isFilter = tab.connectionKey.isFilter();
+    tab.queryIcon->setVisible(isQuery);
+    if (isQuery) tab.queryIcon->setPixmap(QIcon(queryIcon(isFilter)).pixmap(12, 12));
+    tab.container->setToolTip(isQuery ? (isFilter ? "Filter: " : "Log search: ") +
+                              MessageQuery::fromKey(tab.connectionKey).title() : QString());
 
     // Dim the account color on other tabs, so it doesn't look like a selection marker
     tab.colorIndicator->setVisible(tab.accountColor.isValid());

@@ -59,6 +59,9 @@ public:
     // Send message through a connection
     void sendMessage(const ConnectionKey& key, const QString& message);
     void sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId);
+    // Writes a message sent through this connection to the chat log, unless it wasn't sent or
+    // another connection to the channel receives and logs it
+    void logOwnMessage(const ConnectionKey& key, const ChatMessage& message);
 
     // Reconnect a connection (e.g., after auth change)
     void reconnect(const ConnectionKey& key);

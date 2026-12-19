@@ -23,6 +23,7 @@ public:
     ConnectionKey connectionKey() const { return m_connectionKey; }
     PaneContentType contentType() const { return m_contentType; }
     void setChannelName(const QString& name);
+    void setQuery(const ConnectionKey& key, const QString& title);
     void setConnectionState(ConnectionState state);
     void setLive(bool live);
 

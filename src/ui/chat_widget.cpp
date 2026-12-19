@@ -40,6 +40,8 @@ ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
         m_chatInput->setReplyTo(id, username);
     });
 
+    connect(m_chatView, &ChatPaintView::usernameClicked, this, &ChatWidget::userClicked);
+
     // Forward drop events from chat view with zone info
     connect(m_chatView, &ChatPaintView::dropReceived, this, &ChatWidget::dropReceived);
 
@@ -173,6 +175,16 @@ void ChatWidget::onMessageSubmitted(const QString& message)
 void ChatWidget::onReplySubmitted(const QString& message, const QString& replyToId)
 {
     emit replySent(message, replyToId);
+}
+
+void ChatWidget::insertMention(const QString& username)
+{
+    m_chatInput->insertMention(username);
+}
+
+bool ChatWidget::scrollToMessage(const QString& messageId)
+{
+    return m_chatView->scrollToMessage(messageId);
 }
 
 void ChatWidget::setDropsEnabled(bool enabled)

@@ -248,6 +248,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& 
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
     connect(pane, &SplitPane::dragStarted, this, &SplitContainer::onPaneDragStarted);
     connect(pane, &SplitPane::dragCompletedWithMove, this, &SplitContainer::onPaneDragCompletedWithMove);
+    connect(pane, &SplitPane::queryChanged, this, &SplitContainer::onPaneQueryChanged);
 
     m_panes[nodeId] = pane;
     return pane;
@@ -456,7 +457,7 @@ void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const Connectio
     SplitNodeData* data = m_tree.node(nodeId);
     if (data) {
         data->connectionKey = newKey;
-        data->contentType = contentType;
+        data->contentType = contentTypeForKey(newKey, contentType);
     }
 
     // Emit signal to return old pane to tab bar
@@ -549,6 +550,15 @@ void SplitContainer::onSplitRatioChanged(const QUuid& nodeId, double ratio)
     if (data) {
         data->splitRatio = ratio;
         emit splitLayoutChanged();
+    }
+}
+
+void SplitContainer::onPaneQueryChanged(const QUuid& nodeId, const ConnectionKey& newKey)
+{
+    if (SplitNodeData* data = m_tree.node(nodeId)) {
+        data->connectionKey = newKey;
+        emit splitLayoutChanged();
+        emit splitStructureChanged();  // The tab is named after the query
     }
 }
 

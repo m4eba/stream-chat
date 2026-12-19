@@ -6,8 +6,9 @@
 #include "core/models/channel_key.h"
 #include "settings_manager.h"
 #include "database/account_dao.h"
-#include "emotes/twemoji.h"
-#include <QRegularExpression>
+#include "live_filters.h"
+#include "message_fragments.h"
+#include <algorithm>
 
 // ChatTab helper method implementations
 QList<ConnectionKey> ChatTab::connectionKeys() const
@@ -69,6 +70,12 @@ const QSet<QString>& ChatTab::timedOutUsers() const
     return empty;
 }
 
+bool ChatTab::isQueryOnly() const
+{
+    const auto keys = connectionKeys();
+    return !keys.isEmpty() && std::all_of(keys.begin(), keys.end(), [](const ConnectionKey& key) { return key.isQuery(); });
+}
+
 ChatTabManager* ChatTabManager::s_instance = nullptr;
 
 ChatTabManager* ChatTabManager::instance()
@@ -103,6 +110,12 @@ ChatTabManager::ChatTabManager(QObject* parent)
             this, &ChatTabManager::onChannelInfoUpdated);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelIdResolved,
             this, &ChatTabManager::onChannelIdResolved);
+
+    // Filters see a message after its chat has stored it
+    auto* filters = LiveFilters::instance();
+    connect(this, &ChatTabManager::messageReceived, filters, &LiveFilters::addMessage);
+    connect(this, &ChatTabManager::eventReceived, filters, &LiveFilters::applyEvent);
+    connect(this, &ChatTabManager::messagesUpdated, filters, &LiveFilters::reparseMessages);
 
     // Load global emotes
     EmoteCache::instance()->loadGlobalEmotes();
@@ -165,9 +178,7 @@ void ChatTabManager::loadOpenTabs()
                 const SplitNodeData* node = tab.splitTree.node(leafId);
                 if (node && node->isLeaf()) {
                     const ConnectionKey& key = node->connectionKey;
-                    QString emoteChannelId = (key.platform == PlatformType::Kick) ?
-                        m_channelCache[key].name() : key.channelId;
-                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
+                    loadChannelEmotes(key, m_channelCache[key].name());
 
                     ChannelKey channelKey(key.platform, key.channelId);
                     ChannelStore::instance()->markAccountHidden(channelKey, key.accountId, true);
@@ -182,9 +193,7 @@ void ChatTabManager::loadOpenTabs()
                 const SplitNodeData* node = tab.splitTree.node(leafId);
                 if (node && node->isLeaf()) {
                     const ConnectionKey& key = node->connectionKey;
-                    QString emoteChannelId = (key.platform == PlatformType::Kick) ?
-                        m_channelCache[key].name() : key.channelId;
-                    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
+                    loadChannelEmotes(key, m_channelCache[key].name());
 
                     ChannelKey channelKey(key.platform, key.channelId);
                     ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
@@ -256,12 +265,11 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     subscribeTab(tab.dbId);
 
     // Load channel emotes
-    QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, platform);
+    loadChannelEmotes(key, channelName);
 
     // Notify ChannelStore that this account is now viewing this channel
     ChannelKey channelKey(platform, channelId);
-    if (!ChannelStore::instance()->hasChannel(channelKey)) {
+    if (!key.isQuery() && !ChannelStore::instance()->hasChannel(channelKey)) {
         // Add to sidebar if not already there
         ChannelStore::instance()->addChannel(channelKey, channelName, channelName, profileImageUrl);
     }
@@ -271,6 +279,18 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     setActiveTab(tab.dbId);
 
     return tab.dbId;
+}
+
+int ChatTabManager::openQuery(const MessageQuery& query)
+{
+    const ConnectionKey key = query.toKey();
+    for (int dbId : m_tabOrder) {
+        if (m_tabs[dbId].isQueryOnly() && m_tabs[dbId].hasConnection(key)) {
+            setActiveTab(dbId);
+            return dbId;
+        }
+    }
+    return openTab(key.platform, key.channelId, query.shortTitle());
 }
 
 void ChatTabManager::closeTab(int dbId)
@@ -559,8 +579,7 @@ void ChatTabManager::addPaneToTab(int dbId, const ConnectionKey& key, const QStr
     }
 
     // Load emotes for new channel
-    QString emoteChannelId = (key.platform == PlatformType::Kick) ? channelName : key.channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
+    loadChannelEmotes(key, channelName);
 
     // Save updated split tree to database
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -612,6 +631,7 @@ void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const Conne
 
     // Update node
     node->connectionKey = newKey;
+    node->contentType = contentTypeForKey(newKey, node->contentType);
 
     // Subscribe to new connection
     subscribeToLeaf(dbId, newKey, channelName);
@@ -629,8 +649,7 @@ void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const Conne
     }
 
     // Load emotes for new channel
-    QString emoteChannelId = (newKey.platform == PlatformType::Kick) ? channelName : newKey.channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, newKey.platform);
+    loadChannelEmotes(newKey, channelName);
 
     // Save updated split tree
     m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
@@ -763,6 +782,10 @@ void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
 
 Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
 {
+    if (key.isQuery()) {
+        const auto query = MessageQuery::fromKey(key);
+        return Channel(key.channelId, query.title(), query.shortTitle(), key.platform);
+    }
     return m_channelCache.value(key, Channel());
 }
 
@@ -850,29 +873,7 @@ void ChatTabManager::sendMessage(int dbId, const ConnectionKey& key, const QStri
 void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& message)
 {
     ChatConnectionManager::instance()->sendMessage(key, message);
-
-    // Local echo for Twitch (IRC doesn't support echo-message cap)
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
-        AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
-        if (!account.userId.isEmpty()) {
-            ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
-            } else {
-                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
-                user.setColor(QColor("#9147ff"));
-            }
-
-            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
-            chatMsg.setTimestamp(QDateTime::currentDateTime());
-            parseMessageEmotes(chatMsg, key.channelId);
-
-            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-            emit messageReceived(key, chatMsg);
-        }
-    }
+    echoOwnMessage(key, message);
 }
 
 void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString& message, const QString& replyToId)
@@ -885,30 +886,42 @@ void ChatTabManager::sendReply(int dbId, const ConnectionKey& key, const QString
 void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
     ChatConnectionManager::instance()->sendReply(key, message, replyToId);
+    echoOwnMessage(key, message, replyToId);
+}
 
-    // Local echo for Twitch
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
-        AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
-        if (!account.userId.isEmpty()) {
-            ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
-            } else {
-                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
-                user.setColor(QColor("#9147ff"));
-            }
+void ChatTabManager::echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId)
+{
+    // Twitch doesn't send a message back to the connection it came from
+    if (key.accountId <= 0 || key.platform != PlatformType::Twitch) return;
+    AccountDao accountDao;
+    AccountRecord account = accountDao.getAccountById(key.accountId);
+    if (account.userId.isEmpty()) return;
 
-            QString msgId = QString("sent_%1").arg(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
-            chatMsg.setTimestamp(QDateTime::currentDateTime());
-            chatMsg.setReplyTo(replyToId, "");
-            parseMessageEmotes(chatMsg, key.channelId);
-
-            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-            emit messageReceived(key, chatMsg);
-        }
+    auto* connections = ChatConnectionManager::instance();
+    ChatUser user;
+    if (connections->hasCachedSelfUser(key)) {
+        user = connections->getCachedSelfUser(key);
+    } else {
+        user = ChatUser(account.userId, account.username, account.displayName, key.platform);
+        user.setColor(QColor("#9147ff"));
     }
+
+    const QString msgId = "sent_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
+    chatMsg.setTimestamp(QDateTime::currentDateTime());
+    if (!replyToId.isEmpty()) chatMsg.setReplyTo(replyToId, "");
+    chatMsg.setFragments(parseMessageFragments(chatMsg, key.channelId));
+
+    connections->logOwnMessage(key, chatMsg);
+    connections->appendMessage(key, chatMsg);
+    emit messageReceived(key, chatMsg);
+}
+
+void ChatTabManager::loadChannelEmotes(const ConnectionKey& key, const QString& channelName)
+{
+    if (key.isQuery()) return;
+    EmoteCache::instance()->loadChannelEmotes(
+        key.platform == PlatformType::Kick ? channelName : key.channelId, key.platform);
 }
 
 void ChatTabManager::saveTabOrder()
@@ -1037,7 +1050,7 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
 {
     // Parse emotes and store in connection (shared by all tabs)
     ChatMessage parsedMessage = message;
-    parseMessageEmotes(parsedMessage, key.channelId);
+    parsedMessage.setFragments(parseMessageFragments(parsedMessage, key.channelId));
     ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
     // Emit once - all panes with this key will receive it
@@ -1139,7 +1152,7 @@ void ChatTabManager::onGlobalEmotesLoaded()
         QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
         if (messages) {
             for (ChatMessage& msg : *messages) {
-                parseMessageEmotes(msg, key.channelId);
+                msg.setFragments(parseMessageFragments(msg, key.channelId));
             }
         }
 
@@ -1157,161 +1170,11 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
             QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
             if (messages) {
                 for (ChatMessage& msg : *messages) {
-                    parseMessageEmotes(msg, channelId);
+                    msg.setFragments(parseMessageFragments(msg, channelId));
                 }
             }
 
             emit messagesUpdated(key);
         }
     }
-}
-
-void ChatTabManager::parseMessageEmotes(ChatMessage& message, const QString& channelId)
-{
-    QString text = message.rawContent();
-    std::vector<MessageFragment> newFragments;
-
-    // Handle /me action messages
-    QString processText = text;
-    if (processText.startsWith("\x01" "ACTION ") && processText.endsWith("\x01")) {
-        processText = processText.mid(8, processText.length() - 9);
-    }
-
-    // Get platform native emote positions
-    QList<NativeEmotePosition> nativeEmotes = message.nativeEmotes();
-    std::sort(nativeEmotes.begin(), nativeEmotes.end(),
-              [](const NativeEmotePosition& a, const NativeEmotePosition& b) {
-                  return a.startPos < b.startPos;
-              });
-
-    int currentPos = 0;
-    int nativeEmoteIdx = 0;
-    PlatformType platform = message.platform();
-
-    auto addTextFragment = [&](const QString& txt) {
-        if (txt.isEmpty()) return;
-
-        QList<EmojiMatch> emojiMatches = Twemoji::findEmoji(txt);
-
-        int currentPos = 0;
-        int emojiIdx = 0;
-
-        auto processTextSegment = [&](const QString& segment) {
-            if (segment.isEmpty()) return;
-
-            QStringList words = segment.split(' ');
-            QString pendingText;
-
-            for (int i = 0; i < words.size(); ++i) {
-                const QString& word = words[i];
-                if (word.isEmpty()) {
-                    pendingText += " ";
-                    continue;
-                }
-
-                Emote emote = EmoteCache::instance()->findEmote(word, channelId);
-                if (emote.isValid()) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createEmote(emote, word));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else if (word.startsWith("http://") || word.startsWith("https://")) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createLink(word));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else if (word.startsWith("@") && word.length() > 1) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createMention(word.mid(1)));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else {
-                    if (!pendingText.isEmpty() && !pendingText.endsWith(' ')) {
-                        pendingText += " ";
-                    }
-                    pendingText += word;
-                    if (i < words.size() - 1) pendingText += " ";
-                }
-            }
-
-            if (!pendingText.isEmpty()) {
-                newFragments.push_back(MessageFragment::createText(pendingText));
-            }
-        };
-
-        while (currentPos < txt.length()) {
-            if (emojiIdx < emojiMatches.size() && currentPos == emojiMatches[emojiIdx].startPos) {
-                const EmojiMatch& emoji = emojiMatches[emojiIdx];
-                QString emojiText = txt.mid(emoji.startPos, emoji.length);
-
-                Emote emojiEmote(emoji.codepoints, emojiText, EmoteProvider::Twitch,
-                                 emoji.url, emoji.url, emoji.url, false, false);
-                newFragments.push_back(MessageFragment::createEmote(emojiEmote, emojiText));
-
-                currentPos = emoji.startPos + emoji.length;
-                emojiIdx++;
-            } else {
-                int nextEmojiPos = txt.length();
-                if (emojiIdx < emojiMatches.size()) {
-                    nextEmojiPos = emojiMatches[emojiIdx].startPos;
-                }
-
-                QString textSegment = txt.mid(currentPos, nextEmojiPos - currentPos);
-                processTextSegment(textSegment);
-                currentPos = nextEmojiPos;
-            }
-        }
-    };
-
-    while (currentPos < processText.length()) {
-        if (nativeEmoteIdx < nativeEmotes.size() &&
-            currentPos == nativeEmotes[nativeEmoteIdx].startPos) {
-
-            const NativeEmotePosition& ep = nativeEmotes[nativeEmoteIdx];
-            QString emoteCode = processText.mid(ep.startPos, ep.endPos - ep.startPos + 1);
-            QString id = ep.emoteId;
-
-            QUrl url1x, url2x, url4x;
-            EmoteProvider provider;
-            bool isAnimated = false;
-
-            if (platform == PlatformType::Kick) {
-                QString kickUrl = QString("https://files.kick.com/emotes/%1/fullsize").arg(id);
-                url1x = url2x = url4x = QUrl(kickUrl);
-                provider = EmoteProvider::Kick;
-                isAnimated = true;
-            } else {
-                url1x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/1.0").arg(id));
-                url2x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/2.0").arg(id));
-                url4x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/3.0").arg(id));
-                provider = EmoteProvider::Twitch;
-            }
-
-            Emote nativeEmote(id, emoteCode, provider, url1x, url2x, url4x, isAnimated);
-            newFragments.push_back(MessageFragment::createEmote(nativeEmote, emoteCode));
-
-            currentPos = ep.endPos + 1;
-            nativeEmoteIdx++;
-        } else {
-            int nextEmotePos = processText.length();
-            if (nativeEmoteIdx < nativeEmotes.size()) {
-                nextEmotePos = nativeEmotes[nativeEmoteIdx].startPos;
-            }
-
-            QString textSegment = processText.mid(currentPos, nextEmotePos - currentPos);
-            addTextFragment(textSegment);
-            currentPos = nextEmotePos;
-        }
-    }
-
-    message.setFragments(newFragments);
 }

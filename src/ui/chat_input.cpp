@@ -608,6 +608,16 @@ void ChatInput::clearReply()
     emit replyCancelled();
 }
 
+void ChatInput::insertMention(const QString& username)
+{
+    QTextCursor cursor = m_input->textCursor();
+    const int start = cursor.selectionStart();
+    const bool needsSpace = start > 0 && !m_input->document()->characterAt(start - 1).isSpace();
+    cursor.insertText((needsSpace ? " @" : "@") + username + " ");
+    m_input->setTextCursor(cursor);
+    m_input->setFocus();
+}
+
 QString ChatInput::text() const
 {
     return m_input->toMessageText();

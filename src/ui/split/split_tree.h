@@ -24,8 +24,16 @@ enum class DropZone {
 
 enum class PaneContentType {
     Chat,   // ChatWidget - displays chat messages
-    Video   // EmbeddedPlayerWidget - displays video stream
+    Video,  // EmbeddedPlayerWidget - displays video stream
+    Query   // HistoryView or FilterView - searches the chat logs or filters the open chats
 };
+
+// The key of a query always means a query pane. Drags and tabs that only carry the key rely on this.
+inline PaneContentType contentTypeForKey(const ConnectionKey& key, PaneContentType requested)
+{
+    if (key.isQuery()) return PaneContentType::Query;
+    return requested == PaneContentType::Query ? PaneContentType::Chat : requested;
+}
 
 struct SplitNodeData {
     QUuid id;

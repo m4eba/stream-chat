@@ -30,6 +30,8 @@ public:
 
     // Content widget accessors (returns nullptr if wrong type)
     ChatWidget* chatWidget() const;
+    // Pane that shows this chat right now, in the preferred window if there are several
+    static SplitPane* findVisibleChat(const ConnectionKey& key, QWidget* preferredWindow);
 #ifdef HAVE_MULTIMEDIA
     EmbeddedPlayerWidget* embeddedPlayerWidget() const;
 #endif
@@ -51,6 +53,7 @@ signals:
     void tabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void dragStarted(const QUuid& nodeId);
     void dragCompletedWithMove(const QUuid& nodeId);  // Pane was moved to another window
+    void queryChanged(const QUuid& nodeId, const ConnectionKey& newKey);  // Query panes only
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -68,6 +71,7 @@ private slots:
 
 private:
     void setupChatContent();
+    void setupQueryContent();
 #ifdef HAVE_MULTIMEDIA
     void setupVideoContent();
 #endif
@@ -82,7 +86,7 @@ private:
     PaneContentType m_contentType;
 
     SplitPaneHeader* m_header;
-    QWidget* m_contentWidget;  // ChatWidget or EmbeddedPlayerWidget
+    QWidget* m_contentWidget;  // ChatWidget, QueryView or EmbeddedPlayerWidget
     QVBoxLayout* m_layout;
 
     DropZone m_currentDropZone = DropZone::None;

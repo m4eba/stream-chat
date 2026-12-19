@@ -94,6 +94,7 @@ private:
         DraggableTabWidget* container;
         QWidget* colorIndicator;
         ChannelLiveIndicator* liveIndicator;
+        QLabel* queryIcon;  // Instead of the live indicator on search and filter tabs
         QPushButton* button;
         QPushButton* playerButton;
         QPushButton* closeButton;

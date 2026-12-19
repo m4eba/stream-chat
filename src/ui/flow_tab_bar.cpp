@@ -80,6 +80,10 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     // Live indicator dot
     tab.liveIndicator = new ChannelLiveIndicator(channel, tab.container);
 
+    tab.queryIcon = new QLabel(tab.container);
+    tab.queryIcon->setObjectName("tabQueryIcon");
+    tab.queryIcon->setAttribute(Qt::WA_TransparentForMouseEvents);
+
     // Button area with name and color underline
     QWidget* buttonArea = new QWidget(tab.container);
     buttonArea->setStyleSheet("background: transparent;");
@@ -111,6 +115,7 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     tab.closeButton->setText(QString::fromUtf8("\u2715"));
 
     containerLayout->addWidget(tab.liveIndicator);
+    containerLayout->addWidget(tab.queryIcon);
     containerLayout->addWidget(buttonArea);
     containerLayout->addWidget(tab.closeButton);
     tab.container->setLayout(containerLayout);
@@ -144,20 +149,24 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
             emit tabRenameRequested(dbId);
         });
 
-        QAction* hideAction = menu.addAction("Hide Tab");
-        connect(hideAction, &QAction::triggered, this, [this, dbId]() {
-            emit tabHideRequested(dbId);
-        });
+        // A search or filter has no connection, and only channels can bring a hidden tab back
+        const ChatTab* chatTab = ChatTabManager::instance()->tab(dbId);
+        if (!chatTab || !chatTab->isQueryOnly()) {
+            QAction* hideAction = menu.addAction("Hide Tab");
+            connect(hideAction, &QAction::triggered, this, [this, dbId]() {
+                emit tabHideRequested(dbId);
+            });
 
-        QAction* reconnectAction = menu.addAction("Reconnect");
-        connect(reconnectAction, &QAction::triggered, this, [dbId]() {
-            const ChatTab* t = ChatTabManager::instance()->tab(dbId);
-            if (!t) return;
-            auto* connMgr = ChatConnectionManager::instance();
-            for (const ConnectionKey& key : t->connectionKeys()) {
-                connMgr->reconnect(key);
-            }
-        });
+            QAction* reconnectAction = menu.addAction("Reconnect");
+            connect(reconnectAction, &QAction::triggered, this, [dbId]() {
+                const ChatTab* t = ChatTabManager::instance()->tab(dbId);
+                if (!t) return;
+                auto* connMgr = ChatConnectionManager::instance();
+                for (const ConnectionKey& key : t->connectionKeys()) {
+                    connMgr->reconnect(key);
+                }
+            });
+        }
 
         menu.addSeparator();
 
@@ -352,6 +361,7 @@ void FlowTabBar::setTabConnectionKey(int dbId, const ConnectionKey& key)
 {
     if (m_tabs.contains(dbId)) {
         m_tabs[dbId].connectionKey = key;
+        updateTabStyle(dbId);
     }
 }
 

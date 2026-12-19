@@ -37,6 +37,18 @@ add_desktop_test(test_chat_scroll_pause
     test_chat_scroll_pause.cpp
 )
 
+add_desktop_test(test_history_search
+    test_history_search.cpp
+)
+
+add_desktop_test(test_find_bar
+    test_find_bar.cpp
+)
+
+add_desktop_test(test_filter
+    test_filter.cpp
+)
+
 add_streamchat_test(test_flow_layout test_flow_layout.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)
 add_streamchat_test(test_channel_live_indicator test_channel_live_indicator.cpp

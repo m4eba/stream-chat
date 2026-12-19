@@ -153,14 +153,15 @@ void DesktopTestHarness::receiveChat(QWebSocket* socket, const QString& frame)
     }
 }
 
-void DesktopTestHarness::publish(const QString& channel, const QString& text, const QString& id)
+void DesktopTestHarness::publish(const QString& channel, const QString& text, const QString& id, const QString& user)
 {
     const auto messageId = id.isEmpty() ? QString("message-%1").arg(++m_messageSequence) : id;
     for (const auto& client : m_clients) {
         if (client && client->property("channel").toString() == channel)
-            client->sendTextMessage("@id=" + messageId + ";display-name=Fixture;user-id=42;tmi-sent-ts=" +
+            client->sendTextMessage("@id=" + messageId + ";display-name=" + user + ";user-id=" +
+                (user == "Fixture" ? "42" : "id-" + user) + ";tmi-sent-ts=" +
                 QString::number(QDateTime::currentMSecsSinceEpoch()) +
-                " :fixture!fixture@localhost PRIVMSG #" + channel + " :" + text);
+                " :" + user.toLower() + "!" + user.toLower() + "@localhost PRIVMSG #" + channel + " :" + text);
     }
 }
 

@@ -2,6 +2,11 @@
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
 #include "services/channel_store.h"
+#include "services/settings_manager.h"
+#include "ui/search/filter_view.h"
+#include "ui/search/filter_window.h"
+#include "ui/search/history_view.h"
+#include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -49,6 +54,9 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     // Create content widget based on type
     if (contentType == PaneContentType::Chat) {
         setupChatContent();
+    } else if (contentType == PaneContentType::Query) {
+        setupQueryContent();
+        return;
     }
 #ifdef HAVE_MULTIMEDIA
     else if (contentType == PaneContentType::Video) {
@@ -113,6 +121,16 @@ void SplitPane::setupChatContent()
         handleDropWithZone(event, zone);
     });
 
+    connect(chatWidget, &ChatWidget::userClicked, this, [this](const QString& username, const QPoint& globalPos) {
+        // The same query can go on to search the logs, so it has to be clear there as well
+        auto* settings = SettingsManager::instance();
+        const auto channel = channelModifierValue(LiveFilters::channel(m_connectionKey), LiveFilters::openChannels() +
+            loggedChannels(settings->chatLogPath(), settings->rawLogPath()));
+        FilterWindow::open(this, MessageQuery(MessageQuery::modifier("from", username) + " " +
+                                              MessageQuery::modifier("in", channel), MessageQuery::Kind::Filter),
+                           globalPos, m_connectionKey);
+    });
+
     // Load existing messages from connection
     fprintf(stderr, "[SplitPane] ctor: loading existing messages\n");
     const auto& messages = connMgr->messages(m_connectionKey);
@@ -125,6 +143,32 @@ void SplitPane::setupChatContent()
         chatWidget->setConnectionState(conn->state);
         m_header->setConnectionState(conn->state);
     }
+}
+
+void SplitPane::setupQueryContent()
+{
+    const auto query = MessageQuery::fromKey(m_connectionKey);
+    QueryView* view = nullptr;
+    if (query.kind == MessageQuery::Kind::Filter) {
+        auto* filterView = new FilterView(query, this);
+        connect(filterView, &FilterView::userFilterRequested, this, [this](const MessageQuery& user, const QPoint& globalPos) {
+            FilterWindow::open(this, user, globalPos);
+        });
+        view = filterView;
+    } else {
+        view = new HistoryView(query, this);
+    }
+    m_contentWidget = view;
+    m_layout->addWidget(view);
+
+    // The query is the pane's identity, so it has to follow every edit
+    connect(view, &QueryView::queryChanged, this, [this](const MessageQuery& query) {
+        m_connectionKey = query.toKey();
+        m_channelName = query.shortTitle();
+        m_header->setQuery(m_connectionKey, m_channelName);
+        emit queryChanged(m_nodeId, m_connectionKey);
+    });
+    connect(view, &QueryView::dropReceived, this, &SplitPane::handleDropWithZone);
 }
 
 #ifdef HAVE_MULTIMEDIA
@@ -181,6 +225,17 @@ EmbeddedPlayerWidget* SplitPane::embeddedPlayerWidget() const
     return nullptr;
 }
 #endif
+
+SplitPane* SplitPane::findVisibleChat(const ConnectionKey& key, QWidget* preferredWindow)
+{
+    auto windows = QApplication::topLevelWidgets();
+    windows.prepend(preferredWindow);
+    for (auto* window : windows) {
+        for (auto* pane : window->findChildren<SplitPane*>())
+            if (pane->isVisible() && pane->chatWidget() && pane->connectionKey() == key) return pane;
+    }
+    return nullptr;
+}
 
 int SplitPane::subscriberId() const
 {
@@ -420,6 +475,7 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
         fprintf(stderr, "[SplitPane] handleDropWithZone extractDragData failed\n");
         return;
     }
+    contentType = contentTypeForKey(key, contentType);
     fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s (sourceTab=%d, sourceNode=%s, contentType=%d)\n",
             channelName.toUtf8().constData(), sourceTabDbId,
             sourceNodeId.isNull() ? "null" : sourceNodeId.toString().toUtf8().constData(),

@@ -57,7 +57,7 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
     m_lineHeight = fm.height();  // Lines grow only if they contain an emote or badge
 
     // Build layout
-    if (showTimestamp) {
+    if (showTimestamp || !m_message.contextLabel().isEmpty()) {
         addTimestamp();
     }
 
@@ -156,13 +156,22 @@ void MessageLayout::newLine()
     m_lineStartIndex = m_elements.size();
 }
 
+QString MessageLayout::timeLabel(const QDateTime& time, bool withDate)
+{
+    const bool is12h = SettingsManager::instance()->timestampFormat() == TimestampFormat::Time12h;
+    const QString text = time.toString(is12h ? "h:mm AP" : "HH:mm");
+    if (!withDate) return text;
+    const bool thisYear = time.date().year() == QDate::currentDate().year();
+    return time.toString(thisYear ? "d MMM" : "d MMM yyyy") + " " + text;
+}
+
 void MessageLayout::addTimestamp()
 {
     SettingsManager* settings = SettingsManager::instance();
     QDateTime timestamp = m_message.timestamp();
-    QString text;
+    QString text = m_message.contextLabel();
 
-    switch (settings->timestampFormat()) {
+    if (text.isEmpty()) switch (settings->timestampFormat()) {
         case TimestampFormat::Time12h:
             text = timestamp.toString("h:mm AP");
             break;
@@ -259,7 +268,9 @@ void MessageLayout::addMessageContent()
     QFontMetrics fm(font);
     int maxX = m_layoutWidth - MARGIN_RIGHT;
 
-    for (const MessageFragment& fragment : m_message.fragments()) {
+    const auto& fragments = m_message.fragments();
+    for (auto it = fragments.begin(); it != fragments.end(); ++it) {
+        const MessageFragment& fragment = *it;
         switch (fragment.type) {
             case FragmentType::Text: {
                 // Split text into words for wrapping
@@ -366,7 +377,10 @@ void MessageLayout::addMessageContent()
                 element->setRect(QRect(0, 0, width, fm.height()));
                 addElement(element);
 
-                // Add space after mention
+                // Add space after mention, unless punctuation follows as in "@user,"
+                const auto next = std::next(it);
+                if (next != fragments.end() && next->type == FragmentType::Text &&
+                    !next->text.startsWith(' ')) break;
                 auto* space = new TextLayoutElement(" ", textColor, font, false);
                 space->setRect(QRect(0, 0, fm.horizontalAdvance(" "), fm.height()));
                 addElement(space);
@@ -430,6 +444,51 @@ QString MessageLayout::getSelectedText(int startIndex, int endIndex) const
     }
 
     return result;
+}
+
+bool MessageLayout::contains(const QString& text) const
+{
+    const ChatUser user = m_message.user();
+    return m_message.rawContent().contains(text, Qt::CaseInsensitive) ||
+           user.displayName().contains(text, Qt::CaseInsensitive) ||
+           user.username().contains(text, Qt::CaseInsensitive);
+}
+
+QList<QRect> MessageLayout::findText(const QString& text) const
+{
+    if (text.isEmpty()) return {};
+    struct Part {
+        const MessageLayoutElement* element;
+        int start;
+        int end;
+    };
+    QString shown;
+    QList<Part> parts;
+    for (const auto* element : m_elements) {
+        if (dynamic_cast<const TimestampLayoutElement*>(element)) continue;
+        const int start = shown.size();
+        shown += element->getCopyText();
+        parts.append({element, start, int(shown.size())});
+    }
+
+    QList<QRect> rects;
+    for (int at = shown.indexOf(text, 0, Qt::CaseInsensitive); at >= 0;
+         at = shown.indexOf(text, at + text.size(), Qt::CaseInsensitive)) {
+        for (const Part& part : parts) {
+            const int from = qMax(at, part.start), to = qMin(at + int(text.size()), part.end);
+            if (from >= to) continue;
+            QRect rect = part.element->rect();
+            rect.translate(0, (part.element->lineHeight() - rect.height()) / 2);
+            // An emote is one character, so it is marked as a whole
+            if (part.element->selectionCount() == part.end - part.start) {
+                const int first = part.element->selectionStart() - part.start;
+                rect.setLeft(part.element->getXFromIndex(first + from));
+                rect.setRight(part.element->getXFromIndex(first + to) - 1);
+            }
+            rects.append(rect);
+        }
+    }
+    return rects;
 }
 
 MessageLayoutElement* MessageLayout::elementAt(int x, int y) const

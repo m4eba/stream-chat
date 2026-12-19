@@ -89,6 +89,7 @@ public:
     QString rawContent() const { return m_rawContent; }
     PlatformType platform() const { return m_platform; }
     QDateTime timestamp() const { return m_timestamp; }
+    QString contextLabel() const { return m_contextLabel; }
     MessageType messageType() const { return m_messageType; }
 
     std::vector<MessageFragment>& fragments() { return m_fragments; }
@@ -101,7 +102,10 @@ public:
     QString replyToId() const { return m_replyToId; }
     QString replyToUsername() const { return m_replyToUsername; }
 
+    void setUser(const ChatUser& user) { m_user = user; }
     void setTimestamp(const QDateTime& dt) { m_timestamp = dt; }
+    // Shown in place of the time, for lists that mix days or channels
+    void setContextLabel(const QString& label) { m_contextLabel = label; }
     void setMessageType(MessageType type) { m_messageType = type; }
     void setRawContent(const QString& content) { m_rawContent = content; }
     void setFragments(const std::vector<MessageFragment>& fragments) { m_fragments = fragments; }
@@ -127,6 +131,7 @@ private:
     QString m_rawContent;
     PlatformType m_platform = PlatformType::Twitch;
     QDateTime m_timestamp;
+    QString m_contextLabel;
     MessageType m_messageType = MessageType::Chat;
     std::vector<MessageFragment> m_fragments;
 

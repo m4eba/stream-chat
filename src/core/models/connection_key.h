@@ -7,6 +7,11 @@
 
 // Unique key for a connection: platform + channelId + accountId
 struct ConnectionKey {
+    // Search and filter panes keep their query in channelId, see MessageQuery. No platform allows
+    // "@" in an ID, and the rest is base64url, so it can't collide with a channel or contain a colon.
+    static constexpr const char* SEARCH_PREFIX = "@search/";
+    static constexpr const char* FILTER_PREFIX = "@filter/";
+
     PlatformType platform = PlatformType::Twitch;
     QString channelId;
     int accountId = 0;
@@ -20,6 +25,10 @@ struct ConnectionKey {
     bool operator!=(const ConnectionKey& other) const {
         return !(*this == other);
     }
+
+    // True for a log search or a live filter instead of a channel: there is nothing to connect to
+    bool isQuery() const { return isFilter() || channelId.startsWith(QLatin1String(SEARCH_PREFIX)); }
+    bool isFilter() const { return channelId.startsWith(QLatin1String(FILTER_PREFIX)); }
 
     QString toString() const {
         return QString("%1:%2:%3")

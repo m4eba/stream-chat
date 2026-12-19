@@ -1,6 +1,7 @@
 #include "chat_connection_manager.h"
 #include "account_manager.h"
 #include "chat_logger.h"
+#include "live_filters.h"
 #include "settings_manager.h"
 #include "core/logging.h"
 #include "database/account_dao.h"
@@ -47,6 +48,8 @@ ChatConnectionManager::ChatConnectionManager(QObject* parent)
 
 void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const QString& channelName)
 {
+    if (key.isFilter()) LiveFilters::instance()->subscribe(tabId, key);
+    if (key.isQuery()) return;
     if (m_connections.contains(key)) {
         // Connection exists, just add subscriber
         m_connections[key].subscribers.insert(tabId);
@@ -182,6 +185,7 @@ void ChatConnectionManager::processConnectionQueue()
 
 void ChatConnectionManager::unsubscribe(int tabId, const ConnectionKey& key)
 {
+    if (key.isFilter()) LiveFilters::instance()->unsubscribe(tabId, key);
     for (qsizetype i = m_pendingConnections.size(); i-- > 0;) {
         const auto& pending = m_pendingConnections[i];
         if (pending.tabId == tabId && pending.key == key) m_pendingConnections.removeAt(i);
@@ -237,6 +241,18 @@ void ChatConnectionManager::sendReply(const ConnectionKey& key, const QString& m
     if (conn && conn->provider) {
         conn->provider->sendReply(message, replyToId);
     }
+}
+
+void ChatConnectionManager::logOwnMessage(const ConnectionKey& key, const ChatMessage& message)
+{
+    const ChatConnection* conn = getConnection(key);
+    if (!conn || conn->state != ConnectionState::Connected) return;
+    for (const ChatConnection& other : std::as_const(m_connections)) {
+        if (other.key != key && other.key.platform == key.platform &&
+            other.state == ConnectionState::Connected &&
+            other.channelName.compare(conn->channelName, Qt::CaseInsensitive) == 0) return;
+    }
+    ChatLogger::instance()->logMessage(key.platform, conn->channelName, message);
 }
 
 void ChatConnectionManager::reconnect(const ConnectionKey& key)

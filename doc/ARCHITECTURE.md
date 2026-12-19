@@ -517,6 +517,35 @@ Individual pane with header + ChatWidget.
 - Handles drop zones for further splitting
 - Emits `splitRequested()` or `replaceRequested()`
 
+### QueryView: HistoryView and FilterView
+
+Content of a pane with `PaneContentType::Query`: a `SearchBar` with a list of messages.
+`HistoryView` searches the saved logs, `FilterView` follows the open chats. The query
+(`MessageQuery`) is stored in the pane's own `ConnectionKey` as `@search/<base64url JSON>` or
+`@filter/...`, so tabs, drags, saved layouts and detached windows carry it without extra fields.
+`ConnectionKey::isQuery()` keeps such keys away from connections, emote loading, the sidebar and
+the video player.
+
+```
+type in the SearchBar → MessageQuery parses the words and modifiers (from:, in:, ...)
+    → QueryView::queryChanged → SplitPane updates its key and header
+    → SplitContainer::onPaneQueryChanged → split tree saved, tab renamed
+search → searchChatLogs() on a worker thread (newest day first, stops at the limit)
+    → raw log lines go through the same TwitchMessage/KickMessage parsers as live chat
+filter → LiveFilters::subscribe() starts with the messages in memory
+    → ChatTabManager::messageReceived → LiveFilters::matched → FilterView
+```
+
+A row's context button (`ChatPaintView::contextClicked`) adds the messages around it.
+`findLogContext()` finds the place in the log files by time, with a binary search, and
+`insertLogContext()` merges the messages into the list. `QueryView` keeps them per entry until
+the query changes or the pane is rebuilt.
+
+`LiveFilters` keeps its own copies of the matches, up to the message history limit, so they stay
+when the chat drops them. Tabs subscribe to their filters through `ChatConnectionManager` like to
+a chat, so a filter also collects while its tab isn't shown. `FilterWindow` is the floating
+window around a `FilterView` that a clicked name opens.
+
 ### SplitNode
 QSplitter wrapper for recursive layout.
 
@@ -586,9 +615,20 @@ MainWindow
 | `src/ui/channel_sidebar.cpp` | Sidebar UI |
 | `src/ui/chat_widget.cpp` | Chat container |
 | `src/ui/chat/chat_paint_view.cpp` | Message rendering |
+| `src/ui/chat/find_bar.cpp` | Find bar (Ctrl+F) over the loaded messages of a view |
 | `src/ui/split/split_container.cpp` | Split view container |
 | `src/ui/split/split_pane.cpp` | Individual pane |
 | `src/ui/split/split_tree.h` | Tree data structure |
+| `src/ui/search/history_view.cpp` | Search over the saved chat logs |
+| `src/ui/search/filter_view.cpp` | Live filter over the open chats |
+| `src/ui/search/filter_window.cpp` | Floating filter that a clicked name opens |
+| `src/ui/search/search_bar.cpp` | Input with suggestions, for search and filter |
+| `src/core/models/message_query.cpp` | Parses the search and filter input |
+| `src/services/chat_log_search.cpp` | Finds messages in the log files |
+| `src/services/log_file.cpp` | Finds log files and parses their lines |
+| `src/services/log_context.cpp` | Reads the messages around another one |
+| `src/services/live_filters.cpp` | Collects matching messages of the open chats |
+| `src/services/message_fragments.cpp` | Splits messages into text, emotes, mentions, links |
 | `src/providers/twitch/twitch_chat_provider.cpp` | Twitch IRC |
 | `src/providers/kick/kick_chat_provider.cpp` | Kick WebSocket |
 | `src/emotes/emote_cache.cpp` | Emote management |

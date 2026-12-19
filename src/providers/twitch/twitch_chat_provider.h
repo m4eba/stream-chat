@@ -50,10 +50,6 @@ private:
     void joinChannel();
     void parseIrcMessage(const QString& rawMessage);
 
-    ChatMessage parsePrivMsg(const QString& raw, const QHash<QString, QString>& tags);
-    ChatUser parseUser(const QHash<QString, QString>& tags);
-    QList<UserBadge> parseBadges(const QString& badgeString);
-
     void handleClearChat(const QHash<QString, QString>& tags, const QString& message);
     void handleClearMsg(const QHash<QString, QString>& tags);
     void handleUserNotice(const QHash<QString, QString>& tags, const QString& message);
