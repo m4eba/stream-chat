@@ -56,9 +56,9 @@ void CaptionOverlay::setPlaying(bool playing)
     updateStream();
 }
 
-void CaptionOverlay::addSound(const QByteArray& samples, const PlayPosition& position)
+void CaptionOverlay::addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time)
 {
-    if (m_stream) m_stream->addSound(samples, position);
+    if (m_stream) m_stream->addSound(samples, position, time);
 }
 
 void CaptionOverlay::setPosition(const PlayPosition& position)

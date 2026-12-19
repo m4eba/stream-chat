@@ -27,7 +27,8 @@ public:
     PlatformType platform() const { return m_platform; }
     QString channelName() const { return m_channelName; }
 
-    void addSound(const QByteArray& samples, const PlayPosition& position);
+    // time: when it was broadcast
+    void addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void setPosition(const PlayPosition& position);
     void setTranslated(bool translated);
 
@@ -48,6 +49,12 @@ private:
         PlayPosition position;
         std::function<void()> show;
     };
+    // Where a piece of the sound belongs
+    struct Mark {
+        qint64 sample;  // The first one
+        PlayPosition position;
+        QDateTime time;
+    };
     struct Phrase {
         PlayPosition position;
         QDateTime time;
@@ -55,8 +62,7 @@ private:
     };
 
     void onTextPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
-    void onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end,
-                          int age);
+    void onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end);
     void onTranslated(const QString& id, const QString& translation, const QString& language);
     void showSlow();
     // When the player reaches the position
@@ -65,7 +71,10 @@ private:
     bool isDue(const PlayPosition& position) const;
     int millisecondsUntil(const PlayPosition& position) const;
     void measureDelay(ModelStats::Series& series, const PlayPosition& position) const;
+    // Of a moment in the sound that was sent. The time is in the local time zone
     PlayPosition positionOf(qint64 milliseconds) const;
+    QDateTime timeOf(qint64 milliseconds) const;
+    const Mark* markOf(qint64 sample) const;
 
     static constexpr int SLOW_SHOWN = 15 * 1000;
     static constexpr double LEAD_IN = 0.2;  // Phrases begin shortly before the speech in them
@@ -76,7 +85,7 @@ private:
     const PlatformType m_platform;
     const QString m_channelName;
     QPointer<WhisperClient> m_whisper;
-    QList<QPair<qint64, PlayPosition>> m_marks;  // Samples whose position doesn't follow from the one before
+    QList<Mark> m_marks;  // Where the position doesn't follow from the one before
     PlayPosition m_position;
     QList<Event> m_waiting;  // For the player to reach them
     TranslationQueue m_translations;

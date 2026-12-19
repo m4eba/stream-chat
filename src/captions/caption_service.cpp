@@ -37,28 +37,40 @@ CaptionStream::~CaptionStream()
     if (m_whisper) m_whisper->close(m_id);
 }
 
-void CaptionStream::addSound(const QByteArray& samples, const PlayPosition& position)
+void CaptionStream::addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time)
 {
     const qint64 sample = m_whisper ? m_whisper->addAudio(m_id, samples) : -1;
     if (sample < 0) return;
     if (sample == 0) m_marks.clear();  // The server was started again
     if (!m_marks.isEmpty()) {
-        const auto& [marked, at] = m_marks.last();
-        const PlayPosition expected{at.part, at.seconds + double(sample - marked) / WhisperProtocol::SAMPLE_RATE};
-        if (position.part == at.part && qAbs(expected.until(position)) < 0.05) return;
+        const PlayPosition expected = positionOf(sample * 1000 / WhisperProtocol::SAMPLE_RATE);
+        if (position.part == expected.part && qAbs(expected.until(position)) < 0.05) return;
     }
     if (m_marks.size() >= KEPT_MARKS) m_marks.removeFirst();
-    m_marks.append({sample, position});
+    m_marks.append({sample, position, time});
+}
+
+const CaptionStream::Mark* CaptionStream::markOf(qint64 sample) const
+{
+    for (auto mark = m_marks.crbegin(); mark != m_marks.crend(); ++mark)
+        if (sample >= mark->sample) return &*mark;
+    return nullptr;
 }
 
 PlayPosition CaptionStream::positionOf(qint64 milliseconds) const
 {
     const qint64 sample = milliseconds * WhisperProtocol::SAMPLE_RATE / 1000;
-    for (auto mark = m_marks.crbegin(); mark != m_marks.crend(); ++mark)
-        if (sample >= mark->first)
-            return {mark->second.part,
-                    mark->second.seconds + double(sample - mark->first) / WhisperProtocol::SAMPLE_RATE};
-    return {};
+    const Mark* mark = markOf(sample);
+    if (!mark) return {};
+    return {mark->position.part, mark->position.seconds + double(sample - mark->sample) / WhisperProtocol::SAMPLE_RATE};
+}
+
+QDateTime CaptionStream::timeOf(qint64 milliseconds) const
+{
+    const qint64 sample = milliseconds * WhisperProtocol::SAMPLE_RATE / 1000;
+    const Mark* mark = markOf(sample);
+    if (!mark) return QDateTime::currentDateTime();
+    return mark->time.addMSecs((sample - mark->sample) * 1000 / WhisperProtocol::SAMPLE_RATE).toLocalTime();
 }
 
 void CaptionStream::setPosition(const PlayPosition& position)
@@ -137,12 +149,12 @@ void CaptionStream::onTextPreviewed(quint32 stream, const QString& text, int cer
 }
 
 void CaptionStream::onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start,
-                                     qint64 end, int age)
+                                     qint64 end)
 {
     if (stream != m_id) return;
 
     const QString id = QString::number(++m_captionCount);
-    const QDateTime time = QDateTime::currentDateTime().addMSecs(-age);
+    const QDateTime time = timeOf(start);
     const PlayPosition position = positionOf(start), spoken = positionOf(end);
     if (CaptionService::instance()->writesLog(this))
         ChatLogger::instance()->logCaption(m_platform, m_channelName, time, text);

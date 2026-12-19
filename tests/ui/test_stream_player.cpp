@@ -101,6 +101,20 @@ private slots:
         QCOMPARE(arrived[3][0].toByteArray(), server.files["/blue1.m4s"]);
         QCOMPARE(arrived[4][0].toByteArray(), header + server.files["/blue1.m4s"]);
     }
+    void segmentsKnowWhenTheyWereBroadcast() {
+        Server server;
+        server.setPlaylist(7, {"green0.ts", "#EXT-X-PROGRAM-DATE-TIME:2026-05-04T12:30:05.320Z", "green1.ts", "green2.ts",
+                               "#EXT-X-PROGRAM-DATE-TIME:2026-05-04T14:31:00+02:00", "green3.ts", "#EXT-X-ENDLIST"});
+        HlsSource source;
+        QSignalSpy arrived(&source, &HlsSource::segmentArrived);
+        source.start(server.playlist(), 20);
+        QTRY_COMPARE(arrived.count(), 4);
+        const QDateTime time(QDate(2026, 5, 4), QTime(12, 30, 5, 320), Qt::UTC);
+        QVERIFY(!arrived[0][3].toDateTime().isValid());
+        QCOMPARE(arrived[1][3].toDateTime(), time);
+        QCOMPARE(arrived[2][3].toDateTime(), time.addSecs(1));  // Follows from the one before
+        QCOMPARE(arrived[3][3].toDateTime(), QDateTime(QDate(2026, 5, 4), QTime(12, 31), Qt::UTC));
+    }
     void itContinuesAtTheNewestSegmentAfterALongInterruption() {
         Server server;
         server.setPlaylist(7, {"green0.ts"});
@@ -116,7 +130,8 @@ private slots:
 
     void pictureAndSoundHaveTheSameTime() {
         Server server;
-        server.setPlaylist(0, {"green0.ts", "green1.ts", "green2.ts", "green3.ts", "#EXT-X-DISCONTINUITY",
+        server.setPlaylist(0, {"#EXT-X-PROGRAM-DATE-TIME:2026-05-04T12:30:05.320Z", "green0.ts", "green1.ts", "green2.ts",
+                               "green3.ts", "#EXT-X-DISCONTINUITY",
                                "#EXT-X-MAP:URI=\"blue.mp4\"", "blue0.m4s", "blue1.m4s", "#EXT-X-ENDLIST"});
         SettingsManager::instance()->setVideoBuffer(20);
         MpvWidget video;
@@ -129,8 +144,11 @@ private slots:
         QList<PlayPosition> positions;
         QHash<int, PlayPosition> soundBegins;
         QHash<int, qint64> samples;
+        QList<QPair<double, QDateTime>> soundTimes;
         connect(&player, &StreamPlayer::positionChanged, this, [&](const PlayPosition& p) { positions.append(p); });
-        connect(&player, &StreamPlayer::soundDecoded, this, [&](const QByteArray& data, const PlayPosition& p) {
+        connect(&player, &StreamPlayer::soundDecoded, this, [&](const QByteArray& data, const PlayPosition& p,
+                                                              const QDateTime& time) {
+            if (p.part == 0) soundTimes.append({p.seconds, time});
             if (!soundBegins.contains(p.part)) soundBegins.insert(p.part, p);
             samples[p.part] += data.size() / 2;
         });
@@ -153,6 +171,12 @@ private slots:
         QVERIFY(qAbs(soundBegins[1].seconds) < 0.1);
         QVERIFY(qAbs(samples[0] / 16000.0 - 4) < 0.1);
         QVERIFY(qAbs(samples[1] / 16000.0 - 2) < 0.1);
+
+        const QDateTime broadcast(QDate(2026, 5, 4), QTime(12, 30, 5, 320), Qt::UTC);
+        QCOMPARE(soundTimes.first().second, broadcast);
+        const double elapsed = soundTimes.last().first - soundTimes.first().first;
+        QVERIFY(elapsed > 3.5);
+        QVERIFY(qAbs(broadcast.msecsTo(soundTimes.last().second) - 1000 * elapsed) <= 1);
     }
     void movingToAnotherWindowKeepsPlaying() {
         Server server;

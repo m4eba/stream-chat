@@ -228,7 +228,8 @@ shown on Linux, and Codex doesn't tell how many tokens it wrote.
 `<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of
 a stream are on. With chat logging on, translated chat messages are saved next to the
 chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
-that belong together have the same time. Speech that already is in the language you
+that belong together have the same time. In the files of streams that is the local time
+when it was broadcast, in milliseconds, or when it arrived if the stream doesn't tell. Speech that already is in the language you
 translate to is in both files.
 
 `STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers

@@ -7,6 +7,16 @@
 #include <functional>
 #include <QRegularExpression>
 
+namespace {
+
+// Lines only have a time, so the file has to be the one of their day, also if they are written after midnight
+QDate dayOf(const QDateTime& time)
+{
+    return time.isValid() ? time.toLocalTime().date() : QDate::currentDate();
+}
+
+}  // namespace
+
 ChatLogger* ChatLogger::s_instance = nullptr;
 
 ChatLogger* ChatLogger::instance()
@@ -43,9 +53,7 @@ void ChatLogger::logMessage(PlatformType platform, const QString& channelName,
     line.replace('\n', ' ').replace('\r', ' ');
     if (line.isEmpty()) return;
 
-    // A line only has the time, so it belongs in the file of the message's day, also right after midnight
-    const QDate date = message.timestamp().isValid() ? message.timestamp().toLocalTime().date() : QDate::currentDate();
-    QFile* file = getLogFile(logPath, platform, channelName, date);
+    QFile* file = getLogFile(logPath, platform, channelName, dayOf(message.timestamp()));
     if (!file) return;
 
     file->write(line.toUtf8());
@@ -82,7 +90,7 @@ void ChatLogger::logEvent(PlatformType platform, const QString& channelName,
     ChannelLogKey key{platform, channelName.toLower()};
     if (isDuplicateMessage(key, eventKey)) return;
 
-    QFile* file = getLogFile(logPath, platform, channelName, QDate::currentDate());
+    QFile* file = getLogFile(logPath, platform, channelName, dayOf(event->timestamp()));
     if (!file) return;
 
     file->write(line.toUtf8());
@@ -136,9 +144,9 @@ void ChatLogger::logCaptionTranslation(PlatformType platform, const QString& cha
 {
     const auto* settings = SettingsManager::instance();
     if (!settings->enableTranscriptLogging()) return;
-    writeLine(getLogFile(settings->transcriptLogPath(), platform, channelName, QDate::currentDate(),
+    writeLine(getLogFile(settings->transcriptLogPath(), platform, channelName, dayOf(time),
                          "-stream" + languageSuffix(language)),
-              QString("[%1] %2").arg(time.toString("HH:mm:ss"), translation));
+              QString("[%1] %2").arg(time.toString("HH:mm:ss.zzz"), translation));
 }
 
 void ChatLogger::logChatTranslation(PlatformType platform, const QString& channelName, const ChatMessage& message,
@@ -146,7 +154,7 @@ void ChatLogger::logChatTranslation(PlatformType platform, const QString& channe
 {
     const auto* settings = SettingsManager::instance();
     if (!settings->enableChatLogging()) return;
-    writeLine(getLogFile(settings->chatLogPath(), platform, channelName, QDate::currentDate(),
+    writeLine(getLogFile(settings->chatLogPath(), platform, channelName, dayOf(message.timestamp()),
                          languageSuffix(language)),
               formatMessageLine(message, translation));
 }

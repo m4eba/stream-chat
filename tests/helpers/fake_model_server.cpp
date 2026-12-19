@@ -34,7 +34,7 @@ int main(int argc, char* argv[])
             Frames::sendJson(client, {{"event", "preview"}, {"stream", stream}, {"text", "Hola"}, {"certain", 2},
                                       {"start", 1000}, {"end", 1500}});
             Frames::sendJson(client, {{"event", "text"}, {"stream", stream}, {"text", "Hola a todos"},
-                                      {"language", "es"}, {"start", 1000}, {"end", 2000}, {"age", 2000}});
+                                      {"language", "es"}, {"start", 1000}, {"end", 2000}});
         };
         auto translate = [client](const QJsonObject& request) {
             QJsonArray translations;

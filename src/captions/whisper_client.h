@@ -26,9 +26,8 @@ public:
 
 signals:
     void statusChanged();
-    // start, end: its place in the sent audio, age: how long ago it was sent, in milliseconds
-    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end,
-                        int age);
+    // start, end: its place in the sent audio, in milliseconds
+    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end);
     // The phrase somebody is still saying, until textRecognized. Certain: characters that stayed the same
     void textPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
     void audioSkipped(quint32 stream);  // The computer is too slow

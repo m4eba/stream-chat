@@ -74,7 +74,6 @@ void Recognizer::addAudio(quint32 id, const QByteArray& samples)
         stream->waiting.reserve(stream->waiting.size() + count);
         for (qsizetype i = 0; i < count; ++i)
             stream->waiting.push_back(qFromLittleEndian<qint16>(data + 2 * i) / 32768.0f);
-        stream->received += count;
     }
     m_audioArrived.notify_all();
 }
@@ -154,8 +153,7 @@ void Recognizer::sendText(const Stream& stream, const Text& text)
     if (text.text.isEmpty() || stream.closed) return;
     m_onEvent({{"event", "text"}, {"stream", qint64(stream.id)}, {"text", text.text},
                {"language", QString::fromUtf8(text.language)},
-               {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE},
-               {"age", (stream.received - text.start) * 1000 / SAMPLE_RATE}});
+               {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
 }
 
 void Recognizer::sendPreview(const Stream& stream, const Text& text, int certain)

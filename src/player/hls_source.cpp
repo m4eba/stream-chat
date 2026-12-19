@@ -77,6 +77,8 @@ HlsSource::Playlist HlsSource::parse(const QString& text, const QUrl& url)
             next.beginsPart = true;
         } else if (line.startsWith("#EXTINF:")) {
             next.duration = value.section(',', 0, 0).toDouble();
+        } else if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) {
+            next.time = QDateTime::fromString(value, Qt::ISODateWithMs);
         } else if (line.startsWith("#EXT-X-MAP:")) {
             next.header = url.resolved(QUrl(uri.match(line).captured(1)));
         } else if (line.startsWith("#EXT-X-STREAM-INF")) {
@@ -91,6 +93,8 @@ HlsSource::Playlist HlsSource::parse(const QString& text, const QUrl& url)
             next.url = url.resolved(QUrl(line));
             playlist.segments.append(next);
             ++next.sequence;
+            // Not every segment has to have one
+            if (next.time.isValid()) next.time = next.time.addMSecs(qRound64(1000 * next.duration));
             next.beginsPart = false;
         }
     }
@@ -178,5 +182,5 @@ void HlsSource::onDownloaded(const Segment& segment, bool isHeader, bool ok, con
     if (!isWaiting) return;
     m_waiting.pop_front();
     const bool beginsPart = std::exchange(m_beginsPart, false) || segment.beginsPart;
-    emit segmentArrived(beginsPart ? m_header + data : data, segment.duration, beginsPart);
+    emit segmentArrived(beginsPart ? m_header + data : data, segment.duration, beginsPart, segment.time);
 }
