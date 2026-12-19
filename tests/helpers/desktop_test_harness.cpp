@@ -203,6 +203,8 @@ void DesktopTestHarness::serveHttp()
             } else if (url.path().contains("/users/")) {
                 const auto name = url.path().section('/', -1);
                 result = {{"id", name}, {"login", name}, {"display_name", name}};
+            } else if (url.path().contains("/badges/channel/")) {
+                result = {{"vip/1", QString("http://127.0.0.1:%1/badge-images/vip").arg(m_http.serverPort())}};
             }
             auto body = QJsonDocument(result).toJson(QJsonDocument::Compact);
             QByteArray status = tunnel ? "502 Blocked" : "200 OK";

@@ -47,7 +47,8 @@ std::vector<MessageFragment> parseMessageFragments(const ChatMessage& message, c
             for (int i = 0; i < words.size(); ++i) {
                 const QString& word = words[i];
                 if (word.isEmpty()) {
-                    pendingText += " ";
+                    // A space at the end was already added with the word before it
+                    if (i < words.size() - 1) pendingText += " ";
                     continue;
                 }
 

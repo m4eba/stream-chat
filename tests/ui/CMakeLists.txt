@@ -49,6 +49,10 @@ add_desktop_test(test_history_search
     test_history_search.cpp
 )
 
+add_desktop_test(test_message_parsing
+    test_message_parsing.cpp
+)
+
 add_desktop_test(test_find_bar
     test_find_bar.cpp
 )

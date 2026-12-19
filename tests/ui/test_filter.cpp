@@ -3,6 +3,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QToolTip>
+#include "emotes/emote_cache.h"
 #include "helpers/desktop_test_harness.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
@@ -287,6 +288,89 @@ private slots:
         QVERIFY(chat()->scrollToMessage("target"));
         QCOMPARE(scrollBar->value(), 0);
         QVERIFY(!chat()->scrollToMessage("gone"));
+    }
+    void clickedMessagesJumpInsideAWindow() {
+        const ConnectionKey alpha{PlatformType::Twitch, "alpha", 0};
+        app->publish("alpha", "target", "target", "Anna");
+        QTRY_COMPARE(ChatConnectionManager::instance()->messages(alpha).size(), 1);
+        app->open("bravo");  // Else alpha is already visible in the main window
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openChannel(alpha, "alpha");
+        window->openQuery(query("target"));
+        QTRY_VERIFY(tabView(window));
+        const int mainTab = app->tabs()->currentTabId();
+        emit tabView(window)->findChild<ChatPaintView*>()->messageClicked("target");
+        auto* bar = window->tabChatWidget()->tabBar();
+        QCOMPARE(bar->connectionKeyForTab(bar->currentTabId()), alpha);
+        QCOMPARE(app->tabs()->currentTabId(), mainTab);
+        QTest::qWait(80);
+        window->close();
+    }
+    void emotesThatLoadLater() {
+        app->publish("alpha", "look catJAM", "m1", "Anna");
+        openTab("from:anna");
+        QTRY_COMPARE(count(tabView()), 1);
+        const auto fragments = [] {
+            return LiveFilters::instance()->matches(query("from:anna").toKey()).first().message.fragments();
+        };
+        QCOMPARE(fragments().size(), size_t(1));
+        auto* cache = EmoteCache::instance();
+        QVERIFY(QMetaObject::invokeMethod(cache, "on7TVEmoteAdded", Qt::DirectConnection, Q_ARG(QString, "alpha"),
+            Q_ARG(Emote, Emote("e1", "catJAM", EmoteProvider::SevenTV, QUrl("https://emotes.test/1")))));
+        const auto guard = qScopeGuard([=] {
+            QMetaObject::invokeMethod(cache, "on7TVEmoteRemoved", Qt::DirectConnection, Q_ARG(QString, "alpha"), Q_ARG(QString, "e1"));
+        });
+        emit cache->channelEmotesLoaded("alpha");
+        QCOMPARE(fragments().size(), size_t(2));
+        QCOMPARE(fragments().back().type, FragmentType::Emote);
+    }
+    void takesInMessagesRestoredFromTheLog() {
+        app->clear();
+        QTRY_VERIFY(ChatConnectionManager::instance()->allConnectionKeys().isEmpty());
+        auto* settings = SettingsManager::instance();
+        for (const QString channel : {"delta", "echo"}) {
+            QVERIFY(QDir().mkpath(m_logs.path() + "/twitch/" + channel));
+            QFile file(m_logs.path() + "/twitch/" + channel + "/" + QDate::currentDate().toString("yyyy-MM-dd") + ".txt");
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[00:00:01] Anna: old " + channel.toUtf8() + "\n[00:00:02] Bob: other\n");
+        }
+        settings->setEnableChatLogging(true);
+        const auto guard = qScopeGuard([=] { settings->setEnableChatLogging(false); });
+        openTab("from:anna");  // Open before the chats are, as after a restart
+        app->open("delta");
+        app->open("echo");
+        const auto matches = [] { return LiveFilters::instance()->matches(query("from:anna").toKey()); };
+        const int filter = openTab("from:anna");
+        QTRY_COMPARE(matches().size(), 2);
+        QCOMPARE(count(tabView()), 2);
+        QVERIFY(matches()[0].message.id() != matches()[1].message.id());
+        for (const auto& match : matches()) QVERIFY(!match.message.isRestored());  // No divider in between
+        QCOMPARE(LiveFilters::instance()->since(query("from:anna").toKey()).time(), QTime(0, 0, 1));
+        // Same as for a filter that starts now
+        ChatTabManager::instance()->closeTab(filter);
+        QTest::qWait(10);
+        openTab("from:anna");
+        QCOMPARE(matches().size(), 2);
+    }
+    void floatingFilterMovesAndCloses() {
+        auto* window = openWindow("from:anna");
+        const QPoint start = window->pos();
+        const auto send = [&](QEvent::Type type, const QPoint& local) {
+            QMouseEvent event(type, local, window->mapToGlobal(local), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        send(QEvent::MouseButtonPress, {60, 10});
+        send(QEvent::MouseMove, {40, 25});
+        QCOMPARE(window->pos(), start + QPoint(-20, 15));
+        send(QEvent::MouseButtonRelease, {60, 10});
+        send(QEvent::MouseMove, {0, 0});
+        QCOMPARE(window->pos(), start + QPoint(-20, 15));
+        send(QEvent::MouseButtonPress, {60, 200});  // Only the header moves it
+        send(QEvent::MouseMove, {0, 0});
+        QCOMPARE(window->pos(), start + QPoint(-20, 15));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(windows().isEmpty());
     }
     void showsTheMessagesAroundFromTheLog() {
         auto* settings = SettingsManager::instance();

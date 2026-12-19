@@ -1,7 +1,10 @@
 #include <QtTest>
 #include <QLabel>
 #include <QLineEdit>
+#include <QJsonArray>
 #include <QListWidget>
+#include <QSqlQuery>
+#include "database/database.h"
 #include "helpers/desktop_test_harness.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
@@ -119,6 +122,51 @@ private slots:
         QVERIFY(!suggestions(view()).isEmpty());
         QTest::keyClick(edit, Qt::Key_Escape);
         QVERIFY(suggestions(view()).isEmpty());
+    }
+    void suggestsDates() {
+        ChatTabManager::instance()->openQuery({});
+        auto* edit = view()->findChild<QLineEdit*>("searchBar");
+        QTest::mouseClick(edit, Qt::LeftButton);
+        QTest::keyClicks(edit, "during:");
+        const auto offered = suggestions(view());
+        QCOMPARE(offered.mid(0, 5), QStringList({"during:today", "during:yesterday", "during:24h", "during:7d", "during:30d"}));
+        QCOMPARE(offered.size(), 6);  // And how to write a date
+        QTest::keyClicks(edit, "to");
+        QCOMPARE(suggestions(view()).first(), QString("during:today"));
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(edit->text(), QString("during:today "));
+        QTest::keyClicks(edit, "after:2026-03-01");
+        QVERIFY(suggestions(view()).isEmpty());  // Complete
+    }
+    void badgesOfTheRawLog() {
+        const auto write = [&](const QString& path, const QByteArray& content) {
+            const QString full = m_logs.path() + "/raw/" + path;
+            QVERIFY(QDir().mkpath(QFileInfo(full).path()));
+            QFile file(full);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(content + '\n');
+        };
+        const QString images = "http://127.0.0.1:" + QString::number(QUrl(qEnvironmentVariable("STREAMCHAT_PROXY_URL")).port()) + "/badge-images/";
+        write("twitch/golf/2026-03-01.txt", "@id=g1;badges=vip/1;display-name=Anna;tmi-sent-ts=1772366400000 "
+                                            ":anna!anna@localhost PRIVMSG #golf :badgetest one");
+        const QJsonObject sender{{"id", 1}, {"username", "Cleo"}, {"identity", QJsonObject{{"badges", QJsonArray{
+            QJsonObject{{"type", "subscriber"}, {"count", 3}}}}}}};
+        const QJsonObject data{{"id", "h1"}, {"content", "badgetest two"}, {"created_at", "2026-03-01T12:00:00Z"}, {"sender", sender}};
+        write("kick/hotel/2026-03-01.jsonl", QJsonDocument(QJsonObject{{"event", "App\\Events\\ChatMessageEvent"}, {"data", data}})
+                                                 .toJson(QJsonDocument::Compact));
+        QSqlQuery insert(Database::instance()->db());
+        insert.prepare("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, subscriber_badges) "
+                       "VALUES ('Hotel', '1', '2', '3', ?)");
+        insert.addBindValue(QString(R"([{"months":1,"badge_image":{"src":"%1hotel"}}])").arg(images));
+        QVERIFY(insert.exec());
+
+        ChatTabManager::instance()->openQuery(query("badgetest"));
+        QTRY_COMPARE(resultCount(view()), 2);
+        const auto isRequested = [&](const QString& image) {
+            return !app->httpRequests.filter("/badge-images/" + image).isEmpty();
+        };
+        QTRY_VERIFY(isRequested("hotel"));
+        QTRY_VERIFY(isRequested("vip"));  // Twitch badges load after the search
     }
     void unfinishedFiltersDontSearch() {
         ChatTabManager::instance()->openQuery(query("hello"));
