@@ -20,6 +20,40 @@ public:
     QStringList none;
 };
 
+class FakePlayer : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool playing MEMBER playing CONSTANT)
+    Q_PROPERTY(bool muted MEMBER muted NOTIFY mutedChanged)
+    Q_PROPERTY(float volume MEMBER volume NOTIFY volumeChanged)
+    Q_PROPERTY(QString source MEMBER none CONSTANT)
+    Q_PROPERTY(QString error MEMBER none CONSTANT)
+    Q_PROPERTY(int exoPlayerId MEMBER id CONSTANT)
+
+public:
+    Q_INVOKABLE bool hasOverlayPermission() const { return false; }
+    Q_INVOKABLE bool isPiPSupported() const { return false; }
+
+    bool playing = true;
+    bool muted = false;
+    float volume = 1;
+    QString none;
+    int id = 0;
+
+signals:
+    void mutedChanged();
+    void volumeChanged();
+};
+
+class FakeVideo : public QQuickItem {
+    Q_OBJECT
+    Q_PROPERTY(int playerId MEMBER id)
+    Q_PROPERTY(bool hasFrame MEMBER hasFrame CONSTANT)
+
+public:
+    int id = 0;
+    bool hasFrame = true;
+};
+
 /**
  * The real split view with empty panes: stacked panes move side by side in
  * landscape and back again in portrait.
@@ -41,6 +75,7 @@ private slots:
     void vertical_swipes_are_noticed();
     void headers_are_hidden_together();
     void every_video_has_its_own_volume();
+    void volume_slider_sets_the_volume_and_unmutes();
     void message_box_is_only_below_the_chats_next_to_a_video();
     void keyboard_leaves_room_for_the_video_and_one_chat();
 
@@ -61,6 +96,8 @@ void TestSplitRotation::initTestCase()
     // Every test has its own engine, and an instance can only be used by one
     qmlRegisterSingletonType<FakeBridge>("StreamChat", 1, 0, "Bridge",
                                          [](QQmlEngine*, QJSEngine*) -> QObject* { return new FakeBridge; });
+    qmlRegisterType<FakePlayer>("StreamChat", 1, 0, "VideoPlayer");
+    qmlRegisterType<FakeVideo>("StreamChat", 1, 0, "VideoTextureItem");
     for (const char* name : {"SplitContainer", "SplitNodeView", "SplitTreeModel", "DragHandle", "DropZoneOverlay",
                              "SwipeArea"}) {
         const QString file = QString("/%1.qml").arg(name);
@@ -328,6 +365,42 @@ void TestSplitRotation::every_video_has_its_own_volume()
     // The first pane is created again here
     openVideo("second");
     QTRY_COMPARE(volumes(), (QMap<QString, double>{{"first", 0.25}, {"second", 1.0}}));
+}
+
+void TestSplitRotation::volume_slider_sets_the_volume_and_unmutes()
+{
+    QFile file(m_dir.filePath("RealVideoPane.qml"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("import \"file://" QML_COMPONENTS "\" as Real\n"
+               "Real.VideoPane { onVolumeRequested: (requested) => volume = requested }");
+    file.close();
+
+    QQuickView view;
+    QSignalSpy warnings(view.engine(), &QQmlEngine::warnings);
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(400, 300);
+    view.setSource(QUrl::fromLocalFile(file.fileName()));
+    QVERIFY(view.rootObject());
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto* player = view.rootObject()->findChild<FakePlayer*>();
+    QQuickItem* slider = nullptr;
+    for (auto* item : view.rootObject()->findChildren<QQuickItem*>())
+        if (item->inherits("QQuickSlider")) slider = item;
+    QVERIFY(player && slider);
+
+    QTest::mouseClick(&view, Qt::LeftButton, {}, {60, 100});
+    QTRY_VERIFY(slider->isVisible());
+    player->setProperty("muted", true);
+    QCOMPARE(slider->property("value").toDouble(), 0.0);
+
+    const auto middle = slider->mapToScene({slider->width() / 2, slider->height() / 2}).toPoint();
+    QTest::mousePress(&view, Qt::LeftButton, {}, middle);
+    QVERIFY(!player->muted);
+    QCOMPARE(player->volume, 0.5f);
+    QCOMPARE(slider->property("value").toDouble(), 0.5);
+    QTest::mouseRelease(&view, Qt::LeftButton, {}, middle);
+    QCOMPARE(warnings.size(), 0);
 }
 
 void TestSplitRotation::message_box_is_only_below_the_chats_next_to_a_video()

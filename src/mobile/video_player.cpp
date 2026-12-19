@@ -160,6 +160,8 @@ bool VideoPlayer::isMuted() const
 
 void VideoPlayer::setMuted(bool muted)
 {
+    if (muted == isMuted()) return;
+
 #ifdef Q_OS_ANDROID
     if (m_exoPlayerId >= 0) {
         ExoPlayerBridge::instance()->setVolume(m_exoPlayerId, muted ? 0.0f : m_volume);

@@ -166,6 +166,7 @@ Rectangle {
                     visible: player.playing
 
                     Canvas {
+                        id: muteIcon
                         anchors.centerIn: parent
                         width: 18
                         height: 14
@@ -197,7 +198,7 @@ Rectangle {
                         // Redraw when muted changes
                         Connections {
                             target: player
-                            function onMutedChanged() { parent.requestPaint() }
+                            function onMutedChanged() { muteIcon.requestPaint() }
                         }
                     }
                     // X overlay when muted
@@ -510,6 +511,7 @@ Rectangle {
                         color: muteOverlayArea.pressed ? "#4f4f53" : (player.muted ? "#ef4444" : "#3f3f46")
 
                         Canvas {
+                            id: overlayMuteIcon
                             anchors.centerIn: parent
                             width: 32
                             height: 24
@@ -540,7 +542,7 @@ Rectangle {
                             }
                             Connections {
                                 target: player
-                                function onMutedChanged() { parent.requestPaint() }
+                                function onMutedChanged() { overlayMuteIcon.requestPaint() }
                             }
                         }
                         // X overlay when muted
@@ -604,8 +606,9 @@ Rectangle {
                     width: Math.min(parent.width - 48, 280)
                     value: player.muted ? 0 : root.volume
                     onMoved: {
-                        player.muted = false
+                        // First, because unmuting sets the slider back to the last volume
                         root.volumeRequested(value)
+                        player.muted = false
                     }
                 }
 
