@@ -69,6 +69,7 @@ private slots:
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
 
 private:
+    void addTab(const ConnectionKey& key, const QString& channelName, int dbTabId);  // -1 if not from a main window tab
     void setupUi();
     void setupConnections();
     void loadWindowGeometry();

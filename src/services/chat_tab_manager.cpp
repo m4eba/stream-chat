@@ -734,8 +734,7 @@ void ChatTabManager::setSplitTree(int dbId, const SplitTree& tree)
         QString channelName = m_channelCache.contains(key) ?
             m_channelCache[key].name() : key.channelId;
         subscribeToLeaf(dbId, key, channelName);
-        EmoteCache::instance()->loadChannelEmotes(
-            key.platform == PlatformType::Kick ? channelName : key.channelId, key.platform);
+        loadChannelEmotes(key, channelName);
     }
     if (!tab.isHidden) updateOpenAccounts(oldKeys + newKeys);
 

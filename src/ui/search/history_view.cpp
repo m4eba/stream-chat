@@ -68,7 +68,11 @@ HistoryView::~HistoryView()
     if (m_cancelled) *m_cancelled = true;
 }
 
-void HistoryView::run() { startSearch(PAGE_SIZE); }
+void HistoryView::run()
+{
+    m_messageView->scrollToBottom();
+    startSearch(PAGE_SIZE);
+}
 
 void HistoryView::startSearch(int limit)
 {

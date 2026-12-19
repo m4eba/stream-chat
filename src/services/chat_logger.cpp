@@ -43,7 +43,9 @@ void ChatLogger::logMessage(PlatformType platform, const QString& channelName,
     line.replace('\n', ' ').replace('\r', ' ');
     if (line.isEmpty()) return;
 
-    QFile* file = getLogFile(logPath, platform, channelName, QDate::currentDate());
+    // A line only has the time, so it belongs in the file of the message's day, also right after midnight
+    const QDate date = message.timestamp().isValid() ? message.timestamp().toLocalTime().date() : QDate::currentDate();
+    QFile* file = getLogFile(logPath, platform, channelName, date);
     if (!file) return;
 
     file->write(line.toUtf8());

@@ -71,6 +71,7 @@ QList<MessageQuery::Token> MessageQuery::tokens(const QString& input)
         const int valueStart = quoted ? ++i : i;
         while (i < input.size() && (quoted ? input[i] != '"' : !input[i].isSpace())) ++i;
         token.value = input.mid(valueStart, i - valueStart);
+        token.isUnclosed = quoted && i >= input.size();
         if (quoted && i < input.size()) ++i;
         token.end = i;
         tokens.append(token);
@@ -90,7 +91,8 @@ MessageQuery MessageQuery::withModifier(const QString& key, const QString& value
 {
     QStringList parts;
     for (const Token& token : tokens(input))
-        if (token.key != key) parts.append(input.mid(token.start, token.end - token.start).trimmed());
+        if (token.key != key)
+            parts.append(input.mid(token.start, token.end - token.start).trimmed() + (token.isUnclosed ? "\"" : ""));
     parts.append(modifier(key, value));
     return MessageQuery(parts.join(' '), kind);
 }

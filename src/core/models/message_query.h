@@ -35,6 +35,7 @@ struct MessageQuery {
         int end = 0;
         QString key;  // Empty for a word
         QString value;
+        bool isUnclosed = false;  // Its closing quote is missing
     };
     using Period = std::pair<QDateTime, QDateTime>;  // Without the end
 

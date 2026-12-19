@@ -3,6 +3,7 @@
 #include <QLineEdit>
 #include <QJsonArray>
 #include <QListWidget>
+#include <QScrollBar>
 #include <QSqlQuery>
 #include "database/database.h"
 #include "helpers/desktop_test_harness.h"
@@ -137,6 +138,26 @@ private slots:
         QCOMPARE(edit->text(), QString("during:today "));
         QTest::keyClicks(edit, "after:2026-03-01");
         QVERIFY(suggestions(view()).isEmpty());  // Complete
+    }
+    void newSearchStartsAtTheNewestResult() {
+        QDir().mkpath(m_logs.path() + "/twitch/india");
+        QFile file(m_logs.path() + "/twitch/india/2026-03-01.txt");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        for (int i = 0; i < 200; ++i)
+            file.write(QString("[10:%1:%2] Anna: scrolltest %3\n").arg(i / 60, 2, 10, QChar('0')).arg(i % 60, 2, 10, QChar('0'))
+                           .arg(i % 2 ? "odd" : "even").toUtf8());
+        file.close();
+        ChatTabManager::instance()->openQuery(query("scrolltest odd"));
+        QTRY_COMPARE(resultCount(view()), 100);
+        auto* scrollBar = view()->findChild<ChatPaintView*>()->findChild<QScrollBar*>();
+        QTRY_VERIFY(scrollBar->maximum() > 0);
+        scrollBar->setValue(0);
+        QTest::qWait(50);
+        auto* edit = view()->findChild<QLineEdit*>("searchBar");
+        edit->setText("scrolltest");
+        QTest::keyClick(edit, Qt::Key_Return);
+        QTRY_COMPARE(resultCount(view()), 200);
+        QTRY_COMPARE(scrollBar->value(), scrollBar->maximum());
     }
     void badgesOfTheRawLog() {
         const auto write = [&](const QString& path, const QByteArray& content) {

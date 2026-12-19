@@ -13,7 +13,20 @@ namespace {
 QString folderName(PlatformType platform) { return platform == PlatformType::Kick ? "kick" : "twitch"; }
 
 // "[19:42:07] Name: text" or "[19:42:07] * Name text", see ChatLogger::formatMessageLine()
-std::optional<ChatMessage> parsePlainLine(const QString& line, const LogFile& file, qint64 offset)
+// What the plain log contains of a message, to recognize it in both logs
+QString plainIdentity(const LogEntry& entry)
+{
+    QString content = entry.message.rawContent();
+    content.replace('\n', ' ').replace('\r', ' ');
+    return QString::number(static_cast<int>(entry.channel.platform)) + entry.channel.name + ' ' +
+           entry.message.timestamp().toLocalTime().toString("HH:mm:ss") + ' ' +
+           entry.message.user().shownName() + ' ' + content;
+}
+
+} // namespace
+
+std::optional<ChatMessage> parsePlainLine(const QString& line, const LogFile& file, qint64 offset,
+                                          const QString& channelId)
 {
     const QTime time = QTime::fromString(line.mid(1, 8), "HH:mm:ss");
     if (!time.isValid() || line.mid(9, 2) != "] ") return std::nullopt;
@@ -30,25 +43,12 @@ std::optional<ChatMessage> parsePlainLine(const QString& line, const LogFile& fi
     ChatUser user(QString(), name.toLower(), name, file.channel.platform);
     user.setColor(ColorUtils::defaultTwitchColor(name));
     // The position makes the ID stable, so the view can keep its place when it reloads
-    ChatMessage message(QString("%1:%2").arg(file.path).arg(offset), QString(), user,
+    ChatMessage message(QString("%1:%2").arg(file.path).arg(offset), channelId, user,
                         rest.mid(nameEnd + separator.size()), file.channel.platform);
     message.setTimestamp(QDateTime(file.date, time));
     if (isAction) message.setMessageType(MessageType::Action);
     return message;
 }
-
-// What the plain log contains of a message, to recognize it in both logs
-QString plainIdentity(const LogEntry& entry)
-{
-    QString content = entry.message.rawContent();
-    content.replace('\n', ' ').replace('\r', ' ');
-    const auto user = entry.message.user();
-    return QString::number(static_cast<int>(entry.channel.platform)) + entry.channel.name + ' ' +
-           entry.message.timestamp().toLocalTime().toString("HH:mm:ss") + ' ' +
-           (user.displayName().isEmpty() ? user.username() : user.displayName()) + ' ' + content;
-}
-
-} // namespace
 
 std::optional<LogEntry> parseLogLine(const QByteArray& line, const LogFile& file, qint64 offset,
                                      const KickBadges& kickBadges)

@@ -138,8 +138,11 @@ void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelNam
     // Check if there's an existing tab in ChatTabManager with this connection key
     // This preserves split trees (including video panes) across restarts
     QList<int> existingTabIds = ChatTabManager::instance()->findTabsByConnectionKey(key);
-    int dbTabId = existingTabIds.isEmpty() ? -1 : existingTabIds.first();
+    addTab(key, channelName, existingTabIds.isEmpty() ? -1 : existingTabIds.first());
+}
 
+void ChatWindow::addTab(const ConnectionKey& key, const QString& channelName, int dbTabId)
+{
     // Create new local tab
     LocalTab tab;
     tab.id = m_nextTabId++;
@@ -204,7 +207,7 @@ void ChatWindow::openQuery(const MessageQuery& query)
             return;
         }
     }
-    openChannel(key, query.shortTitle());
+    addTab(key, query.shortTitle(), -1);  // Only the query, not what is next to it in the main window
 }
 
 bool ChatWindow::activateTabWith(const ConnectionKey& key)

@@ -9,12 +9,6 @@ namespace {
 constexpr qint64 SEARCH_STEP = 8 * 1024;
 constexpr int MAX_GAP_SECONDS = 30 * 60;
 
-QString nameOf(const ChatMessage& message)
-{
-    const ChatUser user = message.user();
-    return user.displayName().isEmpty() ? user.username() : user.displayName();
-}
-
 // The plain log doesn't have the ID of a message, so go by what it does have
 bool isSameMessage(const LogEntry& a, const LogEntry& b)
 {
@@ -22,7 +16,7 @@ bool isSameMessage(const LogEntry& a, const LogEntry& b)
     if (a.fromRawLog == b.fromRawLog || !(a.channel == b.channel)) return false;
     const auto oneLine = [](QString text) { return text.replace('\n', ' ').replace('\r', ' '); };
     return a.message.timestamp().toSecsSinceEpoch() == b.message.timestamp().toSecsSinceEpoch() &&
-           nameOf(a.message) == nameOf(b.message) &&
+           a.message.user().shownName() == b.message.user().shownName() &&
            oneLine(a.message.rawContent()) == oneLine(b.message.rawContent());
 }
 

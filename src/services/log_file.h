@@ -38,6 +38,10 @@ QList<LogFile> logFiles(const NamedChannel& channel, const QString& chatLogPath,
 std::optional<LogEntry> parseLogLine(const QByteArray& line, const LogFile& file, qint64 offset,
                                      const KickBadges& kickBadges);
 
+// The same for a line of the plain log only
+std::optional<ChatMessage> parsePlainLine(const QString& line, const LogFile& file, qint64 offset,
+                                          const QString& channelId = {});
+
 // Sorts by time and leaves out plain copies of messages that are in the raw log
 QList<LogEntry> mergeLogs(const QList<LogEntry>& found);
 

@@ -26,6 +26,20 @@ private slots:
         QVERIFY(content.contains("hello forged line"));
         settings->setEnableChatLogging(false);
     }
+    void usesTheDayOfTheMessage() {
+        QTemporaryDir directory;
+        auto* settings = SettingsManager::instance();
+        settings->setEnableChatLogging(true);
+        settings->setChatLogPath(directory.path());
+        ChatMessage message("late", "668", ChatUser("1", "user", "User", PlatformType::Kick), "hello", PlatformType::Kick);
+        const QDate yesterday = QDate::currentDate().addDays(-1);
+        message.setTimestamp(QDateTime(yesterday, QTime(23, 59, 59)));  // Arrived after midnight
+        ChatLogger::instance()->logMessage(PlatformType::Kick, "example", message);
+        QFile file(directory.path() + "/kick/example/" + yesterday.toString("yyyy-MM-dd") + ".txt");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("[23:59:59] User: hello\n"));
+        settings->setEnableChatLogging(false);
+    }
     void preventsPathTraversal() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

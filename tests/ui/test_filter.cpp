@@ -177,7 +177,9 @@ private slots:
         QCOMPARE(count(tabView()), 2);
         for (int i = 0; i < 30; ++i) app->publish("alpha", QString("more %1").arg(i), {}, "Anna");
         QTRY_COMPARE(LiveFilters::instance()->matches(query("from:anna").toKey()).last().message.rawContent(), QString("more 29"));
-        QCOMPARE(LiveFilters::instance()->matches(query("from:anna").toKey()).size(), 10);
+        const auto kept = LiveFilters::instance()->matches(query("from:anna").toKey());
+        QCOMPARE(kept.size(), 10);
+        QCOMPARE(LiveFilters::instance()->since(query("from:anna").toKey()), kept.first().message.timestamp());
     }
     void deletedMessagesAndClearedChats() {
         app->open("bravo");
@@ -212,7 +214,7 @@ private slots:
         ChatTabManager::instance()->sendMessage(key, "my message");
         QTRY_COMPARE(count(tabView()), 2);
         auto received = ChatConnectionManager::instance()->messages(key).last();
-        ChatMessage fromTwitch("real-id", "alpha", received.user(), "my message", PlatformType::Twitch);
+        ChatMessage fromTwitch("real-id", "alpha", ChatUser("4711", "me", "me", PlatformType::Twitch), "my message", PlatformType::Twitch);
         fromTwitch.setTimestamp(QDateTime::currentDateTime());
         emit ChatTabManager::instance()->messageReceived({PlatformType::Twitch, "alpha", second}, fromTwitch);
         QTest::qWait(100);
@@ -255,6 +257,27 @@ private slots:
         app->publish("alpha", "again", "m2", "Anna");
         QTRY_COMPARE(count(tabView(window)), 2);
         window->close();
+    }
+    void aWindowGetsOnlyTheFilter() {
+        // The same filter is next to a chat in the main window
+        auto* manager = ChatTabManager::instance();
+        const int chatTab = manager->tabIdAtPosition(0);
+        manager->addPaneToTab(chatTab, query("from:Anna").toKey(), "from:Anna",
+                              manager->tab(chatTab)->splitTree.rootId(), SplitDirection::Horizontal, false);
+        click(openWindow("from:Anna"), "filterOpenWindow");
+        auto* window = WindowManager::instance()->windows().last();
+        QTRY_VERIFY(tabView(window));
+        QCOMPARE(window->tabChatWidget()->splitContainer()->splitTree().allLeaves().size(), 1);
+        window->close();
+    }
+    void editedFiltersLoadNoEmotes() {
+        openTab("from:anna");
+        app->httpRequests.clear();
+        bar(tabView())->setText("secret words");
+        QTest::keyClick(bar(tabView()), Qt::Key_Return);
+        QTest::qWait(200);
+        QVERIFY2(app->httpRequests.filter("@filter").isEmpty() && app->httpRequests.filter("%40filter").isEmpty(),
+                 qPrintable(app->httpRequests.join('\n')));
     }
     void filterTabCanBeDraggedNextToAChat() {
         const int filter = openTab("from:anna");
@@ -347,6 +370,20 @@ private slots:
         QVERIFY(matches()[0].message.id() != matches()[1].message.id());
         for (const auto& match : matches()) QVERIFY(!match.message.isRestored());  // No divider in between
         QCOMPARE(LiveFilters::instance()->since(query("from:anna").toKey()).time(), QTime(0, 0, 1));
+        // A chat that is opened again restores the same messages
+        const int other = app->open("foxtrot");
+        for (const QString channel : {"delta", "echo"}) {
+            const auto tabs = ChatTabManager::instance()->findTabsByConnectionKey({PlatformType::Twitch, channel, 0});
+            for (int id : tabs) ChatTabManager::instance()->closeTab(id);
+        }
+        QTRY_COMPARE(ChatConnectionManager::instance()->allConnectionKeys().size(), 1);
+        app->open("delta");
+        QTRY_COMPARE(ChatConnectionManager::instance()->messages({PlatformType::Twitch, "delta", 0}).size(), 2);
+        QTest::qWait(50);
+        QCOMPARE(matches().size(), 2);
+        app->open("echo");
+        QTRY_COMPARE(ChatConnectionManager::instance()->messages({PlatformType::Twitch, "echo", 0}).size(), 2);
+        ChatTabManager::instance()->closeTab(other);
         // Same as for a filter that starts now
         ChatTabManager::instance()->closeTab(filter);
         QTest::qWait(10);
@@ -389,22 +426,20 @@ private slots:
         for (int i = 0; i < 15; ++i) app->publish("alpha", QString("before %1").arg(i), {}, "Bob");
         app->publish("alpha", "target", "target", "Anna");
         for (int i = 0; i < 15; ++i) app->publish("alpha", QString("after %1").arg(i), {}, "Bob");
-        QTRY_COMPARE(connections->messages(key).size(), 32);
-        QTRY_COMPARE(count(tabView()), 2);
+        // Enough rows to scroll with the context, whatever the size of the font
+        for (int i = 0; i < 30; ++i) app->publish("alpha", QString("more %1").arg(i), {}, "Anna");
+        QTRY_COMPARE(connections->messages(key).size(), 62);
+        QTRY_COMPARE(count(tabView()), 32);
         QTest::qWait(50);
-        const QSize size = app->window()->size();
-        const auto restoreSize = qScopeGuard([=, this] { app->window()->resize(size); });
-        app->window()->resize(size.width(), 380);  // Short enough to scroll with the context
-        QTest::qWait(50);
-        const int y = 8 + 22;  // Second row
-        auto* button = contextButton(list, y);
+        list->findChild<QScrollBar*>()->setValue(0);
+        auto* button = contextButton(list, list->findMessages("target").first().y + 3);
         button->click();
-        QCOMPARE(count(tabView()), 22);
+        QCOMPARE(count(tabView()), 52);
         QCOMPARE(button->toolTip(), QString("Hide the messages around this one"));  // Still on the same row
         app->publish("alpha", "live goes on", "later", "Anna");
-        QTRY_COMPARE(count(tabView()), 23);
+        QTRY_COMPARE(count(tabView()), 53);
         emit list->contextClicked("target");
-        QCOMPARE(count(tabView()), 3);
+        QCOMPARE(count(tabView()), 33);
     }
     void mentionAndLogSearch() {
         app->clear();

@@ -44,6 +44,9 @@ private slots:
         const MessageQuery query("hello from:anna in:alpha from: bob");
         QCOMPARE(query.withModifier("from", "cleo").input, QString("hello in:alpha from:cleo"));
         QCOMPARE(query.withModifier("from", "two words").users, QStringList({"two words"}));
+        // Without a closing quote the new modifier would become part of the phrase
+        QCOMPARE(MessageQuery("\"hello").withModifier("from", "anna").input, QString("\"hello\" from:anna"));
+        QCOMPARE(MessageQuery("\"hello\"").withModifier("from", "anna").input, QString("\"hello\" from:anna"));
     }
     void keyRoundTrip() {
         const MessageQuery query(QString::fromUtf8("hello: \"wörld\" 🎉 a/b+c from:xQc in:alpha during:7d"));
