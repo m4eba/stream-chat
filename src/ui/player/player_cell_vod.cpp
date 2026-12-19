@@ -50,7 +50,8 @@ void PlayerCellWidget::addVodBar()
         connect(button, &QPushButton::clicked, this, [this, seconds] { m_vod->seek(m_vod->position() + seconds); });
         layout->addWidget(button);
     };
-    addSkipButton("vodBackButton", "−10", -10);
+    // An en dash, because many fonts have no minus sign. Another font would shift the text
+    addSkipButton("vodBackButton", "–10", -10);
     addSkipButton("vodForwardButton", "+10", 10);
 
     m_vodTimeline = new VodTimeline();
