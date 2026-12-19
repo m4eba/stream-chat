@@ -32,7 +32,7 @@ public:
 
 signals:
     // An empty translation means that the text already is in the language
-    void translated(const QString& id, const QString& translation);
+    void translated(const QString& id, const QString& translation, const QString& language);
     void failed(const QStringList& ids, const QString& error);
 
 private:
@@ -42,7 +42,7 @@ private:
     };
 
     void sendNext();
-    void finish(const QList<Item>& batch, const TranslationResult& result);
+    void finish(const QList<Item>& batch, const QString& language, const TranslationResult& result);
 
     static constexpr int FIRST_RETRY_DELAY = 5 * 1000;
     static constexpr int MAX_RETRY_DELAY = 60 * 1000;

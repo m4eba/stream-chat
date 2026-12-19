@@ -80,7 +80,7 @@ void ChatTranslator::addRecent(PlatformType platform, const QString& channelName
     }
 }
 
-void ChatTranslator::onTranslated(const QString& id, const QString& translation)
+void ChatTranslator::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     setError({});
     const Pending pending = m_pending.take(id);
@@ -100,7 +100,8 @@ void ChatTranslator::onTranslated(const QString& id, const QString& translation)
             break;
         }
     }
-    ChatLogger::instance()->logChatTranslation(platform, pending.channelName, pending.message, translation);
+    ChatLogger::instance()->logChatTranslation(platform, pending.channelName, pending.message, language,
+                                               translation);
 }
 
 void ChatTranslator::setError(const QString& error)

@@ -167,9 +167,12 @@ CPU time, process ID and crashes of both processes. Like a chat tab it can be sp
 moved to other windows, and it is there again after a restart. CPU time and RAM are only
 shown on Linux, and Codex doesn't tell how many tokens it wrote.
 
-**Save captions and translations** writes logs to
-`<directory>/<platform>/<channel>/<date>-stream.txt` and `<date>-chat.txt`, for
-streams while their captions are on and for chats that are being translated.
+**Save captions and their translations** writes `<date>-stream.txt` and, for example,
+`<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of
+a stream are on. With chat logging on, translated chat messages are saved next to the
+chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
+that belong together have the same time. Speech that already is in the language you
+translate to is in both files.
 
 `STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
 for speech recognition and translation. Their protocols are described in

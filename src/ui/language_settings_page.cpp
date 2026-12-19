@@ -202,7 +202,7 @@ QWidget* LanguageSettingsPage::createLogGroup()
     auto* group = new QGroupBox("Logging");
     auto* layout = new QVBoxLayout(group);
 
-    m_logCheck = new QCheckBox("Save captions and translations");
+    m_logCheck = new QCheckBox("Save captions and their translations");
     m_logCheck->setObjectName("transcriptLogging");
     layout->addWidget(m_logCheck);
 

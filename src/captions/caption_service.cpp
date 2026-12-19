@@ -150,20 +150,25 @@ void CaptionStream::onTextRecognized(quint32 stream, const QString& text, const 
     showAt(position, [=] { emit captionAdded(id, text, millisecondsUntil(spoken)); });
 
     if (!m_translated) return;
-    if (QLocale::languageToString(QLocale(language).language()) == SettingsManager::instance()->translationLanguage()) {
+    const QString wanted = SettingsManager::instance()->translationLanguage();
+    if (QLocale::languageToString(QLocale(language).language()) == wanted) {
+        // So that the log of the translation has no gaps
+        if (CaptionService::instance()->writesLog(this))
+            ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, time, wanted, text);
         showTranslation(position, id, {});
         return;
     }
-    m_translating.insert(id, {position, time});
+    m_translating.insert(id, {position, time, text});
     m_translations.add(id, text);
 }
 
-void CaptionStream::onTranslated(const QString& id, const QString& translation)
+void CaptionStream::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     const Phrase phrase = m_translating.take(id);
     if (!translation.isEmpty()) measureDelay(CaptionService::instance()->translationDelays, phrase.position);
-    if (!translation.isEmpty() && CaptionService::instance()->writesLog(this))
-        ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, phrase.time, translation);
+    if (CaptionService::instance()->writesLog(this))
+        ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, phrase.time, language,
+                                                      translation.isEmpty() ? phrase.text : translation);
     showTranslation(phrase.position, id, translation);
 
     if (m_translationError.isEmpty()) return;

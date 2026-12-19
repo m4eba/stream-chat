@@ -56,7 +56,7 @@ private slots:
         const QString folder = app->root() + "/logs";
         const QString day = folder + "/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd");
         QVERIFY(QDir().mkpath(folder + "/twitch/alpha"));
-        for (const QString& name : {day + ".txt", day + "-chat.txt"}) {  // The second one has translations
+        for (const QString& name : {day + ".txt", day + "-english.txt", day + "-de.txt"}) {  // The others have translations
             QFile file(name);
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write("[00:00:01] Viewer: Hola de antes\n");
@@ -71,6 +71,9 @@ private slots:
         QTRY_COMPARE(messageCount(), 2);
         QTest::mouseClick(translateButton(), Qt::LeftButton);
         QTRY_COMPARE(translations(), QStringList({"", "Hello everyone"}));
+        QFile log(day + "-english.txt");
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(log.readAll().endsWith(": Hello everyone\n"));
         settings->setEnableChatLogging(false);
     }
     void errorsAreShownAtTheButton() {

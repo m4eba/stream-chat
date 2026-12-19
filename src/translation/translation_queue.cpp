@@ -52,10 +52,12 @@ void TranslationQueue::sendNext()
     while (m_context.size() > m_limits.context) m_context.removeFirst();
 
     m_translator = m_factory(this);
-    m_translator->translate(request, [this, batch](const TranslationResult& result) { finish(batch, result); });
+    m_translator->translate(request, [this, batch, language = request.language](const TranslationResult& result) {
+        finish(batch, language, result);
+    });
 }
 
-void TranslationQueue::finish(const QList<Item>& batch, const TranslationResult& result)
+void TranslationQueue::finish(const QList<Item>& batch, const QString& language, const TranslationResult& result)
 {
     m_translator->deleteLater();  // It is calling this
     m_translator = nullptr;
@@ -69,5 +71,5 @@ void TranslationQueue::finish(const QList<Item>& batch, const TranslationResult&
         emit failed(ids, result.error);
         return;
     }
-    for (int i = 0; i < batch.size(); ++i) emit translated(batch[i].id, result.translations[i]);
+    for (int i = 0; i < batch.size(); ++i) emit translated(batch[i].id, result.translations[i], language);
 }

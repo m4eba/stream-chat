@@ -51,12 +51,13 @@ private:
     struct Phrase {
         PlayPosition position;
         QDateTime time;
+        QString text;
     };
 
     void onTextPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
     void onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end,
                           int age);
-    void onTranslated(const QString& id, const QString& translation);
+    void onTranslated(const QString& id, const QString& translation, const QString& language);
     void showSlow();
     // When the player reaches the position
     void showAt(const PlayPosition& position, std::function<void()> show);

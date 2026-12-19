@@ -215,7 +215,7 @@ private slots:
         queue.add("3", "tres");
         queue.add("4", "cuatro");
         FakeTranslator::answer({{"one"}, {}});
-        QCOMPARE(translated.takeFirst(), QVariantList({"1", "one"}));
+        QCOMPARE(translated.takeFirst().first(2), QVariantList({"1", "one"}));
         QTRY_COMPARE(FakeTranslator::requests.size(), 2);
         QCOMPARE(FakeTranslator::requests[1].texts, QStringList({"dos", "tres"}));
         QCOMPARE(FakeTranslator::requests[1].context, QStringList({"uno"}));

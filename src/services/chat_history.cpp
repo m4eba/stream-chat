@@ -49,8 +49,8 @@ QList<ChatMessage> lastMessages(const QString& directory, const Parser& parse, i
     QList<LogLine> lines;
     QList<ChatMessage> messages;
     QDate newestDay;
-    const QStringList files = QDir(directory).entryList({"*-*-??.txt", "*-*-??.jsonl"}, QDir::Files,
-                                                        QDir::Name | QDir::Reversed);
+    const QStringList files = QDir(directory).entryList({"*-[0-9][0-9]-[0-9][0-9].txt", "*-[0-9][0-9]-[0-9][0-9].jsonl"},
+                                                       QDir::Files, QDir::Name | QDir::Reversed);
     for (const QString& name : files) {
         const QDate date = QDate::fromString(name.left(10), "yyyy-MM-dd");
         if (!date.isValid()) continue;

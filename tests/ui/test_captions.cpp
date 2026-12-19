@@ -37,8 +37,9 @@ class TestCaptions : public QObject {
         sound->start(20);
         return stream;
     }
-    QString streamLog() const {
-        QFile file(app->root() + "/log/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd") + "-stream.txt");
+    QString streamLog(const QString& language = {}) const {
+        QFile file(app->root() + "/log/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd") + "-stream" + language
+                   + ".txt");
         return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
     }
 private slots:
@@ -170,7 +171,7 @@ private slots:
         QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
 
         // Everything waits until the player reaches the speech, which begins at second 101
-        QTRY_COMPARE(streamLog().count('\n'), 2);
+        QTRY_COMPARE(streamLog("-english").count('\n'), 1);
         stream->setPosition({0, 100.9});
         QCOMPARE(previews.count() + captions.count() + translations.count(), 0);
         stream->setPosition({0, 101.3});
@@ -181,9 +182,10 @@ private slots:
         QCOMPARE(captions[0][2].toInt(), 700);  // Said until second 102
         QCOMPARE(translations.count(), 1);
         QCOMPARE(translations[0], QVariantList({captions[0][0], "Hello everyone"}));
-        const QStringList lines = streamLog().split('\n');
-        QCOMPARE(lines.size(), 3);
-        QVERIFY(lines[0].endsWith("] Hola a todos") && lines[1].endsWith("] → Hello everyone"));
+        const QString original = streamLog();
+        QCOMPARE(original.count('\n'), 1);
+        QVERIFY(original.endsWith("] Hola a todos\n"));
+        QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
         settings->setEnableTranscriptLogging(false);
     }
     void captionsOfAPartThatIsLeftOutAreDropped() {
@@ -202,13 +204,32 @@ private slots:
     void speechInTheTargetLanguageIsNotTranslated() {
         installModel(LocalModel::speech("base"));
         useFakeClaude(app->root(), R"(["must not be used"])");
-        SettingsManager::instance()->setTranslationLanguage("Spanish");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Spanish");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
         const auto stream = playStream();
         stream->setTranslated(true);
         stream->setPosition({0, 103});
         QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
         QTRY_COMPARE(translations.count(), 1);
         QCOMPARE(translations[0][1].toString(), QString());
+        settings->setEnableTranscriptLogging(false);
+        QCOMPARE(streamLog("-spanish").count('\n'), 1);
+        QVERIFY(streamLog("-spanish").endsWith("] Hola a todos\n"));
+    }
+    void theTranslationServiceCanFindTheSame() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["Hola a todos"])");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Catalan");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        QTRY_COMPARE(streamLog("-catalan").count('\n'), 1);
+        settings->setEnableTranscriptLogging(false);
+        QVERIFY(streamLog("-catalan").endsWith("] Hola a todos\n"));
     }
     void itContinuesOnTheCpuIfTheGpuFails() {
         qputenv("FAKE_MODEL_SERVER_GPU_FAILS", "1");

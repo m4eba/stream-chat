@@ -40,20 +40,32 @@ private slots:
 
         settings->setEnableTranscriptLogging(true);
         logger->logCaption(PlatformType::Twitch, "Example", time, "Hola a\ntodos");
-        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "Hello everyone");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "English", "Hello everyone");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "../Brazilian Portuguese", "Olá");
         ChatMessage message("1", "668", ChatUser("1", "user", "User", PlatformType::Twitch), "Buenas",
                             PlatformType::Twitch);
-        logger->logChatTranslation(PlatformType::Twitch, "Example", message, "Good evening");
         settings->setEnableTranscriptLogging(false);
 
-        QFile stream(base + "-stream.txt");
-        QVERIFY(stream.open(QIODevice::ReadOnly));
-        QCOMPARE(QString::fromUtf8(stream.readAll()), QString("[12:30:05] Hola a todos\n[12:30:05] → Hello everyone\n"));
-        QFile chat(base + "-chat.txt");
-        QVERIFY(chat.open(QIODevice::ReadOnly));
-        const QStringList lines = QString::fromUtf8(chat.readAll()).split('\n');
-        QVERIFY(lines[0].contains("User") && lines[0].contains("Buenas"));
-        QVERIFY(lines[1].endsWith("→ Good evening"));
+        const QString chat = directory.path() + "/chat/twitch/example/" + QDate::currentDate().toString("yyyy-MM-dd");
+        settings->setChatLogPath(directory.path() + "/chat");
+        settings->setEnableChatLogging(false);
+        logger->logChatTranslation(PlatformType::Twitch, "Example", message, "English", "Good evening");
+        QVERIFY(!QFile::exists(chat + "-english.txt"));
+        settings->setEnableChatLogging(true);
+        logger->logMessage(PlatformType::Twitch, "Example", message);
+        logger->logChatTranslation(PlatformType::Twitch, "Example", message, "English", "Good evening");
+        settings->setEnableChatLogging(false);
+
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QCOMPARE(read(base + "-stream.txt"), QString("[12:30:05] Hola a todos\n"));
+        QCOMPARE(read(base + "-stream-english.txt"), QString("[12:30:05] Hello everyone\n"));
+        QCOMPARE(read(base + "-stream--brazilian-portuguese.txt"), QString("[12:30:05] Olá\n"));
+        const QString original = read(chat + ".txt");
+        QVERIFY(original.endsWith("] User: Buenas\n"));
+        QCOMPARE(read(chat + "-english.txt"), QString(original).replace("Buenas", "Good evening"));
     }
     void preventsPathTraversal() {
         QTemporaryDir directory;
