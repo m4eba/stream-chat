@@ -95,7 +95,7 @@ void KickChatProvider::parseMessage(const QJsonObject& data)
     // Parse timestamp
     QString createdAt = data["created_at"].toString();
     if (!createdAt.isEmpty()) {
-        msg.setTimestamp(QDateTime::fromString(createdAt, Qt::ISODate));
+        msg.setTimestamp(QDateTime::fromString(createdAt, Qt::ISODate).toLocalTime());
     }
 
     // Set emotes parsed from inline [emote:ID:NAME] format
