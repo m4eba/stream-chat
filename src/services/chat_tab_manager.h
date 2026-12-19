@@ -127,6 +127,7 @@ private slots:
     void onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
+    void onHistoryRestored(const ConnectionKey& key);
     void onGlobalEmotesLoaded();
     void onChannelEmotesLoaded(const QString& channelId);
 
@@ -135,6 +136,7 @@ private:
     void loadOpenTabs();
     void saveTabOrder();
     void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
+    void reparseMessages(const ConnectionKey& key);  // And show them again
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);

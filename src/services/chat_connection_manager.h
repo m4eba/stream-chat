@@ -34,6 +34,7 @@ struct ChatConnection {
     bool hasCachedSelfUser = false;
     QList<ChatMessage> messages;  // Shared message history
     QSet<QString> timedOutUsers;  // Users currently timed out/banned
+    bool historyRestored = false;  // Messages from the log were looked for
 };
 
 class ChatConnectionManager : public QObject {
@@ -89,6 +90,7 @@ signals:
     // These signals include the connection key so ChatTabManager can route to correct tabs
     void messageReceived(const ConnectionKey& key, const ChatMessage& message);
     void eventReceived(const ConnectionKey& key, ChatEventPtr event);
+    void historyRestored(const ConnectionKey& key);  // messages() now starts with logged ones
     void connectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void selfUserUpdated(const ConnectionKey& key, const ChatUser& user);
     void channelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
@@ -109,6 +111,7 @@ private slots:
 private:
     explicit ChatConnectionManager(QObject* parent = nullptr);
     ChatProvider* createProvider(PlatformType platform);
+    void restoreHistory(const ConnectionKey& key);
     ConnectionKey findKeyByProvider(ChatProvider* provider) const;
     bool canConnectNow(PlatformType platform) const;
     void startConnection(int tabId, const ConnectionKey& key, const QString& channelName);

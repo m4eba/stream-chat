@@ -50,6 +50,28 @@ private slots:
         app->publish("alpha", "Hola otra vez");
         QTRY_COMPARE(translated.count(), 2);
     }
+    void messagesFromTheLogAreNotTranslated() {
+        useFakeClaude(app->root(), R"(["Hello everyone"])");
+        const QString folder = app->root() + "/logs";
+        const QString day = folder + "/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd");
+        QVERIFY(QDir().mkpath(folder + "/twitch/alpha"));
+        for (const QString& name : {day + ".txt", day + "-chat.txt"}) {  // The second one has translations
+            QFile file(name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[00:00:01] Viewer: Hola de antes\n");
+        }
+        auto* settings = SettingsManager::instance();
+        settings->setChatLogPath(folder);
+        settings->setEnableChatLogging(true);
+        app->open("alpha");
+        QTRY_COMPARE(messageCount(), 1);
+        QTRY_VERIFY(app->connected("alpha"));
+        app->publish("alpha", "Hola a todos");
+        QTRY_COMPARE(messageCount(), 2);
+        QTest::mouseClick(translateButton(), Qt::LeftButton);
+        QTRY_COMPARE(translations(), QStringList({"", "Hello everyone"}));
+        settings->setEnableChatLogging(false);
+    }
     void errorsAreShownAtTheButton() {
         useFakeClaude(app->root(), "[]");
         app->open("alpha");

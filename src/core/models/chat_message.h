@@ -122,6 +122,12 @@ public:
     QString translation() const { return m_translation; }
     void setTranslation(const QString& translation) { m_translation = translation; }
 
+    // Loaded from the log of an earlier run. The last one is followed by a divider.
+    enum class Restored { No, Yes, Last };
+    bool isRestored() const { return m_restored != Restored::No; }
+    bool isLastRestored() const { return m_restored == Restored::Last; }
+    void setRestored(Restored restored) { m_restored = restored; }
+
     bool isValid() const { return !m_id.isEmpty(); }
 
 private:
@@ -141,6 +147,7 @@ private:
     QString m_replyToUsername;
     QList<NativeEmotePosition> m_nativeEmotes;
     QString m_translation;
+    Restored m_restored = Restored::No;
 };
 
 using ChatMessagePtr = QSharedPointer<ChatMessage>;

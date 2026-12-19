@@ -52,6 +52,7 @@ set(CORE_SOURCES
     src/services/mention_detector.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
+    src/services/chat_history.cpp
     src/services/chat_logger.cpp
     src/services/channel_picture_updater.cpp
     src/services/channel_store.cpp

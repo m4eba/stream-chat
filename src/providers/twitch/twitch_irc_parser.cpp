@@ -5,15 +5,17 @@
 #include <QUuid>
 #include <QRegularExpression>
 
-void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
+TwitchChatProvider::IrcLine TwitchChatProvider::splitIrcLine(const QString& rawMessage)
 {
     // Parse IRC tags
-    QHash<QString, QString> tags;
-    QString message = rawMessage;
+    IrcLine line;
+    QHash<QString, QString>& tags = line.tags;
+    QString& message = line.message;
+    message = rawMessage;
 
     if (message.startsWith('@')) {
         int spaceIndex = message.indexOf(' ');
-        if (spaceIndex < 0) return;
+        if (spaceIndex < 0) return {};
         QString tagString = message.mid(1, spaceIndex - 1);
         message = message.mid(spaceIndex + 1);
 
@@ -44,19 +46,29 @@ void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
         }
     }
 
-    // Parse IRC prefix and command
-    QString prefix;
+    // Skip the IRC prefix
     if (message.startsWith(':')) {
         int spaceIndex = message.indexOf(' ');
-        if (spaceIndex < 0) return;
-        prefix = message.mid(1, spaceIndex - 1);
+        if (spaceIndex < 0) return {};
         message = message.mid(spaceIndex + 1);
     }
 
-    QStringList parts = message.split(' ');
-    if (parts.isEmpty()) return;
+    line.command = message.section(' ', 0, 0);
+    return line;
+}
 
-    QString command = parts[0];
+QString TwitchChatProvider::IrcLine::text() const
+{
+    const int colonIndex = message.indexOf(':', 1);
+    return colonIndex > 0 ? message.mid(colonIndex + 1) : QString();
+}
+
+void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
+{
+    const IrcLine line = splitIrcLine(rawMessage);
+    const QString& command = line.command;
+    const QString& message = line.message;
+    const QHash<QString, QString>& tags = line.tags;
 
     // Handle different IRC commands
     if (command == "PING") {
@@ -69,11 +81,7 @@ void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
         // Ignore pong responses
     }
     else if (command == "PRIVMSG") {
-        // Chat message
-        int colonIndex = message.indexOf(':', 1);
-        QString msgContent = colonIndex > 0 ? message.mid(colonIndex + 1) : "";
-        ChatMessage chatMsg = parsePrivMsg(msgContent, tags);
-        emit messageReceived(chatMsg);
+        emit messageReceived(parsePrivMsg(line.text(), tags));
     }
     else if (command == "CLEARCHAT") {
         handleClearChat(tags, message);
@@ -82,9 +90,7 @@ void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
         handleClearMsg(tags);
     }
     else if (command == "USERNOTICE") {
-        int colonIndex = message.indexOf(':', 1);
-        QString msgContent = colonIndex > 0 ? message.mid(colonIndex + 1) : "";
-        handleUserNotice(tags, msgContent);
+        handleUserNotice(tags, line.text());
     }
     else if (command == "ROOMSTATE") {
         handleRoomState(tags);
@@ -104,15 +110,12 @@ void TwitchChatProvider::parseIrcMessage(const QString& rawMessage)
     }
     else if (command == "NOTICE") {
         // System notice
-        int colonIndex = message.indexOf(':', 1);
-        QString noticeMsg = colonIndex > 0 ? message.mid(colonIndex + 1) : "";
-
         ChatUser systemUser("system", "system", "System", PlatformType::Twitch);
         ChatMessage sysMsg(
             QUuid::createUuid().toString(),
             m_channelId,
             systemUser,
-            noticeMsg,
+            line.text(),
             PlatformType::Twitch
         );
         sysMsg.setMessageType(MessageType::System);
@@ -298,7 +301,6 @@ void TwitchChatProvider::handleUserNotice(const QHash<QString, QString>& tags, c
     QString msgId = tags.value("msg-id");
     QString userId = tags.value("user-id");
     QString login = tags.value("login");
-    QString systemMsg = tags.value("system-msg");
 
     if (msgId == "sub" || msgId == "resub") {
         int months = tags.value("msg-param-cumulative-months", "1").toInt();
@@ -310,18 +312,7 @@ void TwitchChatProvider::handleUserNotice(const QHash<QString, QString>& tags, c
             userId, login, tier, months, message
         );
         emit eventReceived(event);
-
-        // Also emit as a system message
-        ChatUser sysUser("system", "system", "System", PlatformType::Twitch);
-        ChatMessage sysMsg(
-            QUuid::createUuid().toString(),
-            m_channelId,
-            sysUser,
-            systemMsg,
-            PlatformType::Twitch
-        );
-        sysMsg.setMessageType(MessageType::Subscription);
-        emit messageReceived(sysMsg);
+        emit messageReceived(userNoticeMessage(tags));
     }
     else if (msgId == "raid") {
         int viewerCount = tags.value("msg-param-viewerCount", "0").toInt();
@@ -332,19 +323,43 @@ void TwitchChatProvider::handleUserNotice(const QHash<QString, QString>& tags, c
             userId, raiderName, viewerCount
         );
         emit eventReceived(event);
-
-        // System message for raid
-        ChatUser sysUser("system", "system", "System", PlatformType::Twitch);
-        ChatMessage sysMsg(
-            QUuid::createUuid().toString(),
-            m_channelId,
-            sysUser,
-            systemMsg,
-            PlatformType::Twitch
-        );
-        sysMsg.setMessageType(MessageType::Raid);
-        emit messageReceived(sysMsg);
+        emit messageReceived(userNoticeMessage(tags));
     }
+}
+
+ChatMessage TwitchChatProvider::userNoticeMessage(const QHash<QString, QString>& tags) const
+{
+    const QString noticeType = tags.value("msg-id");
+    const bool isRaid = noticeType == "raid";
+    if (!isRaid && noticeType != "sub" && noticeType != "resub") return {};
+
+    ChatMessage message(tags.value("id", QUuid::createUuid().toString()), m_channelId,
+                        ChatUser("system", "system", "System", PlatformType::Twitch),
+                        tags.value("system-msg"), PlatformType::Twitch);
+    message.setMessageType(isRaid ? MessageType::Raid : MessageType::Subscription);
+    if (const qint64 sentAt = tags.value("tmi-sent-ts").toLongLong(); sentAt > 0) {
+        message.setTimestamp(QDateTime::fromMSecsSinceEpoch(sentAt));
+    }
+    return message;
+}
+
+QList<ChatMessage> TwitchChatProvider::parseRawLog(const QStringList& lines)
+{
+    QList<ChatMessage> messages;
+    for (const QString& rawLine : lines) {
+        const IrcLine line = splitIrcLine(rawLine);
+        if (line.command == "PRIVMSG") {
+            messages.append(parsePrivMsg(line.text(), line.tags));
+        } else if (line.command == "USERNOTICE") {
+            const ChatMessage notice = userNoticeMessage(line.tags);
+            if (notice.isValid()) messages.append(notice);
+        } else if (line.command == "CLEARMSG") {
+            markDeleted(messages, line.tags.value("target-msg-id"));
+        } else if (line.command == "CLEARCHAT" && !line.tags.contains("target-user-id")) {
+            messages.clear();
+        }
+    }
+    return messages;
 }
 
 void TwitchChatProvider::handleRoomState(const QHash<QString, QString>& tags)

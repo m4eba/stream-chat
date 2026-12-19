@@ -97,6 +97,8 @@ ChatTabManager::ChatTabManager(QObject* parent)
             this, &ChatTabManager::onMessageReceived);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::eventReceived,
             this, &ChatTabManager::onEventReceived);
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::historyRestored,
+            this, &ChatTabManager::onHistoryRestored);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::connectionStateChanged,
             this, &ChatTabManager::onConnectionStateChanged);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::selfUserUpdated,
@@ -1084,14 +1086,7 @@ void ChatTabManager::onGlobalEmotesLoaded()
 
     QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
     for (const ConnectionKey& key : keys) {
-        QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
-        if (messages) {
-            for (ChatMessage& msg : *messages) {
-                parseMessageEmotes(msg, key);
-            }
-        }
-
-        emit messagesUpdated(key);
+        reparseMessages(key);
     }
 }
 
@@ -1102,16 +1097,25 @@ void ChatTabManager::onChannelEmotesLoaded(const QString& channelId)
     QList<ConnectionKey> keys = ChatConnectionManager::instance()->allConnectionKeys();
     for (const ConnectionKey& key : keys) {
         if (key.channelId == channelId) {
-            QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key);
-            if (messages) {
-                for (ChatMessage& msg : *messages) {
-                    parseMessageEmotes(msg, key);
-                }
-            }
-
-            emit messagesUpdated(key);
+            reparseMessages(key);
         }
     }
+}
+
+void ChatTabManager::onHistoryRestored(const ConnectionKey& key)
+{
+    // Not messageReceived: these are not new, so no tab lights up for them
+    reparseMessages(key);
+}
+
+void ChatTabManager::reparseMessages(const ConnectionKey& key)
+{
+    if (QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key)) {
+        for (ChatMessage& message : *messages) {
+            parseMessageEmotes(message, key);
+        }
+    }
+    emit messagesUpdated(key);
 }
 
 void ChatTabManager::parseMessageEmotes(ChatMessage& message, const ConnectionKey& key)

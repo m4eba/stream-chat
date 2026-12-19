@@ -75,7 +75,7 @@ void ChatTranslator::addRecent(PlatformType platform, const QString& channelName
         if (connections->getConnection(key)->channelName.compare(channelName, Qt::CaseInsensitive) != 0) continue;
         const QList<ChatMessage> messages = connections->messages(key);
         for (const ChatMessage& message : messages.mid(qMax(0, messages.size() - RECENT_MESSAGES)))
-            if (message.translation().isEmpty()) add(channelName, message);
+            if (message.translation().isEmpty() && !message.isRestored()) add(channelName, message);
     }
 }
 
