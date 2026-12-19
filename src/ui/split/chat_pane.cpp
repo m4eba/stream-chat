@@ -75,7 +75,7 @@ ChatPane::~ChatPane()
     ChatConnectionManager::instance()->unsubscribe(m_subscriberId, m_key);
 }
 
-QList<QWidget*> ChatPane::headerWidgets()
+QList<QWidget*> ChatPane::headerActions()
 {
     return {new TranslateButton(m_key.platform, ChatTabManager::instance()->getChannelForConnection(m_key).name())};
 }

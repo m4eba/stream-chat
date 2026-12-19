@@ -18,6 +18,7 @@ public:
     ReplayChatPane(const ViewKey& view, const QString& channelName, QWidget* parent = nullptr);
 
     QList<QWidget*> headerWidgets() override;
+    QList<QWidget*> headerActions() override;
 
 private:
     void updateStatus();

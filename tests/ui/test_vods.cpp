@@ -407,7 +407,11 @@ private slots:
     {
         ChatTabManager::instance()->openView(chatView("84"), "alpha");
         QTRY_VERIFY(button("replayPlay"));
-        QVERIFY(button("paneTranslate"));
+        // Title and play on the left, the rest next to the close button
+        const auto x = [&](const QString& name) { return button(name)->x(); };
+        QVERIFY(x("replayPlay") < x("paneTranslate") - 100);
+        QVERIFY(x("paneTranslate") < x("replaySettings") && x("replaySettings") < x("paneClose"));
+        QVERIFY(x("paneClose") - x("paneTranslate") < 100);
         button("replayPlay")->click();
         const auto windows = StreamPlayerManager::instance()->windows();
         QCOMPARE(windows.size(), 1);

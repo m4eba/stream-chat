@@ -36,8 +36,6 @@ ReplayChatPane::ReplayChatPane(const ViewKey& view, const QString& channelName, 
 
 QList<QWidget*> ReplayChatPane::headerWidgets()
 {
-    QList<QWidget*> widgets{new ReplaySettingsButton(m_replay),
-                            new TranslateButton(m_view.channel.platform, m_channelName)};
 #ifdef HAVE_MULTIMEDIA
     auto* playButton = new PlayButton(
         VodViews::player(m_view.channel.platform, m_view.channel.channelId, m_view.argument), m_channelName);
@@ -48,9 +46,15 @@ QList<QWidget*> ReplayChatPane::headerWidgets()
     playButton->setStyleSheet("QPushButton { border: none; padding: 2px; border-radius: 3px; }"
                               "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }");
     connect(playButton, &QPushButton::clicked, this, &ReplayChatPane::play);
-    widgets.append(playButton);
+    return {playButton};
+#else
+    return {};
 #endif
-    return widgets;
+}
+
+QList<QWidget*> ReplayChatPane::headerActions()
+{
+    return {new TranslateButton(m_view.channel.platform, m_channelName), new ReplaySettingsButton(m_replay)};
 }
 
 void ReplayChatPane::updateStatus()
