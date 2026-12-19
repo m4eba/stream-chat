@@ -20,6 +20,8 @@ Rectangle {
     // The keyboard lies over the lower part, so the picture moves to the top
     property bool partlyCovered: false
 
+    property bool showHeader: true
+
     signal closeRequested()
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
@@ -60,9 +62,14 @@ Rectangle {
         Rectangle {
             id: headerRect
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.showHeader ? 40 : 0
             visible: !root.partlyCovered
+            clip: true
             color: root.isBeingDragged ? "#2f2f33" : "#18181b"
+
+            Behavior on Layout.preferredHeight {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
 
             // Long-press timer for drag
             Timer {
@@ -81,9 +88,12 @@ Rectangle {
             }
 
             RowLayout {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.leftMargin: 12
                 anchors.rightMargin: 8
+                height: 40
 
                 Label {
                     text: root.platform + "/" + root.channelId

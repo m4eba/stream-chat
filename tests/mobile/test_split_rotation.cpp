@@ -39,6 +39,7 @@ private slots:
     void chats_next_to_a_video_have_no_left_and_right_drop_zones();
     void tapped_chat_is_selected();
     void vertical_swipes_are_noticed();
+    void headers_are_hidden_together();
     void message_box_is_only_below_the_chats_next_to_a_video();
     void keyboard_leaves_room_for_the_video_and_one_chat();
 
@@ -76,6 +77,7 @@ void TestSplitRotation::initTestCase()
                 property bool showDeletedMessages; property bool canReply; property bool hideVideoTexture
                 property int fontSize; property int emoteSize; property var splitContainer
                 property bool marked; property bool showWriteButton; property bool partlyCovered
+                property bool showHeader
                 signal selected()
                 signal writeRequested()
                 signal copyRequested(string text)
@@ -280,6 +282,26 @@ void TestSplitRotation::vertical_swipes_are_noticed()
     drag({200, 350}, {200, 450});  // Resize handle
     QCOMPARE(panes().at(0).height(), 447.0);
     QCOMPARE(swiped.size(), 0);
+}
+
+void TestSplitRotation::headers_are_hidden_together()
+{
+    playVideo();
+    for (auto* pane : items("showHeader")) QVERIFY(pane->property("showHeader").toBool());
+    m_view->rootObject()->setProperty("showHeaders", false);
+    for (auto* pane : items("showHeader")) QVERIFY(!pane->property("showHeader").toBool());
+
+    // A swipe may start where the header was
+    QSignalSpy swiped(m_view->rootObject(), SIGNAL(swiped(bool)));
+    QTest::mousePress(m_view.get(), Qt::LeftButton, {}, {200, 20});
+    for (int y = 20; y <= 80; y += 10) QTest::mouseMove(m_view.get(), {200, y}, 5);
+    QTest::mouseRelease(m_view.get(), Qt::LeftButton, {}, {200, 80});
+    QCOMPARE(swiped.size(), 1);
+
+    // The picture keeps its size while typing
+    m_view->rootObject()->setProperty("messageBoxHeight", 56);
+    m_view->rootObject()->setProperty("typing", true);
+    QCOMPARE(panes().at(0).height(), 225.0);
 }
 
 void TestSplitRotation::message_box_is_only_below_the_chats_next_to_a_video()

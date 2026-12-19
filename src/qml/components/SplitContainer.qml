@@ -19,6 +19,8 @@ Item {
     // Hide video textures when drawers are open (OpenGL z-order fix)
     property bool hideVideoTextures: false
 
+    property bool showHeaders: true
+
     // Load split layouts from persistent storage
     function loadFromStorage() {
         let data = Bridge.getSetting("splitLayoutData")
@@ -163,7 +165,7 @@ Item {
         if (!tight || !selectedChat) return node.splitRatio
         if (node.childA.contentType === "video") {
             // The picture keeps its size, below a header of 40 pixels
-            const video = Math.min(width * 9 / 16 + 43, (height + coveredHeight) * node.splitRatio)
+            const video = Math.min(width * 9 / 16 + (showHeaders ? 43 : 3), (height + coveredHeight) * node.splitRatio)
             return Math.min(0.8, video / height)
         }
         if (treeModel.hasVideo(node)) return node.splitRatio

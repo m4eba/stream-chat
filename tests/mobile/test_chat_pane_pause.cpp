@@ -42,6 +42,7 @@ private slots:
     void badges_appear_once_their_list_is_loaded();
     void tapping_selects_the_chat();
     void write_button_is_only_there_when_wanted();
+    void hidden_header_leaves_only_the_marker();
     void resizing_keeps_the_newest_message_in_view();
     void resizing_keeps_the_place_when_paused();
 
@@ -378,6 +379,17 @@ void TestChatPanePause::write_button_is_only_there_when_wanted()
     QTest::mouseClick(m_view.get(), Qt::LeftButton, {}, button);
     QCOMPARE(write.size(), 1);
     QCOMPARE(selected.size(), 1);
+}
+
+void TestChatPanePause::hidden_header_leaves_only_the_marker()
+{
+    auto* pane = m_view->rootObject();
+    const double listY = m_list->y();
+    pane->setProperty("showHeader", false);
+    QTRY_COMPARE(m_list->y(), listY - 32);
+    pane->setProperty("marked", true);
+    QTRY_COMPARE(m_list->y(), listY - 30);
+    QTRY_VERIFY(m_list->property("atYEnd").toBool());  // Still at the newest message
 }
 
 void TestChatPanePause::resizing_keeps_the_newest_message_in_view()

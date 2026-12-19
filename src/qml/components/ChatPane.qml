@@ -23,6 +23,7 @@ Item {
     property bool canReply: true
     property bool showWriteButton: false
     property bool marked: false  // The message box writes to this chat
+    property bool showHeader: true
 
     // Reference to parent split container for drag coordination
     property var splitContainer: null
@@ -92,8 +93,14 @@ Item {
         Rectangle {
             id: headerRect
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            // The marker stays without the header
+            Layout.preferredHeight: root.showHeader ? 32 : root.marked ? 2 : 0
+            clip: true
             color: root.isBeingDragged ? "#2f2f33" : "#18181b"
+
+            Behavior on Layout.preferredHeight {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
 
             // Long-press timer for drag (1 second, like tabs)
             Timer {
@@ -116,9 +123,12 @@ Item {
             }
 
             RowLayout {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.leftMargin: 8
                 anchors.rightMargin: 4
+                height: 32
                 spacing: 8
 
                 // Live indicator

@@ -29,7 +29,8 @@ ApplicationWindow {
         - (height - contentItem.y - contentItem.height))
 
     // Without tabs there is nothing to swipe
-    property bool roomForBars: !(fullscreenMode && Bridge.tabCount > 0) && !splitContainer.tight
+    readonly property bool showHeaders: !(fullscreenMode && Bridge.tabCount > 0)
+    property bool roomForBars: showHeaders && !splitContainer.tight
 
     // Global drag state
     property bool isTabDragging: false
@@ -187,6 +188,7 @@ ApplicationWindow {
                 anchors.bottomMargin: messageBoxColumn ? 0 : coveredHeight
                 visible: Bridge.tabCount > 0
                 hideVideoTextures: root.anyDrawerOpen
+                showHeaders: root.showHeaders
                 messageBoxHeight: inputBar.visible ? inputBar.height : 0
                 keyboardHeight: root.coveredContentHeight
                 typing: inputBar.writing && Qt.inputMethod.visible
