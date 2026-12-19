@@ -21,8 +21,10 @@ Rectangle {
     property bool partlyCovered: false
 
     property bool showHeader: true
+    property real volume: 1
 
     signal closeRequested()
+    signal volumeRequested(real volume)
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
     signal paneDragEnded()
@@ -38,6 +40,7 @@ Rectangle {
     // Direct video player
     VideoPlayer {
         id: player
+        volume: root.volume
     }
 
     // Autoplay when component is ready and has valid channel
@@ -494,7 +497,9 @@ Rectangle {
                 visible: false
 
                 Row {
+                    id: playerButtons
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -volumeSlider.height / 2
                     spacing: 24
 
                     // Mute/unmute button
@@ -592,14 +597,22 @@ Rectangle {
                     }
                 }
 
-                Timer {
-                    id: hideTimer
-                    interval: 3000
-                    onTriggered: controlsOverlay.visible = false
+                Slider {
+                    id: volumeSlider
+                    anchors.top: playerButtons.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width - 48, 280)
+                    value: player.muted ? 0 : root.volume
+                    onMoved: {
+                        player.muted = false
+                        root.volumeRequested(value)
+                    }
                 }
 
-                onVisibleChanged: {
-                    if (visible) hideTimer.restart()
+                Timer {
+                    interval: 3000
+                    running: controlsOverlay.visible && !volumeSlider.pressed
+                    onTriggered: controlsOverlay.visible = false
                 }
             }
         }
