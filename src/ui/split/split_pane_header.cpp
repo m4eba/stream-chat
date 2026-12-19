@@ -108,6 +108,12 @@ void SplitPaneHeader::addWidgets(const QList<QWidget*>& widgets)
     for (auto* widget : widgets) row->insertWidget(position++, widget);
 }
 
+void SplitPaneHeader::addActions(const QList<QWidget*>& widgets)
+{
+    auto* row = static_cast<QHBoxLayout*>(layout());
+    for (auto* widget : widgets) row->insertWidget(row->indexOf(m_closeButton), widget);
+}
+
 void SplitPaneHeader::setConnectionState(ConnectionState state)
 {
     m_connectionState = state;

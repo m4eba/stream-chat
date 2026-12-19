@@ -23,6 +23,8 @@ public:
 
     // Buttons or icons for the header, after the title. Asked for once; the header owns them
     virtual QList<QWidget*> headerWidgets() { return {}; }
+    // The same for the right side, before the close button
+    virtual QList<QWidget*> headerActions() { return {}; }
 
 signals:
     // The view now shows something else, e.g. another search. The pane stays as it is and is saved
