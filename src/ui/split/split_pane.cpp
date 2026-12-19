@@ -74,6 +74,40 @@ QString SplitPane::title() const
     return ViewTypes::title(m_view, m_channelName);
 }
 
+void SplitPane::setHeaderFloats(bool floats)
+{
+    if (floats == m_headerFloats) return;
+    m_headerFloats = floats;
+    auto* column = static_cast<QVBoxLayout*>(layout());
+    if (floats) {
+        column->removeWidget(m_header);
+        m_header->setGeometry(0, 0, width(), m_header->height());
+    } else {
+        column->insertWidget(0, m_header);
+    }
+    m_header->setVisible(!floats);
+    if (m_widget) m_widget->showControls(!floats && underMouse(), floats ? m_header->height() : 0);
+}
+
+void SplitPane::showHeader(bool isShown)
+{
+    if (!m_headerFloats || isShown != m_header->isHidden()) return;
+    m_header->setVisible(isShown);
+    m_header->raise();
+    if (m_widget) m_widget->showControls(isShown, m_header->height());
+}
+
+bool SplitPane::isHeaderAt(const QPoint& globalPos) const
+{
+    return m_header->isVisible() && m_header->rect().contains(m_header->mapFromGlobal(globalPos));
+}
+
+void SplitPane::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    if (m_headerFloats) m_header->resize(width(), m_header->height());
+}
+
 DropZone SplitPane::detectDropZone(const QPoint& pos) const
 {
     int w = width();

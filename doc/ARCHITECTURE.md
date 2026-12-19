@@ -529,6 +529,8 @@ Adding a view:
 1. Write the widget as a `PaneView` (`ui/split/pane_view.h`). Emit `keyChanged` when the user makes it show something
    else, and `closeRequested` to close the pane. Return buttons for the header from `headerWidgets()` (after the title)
    or `headerActions()` (before the close button).
+   In full screen (`ui/full_screen.h`) the header covers the top of the view and hides when the mouse rests. A view
+   with controls over its content overrides `showControls()` to show and hide them with it.
 2. Add a `ViewType` (`services/view_types.h`) in `registerViews()`:
 
 ```cpp

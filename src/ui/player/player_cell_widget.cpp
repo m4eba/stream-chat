@@ -2,6 +2,7 @@
 #include "core/logging.h"
 #include "stream_player_window.h"
 #include "caption_overlay.h"
+#include "ui/full_screen.h"
 #include "player/mpv_widget.h"
 #include "player/stream_player.h"
 #include "services/settings_manager.h"
@@ -294,6 +295,7 @@ void PlayerCellWidget::setEmbeddedMode(bool embedded)
     if (embedded) {
         // SplitPaneHeader has the close button
         m_closeButton->hide();
+        m_fullScreenButton->show();
         // Disable drops - SplitPane handles drop zones
         setAcceptDrops(false);
     } else {
@@ -332,6 +334,11 @@ void PlayerCellWidget::centerErrorLabel()
 void PlayerCellWidget::enterEvent(QEnterEvent* event)
 {
     Q_UNUSED(event)
+    showControls();
+}
+
+void PlayerCellWidget::showControls()
+{
     m_controlsVisible = true;
     updateStreamInfo();
     m_controlsOverlay->setGeometry(rect());
@@ -348,6 +355,19 @@ void PlayerCellWidget::leaveEvent(QEvent* event)
     m_hideControlsTimer->start(CONTROLS_HIDE_DELAY);
 }
 
+void PlayerCellWidget::setControlsTop(int top)
+{
+    m_controlsTop = top;
+    m_controlsOverlay->layout()->setContentsMargins(0, top, 0, 0);
+    placeMuteIndicator();
+}
+
+void PlayerCellWidget::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (m_embedded && event->button() == Qt::LeftButton) FullScreen::toggle(window());
+    else QWidget::mouseDoubleClickEvent(event);
+}
+
 void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
@@ -356,11 +376,15 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->raise();
     centerErrorLabel();
+    placeMuteIndicator();
+}
 
-    // Position persistent mute indicator in upper right corner
+void PlayerCellWidget::placeMuteIndicator()
+{
+    // Upper right corner
     int margin = 8;
     int x = width() - m_persistentMuteIndicator->width() - margin;
-    int y = margin;
+    int y = m_controlsTop + margin;
     m_persistentMuteIndicator->move(x, y);
     m_persistentMuteIndicator->raise();
 }

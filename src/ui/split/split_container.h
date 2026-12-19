@@ -41,6 +41,12 @@ public:
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
+    // For full screen: headers cover their panes and only show where showHeaderAt() was called last
+    void setHeadersFloat(bool floats);
+    void showHeaderAt(const QPoint& globalPos);
+    void hideHeaders();
+    bool isHeaderAt(const QPoint& globalPos) const;
+
 signals:
     // Emitted when split layout changes (for persistence)
     void splitLayoutChanged();
@@ -85,6 +91,7 @@ private:
     QWidget* m_edgeHighlight = nullptr;
     DropZone m_edgeZone = DropZone::None;
     int m_currentTabId = -1;
+    bool m_headersFloat = false;
 
     // Split tree (always active, even for single-leaf tabs)
     SplitTree m_tree;

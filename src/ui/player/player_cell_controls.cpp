@@ -8,6 +8,7 @@
 #include "services/channel_store.h"
 #include "core/viewer_count.h"
 #include "ui/elided_label.h"
+#include "ui/full_screen.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -243,6 +244,20 @@ void PlayerCellWidget::setupUi()
     m_qualityCombo->setToolTip("Stream quality");
     bottomLayout->addWidget(m_qualityCombo);
     m_qualityCombo->hide();
+
+    m_fullScreenButton = new QPushButton();
+    m_fullScreenButton->setObjectName("fullScreenButton");
+    m_fullScreenButton->setToolTip("Full screen (F11)");
+    m_fullScreenButton->setFixedSize(28, 28);
+    m_fullScreenButton->setIcon(QIcon(":/icons/fullscreen.svg"));
+    m_fullScreenButton->setIconSize(QSize(18, 18));
+    m_fullScreenButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
+    );
+    connect(m_fullScreenButton, &QPushButton::clicked, this, [this] { FullScreen::toggle(window()); });
+    bottomLayout->addWidget(m_fullScreenButton);
+    m_fullScreenButton->hide();
 
     overlayLayout->addWidget(bottomBar);
 

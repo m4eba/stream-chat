@@ -25,6 +25,13 @@ public:
     virtual QList<QWidget*> headerWidgets() { return {}; }
     // The same for the right side, before the close button
     virtual QList<QWidget*> headerActions() { return {}; }
+    // In full screen the header covers the top of the view, and shows and hides with the mouse. Views that
+    // have controls over their content do the same with them here, below `top`
+    virtual void showControls(bool isShown, int top)
+    {
+        Q_UNUSED(isShown)
+        Q_UNUSED(top)
+    }
 
 signals:
     // The view now shows something else, e.g. another search. The pane stays as it is and is saved

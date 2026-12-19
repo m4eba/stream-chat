@@ -1,0 +1,176 @@
+#include <QtTest>
+#include "helpers/desktop_test_harness.h"
+#include "services/window_manager.h"
+#include "ui/channel_sidebar.h"
+#include "ui/chat_window.h"
+#include "ui/full_screen.h"
+#include "ui/split/split_pane.h"
+#ifdef HAVE_MULTIMEDIA
+#include "ui/player/player_cell_widget.h"
+#endif
+
+class TestFullScreen : public QObject {
+    Q_OBJECT
+    std::unique_ptr<DesktopTestHarness> app;
+
+    static ConnectionKey channel(const QString& name) { return {PlatformType::Twitch, name, 0}; }
+    static SplitTree sideBySide(const ViewKey& left, const ViewKey& right)
+    {
+        SplitTree tree;
+        const QUuid first = tree.createLeaf(left);
+        tree.setRootId(tree.createBranch(SplitDirection::Horizontal, first, tree.createLeaf(right), 0.5));
+        return tree;
+    }
+    QList<SplitPane*> showPanes(const ViewKey& left, const ViewKey& right)
+    {
+        auto* container = app->tabs()->splitContainer();
+        const int id = ChatTabManager::instance()->openTab(left, "alpha");
+        ChatTabManager::instance()->setSplitTree(id, sideBySide(left, right));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto panes = container->findChildren<SplitPane*>();
+        std::sort(panes.begin(), panes.end(), [&](auto* a, auto* b) { return a->view() == left && b->view() != left; });
+        return panes;
+    }
+    static QWidget* header(SplitPane* pane) { return pane->findChild<SplitPaneHeader*>(); }
+    static void pressF11(QWidget* window)
+    {
+        QApplication::setActiveWindow(window);  // Nothing else does without a window manager
+        QTest::keyClick(window, Qt::Key_F11);
+    }
+    static void moveMouse(QWidget* widget, const QPoint& pos)
+    {
+        QTest::mouseMove(widget, pos - QPoint(5, 5));
+        QTest::qWait(20);
+        QTest::mouseMove(widget, pos);
+    }
+
+private slots:
+    void initTestCase() { app = std::make_unique<DesktopTestHarness>(); }
+    void cleanup()
+    {
+        FullScreen::leave(app->window());
+        app->clear();
+    }
+
+    void onlyThePanesRemain()
+    {
+        const auto panes = showPanes(ViewKey::chat(channel("alpha")), ViewKey::chat(channel("beta")));
+        QCOMPARE(panes.size(), 2);
+        auto* window = app->window();
+        auto* sidebar = window->findChild<ChannelSidebar*>();
+        const int sidebarWidth = sidebar->width();
+        const QRect normal = window->geometry();
+
+        pressF11(window);
+        QTRY_VERIFY(window->isFullScreen());
+        QVERIFY(!sidebar->isVisible() && !app->tabs()->tabBar()->isVisible());
+        for (auto* pane : panes) {
+            QVERIFY(!header(pane)->isVisible());
+            QTRY_COMPARE(pane->widget()->geometry(), pane->rect());
+        }
+
+        // Escape goes through the focused widget
+        QTest::keyClick(panes[0]->widget(), Qt::Key_Escape);
+        QTRY_VERIFY(!window->isFullScreen());
+        QVERIFY(sidebar->isVisible() && app->tabs()->tabBar()->isVisible());
+        QTRY_COMPARE(window->size(), normal.size());
+        QTRY_COMPARE(sidebar->width(), sidebarWidth);
+        for (auto* pane : panes) {
+            QVERIFY(header(pane)->isVisible());
+            QTRY_COMPARE(pane->widget()->y(), header(pane)->height());
+        }
+    }
+    void theHeaderFollowsTheMouse()
+    {
+        const auto panes = showPanes(ViewKey::chat(channel("alpha")), ViewKey::chat(channel("beta")));
+        pressF11(app->window());
+        QTRY_COMPARE(panes[0]->widget()->geometry(), panes[0]->rect());
+
+        moveMouse(panes[0]->widget(), panes[0]->rect().center());
+        QTRY_VERIFY(header(panes[0])->isVisible());
+        QVERIFY(!header(panes[1])->isVisible());
+        QCOMPARE(header(panes[0])->width(), panes[0]->width());
+        QCOMPARE(panes[0]->widget()->geometry(), panes[0]->rect());  // Nothing moves
+
+        moveMouse(panes[1]->widget(), panes[1]->rect().center());
+        QTRY_VERIFY(header(panes[1])->isVisible());
+        QVERIFY(!header(panes[0])->isVisible());
+        QTRY_VERIFY(!header(panes[1])->isVisible());
+        QCOMPARE(app->tabs()->splitContainer()->cursor().shape(), Qt::BlankCursor);
+
+        // It stays below a mouse that is about to click
+        moveMouse(panes[1]->widget(), {50, 10});
+        QTRY_VERIFY(header(panes[1])->isVisible());
+        QTest::qWait(2500);
+        QVERIFY(header(panes[1])->isVisible());
+    }
+    void panesBuiltLaterHaveNoHeaderEither()
+    {
+        showPanes(ViewKey::chat(channel("alpha")), ViewKey::chat(channel("beta")));
+        pressF11(app->window());
+        QTRY_VERIFY(app->window()->isFullScreen());
+        for (auto* pane : showPanes(ViewKey::chat(channel("gamma")), ViewKey::chat(channel("delta"))))
+            QVERIFY(!header(pane)->isVisible());
+    }
+    void chatWindowsHaveItToo()
+    {
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openView(ViewKey::chat(channel("alpha")), "alpha");
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        pressF11(window);
+        QTRY_VERIFY(window->isFullScreen());
+        QVERIFY(!window->tabChatWidget()->tabBar()->isVisible());
+        QVERIFY(!app->window()->isFullScreen());
+        QVERIFY(app->tabs()->tabBar()->isVisible());
+        window->close();
+    }
+    void aWindowComesBackInItsNormalSize()
+    {
+        ChatWindow window("saved");
+        window.resize(700, 500);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        FullScreen::toggle(&window);
+        QVERIFY(window.isFullScreen());
+        window.saveState();
+        ChatWindow restored("saved");
+        QVERIFY(!restored.isFullScreen());
+        QCOMPARE(restored.size(), QSize(700, 500));
+    }
+#ifdef HAVE_MULTIMEDIA
+    void theControlsOfAPlayerComeWithTheHeader()
+    {
+        const auto panes = showPanes(ViewKey::video(channel("alpha")), ViewKey::chat(channel("alpha")));
+        auto* cell = panes[0]->findChild<PlayerCellWidget*>();
+        auto* button = cell->findChild<QPushButton*>("fullScreenButton");
+        auto* topBar = cell->findChild<QWidget*>("topBar");
+        cell->showControls();
+        QVERIFY(button->isVisible());
+        button->click();
+        QTRY_VERIFY(app->window()->isFullScreen());
+        QTRY_COMPARE(panes[0]->widget()->geometry(), panes[0]->rect());
+
+        moveMouse(cell, cell->rect().center());
+        QTRY_VERIFY(header(panes[0])->isVisible());
+        QVERIFY(topBar->isVisible());
+        QTRY_COMPARE(topBar->mapTo(panes[0], QPoint()).y(), header(panes[0])->height());
+        QTRY_VERIFY(!header(panes[0])->isVisible());
+        QVERIFY(!topBar->isVisible());
+
+        QTest::mouseDClick(cell, Qt::LeftButton, {}, cell->rect().center());
+        QTRY_VERIFY(!app->window()->isFullScreen());
+        cell->showControls();
+        QTRY_COMPARE(topBar->mapTo(cell, QPoint()).y(), 0);
+    }
+#endif
+};
+
+int main(int argc, char** argv)
+{
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    QApplication app(argc, argv);
+    TestFullScreen test;
+    return QTest::qExec(&test, argc, argv);
+}
+#include "test_full_screen.moc"

@@ -1,6 +1,7 @@
 #include "split_container.h"
 #include "services/chat_tab_manager.h"
 #include <QLoggingCategory>
+#include <algorithm>
 
 Q_LOGGING_CATEGORY(lcSplit, "ui.split")
 
@@ -165,7 +166,31 @@ void SplitContainer::rebuildSplitView()
         m_layout->addWidget(m_contentWidget);
         m_contentWidget->show();
     }
-    for (auto* pane : m_panes) pane->setCombined(isSplitMode());
+    for (auto* pane : m_panes) {
+        pane->setCombined(isSplitMode());
+        pane->setHeaderFloats(m_headersFloat);
+    }
+}
+
+void SplitContainer::setHeadersFloat(bool floats)
+{
+    m_headersFloat = floats;
+    for (auto* pane : m_panes) pane->setHeaderFloats(floats);
+}
+
+void SplitContainer::showHeaderAt(const QPoint& globalPos)
+{
+    for (auto* pane : m_panes) pane->showHeader(pane->rect().contains(pane->mapFromGlobal(globalPos)));
+}
+
+void SplitContainer::hideHeaders()
+{
+    for (auto* pane : m_panes) pane->showHeader(false);
+}
+
+bool SplitContainer::isHeaderAt(const QPoint& globalPos) const
+{
+    return std::any_of(m_panes.begin(), m_panes.end(), [&](auto* pane) { return pane->isHeaderAt(globalPos); });
 }
 
 QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)

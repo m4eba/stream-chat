@@ -26,6 +26,7 @@ public:
 
     ConnectionKey connectionKey() const { return m_key; }
     QString channelName() const { return m_channelName; }
+    void showControls(bool isShown, int top) override;
 
     // Forward playback controls
     void play();

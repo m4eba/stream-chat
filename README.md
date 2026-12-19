@@ -118,6 +118,14 @@ players keep in reserve. More prevents interruptions and gives captions and
 translations more time, less is closer to live. Streams run about 3 to 5 seconds
 more than that behind live, depending on the length of their segments.
 
+## Full screen
+
+**F11**, the button at the bottom right of a player in a tab, or a double-click on its
+video shows the current tab in full screen, without the sidebar, the tabs and the
+headers of its panes. Move the mouse over a pane to see its header. **Esc** goes back.
+
+To watch a VOD or a stream with its chat this way, drag the player onto the chat first.
+
 ## VODs
 
 Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams

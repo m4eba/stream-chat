@@ -52,6 +52,11 @@ public:
     void setEmbeddedMode(bool embedded);
     bool isEmbedded() const { return m_embedded; }
 
+    void showControls();
+    void hideControls();
+    // Leaves that much free above them
+    void setControlsTop(int top);
+
     // Playback control
     void play();
     void stop();
@@ -65,6 +70,7 @@ signals:
 protected:
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -90,7 +96,6 @@ private slots:
     void onCloseClicked();
     void onVolumeChanged(int value);
     void onQualityChanged(int index);
-    void hideControls();
 
 private:
     void setupUi();
@@ -103,6 +108,7 @@ private:
     void showError(const QString& message);
     void stopStallTimers();
     void centerErrorLabel();
+    void placeMuteIndicator();
     void updatePlayPauseButton();
     void addCaptionButton(QHBoxLayout* layout);
     void setCaptionMode(CaptionMode mode);
@@ -153,6 +159,7 @@ private:
     QSlider* m_volumeSlider;
     QPushButton* m_captionButton;
     QComboBox* m_qualityCombo;
+    QPushButton* m_fullScreenButton;  // Only in panes
     QLabel* m_errorLabel;
     QLabel* m_loadingLabel;
     CaptionOverlay* m_captions;
@@ -161,6 +168,7 @@ private:
     QTimer* m_stallTimer;  // Runs while pictures arrive
     QTimer* m_reconnectTimer;  // Runs while they don't
     bool m_controlsVisible = false;
+    int m_controlsTop = 0;
     bool m_inAutoMuteGroup = true;
     bool m_embedded = false;
     QPoint m_dragStartPos;  // For channel label drag

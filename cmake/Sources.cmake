@@ -184,6 +184,7 @@ set(DESKTOP_SOURCES
     # UI - Widgets
     src/ui/main_window.cpp
     src/ui/chat_window.cpp
+    src/ui/full_screen.cpp
     src/ui/tab_chat_widget.cpp
     src/ui/tab_underline.cpp
     src/ui/account_icon.cpp
@@ -239,6 +240,7 @@ set(DESKTOP_HEADERS
     # UI
     src/ui/main_window.h
     src/ui/chat_window.h
+    src/ui/full_screen.h
     src/ui/tab_chat_widget.h
     src/ui/tab_underline.h
     src/ui/account_icon.h

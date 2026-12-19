@@ -42,6 +42,10 @@ add_desktop_test(test_view_types
     test_view_types.cpp
 )
 
+add_desktop_test(test_full_screen
+    test_full_screen.cpp
+)
+
 add_desktop_test(test_chat_features
     test_chat_features.cpp
 )

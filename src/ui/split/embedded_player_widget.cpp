@@ -48,6 +48,13 @@ EmbeddedPlayerWidget::~EmbeddedPlayerWidget()
 {
 }
 
+void EmbeddedPlayerWidget::showControls(bool isShown, int top)
+{
+    m_player->setControlsTop(top);
+    if (isShown) m_player->showControls();
+    else m_player->hideControls();
+}
+
 void EmbeddedPlayerWidget::play()
 {
     m_player->play();
