@@ -1,5 +1,4 @@
 #include "player_drag_data.h"
-#include "core/models/connection_key.h"
 #include <QDataStream>
 #include <QDropEvent>
 #include <QMimeData>
@@ -33,7 +32,6 @@ std::optional<Channel> playerDragChannel(const QMimeData* mimeData)
         stream >> platform >> id >> accountId >> name;
         displayName = name;
     }
-    if (ConnectionKey{PlatformType::Twitch, id, 0}.isQuery()) return std::nullopt;
     if (stream.status() != QDataStream::Ok || id.isEmpty() || name.isEmpty() ||
         (platform != static_cast<int>(PlatformType::Twitch) && platform != static_cast<int>(PlatformType::Kick)))
         return std::nullopt;

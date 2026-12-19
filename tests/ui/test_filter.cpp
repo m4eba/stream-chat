@@ -9,10 +9,12 @@
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
 #include "ui/chat/chat_paint_view.h"
+#include "ui/chat_widget.h"
 #include "ui/chat_window.h"
 #include "ui/search/filter_view.h"
 #include "ui/search/filter_window.h"
 #include "ui/search/history_view.h"
+#include "ui/split/chat_pane.h"
 #include "ui/split/split_pane.h"
 
 class TestFilter : public QObject {
@@ -44,8 +46,8 @@ class TestFilter : public QObject {
     }
     ChatPaintView* chat() {
         finishDeletes();
-        for (auto* pane : app->window()->findChildren<SplitPane*>())
-            if (pane->isVisible() && pane->chatWidget()) return pane->findChild<ChatPaintView*>();
+        for (auto* pane : app->window()->findChildren<ChatPane*>())
+            if (pane->isVisible()) return pane->findChild<ChatPaintView*>();
         return nullptr;
     }
     // Clicks the nth element of the first row that has the cursor of a link
@@ -75,7 +77,7 @@ class TestFilter : public QObject {
         FilterWindow::open(app->window(), query(input), app->window()->geometry().center(), chat);
         return windows().first();
     }
-    int openTab(const QString& input) { return ChatTabManager::instance()->openQuery(query(input)); }
+    int openTab(const QString& input) { return ChatTabManager::instance()->openView(query(input).view()); }
 
 private slots:
     void initTestCase() {
@@ -176,10 +178,10 @@ private slots:
         ChatTabManager::instance()->setActiveTab(other);
         QCOMPARE(count(tabView()), 2);
         for (int i = 0; i < 30; ++i) app->publish("alpha", QString("more %1").arg(i), {}, "Anna");
-        QTRY_COMPARE(LiveFilters::instance()->matches(query("from:anna").toKey()).last().message.rawContent(), QString("more 29"));
-        const auto kept = LiveFilters::instance()->matches(query("from:anna").toKey());
+        QTRY_COMPARE(LiveFilters::instance()->get("from:anna")->matches().last().message.rawContent(), QString("more 29"));
+        const auto kept = LiveFilters::instance()->get("from:anna")->matches();
         QCOMPARE(kept.size(), 10);
-        QCOMPARE(LiveFilters::instance()->since(query("from:anna").toKey()), kept.first().message.timestamp());
+        QCOMPARE(LiveFilters::instance()->get("from:anna")->since(), kept.first().message.timestamp());
     }
     void deletedMessagesAndClearedChats() {
         app->open("bravo");
@@ -188,7 +190,7 @@ private slots:
         app->publish("alpha", "in alpha", "a1", "Anna");
         app->publish("bravo", "in bravo", "b1", "Anna");
         QTRY_COMPARE(count(tabView()), 2);
-        const auto matches = [] { return LiveFilters::instance()->matches(query("").toKey()); };
+        const auto matches = [] { return LiveFilters::instance()->get("")->matches(); };
         const ConnectionKey alpha{PlatformType::Twitch, "alpha", 0};
         auto* manager = ChatTabManager::instance();
         emit manager->eventReceived(alpha, ChatEventPtr(new MessageDeletedEvent("alpha", PlatformType::Twitch, "b1")));
@@ -229,7 +231,7 @@ private slots:
         const int id = tabs->currentTabId();
         QCOMPARE(tabs->tabName(id), query("from:Anna in:alpha").shortTitle());
         auto* handle = DesktopTestHarness::tabHandle(tabs, id);
-        QTRY_VERIFY(handle->findChild<QLabel*>("tabQueryIcon")->isVisible());
+        QTRY_VERIFY(handle->findChild<QLabel*>("tabViewIcon")->isVisible());
         QVERIFY(handle->toolTip().startsWith("Filter: "));
         QCOMPARE(count(tabView()), 1);
         // Neither a channel nor a connection
@@ -238,7 +240,7 @@ private slots:
 
         bar(tabView())->setText("hello");
         QTRY_COMPARE(tabs->tabName(id), QString("hello"));
-        QCOMPARE(MessageQuery::fromKey(ChatTabManager::instance()->tab(id)->primaryConnectionKey()).input, QString("hello"));
+        QCOMPARE(ChatTabManager::instance()->tab(id)->mainView(), query("hello").view());
         // A name in a tab opens the floating filter and leaves the tab alone
         emit tabView()->findChild<ChatPaintView*>()->usernameClicked("Anna", {});
         QCOMPARE(bar(windows().first())->text(), QString("from:Anna"));
@@ -262,7 +264,7 @@ private slots:
         // The same filter is next to a chat in the main window
         auto* manager = ChatTabManager::instance();
         const int chatTab = manager->tabIdAtPosition(0);
-        manager->addPaneToTab(chatTab, query("from:Anna").toKey(), "from:Anna",
+        manager->addPaneToTab(chatTab, query("from:Anna").view(), {},
                               manager->tab(chatTab)->splitTree.rootId(), SplitDirection::Horizontal, false);
         click(openWindow("from:Anna"), "filterOpenWindow");
         auto* window = WindowManager::instance()->windows().last();
@@ -276,8 +278,7 @@ private slots:
         bar(tabView())->setText("secret words");
         QTest::keyClick(bar(tabView()), Qt::Key_Return);
         QTest::qWait(200);
-        QVERIFY2(app->httpRequests.filter("@filter").isEmpty() && app->httpRequests.filter("%40filter").isEmpty(),
-                 qPrintable(app->httpRequests.join('\n')));
+        QVERIFY2(app->httpRequests.isEmpty(), qPrintable(app->httpRequests.join('\n')));
     }
     void filterTabCanBeDraggedNextToAChat() {
         const int filter = openTab("from:anna");
@@ -301,7 +302,7 @@ private slots:
         const int filter = openTab("target");
         emit tabView()->findChild<ChatPaintView*>()->messageClicked("target");
         QVERIFY(app->tabs()->currentTabId() != filter);
-        QCOMPARE(ChatTabManager::instance()->activeTab()->primaryConnectionKey().channelId, QString("alpha"));
+        QCOMPARE(ChatTabManager::instance()->activeTab()->mainView().channel.channelId, QString("alpha"));
         QTest::qWait(80);  // The jump outlives the view it started in
 
         for (int i = 0; i < 100; ++i) app->publish("alpha", QString("filler %1").arg(i), {}, "Bob");
@@ -319,13 +320,15 @@ private slots:
         app->open("bravo");  // Else alpha is already visible in the main window
         auto* window = WindowManager::instance()->createWindow();
         window->show();
-        window->openChannel(alpha, "alpha");
-        window->openQuery(query("target"));
+        window->openView(ViewKey::chat(alpha), "alpha");
+        window->openView(query("target").view(), {});
         QTRY_VERIFY(tabView(window));
         const int mainTab = app->tabs()->currentTabId();
         emit tabView(window)->findChild<ChatPaintView*>()->messageClicked("target");
         auto* bar = window->tabChatWidget()->tabBar();
-        QCOMPARE(bar->connectionKeyForTab(bar->currentTabId()), alpha);
+        QCOMPARE(bar->viewForTab(bar->currentTabId()), ViewKey::chat(alpha));
+        finishDeletes();
+        QVERIFY(ChatPane::findVisible(alpha, window) && ChatPane::findVisible(alpha, window)->window() == window);
         QCOMPARE(app->tabs()->currentTabId(), mainTab);
         QTest::qWait(80);
         window->close();
@@ -335,7 +338,7 @@ private slots:
         openTab("from:anna");
         QTRY_COMPARE(count(tabView()), 1);
         const auto fragments = [] {
-            return LiveFilters::instance()->matches(query("from:anna").toKey()).first().message.fragments();
+            return LiveFilters::instance()->get("from:anna")->matches().first().message.fragments();
         };
         QCOMPARE(fragments().size(), size_t(1));
         auto* cache = EmoteCache::instance();
@@ -363,17 +366,17 @@ private slots:
         openTab("from:anna");  // Open before the chats are, as after a restart
         app->open("delta");
         app->open("echo");
-        const auto matches = [] { return LiveFilters::instance()->matches(query("from:anna").toKey()); };
+        const auto matches = [] { return LiveFilters::instance()->get("from:anna")->matches(); };
         const int filter = openTab("from:anna");
         QTRY_COMPARE(matches().size(), 2);
         QCOMPARE(count(tabView()), 2);
         QVERIFY(matches()[0].message.id() != matches()[1].message.id());
         for (const auto& match : matches()) QVERIFY(!match.message.isRestored());  // No divider in between
-        QCOMPARE(LiveFilters::instance()->since(query("from:anna").toKey()).time(), QTime(0, 0, 1));
+        QCOMPARE(LiveFilters::instance()->get("from:anna")->since().time(), QTime(0, 0, 1));
         // A chat that is opened again restores the same messages
         const int other = app->open("foxtrot");
         for (const QString channel : {"delta", "echo"}) {
-            const auto tabs = ChatTabManager::instance()->findTabsByConnectionKey({PlatformType::Twitch, channel, 0});
+            const auto tabs = ChatTabManager::instance()->findVisibleTabs(ViewKey::chat({PlatformType::Twitch, channel, 0}));
             for (int id : tabs) ChatTabManager::instance()->closeTab(id);
         }
         QTRY_COMPARE(ChatConnectionManager::instance()->allConnectionKeys().size(), 1);
@@ -457,9 +460,7 @@ private slots:
         QVERIFY(window->findChild<QPushButton*>("filterCopy")->isHidden());
 
         click(window, "filterSearchLogs");
-        const auto key2 = ChatTabManager::instance()->tab(app->tabs()->currentTabId())->primaryConnectionKey();
-        QVERIFY(key2.isQuery() && !key2.isFilter());
-        QCOMPARE(MessageQuery::fromKey(key2).input, QString("from:Anna from:Bob"));
+        QCOMPARE(ChatTabManager::instance()->activeTab()->mainView(), MessageQuery("from:Anna from:Bob").view());
     }
     void shortcutsOpenAFilterAndASearch() {
         auto* window = WindowManager::instance()->createWindow();

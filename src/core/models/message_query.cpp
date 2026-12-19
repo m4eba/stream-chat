@@ -1,6 +1,4 @@
 #include "message_query.h"
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 namespace {
@@ -175,25 +173,4 @@ QString MessageQuery::shortTitle() const
     const QString full = title();
     if (full.size() <= SHORT_TITLE_LENGTH) return full;
     return full.left(SHORT_TITLE_LENGTH - 1).trimmed() + QChar(0x2026);
-}
-
-ConnectionKey MessageQuery::toKey() const
-{
-    QJsonObject json;
-    if (!input.isEmpty()) json["input"] = input;
-    ConnectionKey key;
-    const QString prefix = kind == Kind::Filter ? ConnectionKey::FILTER_PREFIX : ConnectionKey::SEARCH_PREFIX;
-    key.channelId = prefix + QString::fromLatin1(
-        QJsonDocument(json).toJson(QJsonDocument::Compact)
-            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
-    return key;
-}
-
-MessageQuery MessageQuery::fromKey(const ConnectionKey& key)
-{
-    if (!key.isQuery()) return {};
-    const auto encoded = key.channelId.mid(key.channelId.indexOf('/') + 1).toLatin1();
-    return MessageQuery(QJsonDocument::fromJson(
-        QByteArray::fromBase64(encoded, QByteArray::Base64UrlEncoding)).object()["input"].toString(),
-        key.isFilter() ? Kind::Filter : Kind::Search);
 }

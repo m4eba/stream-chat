@@ -25,6 +25,10 @@ add_desktop_test(test_settings_ui
 )
 
 # New comprehensive UI tests
+add_desktop_test(test_view_types
+    test_view_types.cpp
+)
+
 add_desktop_test(test_chat_features
     test_chat_features.cpp
 )

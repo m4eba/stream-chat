@@ -2,7 +2,6 @@
 #include "chat_connection_manager.h"
 #include "message_fragments.h"
 #include "settings_manager.h"
-#include <QTimer>
 #include <algorithm>
 #include <tuple>
 
@@ -13,7 +12,7 @@ constexpr int OWN_MESSAGE_DELAY_SECONDS = 10;
 // A channel that is open with two accounts delivers every message twice, and a chat that is opened
 // again restores messages from the log. Their IDs differ if one of them was written here, see
 // ChatTabManager::echoOwnMessage(), or comes from the plain log.
-bool isSameMessage(const LiveFilters::Match& known, const LiveFilters::Match& added)
+bool isSameMessage(const LiveFilter::Match& known, const LiveFilter::Match& added)
 {
     if (known.chat.platform != added.chat.platform || known.chat.channelId != added.chat.channelId) return false;
     if (known.message.id() == added.message.id()) return true;
@@ -59,128 +58,132 @@ QList<ConnectionKey> LiveFilters::chats(const MessageQuery& query)
     return keys;
 }
 
-bool LiveFilters::Filter::accepts(const ConnectionKey& chat, const ChatMessage& message) const
+LiveFilter::LiveFilter(const MessageQuery& query)
+    : m_query(query)
+    , m_matcher(query)
+    , m_since(QDateTime::currentDateTime())
 {
-    if (!query.includesChannel(channel(chat)) || !matcher.matches(message)) return false;
+    for (const auto& chat : LiveFilters::chats(query)) add(chat, ChatConnectionManager::instance()->messages(chat));
+}
+
+bool LiveFilter::accepts(const ConnectionKey& chat, const ChatMessage& message) const
+{
+    const auto channel = LiveFilters::channel(chat);
+    if (!m_query.includesChannel(channel) || !m_matcher.matches(message)) return false;
     const auto keys = ChatConnectionManager::instance()->allConnectionKeys();
     const bool isOpenTwice = std::any_of(keys.begin(), keys.end(), [&](const ConnectionKey& key) {
         return key != chat && key.platform == chat.platform && key.channelId == chat.channelId;
     });
     const bool mayBeKnown = isOpenTwice || message.isRestored();
-    return !mayBeKnown || std::none_of(matches.begin(), matches.end(), [&](const Match& match) {
-               return isSameMessage(match, {chat, channel(chat), message});
+    return !mayBeKnown || std::none_of(m_matches.begin(), m_matches.end(), [&](const Match& match) {
+               return isSameMessage(match, {chat, channel, message});
            });
 }
 
-bool LiveFilters::Filter::add(const ConnectionKey& chat, const QList<ChatMessage>& messages)
+bool LiveFilter::add(const ConnectionKey& chat, const QList<ChatMessage>& messages)
 {
-    if (messages.isEmpty() || !query.includesChannel(channel(chat))) return false;
-    since = qMin(since, messages.first().timestamp());
+    const auto channel = LiveFilters::channel(chat);
+    if (messages.isEmpty() || !m_query.includesChannel(channel)) return false;
+    m_since = qMin(m_since, messages.first().timestamp());
     for (ChatMessage message : messages) {
         if (!accepts(chat, message)) continue;
         message.setRestored(ChatMessage::Restored::No);  // The divider is only for the chat itself
-        matches.append({chat, channel(chat), message});
+        m_matches.append({chat, channel, message});
     }
-    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) {
+    std::stable_sort(m_matches.begin(), m_matches.end(), [](const Match& a, const Match& b) {
         return a.message.timestamp() < b.message.timestamp();
     });
     trim();
     return true;
 }
 
-void LiveFilters::Filter::trim()
+void LiveFilter::trim()
 {
     const int limit = qMax(1, SettingsManager::instance()->messageHistoryLimit());
-    if (matches.size() <= limit) return;
-    matches.remove(0, matches.size() - limit);
-    since = qMax(since, matches.first().message.timestamp());
+    if (m_matches.size() <= limit) return;
+    m_matches.remove(0, m_matches.size() - limit);
+    m_since = qMax(m_since, m_matches.first().message.timestamp());
 }
 
-LiveFilters::Filter LiveFilters::start(const MessageQuery& query)
+void LiveFilter::addMessage(const ConnectionKey& chat, const ChatMessage& message)
 {
-    Filter filter(query);
-    filter.since = QDateTime::currentDateTime();
-    for (const auto& chat : chats(query)) filter.add(chat, ChatConnectionManager::instance()->messages(chat));
+    if (!accepts(chat, message)) return;
+    const Match match{chat, LiveFilters::channel(chat), message};
+    m_matches.append(match);
+    trim();
+    emit matched(match);
+}
+
+void LiveFilter::addRestoredMessages(const ConnectionKey& chat, const QList<ChatMessage>& messages)
+{
+    if (add(chat, messages)) emit changed();
+}
+
+void LiveFilter::applyEvent(const ConnectionKey& chat, const ChatEventPtr& event)
+{
+    bool isChanged = false;
+    if (const auto* deleted = dynamic_cast<const MessageDeletedEvent*>(event.data())) {
+        for (Match& match : m_matches) {
+            if (match.chat.platform != chat.platform || match.message.id() != deleted->messageId()) continue;
+            match.message.setDeleted(true);
+            isChanged = true;
+        }
+    } else if (event->type() == ChatEventType::ChatCleared) {
+        isChanged = m_matches.removeIf([&](const Match& match) { return match.chat == chat; }) > 0;
+    }
+    if (isChanged) emit changed();
+}
+
+void LiveFilter::reparseMessages(const ConnectionKey& chat)
+{
+    bool isChanged = false;
+    for (Match& match : m_matches) {
+        if (match.chat != chat) continue;
+        match.message.setFragments(parseLiveFragments(match.message, chat));
+        isChanged = true;
+    }
+    if (isChanged) emit changed();
+}
+
+std::shared_ptr<LiveFilter> LiveFilters::get(const QString& input)
+{
+    auto filter = m_filters.value(input).lock();
+    if (!filter) m_filters[input] = filter = std::make_shared<LiveFilter>(MessageQuery(input, MessageQuery::Kind::Filter));
     return filter;
 }
 
-void LiveFilters::subscribe(int subscriberId, const ConnectionKey& filter)
+QList<std::shared_ptr<LiveFilter>> LiveFilters::inUse()
 {
-    auto it = m_filters.find(filter);
-    if (it == m_filters.end()) it = m_filters.insert(filter, start(MessageQuery::fromKey(filter)));
-    it->subscribers.insert(subscriberId);
-}
-
-void LiveFilters::unsubscribe(int subscriberId, const ConnectionKey& filter)
-{
-    const auto it = m_filters.find(filter);
-    if (it == m_filters.end()) return;
-    it->subscribers.remove(subscriberId);
-    // Panes are rebuilt when they move, so the next subscriber may come in the same step
-    QTimer::singleShot(0, this, [this, filter]() {
-        const auto it = m_filters.constFind(filter);
-        if (it != m_filters.constEnd() && it->subscribers.isEmpty()) m_filters.erase(it);
-    });
-}
-
-QList<LiveFilters::Match> LiveFilters::matches(const ConnectionKey& filter) const
-{
-    const auto it = m_filters.constFind(filter);
-    return it == m_filters.constEnd() ? QList<Match>() : it->matches;
-}
-
-QDateTime LiveFilters::since(const ConnectionKey& filter) const
-{
-    const auto it = m_filters.constFind(filter);
-    return it == m_filters.constEnd() ? QDateTime() : it->since;
+    QList<std::shared_ptr<LiveFilter>> filters;
+    for (auto it = m_filters.begin(); it != m_filters.end();) {
+        if (auto filter = it->lock()) {
+            filters.append(filter);
+            ++it;
+        } else {
+            it = m_filters.erase(it);
+        }
+    }
+    return filters;
 }
 
 void LiveFilters::addMessage(const ConnectionKey& chat, const ChatMessage& message)
 {
-    for (auto it = m_filters.begin(); it != m_filters.end(); ++it) {
-        if (!it->accepts(chat, message)) continue;
-        it->matches.append({chat, channel(chat), message});
-        it->trim();
-        emit matched(it.key(), {chat, channel(chat), message});
-    }
+    for (const auto& filter : inUse()) filter->addMessage(chat, message);
 }
 
 void LiveFilters::addRestoredMessages(const ConnectionKey& chat)
 {
     auto messages = ChatConnectionManager::instance()->messages(chat);
     messages.removeIf([](const ChatMessage& message) { return !message.isRestored(); });
-    for (auto it = m_filters.begin(); it != m_filters.end(); ++it)
-        if (it->add(chat, messages)) emit changed(it.key());
+    for (const auto& filter : inUse()) filter->addRestoredMessages(chat, messages);
 }
 
 void LiveFilters::applyEvent(const ConnectionKey& chat, const ChatEventPtr& event)
 {
-    const auto* deleted = dynamic_cast<const MessageDeletedEvent*>(event.data());
-    if (!deleted && event->type() != ChatEventType::ChatCleared) return;
-    for (auto it = m_filters.begin(); it != m_filters.end(); ++it) {
-        bool isChanged = false;
-        if (deleted) {
-            for (Match& match : it->matches) {
-                if (match.chat.platform != chat.platform || match.message.id() != deleted->messageId()) continue;
-                match.message.setDeleted(true);
-                isChanged = true;
-            }
-        } else {
-            isChanged = it->matches.removeIf([&](const Match& match) { return match.chat == chat; }) > 0;
-        }
-        if (isChanged) emit changed(it.key());
-    }
+    for (const auto& filter : inUse()) filter->applyEvent(chat, event);
 }
 
 void LiveFilters::reparseMessages(const ConnectionKey& chat)
 {
-    for (auto it = m_filters.begin(); it != m_filters.end(); ++it) {
-        bool isChanged = false;
-        for (Match& match : it->matches) {
-            if (match.chat != chat) continue;
-            match.message.setFragments(parseLiveFragments(match.message, chat));
-            isChanged = true;
-        }
-        if (isChanged) emit changed(it.key());
-    }
+    for (const auto& filter : inUse()) filter->reparseMessages(chat);
 }

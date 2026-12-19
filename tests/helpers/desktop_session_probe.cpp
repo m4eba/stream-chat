@@ -19,7 +19,7 @@ int runSession(char** argv)
         const int first = session.open("alpha", account);
         const int second = session.open("bravo", account);
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(first, {PlatformType::Twitch, "bravo", account}, "bravo",
+        manager->addPaneToTab(first, ViewKey::chat({PlatformType::Twitch, "bravo", account}), "bravo",
                              manager->tab(first)->splitTree.rootId(), SplitDirection::Horizontal, false);
         manager->closeTab(second);
         manager->setTabCustomName(first, "Saved desk");

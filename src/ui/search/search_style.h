@@ -1,9 +1,8 @@
 #ifndef SEARCH_STYLE_H
 #define SEARCH_STYLE_H
 
-#include <QString>
-
-inline QString queryIcon(bool isFilter) { return isFilter ? ":/icons/filter.svg" : ":/icons/search.svg"; }
+inline constexpr const char* SEARCH_ICON = ":/icons/search.svg";
+inline constexpr const char* FILTER_ICON = ":/icons/filter.svg";
 
 // Compact form controls of the search and filter views
 inline constexpr const char* COMPACT_CONTROLS_STYLE = R"(

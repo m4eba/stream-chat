@@ -11,7 +11,6 @@ class FilterView : public QueryView {
 
 public:
     explicit FilterView(const MessageQuery& query, QWidget* parent = nullptr);
-    ~FilterView() override;
 
 signals:
     // A name was clicked: the query for this user's messages in the same chats
@@ -27,8 +26,7 @@ private:
     void updateStatus();
     void jumpToMessage(const QString& messageId);
 
-    const int m_subscriberId;
-    ConnectionKey m_key;
+    std::shared_ptr<LiveFilter> m_filter;
 };
 
 #endif // FILTER_VIEW_H

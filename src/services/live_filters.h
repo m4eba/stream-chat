@@ -3,16 +3,15 @@
 
 #include <QHash>
 #include <QObject>
-#include <QSet>
+#include <memory>
 #include "core/models/chat_event.h"
 #include "core/models/chat_message.h"
 #include "core/models/connection_key.h"
 #include "core/models/message_matcher.h"
 
-// Collects the messages of the open chats that match a filter. Starts with those still in memory.
-// Keeps its own copies, so a match stays when its chat drops it or closes, and collects for tabs
-// that aren't shown.
-class LiveFilters : public QObject {
+// Collects the messages of the open chats that match a query. Starts with those still in memory.
+// Keeps its own copies, so a match stays when its chat drops it or closes.
+class LiveFilter : public QObject {
     Q_OBJECT
 
 public:
@@ -22,14 +21,41 @@ public:
         ChatMessage message;
     };
 
+    explicit LiveFilter(const MessageQuery& query);
+
+    const QList<Match>& matches() const { return m_matches; }  // Oldest first
+    QDateTime since() const { return m_since; }                // Start of the time it covers
+
+    void addMessage(const ConnectionKey& chat, const ChatMessage& message);
+    void addRestoredMessages(const ConnectionKey& chat, const QList<ChatMessage>& messages);
+    void applyEvent(const ConnectionKey& chat, const ChatEventPtr& event);
+    void reparseMessages(const ConnectionKey& chat);
+
+signals:
+    void matched(const LiveFilter::Match& match);
+    void changed();  // Anything but a new match at the end
+
+private:
+    bool accepts(const ConnectionKey& chat, const ChatMessage& message) const;
+    bool add(const ConnectionKey& chat, const QList<ChatMessage>& messages);  // From any time
+    void trim();
+
+    MessageQuery m_query;
+    MessageMatcher m_matcher;
+    QList<Match> m_matches;
+    QDateTime m_since;
+};
+
+// Passes the messages of all chats on to the filters in use
+class LiveFilters : public QObject {
+    Q_OBJECT
+
+public:
     static LiveFilters* instance();
 
-    // A filter runs as long as it has subscribers
-    void subscribe(int subscriberId, const ConnectionKey& filter);
-    void unsubscribe(int subscriberId, const ConnectionKey& filter);
-
-    QList<Match> matches(const ConnectionKey& filter) const;  // Oldest first
-    QDateTime since(const ConnectionKey& filter) const;       // Start of the time it covers
+    // The filter with this input, shared by all who hold it. Tabs do as ViewType::session, so it
+    // also collects while they aren't shown.
+    std::shared_ptr<LiveFilter> get(const QString& input);
 
     // Open chats that the query covers
     static QList<ConnectionKey> chats(const MessageQuery& query);
@@ -42,29 +68,11 @@ public slots:
     void applyEvent(const ConnectionKey& chat, const ChatEventPtr& event);
     void reparseMessages(const ConnectionKey& chat);  // Other emotes are known now
 
-signals:
-    void matched(const ConnectionKey& filter, const LiveFilters::Match& match);
-    void changed(const ConnectionKey& filter);  // Anything but a new match at the end
-
 private:
-    struct Filter {
-        explicit Filter(const MessageQuery& query) : query(query), matcher(query) {}
-
-        bool accepts(const ConnectionKey& chat, const ChatMessage& message) const;
-        bool add(const ConnectionKey& chat, const QList<ChatMessage>& messages);  // From any time
-        void trim();
-
-        MessageQuery query;
-        MessageMatcher matcher;
-        QSet<int> subscribers;
-        QList<Match> matches;
-        QDateTime since;
-    };
-
     using QObject::QObject;
-    static Filter start(const MessageQuery& query);
+    QList<std::shared_ptr<LiveFilter>> inUse();
 
-    QHash<ConnectionKey, Filter> m_filters;
+    QHash<QString, std::weak_ptr<LiveFilter>> m_filters;
 };
 
 #endif // LIVE_FILTERS_H

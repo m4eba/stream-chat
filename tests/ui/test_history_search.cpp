@@ -35,7 +35,7 @@ class TestHistorySearch : public QObject {
         return texts;
     }
     QLabel* tabIcon(int id) {
-        return DesktopTestHarness::tabHandle(app->tabs()->tabBar(), id)->findChild<QLabel*>("tabQueryIcon");
+        return DesktopTestHarness::tabHandle(app->tabs()->tabBar(), id)->findChild<QLabel*>("tabViewIcon");
     }
 
     // Moves the mouse over a row and returns the button that shows up there
@@ -62,7 +62,7 @@ private slots:
 
     void tabShowsIconAndFollowsTheQuery() {
         const int chat = app->open("alpha");
-        const int id = ChatTabManager::instance()->openQuery({});
+        const int id = ChatTabManager::instance()->openView(query("").view());
         auto* bar = app->tabs()->tabBar();
         QCOMPARE(bar->currentTabId(), id);
         QCOMPARE(bar->tabName(id), QString("Search"));
@@ -76,14 +76,13 @@ private slots:
         QCOMPARE(bar->tabName(id), query("hello everyone in this chat").shortTitle());
         QVERIFY(bar->tabName(id).endsWith(QChar(0x2026)));
         QVERIFY(DesktopTestHarness::tabHandle(bar, id)->toolTip().contains("hello everyone in this chat"));
-        QCOMPARE(MessageQuery::fromKey(ChatTabManager::instance()->tab(id)->primaryConnectionKey()).input,
-                 QString("hello everyone in this chat"));
+        QCOMPARE(ChatTabManager::instance()->tab(id)->mainView(), query("hello everyone in this chat").view());
         // A search is neither a channel nor a connection
         QCOMPARE(ChannelStore::instance()->channels().size(), 1);
         QCOMPARE(ChatConnectionManager::instance()->allConnectionKeys().size(), 1);
     }
     void searchBarOffersFiltersAndChannels() {
-        ChatTabManager::instance()->openQuery({});
+        ChatTabManager::instance()->openView(query("").view());
         auto* edit = view()->findChild<QLineEdit*>("searchBar");
         auto* list = view()->findChild<QListWidget*>("searchSuggestions");
         QTRY_COMPARE(app->window()->focusWidget(), edit);
@@ -125,7 +124,7 @@ private slots:
         QVERIFY(suggestions(view()).isEmpty());
     }
     void suggestsDates() {
-        ChatTabManager::instance()->openQuery({});
+        ChatTabManager::instance()->openView(query("").view());
         auto* edit = view()->findChild<QLineEdit*>("searchBar");
         QTest::mouseClick(edit, Qt::LeftButton);
         QTest::keyClicks(edit, "during:");
@@ -147,7 +146,7 @@ private slots:
             file.write(QString("[10:%1:%2] Anna: scrolltest %3\n").arg(i / 60, 2, 10, QChar('0')).arg(i % 60, 2, 10, QChar('0'))
                            .arg(i % 2 ? "odd" : "even").toUtf8());
         file.close();
-        ChatTabManager::instance()->openQuery(query("scrolltest odd"));
+        ChatTabManager::instance()->openView(query("scrolltest odd").view());
         QTRY_COMPARE(resultCount(view()), 100);
         auto* scrollBar = view()->findChild<ChatPaintView*>()->findChild<QScrollBar*>();
         QTRY_VERIFY(scrollBar->maximum() > 0);
@@ -181,7 +180,7 @@ private slots:
         insert.addBindValue(QString(R"([{"months":1,"badge_image":{"src":"%1hotel"}}])").arg(images));
         QVERIFY(insert.exec());
 
-        ChatTabManager::instance()->openQuery(query("badgetest"));
+        ChatTabManager::instance()->openView(query("badgetest").view());
         QTRY_COMPARE(resultCount(view()), 2);
         const auto isRequested = [&](const QString& image) {
             return !app->httpRequests.filter("/badge-images/" + image).isEmpty();
@@ -190,7 +189,7 @@ private slots:
         QTRY_VERIFY(isRequested("vip"));  // Twitch badges load after the search
     }
     void unfinishedFiltersDontSearch() {
-        ChatTabManager::instance()->openQuery(query("hello"));
+        ChatTabManager::instance()->openView(query("hello").view());
         QTRY_COMPARE(resultCount(view()), 4);
         auto* edit = view()->findChild<QLineEdit*>("searchBar");
         edit->setCursorPosition(5);
@@ -201,17 +200,17 @@ private slots:
         QTRY_COMPARE(resultCount(view()), 0);
     }
     void searchesAndFilters() {
-        ChatTabManager::instance()->openQuery(query("hello"));
+        ChatTabManager::instance()->openView(query("hello").view());
         QTRY_COMPARE(resultCount(view()), 4);
         QVERIFY(view()->findChild<QLabel*>("queryStatus")->text().contains("no emotes"));
         emit view()->findChild<ChatPaintView*>()->usernameClicked("Anna", {});
         QCOMPARE(view()->findChild<QLineEdit*>("searchBar")->text(), QString("hello from:Anna"));
         QTRY_COMPARE(resultCount(view()), 2);
 
-        ChatTabManager::instance()->openQuery(query("hello during:24h"));
+        ChatTabManager::instance()->openView(query("hello during:24h").view());
         auto* empty = view()->findChild<QLabel*>("queryEmpty");
         QTRY_COMPARE(empty->text(), QString("No messages found."));
-        ChatTabManager::instance()->openQuery(query("hello after:someday"));
+        ChatTabManager::instance()->openView(query("hello after:someday").view());
         QTRY_VERIFY(view()->findChild<QLabel*>("queryEmpty")->text().contains("\"someday\" is not a date"));
     }
     void showsTheMessagesAround() {
@@ -221,7 +220,7 @@ private slots:
         for (int i = 0; i < 100; ++i)
             file.write(QString("[12:%1:00] Cleo: %2 %3\n").arg(i / 2, 2, 10, QChar('0')).arg(i == 50 || i == 53 ? "needle" : "hay").arg(i).toUtf8());
         file.close();
-        ChatTabManager::instance()->openQuery(query("needle in:delta"));
+        ChatTabManager::instance()->openView(query("needle in:delta").view());
         QTRY_COMPARE(resultCount(view()), 2);
         auto* list = view()->findChild<ChatPaintView*>();
         QTest::qWait(50);
@@ -245,7 +244,7 @@ private slots:
         QTRY_COMPARE(resultCount(view()), 2);
     }
     void searchTabCanBeDraggedNextToAChat() {
-        const int search = ChatTabManager::instance()->openQuery(query("hello"));
+        const int search = ChatTabManager::instance()->openView(query("hello").view());
         const int chat = app->open("alpha");
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         auto* pane = app->tabs()->splitContainer()->findChild<SplitPane*>();
@@ -256,7 +255,7 @@ private slots:
         QTRY_VERIFY(!manager->tab(search));
         const auto tree = manager->tab(chat)->splitTree;
         const auto* added = tree.node(tree.node(tree.rootId())->childB);
-        QCOMPARE(added->contentType, PaneContentType::Query);
+        QCOMPARE(added->view, query("hello").view());
         QTRY_VERIFY(view());
         QTRY_COMPARE(resultCount(view()), 4);
         QVERIFY(tabIcon(chat)->isHidden());  // Still a chat tab
@@ -270,7 +269,7 @@ private slots:
         QTRY_COMPARE(manager->tab(chat)->splitTree.allLeaves().size(), 3);
     }
     void draggingAcrossAFieldDoesNotTypeIntoIt() {
-        const int search = ChatTabManager::instance()->openQuery(query("hello"));
+        const int search = ChatTabManager::instance()->openView(query("hello").view());
         const int chat = app->open("alpha");
         ChatTabManager::instance()->setActiveTab(search);
         auto* edit = view()->findChild<QLineEdit*>("searchBar");
@@ -282,21 +281,20 @@ private slots:
     }
     void closingNeverHidesASearch() {
         SettingsManager::instance()->setTabCloseHides(true);
-        const int id = ChatTabManager::instance()->openQuery(query("hello"));
+        const int id = ChatTabManager::instance()->openView(query("hello").view());
         emit app->tabs()->tabCloseRequested(id);
         QVERIFY(!ChatTabManager::instance()->tab(id));
     }
     void sameSearchIsShownAgain() {
-        const int id = ChatTabManager::instance()->openQuery(query("hello"));
+        const int id = ChatTabManager::instance()->openView(query("hello").view());
         app->open("alpha");
-        QCOMPARE(ChatTabManager::instance()->openQuery(query("hello")), id);
+        QCOMPARE(ChatTabManager::instance()->openView(query("hello").view()), id);
         QCOMPARE(app->tabs()->currentTabId(), id);
     }
     void detachedWindow() {
         auto* window = WindowManager::instance()->createWindow();
         window->show();
-        const auto key = query("hello").toKey();
-        window->openChannel(key, "hello");
+        window->openView(query("hello").view(), {});
         QTRY_VERIFY(view(window));
         QTRY_COMPARE(resultCount(view(window)), 4);
         auto* edit = view(window)->findChild<QLineEdit*>("searchBar");
@@ -312,6 +310,75 @@ private slots:
         QTRY_VERIFY(view(&restored));
         QCOMPARE(view(&restored)->findChild<QLineEdit*>("searchBar")->text(), QString("bravo"));
         QTRY_COMPARE(resultCount(view(&restored)), 1);
+    }
+    void resultsOutliveATabSwitch() {
+        auto* manager = ChatTabManager::instance();
+        const int id = manager->openView(query("hello").view());
+        QTRY_COMPARE(resultCount(view()), 4);
+        app->open("alpha");
+        QVERIFY(!view());
+        manager->setActiveTab(id);
+        QCOMPARE(resultCount(view()), 4);  // Right away, so without another search
+        const std::weak_ptr<SearchSession> session = SearchSession::get("hello");
+        QVERIFY(!session.expired());
+        manager->closeTab(id);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(session.expired());
+    }
+    void aWindowTabFollowsWhatItsPaneShows() {
+        const ConnectionKey alpha{PlatformType::Twitch, "alpha", 0};
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openView(query("hello").view(), {});
+        auto* bar = window->tabChatWidget()->tabBar();
+        auto* panes = window->tabChatWidget()->splitContainer();
+        const int id = bar->currentTabId();
+        const auto replaceWith = [&](const ViewKey& next, const QString& name) {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // Panes of the tab before
+            emit panes->findChild<SplitPane*>()->replaceRequested(panes->splitTree().rootId(), {next, name});
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        const auto chats = [] { return ChatConnectionManager::instance()->allConnectionKeys(); };
+        replaceWith(ViewKey::chat(alpha), "alpha");
+        QCOMPARE(bar->tabName(id), QString("alpha"));
+        // Connected while another tab is shown, like any chat
+        window->openView(query("bravo").view(), {});
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(chats(), QList<ConnectionKey>{alpha});
+        QVERIFY(window->activateTabWith(ViewKey::chat(alpha)));
+        replaceWith(query("hello").view(), {});
+        QVERIFY(chats().isEmpty());
+        QCOMPARE(bar->tabName(id), QString("hello"));
+        window->close();
+    }
+    void aTabMovesToAWindowWithAllItsPanes() {
+        auto* manager = ChatTabManager::instance();
+        const int id = manager->openView(query("hello").view());
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "alpha", 0}), "alpha",
+                              manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
+        const auto views = manager->tab(id)->splitTree.views();
+        QCOMPARE(views.size(), 2);
+        emit app->tabs()->tabDroppedOutside(id, views.first(), {}, {50, 50});
+        QVERIFY(!manager->tab(id));
+        auto* window = WindowManager::instance()->windows().last();
+        QCOMPARE(window->tabChatWidget()->splitContainer()->splitTree().views(), views);
+        window->close();
+    }
+    void equalSearchesAreEditedOnTheirOwn() {
+        auto* manager = ChatTabManager::instance();
+        auto* window = WindowManager::instance()->createWindow();
+        window->openView(query("hello").view(), {});
+        window->saveState();
+        const int id = manager->openView(query("hello").view());
+        ChatWindow restored(window->windowId());
+        restored.restoreState();
+        restored.show();
+        QTRY_VERIFY(view(&restored));
+        auto* edit = view(&restored)->findChild<QLineEdit*>("searchBar");
+        edit->setText("bravo");
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(manager->tab(id)->mainView(), query("hello").view());
+        window->close();
     }
     void ownTwitchMessagesAreLogged() {
         auto* settings = SettingsManager::instance();
@@ -333,7 +400,7 @@ private slots:
         QCOMPARE(log().count("] me: my message\n"), 1);
         QCOMPARE(log().count("] me: my reply\n"), 1);
 
-        manager->openQuery(query("my"));
+        manager->openView(query("my").view());
         QTRY_COMPARE(resultCount(view()), 2);
 
         // Twitch sends it to the other connection, which logs it

@@ -48,28 +48,15 @@ private slots:
         QCOMPARE(MessageQuery("\"hello").withModifier("from", "anna").input, QString("\"hello\" from:anna"));
         QCOMPARE(MessageQuery("\"hello\"").withModifier("from", "anna").input, QString("\"hello\" from:anna"));
     }
-    void keyRoundTrip() {
-        const MessageQuery query(QString::fromUtf8("hello: \"wörld\" 🎉 a/b+c from:xQc in:alpha during:7d"));
-        const auto key = query.toKey();
-        QVERIFY(key.isQuery());
-        QVERIFY(!key.channelId.contains(':'));  // Detached windows save keys as "platform:channel:account"
-        QCOMPARE(MessageQuery::fromKey(key).input, query.input);
-        QCOMPARE(MessageQuery::fromKey(key).toKey(), key);
-    }
-    void filtersKeepTheirKind() {
-        const MessageQuery query("pog from:anna", MessageQuery::Kind::Filter);
-        QVERIFY(query.toKey().isFilter() && query.toKey().isQuery());
-        QVERIFY(query.toKey() != MessageQuery(query.input).toKey());
-        QVERIFY(!MessageQuery(query.input).toKey().isFilter());
-        QCOMPARE(MessageQuery::fromKey(query.toKey()).kind, MessageQuery::Kind::Filter);
-        QCOMPARE(MessageQuery::fromKey(query.toKey()).input, query.input);
-        QCOMPARE(query.withModifier("from", "bob").kind, MessageQuery::Kind::Filter);
+    void viewsKeepTheQueryAsTyped() {
+        const QString input = QString::fromUtf8("hello: \"wörld\" 🎉 a/b+c from:xQc in:alpha during:7d");
+        const auto search = MessageQuery(input).view();
+        QCOMPARE(search, (ViewKey{"search", {}, input}));
+        QVERIFY(!search.hasChannel());
+        const MessageQuery filter(input, MessageQuery::Kind::Filter);
+        QCOMPARE(filter.view(), (ViewKey{"filter", {}, input}));
+        QCOMPARE(filter.withModifier("from", "bob").kind, MessageQuery::Kind::Filter);
         QCOMPARE(MessageQuery({}, MessageQuery::Kind::Filter).title(), QString("All open chats"));
-    }
-    void channelsAreNotSearches() {
-        QVERIFY(!ConnectionKey({PlatformType::Twitch, "search", 0}).isQuery());
-        QVERIFY(MessageQuery::fromKey({PlatformType::Twitch, "xqc", 0}).isBlank());
-        QVERIFY(MessageQuery::fromKey({PlatformType::Twitch, "@search/%%%", 0}).isBlank());
     }
     void titles() {
         QCOMPARE(MessageQuery().title(), QString("Search"));

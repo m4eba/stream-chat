@@ -55,7 +55,7 @@ public:
     // Split container access
     SplitContainer* splitContainer() const { return m_splitContainer; }
     FlowTabBar* tabBar() const { return m_tabBar; }
-    QStringList paneChannelNames() const;
+    QStringList paneTitles() const;
 
     // State persistence helpers
     QByteArray saveSplitState() const;
@@ -72,17 +72,16 @@ signals:
     void openInPlayerRequested(int tabId);
 
     // Drag-drop signals
-    void tabCreatedFromDrop(const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId);
-    void tabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName,
+    void tabCreatedFromDrop(const ViewKey& view, const QString& channelName, int position, const QUuid& sourceNodeId);
+    void tabDroppedFromOtherWindow(int sourceDbId, const ViewKey& view, const QString& channelName,
                                    int position, bool isCopy);
-    void tabDroppedOutside(int sourceDbId, const ConnectionKey& key, const QString& channelName, const QPoint& globalPos);
+    void tabDroppedOutside(int sourceDbId, const ViewKey& view, const QString& channelName, const QPoint& globalPos);
     void tabDragCompletedWithMove(int tabId);
 
     // Split container events
     void splitLayoutChanged();
     void splitStructureChanged();
     void lastPaneClosed(int tabId);
-    void paneReturnedToTabBar(const ConnectionKey& key, const QString& channelName);
 
 private slots:
     void onCurrentChanged(int tabId);

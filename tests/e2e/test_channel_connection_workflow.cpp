@@ -48,7 +48,7 @@ private slots:
         const int first = app->open("alpha");
         const int second = app->open("bravo");
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(first, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        manager->addPaneToTab(first, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
                              manager->tab(first)->splitTree.rootId(), SplitDirection::Horizontal, false);
         auto* firstDot = DesktopTestHarness::tabHandle(app->tabs()->tabBar(), first)->findChild<QWidget*>("channelLiveIndicator");
         auto* secondDot = DesktopTestHarness::tabHandle(app->tabs()->tabBar(), second)->findChild<QWidget*>("channelLiveIndicator");
@@ -70,7 +70,7 @@ private slots:
     void aCombinedTabShowsTheLiveStatusOfEachChannel() {
         const int id = app->open("bravo");
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(id, {PlatformType::Twitch, "alpha", 0}, "alpha",
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "alpha", 0}), "alpha",
                               manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, true);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         app->setLive("bravo", true);
@@ -79,7 +79,7 @@ private slots:
 
         QHash<QString, QWidget*> dots;
         for (auto* pane : app->tabs()->splitContainer()->findChildren<SplitPane*>())
-            dots[pane->channelName()] = pane->findChild<QWidget*>("paneLiveDot");
+            dots[pane->title()] = pane->findChild<QWidget*>("paneLiveDot");
         QVERIFY(dots.value("alpha") && dots.value("bravo"));
         QTRY_VERIFY(dots["bravo"]->isVisible());
         QVERIFY(!dots["alpha"]->isVisible());

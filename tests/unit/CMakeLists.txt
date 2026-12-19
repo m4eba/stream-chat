@@ -84,7 +84,7 @@ foreach(name chat_log_search log_context)
     target_link_libraries(test_${name} PRIVATE Qt6::Concurrent)
 endforeach()
 add_streamchat_test(test_split_tree core/test_split_tree.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/models/message_query.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/view_key.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/split/split_tree.cpp)
 add_streamchat_test(test_player_drag_data core/test_player_drag_data.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/player/player_drag_data.cpp)

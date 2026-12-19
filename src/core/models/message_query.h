@@ -8,8 +8,8 @@
 #include <QStringList>
 #include <optional>
 #include <utility>
-#include "connection_key.h"
 #include "platform_type.h"
+#include "view_key.h"
 
 // Channel by its name instead of its ID
 struct NamedChannel {
@@ -71,9 +71,10 @@ struct MessageQuery {
     QString title() const;
     QString shortTitle() const;  // Fits a tab
 
-    // The query travels in the pane's key, so saved layouts and drags carry it along
-    ConnectionKey toKey() const;
-    static MessageQuery fromKey(const ConnectionKey& key);
+    // What a pane with this query shows
+    static constexpr const char* SEARCH_VIEW = "search";
+    static constexpr const char* FILTER_VIEW = "filter";
+    ViewKey view() const { return {kind == Kind::Filter ? FILTER_VIEW : SEARCH_VIEW, {}, input}; }
 
     // Matches a whole name, any case, where "*" stands for any characters
     static QRegularExpression namePattern(const QString& name);

@@ -5,6 +5,7 @@
 #include "app_menu.h"
 #include "elided_label.h"
 #include "play_button.h"
+#include "split/view_drag.h"
 #include "stream_preview.h"
 #include "core/viewer_count.h"
 #include "core/logging.h"
@@ -1655,22 +1656,11 @@ void ChannelTileWidget::mouseMoveEvent(QMouseEvent* event)
     sidebarStream << m_key.channelId << static_cast<int>(m_key.platform);
     mimeData->setData("application/x-streamchat-sidebar", sidebarData);
 
-    // Pane MIME for tabs/splits
-    QByteArray paneData;
-    QDataStream paneStream(&paneData, QIODevice::WriteOnly);
-
     // Use active account for platform, or anonymous if none
     AccountRecord activeAccount = AccountManager::instance()->getActiveAccount(m_key.platform);
     int accountId = activeAccount.id > 0 ? activeAccount.id : 0;  // 0 = anonymous
 
-    // Format: platform, channelId, accountId, channelName
-    paneStream << static_cast<int>(m_key.platform)
-               << m_key.channelId
-               << accountId
-               << m_channel.displayName();
-
-    mimeData->setData("application/x-streamchat-pane", paneData);
-    mimeData->setText(m_channel.displayName());
+    ViewDrag::write(mimeData, {ViewKey::chat({m_key.platform, m_key.channelId, accountId}), m_channel.displayName()});
 
     drag->setMimeData(mimeData);
 
@@ -1920,16 +1910,7 @@ void AccountAvatarWidget::mouseMoveEvent(QMouseEvent* event)
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData();
 
-    // Create pane MIME data: platform, channelId, accountId, channelName
-    QByteArray channelData;
-    QDataStream stream(&channelData, QIODevice::WriteOnly);
-    stream << static_cast<int>(m_channelKey.platform)
-           << m_channelKey.channelId
-           << m_accountId
-           << channel->displayName;
-
-    mimeData->setData("application/x-streamchat-pane", channelData);
-    mimeData->setText(channel->displayName);
+    ViewDrag::write(mimeData, {ViewKey::chat({m_channelKey.platform, m_channelKey.channelId, m_accountId}), channel->displayName});
 
     drag->setMimeData(mimeData);
 

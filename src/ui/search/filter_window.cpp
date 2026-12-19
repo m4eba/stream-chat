@@ -3,7 +3,8 @@
 #include "search_style.h"
 #include "services/window_manager.h"
 #include "ui/chat_window.h"
-#include "ui/split/split_pane.h"
+#include "ui/chat_widget.h"
+#include "ui/split/chat_pane.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QKeyEvent>
@@ -67,7 +68,7 @@ void FilterWindow::setupUi(const MessageQuery& query)
     header->setContentsMargins(12, 6, 6, 0);
     header->setSpacing(4);
     auto* icon = new QLabel(this);
-    icon->setPixmap(QIcon(queryIcon(true)).pixmap(14, 14));
+    icon->setPixmap(QIcon(FILTER_ICON).pixmap(14, 14));
     header->addWidget(icon);
     header->addWidget(new QLabel("Filter", this), 1);
     const auto addToolButton = [&](const QString& name, const QString& text, const QString& tip, int width) {
@@ -93,7 +94,7 @@ void FilterWindow::setupUi(const MessageQuery& query)
 
     m_view = new FilterView(query, this);
     m_view->setDropsEnabled(false);
-    connect(m_view, &QueryView::queryChanged, this, &FilterWindow::updateActions);
+    connect(m_view, &PaneView::keyChanged, this, &FilterWindow::updateActions);
     connect(m_view, &FilterView::userFilterRequested, m_view, &QueryView::setQuery);
     layout->addWidget(m_view, 1);
 
@@ -140,17 +141,17 @@ void FilterWindow::openAsWindow()
     const MessageQuery query = m_view->query();
     auto* window = WindowManager::instance()->createWindow(pos());
     window->resize(size());
-    window->openQuery(query);
+    window->openView(query.view(), {});
     window->show();
     close();
 }
 
 void FilterWindow::insertMention()
 {
-    auto* pane = SplitPane::findVisibleChat(m_chat, parentWidget());
+    auto* pane = ChatPane::findVisible(m_chat, parentWidget());
     if (!pane) return;
     pane->window()->activateWindow();
-    pane->chatWidget()->insertMention(user());
+    pane->chat()->insertMention(user());
 }
 
 void FilterWindow::keyPressEvent(QKeyEvent* event)

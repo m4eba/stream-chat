@@ -2,20 +2,18 @@
 #define QUERY_VIEW_H
 
 #include <QTimer>
-#include <QWidget>
 #include "core/models/message_query.h"
 #include "services/log_file.h"
-#include "ui/split/split_tree.h"
+#include "ui/split/pane_view.h"
 
 class ChatPaintView;
-class QDropEvent;
 class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class SearchBar;
 
 // Search bar with a list of messages below it. Base of the log search and the live filter.
-class QueryView : public QWidget {
+class QueryView : public PaneView {
     Q_OBJECT
 
 public:
@@ -25,10 +23,6 @@ public:
     const MessageQuery& query() const { return m_query; }
     void setQuery(const MessageQuery& query);
     void setDropsEnabled(bool enabled);
-
-signals:
-    void queryChanged(const MessageQuery& query);
-    void dropReceived(QDropEvent* event, DropZone zone);
 
 protected:
     QueryView(const MessageQuery& query, int typingPauseMs, QWidget* parent);

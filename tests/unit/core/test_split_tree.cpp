@@ -1,14 +1,16 @@
 #include <QtTest/QtTest>
-#include "core/models/message_query.h"
+#include <QJsonDocument>
 #include "ui/split/split_tree.h"
+
+Q_DECLARE_METATYPE(ViewKey)
 
 class TestSplitTree : public QObject {
     Q_OBJECT
 private:
     SplitTree layout() {
         SplitTree tree;
-        const auto left = tree.createLeaf({PlatformType::Kick, "668", 7});
-        const auto right = tree.createLeaf({PlatformType::Twitch, "xqc", 0}, PaneContentType::Video);
+        const auto left = tree.createLeaf(ViewKey::chat({PlatformType::Kick, "668", 7}));
+        const auto right = tree.createLeaf(ViewKey::video({PlatformType::Twitch, "xqc", 0}));
         tree.setRootId(tree.createBranch(SplitDirection::Horizontal, left, right, 0.35));
         return tree;
     }
@@ -19,19 +21,78 @@ private slots:
         QCOMPARE(restored.rootId(), tree.rootId());
         QCOMPARE(restored.allLeaves(), tree.allLeaves());
         QCOMPARE(restored.node(restored.rootId())->splitRatio, 0.35);
-        QCOMPARE(restored.node(restored.allLeaves().last())->contentType, PaneContentType::Video);
-        QCOMPARE(restored.node(restored.allLeaves().first())->connectionKey.accountId, 7);
+        QVERIFY(restored.views().last().isVideo());
+        QCOMPARE(restored.views().first().channel.accountId, 7);
     }
-    void searchPaneKeepsItsTypeAndQuery() {
-        const MessageQuery query("pog: champ");
+    // What versions before view types write and read
+    void channelsKeepTheOldFormat() {
+        const auto json = layout().toJson();
+        QCOMPARE(json["version"].toInt(), 1);
+        QStringList types;
+        for (const auto& node : json["nodes"].toArray()) {
+            const auto leaf = node.toObject();
+            if (leaf["type"] != "leaf") continue;
+            QCOMPARE(leaf.keys(), (QStringList{"accountId", "channelId", "contentType", "id", "platform", "type"}));
+            types.append(leaf["contentType"].toString());
+        }
+        types.sort();
+        QCOMPARE(types, (QStringList{"chat", "video"}));
+    }
+    void otherViewsAreKeptFromOldVersions() {
+        auto tree = layout();
+        const ViewKey vod{"vod", {PlatformType::Kick, "668", 0}, "a/b:c"};
+        tree.node(tree.allLeaves().first())->view = vod;
+        const auto json = tree.toJson();
+        QCOMPARE(json["version"].toInt(), 2);
+        QCOMPARE(SplitTree::fromJson(json).views().first(), vod);
+    }
+    void leavesWithoutAnythingOptionalAreChats() {
+        const auto view = ViewKey::fromJson({{"platform", 1}, {"channelId", "668"}});
+        QVERIFY(view);
+        QCOMPARE(*view, ViewKey::chat({PlatformType::Kick, "668", 0}));
+        QVERIFY(!ViewKey::fromJson({{"platform", 7}, {"channelId", "668"}}));
+    }
+    void testBuildsWithoutViewTypes_data() {
+        QTest::addColumn<QJsonObject>("json");
+        QTest::addColumn<ViewKey>("view");
+        const QString input = "from:anna \"two words\"";
+        const QString encoded = QJsonDocument(QJsonObject{{"input", input}}).toJson(QJsonDocument::Compact)
+            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+        for (const QString type : {"search", "filter"}) {
+            QTest::newRow(qPrintable(type)) << QJsonObject{{"platform", 0}, {"accountId", 0}, {"contentType", "query"},
+                    {"channelId", "@" + type + "/" + encoded}}
+                << ViewKey{type, {}, input};
+        }
+        const ConnectionKey channel{PlatformType::Kick, "668", 0};
+        auto vod = [](const QString& contentType, const QString& view) {
+            return QJsonObject{{"platform", 1}, {"channelId", "668"}, {"contentType", contentType}, {"view", view}};
+        };
+        QTest::newRow("vod list") << vod("chat", "vods") << ViewKey{"vod-list", channel, {}};
+        QTest::newRow("vod player") << vod("video", "vod/12") << ViewKey{"vod", channel, "12"};
+        QTest::newRow("vod chat") << vod("chat", "vod/12") << ViewKey{"vod-chat", channel, "12"};
+        QTest::newRow("app page") << QJsonObject{{"platform", 3}, {"channelId", "model-status"}}
+            << ViewKey{"model-status", {}, {}};
+    }
+    void testBuildsWithoutViewTypes() {
+        QFETCH(QJsonObject, json);
+        QFETCH(ViewKey, view);
+        const auto read = ViewKey::fromJson(json);
+        QVERIFY(read);
+        QCOMPARE(*read, view);
+    }
+    void aChatStandsForATabWithItsVideo() {
+        const ConnectionKey channel{PlatformType::Twitch, "xqc", 0};
         SplitTree tree;
-        // Drags and tabs only know the key, so the type has to follow from it
-        const auto leaf = tree.createLeaf(query.toKey(), PaneContentType::Chat);
-        tree.setRootId(leaf);
-        const auto restored = SplitTree::fromJson(tree.toJson());
-        QCOMPARE(restored.node(leaf)->contentType, PaneContentType::Query);
-        QCOMPARE(MessageQuery::fromKey(restored.node(leaf)->connectionKey).input, query.input);
-        QCOMPARE(contentTypeForKey({PlatformType::Twitch, "xqc", 0}, PaneContentType::Query), PaneContentType::Chat);
+        const auto video = tree.createLeaf(ViewKey::video(channel));
+        tree.setRootId(video);
+        QCOMPARE(tree.mainView(), ViewKey::video(channel));
+        const auto chat = tree.createLeaf(ViewKey::chat({PlatformType::Kick, "668", 7}));
+        const auto both = tree.createBranch(SplitDirection::Horizontal, video, chat);
+        tree.setRootId(both);
+        QCOMPARE(tree.mainView(), ViewKey::video(channel));
+        const auto own = tree.createLeaf(ViewKey::chat(channel));
+        tree.setRootId(tree.createBranch(SplitDirection::Horizontal, both, own));
+        QCOMPARE(tree.mainView(), ViewKey::chat(channel));
     }
     void malformed_data() {
         QTest::addColumn<QString>("mutation");

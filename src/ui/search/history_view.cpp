@@ -4,7 +4,7 @@
 #include "services/settings_manager.h"
 #include "ui/chat/chat_paint_view.h"
 #include "ui/chat/message_layout.h"
-#include <QCache>
+#include <QHash>
 #include <QLocale>
 #include <QPushButton>
 #include <QtConcurrent>
@@ -14,20 +14,18 @@ namespace {
 constexpr int PAGE_SIZE = 1000;
 constexpr int TYPING_PAUSE_MS = 500;
 
-// Panes are rebuilt whenever their tab is shown or the split changes. This saves searching again.
-struct CachedSearch {
-    LogSearchResult result;
-    QDateTime searchedAt;
-    int limit;
-};
-
-QCache<QString, CachedSearch>& searchCache()
-{
-    static QCache<QString, CachedSearch> cache(5);
-    return cache;
-}
-
 } // namespace
+
+std::shared_ptr<SearchSession> SearchSession::get(const QString& input)
+{
+    static QHash<QString, std::weak_ptr<SearchSession>> sessions;
+    auto session = sessions.value(input).lock();
+    if (!session) {
+        sessions.removeIf([](const auto& entry) { return entry.value().expired(); });
+        sessions[input] = session = std::make_shared<SearchSession>();
+    }
+    return session;
+}
 
 HistoryView::HistoryView(const MessageQuery& query, QWidget* parent)
     : QueryView(query, TYPING_PAUSE_MS, parent)
@@ -53,10 +51,10 @@ HistoryView::HistoryView(const MessageQuery& query, QWidget* parent)
     connect(BadgeCache::instance(), &BadgeCache::globalBadgesLoaded, this, refreshLater);
     connect(BadgeCache::instance(), &BadgeCache::channelBadgesLoaded, this, refreshLater);
 
-    if (const auto* cached = searchCache().object(m_query.toKey().channelId)) {
-        m_result = cached->result;
-        m_searchedAt = cached->searchedAt;
-        m_limit = cached->limit;
+    if (const auto session = SearchSession::get(m_query.input); session->searchedAt.isValid()) {
+        m_result = session->result;
+        m_searchedAt = session->searchedAt;
+        m_limit = session->limit;
         showResult();
     } else {
         startSearch(PAGE_SIZE);
@@ -105,7 +103,10 @@ void HistoryView::onSearchFinished()
     if (m_watcher.future().resultCount() == 0) return;
     m_result = m_watcher.result();
     m_searchedAt = QDateTime::currentDateTime();
-    searchCache().insert(m_query.toKey().channelId, new CachedSearch{m_result, m_searchedAt, m_limit});
+    const auto session = SearchSession::get(m_query.input);
+    session->result = m_result;
+    session->searchedAt = m_searchedAt;
+    session->limit = m_limit;
     showResult();
 }
 

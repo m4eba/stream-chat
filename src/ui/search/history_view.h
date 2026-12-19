@@ -8,6 +8,18 @@
 #include "query_view.h"
 #include "services/chat_log_search.h"
 
+// Last result of a search. Tabs keep it as ViewType::session, so showing them again doesn't search again.
+class SearchSession : public QObject {
+    Q_OBJECT
+
+public:
+    static std::shared_ptr<SearchSession> get(const QString& input);
+
+    LogSearchResult result;
+    QDateTime searchedAt;  // Invalid if there is no result yet
+    int limit = 0;
+};
+
 // Searches the saved chat logs. Content of a search pane.
 class HistoryView : public QueryView {
     Q_OBJECT

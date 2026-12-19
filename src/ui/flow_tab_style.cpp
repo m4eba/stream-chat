@@ -1,6 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
-#include "ui/search/search_style.h"
+#include "services/view_types.h"
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QDrag>
@@ -76,12 +76,11 @@ void FlowTabBar::updateTabStyle(int dbId)
 
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
-    const bool isQuery = tab.connectionKey.isQuery();
-    const bool isFilter = tab.connectionKey.isFilter();
-    tab.queryIcon->setVisible(isQuery);
-    if (isQuery) tab.queryIcon->setPixmap(QIcon(queryIcon(isFilter)).pixmap(12, 12));
-    tab.container->setToolTip(isQuery ? (isFilter ? "Filter: " : "Log search: ") +
-                              MessageQuery::fromKey(tab.connectionKey).title() : QString());
+    const auto* type = ViewTypes::find(tab.view.type);
+    const QString icon = type ? type->icon : QString();
+    tab.viewIcon->setVisible(!icon.isEmpty());
+    if (!icon.isEmpty()) tab.viewIcon->setPixmap(QIcon(icon).pixmap(12, 12));
+    tab.container->setToolTip(type && type->toolTip ? type->toolTip(tab.view) : QString());
 
     if (isSelected) tab.activity = TabActivity::None;
 

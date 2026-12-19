@@ -10,6 +10,7 @@
 #include "ui/chat/chat_paint_view.h"
 #include "ui/chat_window.h"
 #include <QCursor>
+#include <QDropEvent>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPushButton>
@@ -33,7 +34,7 @@ qsizetype indexOf(const QList<LogEntry>& entries, const QString& messageId)
 } // namespace
 
 QueryView::QueryView(const MessageQuery& query, int typingPauseMs, QWidget* parent)
-    : QWidget(parent)
+    : PaneView(parent)
     , m_query(query)
 {
     setupUi();
@@ -95,8 +96,8 @@ QWidget* QueryView::hostWindow(QWidget* widget)
 
 void QueryView::open(QWidget* origin, const MessageQuery& query)
 {
-    if (auto* window = qobject_cast<ChatWindow*>(hostWindow(origin))) window->openQuery(query);
-    else ChatTabManager::instance()->openQuery(query);
+    if (auto* window = qobject_cast<ChatWindow*>(hostWindow(origin))) window->openView(query.view(), {});
+    else ChatTabManager::instance()->openView(query.view());
 }
 
 void QueryView::setQuery(const MessageQuery& query)
@@ -116,7 +117,7 @@ void QueryView::applyInput()
     m_query = query;
     m_expanded.clear();
     run();
-    emit queryChanged(query);
+    emit keyChanged(query.view());
 }
 
 void QueryView::refreshMessages(const QString& keepId)

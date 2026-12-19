@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "helpers/desktop_test_harness.h"
+#include "ui/chat_input.h"
 #include "ui/chat/chat_paint_view.h"
 
 class TestMessageSendingWorkflow : public QObject {

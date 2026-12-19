@@ -129,7 +129,7 @@ private slots:
         app->publish("alpha", "hello", {}, "Anna");
         QTRY_COMPARE(chat()->messageCount(), 1);
         auto* manager = ChatTabManager::instance();
-        manager->openQuery(MessageQuery("from:anna", MessageQuery::Kind::Filter));
+        manager->openView(MessageQuery("from:anna", MessageQuery::Kind::Filter).view());
         auto* list = chat();
         FindBar::open(app->window());
         edit(list)->setText("HELL");
@@ -138,7 +138,7 @@ private slots:
     void findsInTheFocusedPaneOfASplit() {
         auto* manager = ChatTabManager::instance();
         const int id = tab;
-        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
                               manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         const auto visiblePanes = [&]() {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
