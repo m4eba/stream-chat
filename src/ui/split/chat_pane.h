@@ -14,7 +14,7 @@ public:
     ChatPane(const ConnectionKey& key, const QString& channelName, QWidget* parent = nullptr);
     ~ChatPane() override;
 
-    QList<QWidget*> headerWidgets() override;
+    QList<QWidget*> headerActions() override;
 
 private:
     void showState(ConnectionState state);
