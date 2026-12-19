@@ -2,7 +2,6 @@
 #include "services/chat_connection_manager.h"
 #include "services/chat_log_search.h"
 #include "services/live_filters.h"
-#include "services/settings_manager.h"
 #include <QKeyEvent>
 #include <QListWidget>
 #include <QPainter>
@@ -24,15 +23,18 @@ constexpr Choice MODIFIERS[] = {
     {"from", "messages this user wrote"},
     {"mentions", "messages that contain @name"},
     {"in", "only this channel"},
+    {"type", "only chat, or only speech of the stream"},
     {"during", "today, 7d, 2026-03 or 2026-03-01"},
     {"after", "from this day on"},
     {"before", "earlier than this day"},
 };
+constexpr Choice TYPES[] = {{"speech", "said in the stream"}, {"chat", "written in the chat"}};
 constexpr Choice PERIODS[] = {
     {"today", ""}, {"yesterday", ""}, {"24h", "24 hours"}, {"7d", "7 days"}, {"30d", "30 days"},
 };
 
 bool isDate(const QString& key) { return key == "after" || key == "before" || key == "during"; }
+bool isOnlyForSearch(const QString& key) { return isDate(key) || key == "type"; }
 
 // Draws the hint behind the text, in a quieter color
 class SuggestionDelegate : public QStyledItemDelegate {
@@ -99,7 +101,7 @@ QList<SearchBar::Suggestion> SearchBar::suggestions(const MessageQuery::Token& t
         const bool quoted = text().mid(token.start, 1) == "\"" && token.end > token.start;
         for (const auto& modifier : MODIFIERS) {
             const QString key = modifier.key;
-            if (isFilter() && isDate(key)) continue;
+            if (isFilter() && isOnlyForSearch(key)) continue;
             const bool used = (key == "after" && !query.after.isEmpty()) ||
                               (key == "before" && !query.before.isEmpty()) ||
                               (key == "during" && !query.during.isEmpty());
@@ -107,8 +109,12 @@ QList<SearchBar::Suggestion> SearchBar::suggestions(const MessageQuery::Token& t
         }
     } else if (token.key == "in") {
         list = channelSuggestions(typed);
-    } else if (isDate(token.key) && isFilter()) {
-        list.append(Suggestion{{}, "Dates only work in the search of saved chat"});
+    } else if (isOnlyForSearch(token.key) && isFilter()) {
+        list.append(Suggestion{{}, QString(isDate(token.key) ? "Dates" : "Types") + " only work in the search of saved chat"});
+    } else if (token.key == "type") {
+        for (const auto& type : TYPES)
+            if (QString(type.key).startsWith(typed, Qt::CaseInsensitive)) list.append({token.key + ":" + type.key, type.hint});
+        if (list.isEmpty()) list.append(Suggestion{{}, "Either speech or chat"});
     } else if (isDate(token.key)) {
         for (const auto& period : PERIODS) {
             QString hint = period.hint;
@@ -183,11 +189,8 @@ QList<SearchBar::Suggestion> SearchBar::channelSuggestions(const QString& typed)
 
 void SearchBar::showSuggestions()
 {
-    if (!m_list->isVisible()) {
-        auto* settings = SettingsManager::instance();
-        m_channels = isFilter() ? LiveFilters::openChannels()
-                                : loggedChannels(settings->chatLogPath(), settings->rawLogPath());
-    }
+    if (!m_list->isVisible())
+        m_channels = isFilter() ? LiveFilters::openChannels() : loggedChannels(LogPaths::fromSettings());
     m_list->clear();
     const auto token = currentToken();
     for (const auto& suggestion : suggestions(token)) {

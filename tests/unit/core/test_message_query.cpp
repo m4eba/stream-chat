@@ -22,8 +22,20 @@ private slots:
         QCOMPARE(query.during, QString("today"));
         QVERIFY(query.invalidDate().isEmpty());
     }
+    void typesOfResults() {
+        QVERIFY(MessageQuery("hello").includesChat() && MessageQuery("hello").includesSpeech());
+        const MessageQuery speech("type:Speech hello");
+        QVERIFY(speech.includesSpeech() && !speech.includesChat());
+        QCOMPARE(speech.title(), QString("hello type:speech"));
+        const MessageQuery chat("type:chat");
+        QVERIFY(!chat.includesSpeech() && chat.includesChat() && !chat.isBlank());
+        QVERIFY(MessageQuery("type:chat type:speech").includesSpeech());
+        // Speech has no names
+        QVERIFY(!MessageQuery("from:*").includesSpeech());
+        QVERIFY(!MessageQuery("mentions:anna type:speech").includesSpeech());
+    }
     void unfinishedInput() {
-        for (const QString input : {"", "  ", "from:", "from: in:", "\"", "\"\"", "in:#", "from:@"})
+        for (const QString input : {"", "  ", "from:", "from: in:", "\"", "\"\"", "in:#", "from:@", "type:"})
             QVERIFY2(MessageQuery(input).isBlank(), qPrintable(input));
         QCOMPARE(MessageQuery("from: anna").users, QStringList({"anna"}));
         QCOMPARE(MessageQuery("from: in:alpha").channels, QStringList({"alpha"}));

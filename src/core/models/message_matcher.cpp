@@ -22,9 +22,12 @@ bool MessageMatcher::matches(const ChatMessage& message) const
     if (!m_users.isEmpty() &&
         std::none_of(m_users.begin(), m_users.end(), isMatch(user.username())) &&
         std::none_of(m_users.begin(), m_users.end(), isMatch(user.displayName()))) return false;
-    const QString content = message.rawContent();
-    if (!std::all_of(m_words.begin(), m_words.end(), [&](const QString& word) {
-            return content.contains(word, Qt::CaseInsensitive);
-        })) return false;
-    return m_mentions.isEmpty() || std::any_of(m_mentions.begin(), m_mentions.end(), isMatch(content));
+    const auto isTextMatch = [&](const QString& text) {
+        return std::all_of(m_words.begin(), m_words.end(), [&](const QString& word) {
+                   return text.contains(word, Qt::CaseInsensitive);
+               }) &&
+               (m_mentions.isEmpty() || std::any_of(m_mentions.begin(), m_mentions.end(), isMatch(text)));
+    };
+    return isTextMatch(message.rawContent()) ||
+           (!message.translation().isEmpty() && isTextMatch(message.translation()));
 }

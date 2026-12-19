@@ -145,6 +145,24 @@ void LiveFilter::reparseMessages(const ConnectionKey& chat)
     if (isChanged) emit changed();
 }
 
+void LiveFilter::setTranslation(const ConnectionKey& chat, const QString& messageId, const QString& translation)
+{
+    for (Match& match : m_matches) {
+        if (match.chat.platform != chat.platform || match.message.id() != messageId) continue;
+        match.message.setTranslation(translation);
+        emit translated(messageId, translation);
+        return;
+    }
+    // It may only match now
+    const auto messages = ChatConnectionManager::instance()->messages(chat);
+    const auto message = std::find_if(messages.rbegin(), messages.rend(), [&](const ChatMessage& candidate) {
+        return candidate.id() == messageId;
+    });
+    if (message == messages.rend() || message->timestamp() < m_since || !accepts(chat, *message)) return;
+    add(chat, {*message});
+    emit changed();
+}
+
 std::shared_ptr<LiveFilter> LiveFilters::get(const QString& input)
 {
     auto filter = m_filters.value(input).lock();
@@ -186,4 +204,9 @@ void LiveFilters::applyEvent(const ConnectionKey& chat, const ChatEventPtr& even
 void LiveFilters::reparseMessages(const ConnectionKey& chat)
 {
     for (const auto& filter : inUse()) filter->reparseMessages(chat);
+}
+
+void LiveFilters::setTranslation(const ConnectionKey& chat, const QString& messageId, const QString& translation)
+{
+    for (const auto& filter : inUse()) filter->setTranslation(chat, messageId, translation);
 }

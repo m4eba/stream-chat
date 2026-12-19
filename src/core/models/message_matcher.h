@@ -5,7 +5,8 @@
 #include "message_query.h"
 
 // Checks messages against the words, from: and mentions: of a query. Channel and time are up to
-// the caller, as they are known before a message is read.
+// the caller, as they are known before a message is read. Words and mentions can also be in the
+// translation.
 class MessageMatcher {
 public:
     explicit MessageMatcher(const MessageQuery& query);

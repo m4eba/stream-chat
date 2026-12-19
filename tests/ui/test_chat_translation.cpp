@@ -5,6 +5,7 @@
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
 #include "services/chat_connection_manager.h"
+#include "services/live_filters.h"
 #include "translation/chat_translator.h"
 #include "ui/settings_dialog.h"
 
@@ -50,6 +51,23 @@ private slots:
 
         app->publish("alpha", "Hola otra vez");
         QTRY_COMPARE(translated.count(), 2);
+    }
+    void filtersFindTranslations() {
+        useFakeClaude(app->root(), R"(["Hello everyone"])");
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        SettingsManager::instance()->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        const auto byTranslation = LiveFilters::instance()->get("everyone");
+        const auto byText = LiveFilters::instance()->get("hola");
+        QSignalSpy translated(byText.get(), &LiveFilter::translated);
+        app->publish("alpha", "Hola a todos");
+        QTRY_COMPARE(byText->matches().size(), 1);
+        QVERIFY(byTranslation->matches().isEmpty());
+        QTRY_COMPARE(byTranslation->matches().size(), 1);
+        QCOMPARE(byTranslation->matches().first().message.rawContent(), QString("Hola a todos"));
+        QCOMPARE(translated.count(), 1);
+        QCOMPARE(byText->matches().first().message.translation(), QString("Hello everyone"));
+        QCOMPARE(LiveFilters::instance()->get("todos everyone")->matches().size(), 0);
     }
     void messagesFromTheLogAreNotTranslated() {
         useFakeClaude(app->root(), R"(["Hello everyone"])");

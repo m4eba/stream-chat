@@ -29,7 +29,7 @@ class TestLogContext : public QObject {
         return {message, m_alpha, true};
     }
     LogContext find(const LogEntry& anchor, int count) const {
-        return findLogContext(anchor, count, plainRoot(), rawRoot(), {});
+        return findLogContext(anchor, count, {plainRoot(), rawRoot(), {}}, {});
     }
     static QStringList contents(const QList<LogEntry>& entries) {
         QStringList list;

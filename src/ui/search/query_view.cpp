@@ -170,11 +170,11 @@ void QueryView::toggleContext(const QString& messageId)
 
     auto shown = m_expanded.value(owner, {all[ownerIndex]});
     const auto index = indexOf(shown, messageId);
-    auto* settings = SettingsManager::instance();
     const auto oldSize = shown.size();
-    insertLogContext(shown, index, findLogContext(shown[index], CONTEXT_SIZE, settings->chatLogPath(),
-                                                  settings->rawLogPath(), kickSubscriberBadges()));
+    insertLogContext(shown, index, findLogContext(shown[index], CONTEXT_SIZE, LogPaths::fromSettings(),
+                                                  kickSubscriberBadges()));
     if (shown.size() == oldSize) {
+        const auto* settings = SettingsManager::instance();
         const bool isLogging = settings->enableChatLogging() || settings->enableRawLogging();
         QToolTip::showText(QCursor::pos(), owner != messageId ? "There are no more messages here in the saved chat."
             : isLogging ? "The saved chat has no messages around this one."
@@ -189,6 +189,10 @@ ChatMessage QueryView::displayed(const LogEntry& entry, const QString& channelId
 {
     ChatMessage message = entry.message;
     message.setContextLabel(rowLabel(entry));
+    if (message.messageType() == MessageType::Speech) {
+        message.setFragments({MessageFragment::createText(message.rawContent())});  // Words, never emotes
+        return message;
+    }
     if (message.fragments().empty())
         message.setFragments(parseMessageFragments(
             message, message.channelId().isEmpty() ? channelId : message.channelId(), entry.fromRawLog));

@@ -34,7 +34,7 @@ class TestChatLogSearch : public QObject {
     }
     LogSearchResult search(const MessageQuery& query, int limit = 1000) const {
         std::atomic_bool cancelled = false;
-        return searchChatLogs({query, plainRoot(), rawRoot(), limit, {}}, cancelled);
+        return searchChatLogs({query, {plainRoot(), rawRoot(), {}}, limit, {}}, cancelled);
     }
     static QStringList contents(const LogSearchResult& result) {
         QStringList list;
@@ -133,7 +133,7 @@ private slots:
         write(plainRoot() + "/twitch/alpha/2026-03-01.txt", {"[10:00:00] A: x alpha"});
         write(plainRoot() + "/twitch/bravo/2026-03-02.txt", {"[10:00:00] A: x bravo", "[12:00:00] A: x late"});
         write(plainRoot() + "/kick/bravo/2026-03-03.txt", {"[10:00:00] A: x kick"});
-        QCOMPARE(loggedChannels(plainRoot(), rawRoot()).size(), 3);
+        QCOMPARE(loggedChannels({plainRoot(), rawRoot(), {}}).size(), 3);
         QCOMPARE(contents(search(text("x"))), QStringList({"x alpha", "x bravo", "x late", "x kick"}));
 
         QCOMPARE(find("x in:alpha in:kick/bravo"), QStringList({"x alpha", "x kick"}));
@@ -146,7 +146,7 @@ private slots:
         QCOMPARE(find("x before:2026-03-02"), QStringList({"x alpha"}));
         QCOMPARE(find("x during:24h"), QStringList());
 
-        const auto logged = loggedChannels(plainRoot(), rawRoot());
+        const auto logged = loggedChannels({plainRoot(), rawRoot(), {}});
         QCOMPARE(channelModifierValue({PlatformType::Twitch, "alpha"}, logged), QString("alpha"));
         QCOMPARE(channelModifierValue({PlatformType::Kick, "bravo"}, logged), QString("kick/bravo"));
     }
@@ -176,7 +176,7 @@ private slots:
     void cancelledSearchStops() {
         write(plainRoot() + "/twitch/alpha/2026-03-01.txt", {"[10:00:00] A: x"});
         std::atomic_bool cancelled = true;
-        QVERIFY(searchChatLogs({text("x"), plainRoot(), rawRoot(), 10, {}}, cancelled).entries.isEmpty());
+        QVERIFY(searchChatLogs({text("x"), {plainRoot(), rawRoot(), {}}, 10, {}}, cancelled).entries.isEmpty());
     }
 };
 QTEST_MAIN(TestChatLogSearch)

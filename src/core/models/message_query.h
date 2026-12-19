@@ -23,9 +23,9 @@ struct NamedChannel {
 
 // Search in the saved chat logs, or live filter over the open chats, as typed into the pane:
 //   keyboard "loud switch" from:anna in:alpha in:bravo after:2026-03-01
-// Messages need every word. Several values for from, in or mentions mean any of them, and "*" in
-// them stands for any characters. Of the dates only the last of each kind counts, and only in a
-// search: a filter has no older messages to go through.
+// Messages need every word. Several values for from, in, mentions or type mean any of them, and "*"
+// in names stands for any characters. Of the dates only the last of each kind counts. Dates and
+// types only work in a search: a filter has no older messages to go through, and only those of chats.
 struct MessageQuery {
     enum class Kind { Search, Filter };
 
@@ -48,6 +48,7 @@ struct MessageQuery {
     QStringList users;     // Login or display names, any case
     QStringList mentions;  // Names without the @
     QStringList channels;  // "alpha" on any platform, or "kick/alpha"
+    QStringList types;     // "chat" or "speech", both without any
     QString after;
     QString before;
     QString during;
@@ -61,6 +62,8 @@ struct MessageQuery {
     MessageQuery withModifier(const QString& key, const QString& value) const;
 
     bool includesChannel(const NamedChannel& channel) const;
+    bool includesChat() const;
+    bool includesSpeech() const;  // Has neither a user nor mentions, so not if the query needs them
 
     // "today", "yesterday", "24h", "7d", "2w", "2026", "2026-03", "2026-03-01" or "2026-03-01T14:30"
     static std::optional<Period> parsePeriod(const QString& value, const QDateTime& now);

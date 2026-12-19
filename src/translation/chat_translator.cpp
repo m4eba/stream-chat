@@ -4,6 +4,7 @@
 #include "services/chat_connection_manager.h"
 #include "services/chat_logger.h"
 #include "services/chat_tab_manager.h"
+#include "services/live_filters.h"
 #include "services/settings_manager.h"
 
 namespace {
@@ -43,6 +44,7 @@ ChatTranslator::ChatTranslator(QObject* parent)
         if (connection && SettingsManager::instance()->translatesChat(key.platform, connection->channelName))
             add(connection->channelName, message);
     });
+    connect(this, &ChatTranslator::messageTranslated, LiveFilters::instance(), &LiveFilters::setTranslation);
     connect(SettingsManager::instance(), &SettingsManager::chatTranslationToggled, this, &ChatTranslator::addRecent);
     connect(&m_queue, &TranslationQueue::translated, this, &ChatTranslator::onTranslated);
     connect(&m_queue, &TranslationQueue::failed, this, [this](const QStringList& ids, const QString& error) {

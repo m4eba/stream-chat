@@ -1,5 +1,6 @@
 #include "chat_log_search.h"
 #include "core/models/message_matcher.h"
+#include "log_translations.h"
 #include <QFile>
 #include <QMap>
 #include <QtConcurrent>
@@ -218,15 +219,46 @@ QList<LogEntry> scanFile(const LogFile& logFile, const Matcher& matcher, const L
     return entries;
 }
 
-QMap<QDate, QList<LogFile>> findLogFiles(const LogSearchRequest& request, const Matcher& matcher)
+struct LogDay {
+    QList<LogFile> originals;
+    QList<LogFile> translations;
+};
+
+QMap<QDate, LogDay> findLogFiles(const LogSearchRequest& request, const Matcher& matcher)
 {
-    auto channels = loggedChannels(request.chatLogPath, request.rawLogPath);
+    auto channels = loggedChannels(request.paths);
     channels.removeIf([&](const NamedChannel& channel) { return !request.query.includesChannel(channel); });
-    QMap<QDate, QList<LogFile>> files;
-    for (const auto& channel : channels)
-        for (const auto& file : logFiles(channel, request.chatLogPath, request.rawLogPath))
-            if (matcher.includesDate(file.date)) files[file.date].append(file);
-    return files;
+    QMap<QDate, LogDay> days;
+    for (const auto& channel : channels) {
+        for (const auto& file : logFiles(channel, request.paths)) {
+            const bool isWanted = file.kind == LogFile::Kind::Speech ? request.query.includesSpeech()
+                                                                     : request.query.includesChat();
+            if (!isWanted || !matcher.includesDate(file.date)) continue;
+            auto& day = days[file.date];
+            (file.language.isEmpty() ? day.originals : day.translations).append(file);
+        }
+    }
+    return days;
+}
+
+struct Scan {
+    LogFile file;
+    QList<LogFile> originals;  // If the file has translations
+};
+
+// A translation only has to be read for the words in it, everything else also is in its original
+QList<Scan> scansOf(const LogDay& day, const MessageQuery& query)
+{
+    QList<Scan> scans;
+    for (const auto& file : day.originals) scans.append({file, {}});
+    if (query.words.isEmpty() && query.mentions.isEmpty()) return scans;
+    for (const auto& file : day.translations) {
+        QList<LogFile> originals;
+        for (const auto& original : day.originals)
+            if (original.kind == file.kind && original.channel == file.channel) originals.append(original);
+        scans.append({file, originals});
+    }
+    return scans;
 }
 
 } // namespace
@@ -238,15 +270,26 @@ LogSearchResult searchChatLogs(const LogSearchRequest& request, const std::atomi
 
     // Newest day first. Take more days at a time the longer nothing fills the limit.
     LogSearchResult result;
+    QList<LogFile> translations;
     for (int batch = 1; !days.isEmpty() && result.entries.size() <= request.limit && !cancelled;
          batch = qMin(batch * 2, MAX_DAYS_AT_ONCE)) {
-        QList<LogFile> files;
-        for (int i = 0; i < batch && !days.isEmpty(); ++i) files += days.take(days.lastKey());
+        QList<Scan> scans;
+        for (int i = 0; i < batch && !days.isEmpty(); ++i) {
+            const LogDay day = days.take(days.lastKey());
+            scans += scansOf(day, request.query);
+            translations += day.translations;
+        }
 
-        const auto found = QtConcurrent::blockingMapped<QList<QList<LogEntry>>>(files,
-            [&](const LogFile& file) { return scanFile(file, matcher, request, cancelled); });
+        const auto found = QtConcurrent::blockingMapped<QList<QList<LogEntry>>>(scans, [&](const Scan& scan) {
+            auto entries = scanFile(scan.file, matcher, request, cancelled);
+            if (scan.file.language.isEmpty()) return entries;
+            // One more than the limit, to know that there are older ones
+            entries = mergeLogs(entries);
+            if (entries.size() > request.limit) entries.remove(0, entries.size() - request.limit - 1);
+            return originalsOf(entries, scan.file, scan.originals, request.kickBadges);
+        });
         QMap<QDate, QList<LogEntry>> byDay;
-        for (qsizetype i = 0; i < files.size(); ++i) byDay[files[i].date] += found[i];
+        for (qsizetype i = 0; i < scans.size(); ++i) byDay[scans[i].file.date] += found[i];
         while (!byDay.isEmpty()) result.entries = mergeLogs(byDay.take(byDay.lastKey())) + result.entries;
     }
 
@@ -254,5 +297,6 @@ LogSearchResult searchChatLogs(const LogSearchRequest& request, const std::atomi
         result.entries = result.entries.mid(result.entries.size() - request.limit);
         result.limited = true;
     }
+    addTranslations(result.entries, translations);
     return result;
 }

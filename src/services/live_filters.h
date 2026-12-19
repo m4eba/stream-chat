@@ -30,9 +30,11 @@ public:
     void addRestoredMessages(const ConnectionKey& chat, const QList<ChatMessage>& messages);
     void applyEvent(const ConnectionKey& chat, const ChatEventPtr& event);
     void reparseMessages(const ConnectionKey& chat);
+    void setTranslation(const ConnectionKey& chat, const QString& messageId, const QString& translation);
 
 signals:
     void matched(const LiveFilter::Match& match);
+    void translated(const QString& messageId, const QString& translation);  // One of the matches
     void changed();  // Anything but a new match at the end
 
 private:
@@ -67,6 +69,7 @@ public slots:
     void addRestoredMessages(const ConnectionKey& chat);  // Its logged messages were loaded
     void applyEvent(const ConnectionKey& chat, const ChatEventPtr& event);
     void reparseMessages(const ConnectionKey& chat);  // Other emotes are known now
+    void setTranslation(const ConnectionKey& chat, const QString& messageId, const QString& translation);
 
 private:
     using QObject::QObject;

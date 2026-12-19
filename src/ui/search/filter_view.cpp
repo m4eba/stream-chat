@@ -39,9 +39,13 @@ FilterView::FilterView(const MessageQuery& query, QWidget* parent)
 
 void FilterView::run()
 {
-    if (m_filter) m_filter->disconnect(this);
+    if (m_filter) {
+        m_filter->disconnect(this);
+        m_filter->disconnect(m_messageView);
+    }
     m_filter = LiveFilters::instance()->get(m_query.input);
     connect(m_filter.get(), &LiveFilter::changed, this, &FilterView::refresh);
+    connect(m_filter.get(), &LiveFilter::translated, m_messageView, &ChatPaintView::setTranslation);
     connect(m_filter.get(), &LiveFilter::matched, this, [this](const LiveFilter::Match& match) {
         m_messageView->addMessage(displayed(toEntry(match)));
         updateStatus();
@@ -79,7 +83,10 @@ void FilterView::updateStatus()
     const QString sinceText = "since " + MessageLayout::timeLabel(since, since.date() != QDate::currentDate());
 
     QStringList status{QString("%1 %2 %3").arg(QLocale().toString(count), count == 1 ? "message" : "messages", sinceText)};
-    if (m_query.hasDates()) status.append("dates only work in the search of saved chat");
+    QStringList ignored;
+    if (m_query.hasDates()) ignored.append("dates");
+    if (!m_query.types.isEmpty()) ignored.append("types");
+    if (!ignored.isEmpty()) status.append(ignored.join(" and ") + " only work in the search of saved chat");
     showStatus(status);
 
     QString emptyText = "No messages " + sinceText + ". New ones will show up here.";

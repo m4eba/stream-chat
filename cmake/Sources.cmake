@@ -60,6 +60,8 @@ set(CORE_SOURCES
     src/services/chat_logger.cpp
     src/services/chat_log_search.cpp
     src/services/log_file.cpp
+    src/services/log_translations.cpp
+    src/services/log_window.cpp
     src/services/log_context.cpp
     src/services/live_filters.cpp
     src/services/message_fragments.cpp
@@ -140,6 +142,8 @@ set(CORE_HEADERS
     src/services/chat_connection_manager.h
     src/services/chat_log_search.h
     src/services/log_file.h
+    src/services/log_translations.h
+    src/services/log_window.h
     src/services/log_context.h
     src/services/live_filters.h
     src/services/message_fragments.h

@@ -566,13 +566,17 @@ type in the SearchBar → MessageQuery parses the words and modifiers (from:, in
     → PaneView::keyChanged → split tree saved, tab renamed
 search → searchChatLogs() on a worker thread (newest day first, stops at the limit)
     → raw log lines go through the same TwitchMessage/KickMessage parsers as live chat
+    → lines of the transcripts become messages of the type Speech, without a user
+    → a match in a translation is replaced by its original, see log_translations.cpp
     → the result goes into the SearchSession
 filter → LiveFilters::get() starts a LiveFilter with the messages in memory
     → ChatTabManager::messageReceived → LiveFilter::matched → FilterView
+    → ChatTranslator::messageTranslated → checked again, as the translation can match too
 ```
 
 A row's context button (`ChatPaintView::contextClicked`) adds the messages around it.
-`findLogContext()` finds the place in the log files by time, with a binary search, and
+`findLogContext()` finds the place in the log files by time, with a binary search (`LogWindow`),
+for chat and speech on their own so that neither crowds out the other, and
 `insertLogContext()` merges the messages into the list. `QueryView` keeps them per entry until
 the query changes or the pane is rebuilt.
 
@@ -658,7 +662,9 @@ MainWindow
 | `src/ui/search/filter_window.cpp` | Floating filter that a clicked name opens |
 | `src/ui/search/search_bar.cpp` | Input with suggestions, for search and filter |
 | `src/core/models/message_query.cpp` | Parses the search and filter input |
-| `src/services/chat_log_search.cpp` | Finds messages in the log files |
+| `src/services/chat_log_search.cpp` | Finds messages and speech in the log files |
+| `src/services/log_translations.cpp` | Joins saved translations with their originals, by time and name |
+| `src/services/log_window.cpp` | Reads the part of a log file around a time |
 | `src/services/log_file.cpp` | Finds log files and parses their lines |
 | `src/services/log_context.cpp` | Reads the messages around another one |
 | `src/services/live_filters.cpp` | Collects matching messages of the open chats |

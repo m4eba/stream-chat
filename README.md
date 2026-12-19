@@ -141,6 +141,7 @@ search bar to pick a modifier, or type it:
 | `from:anna` | messages anna wrote; `from:*ann*` for every name containing "ann" |
 | `mentions:anna` | messages with @anna |
 | `in:alpha` | messages in this channel; `in:kick/alpha` if both platforms have one |
+| `type:speech` | only what was said in the stream; `type:chat` for only the chat |
 | `during:2026-03` | messages of a day, month or year, `today`, `yesterday`, or the last `24h` or `7d` |
 | `after:2026-03-01` | messages from this day on |
 | `before:2026-03-01` | messages from earlier days |
@@ -151,10 +152,14 @@ Messages from the raw log look like they did in chat. The plain text log has no 
 badges or emotes, so its messages get a fixed color per name and plain text. Twitch
 messages you send from this app are only in the plain text log.
 
+The search also covers saved captions (**Save captions and their translations** in the settings)
+and translated chat. Speech has a microphone instead of a name, so `from:` and `mentions:` leave it
+out. A translation is shown below its original, and either of them can have the words you type.
+
 ### Messages around a result
 
 Point at a message in a search or filter and click the arrows on its right to show the 10
-messages before and after it, dimmed and in place. Click the arrows on one of those to load more
+messages before and after it, dimmed and in place, and what was said in the stream at that time. Click the arrows on one of those to load more
 from there, or on the message itself to hide them again. They come from the saved logs, so this
 needs chat logging, also in a filter.
 

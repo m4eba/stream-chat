@@ -25,7 +25,8 @@ enum class MessageType {
     Subscription,
     Raid,
     Announcement,
-    Highlighted
+    Highlighted,
+    Speech       // Said in the stream, without a user
 };
 
 enum class FragmentType {

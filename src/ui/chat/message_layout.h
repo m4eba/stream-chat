@@ -96,6 +96,7 @@ private:
     void addTimestamp();
     void addBadges();
     void addUsername();
+    void addSpeechIcon();  // Instead of a name
     void addMessageContent();
     void addText(const QString& text, const QColor& color, const QFont& font);
     void addTranslation();
@@ -142,6 +143,7 @@ private:
     static constexpr int ELEMENT_SPACING = 0;  // Text already has spaces built in
     static constexpr int LINE_SPACING = 2;
     static constexpr int DIVIDER_MARGIN = 6;
+    static constexpr int SPEECH_ICON_SIZE = 14;
     static constexpr qreal RESTORED_OPACITY = 0.75;
 };
 

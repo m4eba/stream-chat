@@ -84,11 +84,9 @@ void HistoryView::startSearch(int limit)
         return;
     }
 
-    auto* settings = SettingsManager::instance();
     LogSearchRequest request;
     request.query = m_query;
-    request.chatLogPath = settings->chatLogPath();
-    request.rawLogPath = settings->rawLogPath();
+    request.paths = LogPaths::fromSettings();
     request.limit = limit;
     request.kickBadges = kickSubscriberBadges();
     m_limit = limit;
@@ -142,17 +140,22 @@ void HistoryView::updateStatus()
 {
     const bool searching = m_watcher.isRunning();
     const auto count = m_result.entries.size();
-    const auto plainCount = std::count_if(m_result.entries.begin(), m_result.entries.end(),
-                                          [](const LogEntry& entry) { return !entry.fromRawLog; });
+    const auto countOf = [this](auto condition) {
+        return std::count_if(m_result.entries.begin(), m_result.entries.end(), condition);
+    };
+    const auto isSpeech = [](const LogEntry& entry) { return entry.message.messageType() == MessageType::Speech; };
+    const auto speechCount = countOf(isSpeech);
+    const auto plainCount = countOf([&](const LogEntry& entry) { return !entry.fromRawLog && !isSpeech(entry); });
     const QLocale locale;
 
     QStringList status;
     if (searching) {
         status.append("Searching...");
     } else if (count > 0) {
-        status.append(m_result.limited ? QString("Newest %1 messages").arg(locale.toString(count))
-                      : QString("%1 %2").arg(locale.toString(count), count == 1 ? "message" : "messages"));
-        if (plainCount == count) status.append("text log only, no emotes");
+        const QString noun = QString(speechCount > 0 ? "result" : "message") + (count == 1 ? "" : "s");
+        status.append(QString(m_result.limited ? "Newest %1 %2" : "%1 %2").arg(locale.toString(count), noun));
+        if (speechCount > 0) status.append(QString("%1 said in the stream").arg(locale.toString(speechCount)));
+        if (plainCount > 0 && plainCount == count - speechCount) status.append("text log only, no emotes");
         else if (plainCount > 0) status.append(QString("%1 from the text log, no emotes").arg(locale.toString(plainCount)));
     }
     showStatus(status);
@@ -168,6 +171,10 @@ void HistoryView::updateStatus()
             : "Chat logging is off, so no new messages are saved. You can turn it on in the settings.";
     } else if (const QString date = m_query.invalidDate(); !date.isEmpty()) {
         emptyText = QString("\"%1\" is not a date. Try today, 7d, 2026-03 or 2026-03-01.").arg(date);
+    } else if (!m_query.includesChat() && !m_query.includesSpeech()) {
+        emptyText = m_query.types.contains("speech")
+            ? "Speech has no names, so from: and mentions: only find chat."
+            : QString("\"%1\" is not a type. Try chat or speech.").arg(m_query.types.first());
     }
     showMessages(count > 0, emptyText);
 }

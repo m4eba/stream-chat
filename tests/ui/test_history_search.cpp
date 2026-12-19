@@ -3,6 +3,7 @@
 #include <QLineEdit>
 #include <QJsonArray>
 #include <QListWidget>
+#include <QMovie>
 #include <QScrollBar>
 #include <QSqlQuery>
 #include "database/database.h"
@@ -11,6 +12,8 @@
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
 #include "ui/chat/chat_paint_view.h"
+#include "ui/chat/message_layout.h"
+#include "ui/chat/message_layout_element.h"
 #include "ui/chat_window.h"
 #include "ui/search/history_view.h"
 #include "ui/split/split_pane.h"
@@ -81,13 +84,48 @@ private slots:
         QCOMPARE(ChannelStore::instance()->channels().size(), 1);
         QCOMPARE(ChatConnectionManager::instance()->allConnectionKeys().size(), 1);
     }
+    void speechHasAnIconInsteadOfAName() {
+        const QString folder = m_logs.path() + "/transcripts";
+        SettingsManager::instance()->setTranscriptLogPath(folder);
+        QVERIFY(QDir().mkpath(folder + "/twitch/alpha"));
+        for (const auto& [name, text] : {std::pair{"", "hola a todos"}, std::pair{"-english", "hi everyone"}}) {
+            QFile file(folder + "/twitch/alpha/2026-03-01-stream" + name + ".txt");
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray("[10:00:00.500] ") + text + "\n");
+        }
+        ChatTabManager::instance()->openView(query("everyone in:alpha").view());
+        QTRY_COMPARE(resultCount(view()), 2);
+        QVERIFY(view()->findChild<QLabel*>("queryStatus")->text().startsWith(QString::fromUtf8("2 results \u00B7 1 said in the stream")));
+
+        auto* edit = view()->findChild<QLineEdit*>("searchBar");
+        edit->setFocus();
+        edit->selectAll();
+        QTest::keyClicks(edit, "type:");
+        QCOMPARE(suggestions(view()), QStringList({"type:speech", "type:chat"}));
+        QTest::keyClicks(edit, "s");
+        QTest::keyClick(edit, Qt::Key_Return);
+        QCOMPARE(edit->text(), QString("type:speech "));
+        QTRY_COMPARE(resultCount(view()), 1);
+        edit->setText("type:speech from:anna");
+        QTest::keyClick(edit, Qt::Key_Return);
+        QTRY_VERIFY(view()->findChild<QLabel*>("queryEmpty")->text().contains("no names"));
+
+        ChatMessage speech("s", {}, {}, "LUL", PlatformType::Twitch);
+        speech.setMessageType(MessageType::Speech);
+        speech.setTranslation("laughing");
+        MessageLayout layout(speech);
+        layout.layout(400, 28, 10, true, false);
+        QCOMPARE(layout.badgeElements().size(), 1);
+        for (const auto* element : layout.elements()) QVERIFY(!dynamic_cast<const UsernameLayoutElement*>(element));
+        QVERIFY(layout.contains("laugh"));
+    }
     void searchBarOffersFiltersAndChannels() {
         ChatTabManager::instance()->openView(query("").view());
         auto* edit = view()->findChild<QLineEdit*>("searchBar");
         auto* list = view()->findChild<QListWidget*>("searchSuggestions");
         QTRY_COMPARE(app->window()->focusWidget(), edit);
         QTest::mouseClick(edit, Qt::LeftButton);
-        QCOMPARE(suggestions(view()), QStringList({"from:", "mentions:", "in:", "during:", "after:", "before:"}));
+        QCOMPARE(suggestions(view()), QStringList({"from:", "mentions:", "in:", "type:", "during:", "after:", "before:"}));
 
         QTest::keyClicks(edit, "hello");
         QVERIFY(suggestions(view()).isEmpty());

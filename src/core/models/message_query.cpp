@@ -8,7 +8,7 @@ constexpr int SHORT_TITLE_LENGTH = 20;
 // Position after "from:" and the like, or -1
 int modifierEnd(const QString& input, int start)
 {
-    static const QRegularExpression key("\\G(?:from|in|mentions|after|before|during):",
+    static const QRegularExpression key("\\G(?:from|in|mentions|type|after|before|during):",
                                         QRegularExpression::CaseInsensitiveOption);
     const auto match = key.match(input, start);
     return match.hasMatch() ? match.capturedEnd() : -1;
@@ -35,6 +35,7 @@ MessageQuery::MessageQuery(const QString& typed, Kind kind)
         else if (token.key == "from") users.append(value);
         else if (token.key == "mentions") mentions.append(value);
         else if (token.key == "in") channels.append(value);
+        else if (token.key == "type") types.append(value.toLower());
         else if (token.key == "after") after = value;
         else if (token.key == "before") before = value;
         else if (token.key == "during") during = value;
@@ -43,7 +44,8 @@ MessageQuery::MessageQuery(const QString& typed, Kind kind)
 
 bool MessageQuery::isBlank() const
 {
-    return words.isEmpty() && users.isEmpty() && mentions.isEmpty() && channels.isEmpty() && !hasDates();
+    return words.isEmpty() && users.isEmpty() && mentions.isEmpty() && channels.isEmpty() &&
+           types.isEmpty() && !hasDates();
 }
 
 bool MessageQuery::hasDates() const { return !after.isEmpty() || !before.isEmpty() || !during.isEmpty(); }
@@ -110,6 +112,13 @@ bool MessageQuery::includesChannel(const NamedChannel& channel) const
     });
 }
 
+bool MessageQuery::includesChat() const { return types.isEmpty() || types.contains("chat"); }
+
+bool MessageQuery::includesSpeech() const
+{
+    return (types.isEmpty() || types.contains("speech")) && users.isEmpty() && mentions.isEmpty();
+}
+
 std::optional<MessageQuery::Period> MessageQuery::parsePeriod(const QString& value, const QDateTime& now)
 {
     const auto days = [](const QDate& first, const QDate& end) { return Period{first.startOfDay(), end.startOfDay()}; };
@@ -161,6 +170,7 @@ QString MessageQuery::title() const
     };
     add("mentions", mentions);
     add("in", channels);
+    add("type", types);
     add("after", {after});
     add("before", {before});
     add("during", {during});

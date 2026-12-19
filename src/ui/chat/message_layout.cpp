@@ -5,6 +5,7 @@
 #include "services/settings_manager.h"
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QIcon>
 
 MessageLayout::MessageLayout(const ChatMessage& message)
     : m_message(message)
@@ -65,7 +66,8 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
         addBadges();
     }
 
-    addUsername();
+    if (m_message.messageType() == MessageType::Speech) addSpeechIcon();
+    else addUsername();
     addMessageContent();
     addTranslation();
 
@@ -252,6 +254,15 @@ void MessageLayout::addUsername()
     int width = element->calculateWidth(fm);
     element->setRect(QRect(0, 0, width, fm.height()));
     addElement(element);
+}
+
+void MessageLayout::addSpeechIcon()
+{
+    static const QPixmap icon = QIcon(":/icons/microphone.svg").pixmap(2 * SPEECH_ICON_SIZE);
+    auto* element = new BadgeLayoutElement("speech", "Said in the stream", {}, SPEECH_ICON_SIZE);
+    element->setPixmap(icon);
+    addElement(element);
+    m_currentX += 4;
 }
 
 void MessageLayout::addMessageContent()
@@ -503,6 +514,7 @@ bool MessageLayout::contains(const QString& text) const
 {
     const ChatUser user = m_message.user();
     return m_message.rawContent().contains(text, Qt::CaseInsensitive) ||
+           m_message.translation().contains(text, Qt::CaseInsensitive) ||
            user.displayName().contains(text, Qt::CaseInsensitive) ||
            user.username().contains(text, Qt::CaseInsensitive);
 }

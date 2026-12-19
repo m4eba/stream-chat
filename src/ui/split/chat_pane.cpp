@@ -126,9 +126,8 @@ void ChatPane::showState(ConnectionState state)
 void ChatPane::openFilter(const QString& username, const QPoint& globalPos)
 {
     // The same query can go on to search the logs, so it has to be clear there as well
-    auto* settings = SettingsManager::instance();
-    const auto channel = channelModifierValue(LiveFilters::channel(m_key), LiveFilters::openChannels() +
-        loggedChannels(settings->chatLogPath(), settings->rawLogPath()));
+    const auto channel = channelModifierValue(LiveFilters::channel(m_key),
+                                              LiveFilters::openChannels() + loggedChannels(LogPaths::fromSettings()));
     FilterWindow::open(this, MessageQuery(MessageQuery::modifier("from", username) + " " +
                                           MessageQuery::modifier("in", channel), MessageQuery::Kind::Filter),
                        globalPos, m_key);
