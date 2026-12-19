@@ -8,7 +8,7 @@
 #include "database/database.h"
 #include "emotes/emote_cache.h"
 #include "ui/player/stream_player_window.h"
-#include "vod/chat_replay.h"
+#include "ui/split/register_views.h"
 #include "vod/storyboards.h"
 #include <QtTest>
 #include <QDir>
@@ -65,6 +65,7 @@ DesktopTestHarness::DesktopTestHarness(const QString& persistentRoot)
     settings->setTwitchConnectionDelayMs(0);
     settings->setEnableChatLogging(false);
     settings->setEnableRawLogging(false);
+    registerViews();
     m_window = std::make_unique<MainWindow>();
     m_window->setGeometry(20, 20, 1050, 750);
     m_window->show();
@@ -76,7 +77,6 @@ DesktopTestHarness::~DesktopTestHarness()
     for (const auto& client : m_clients) if (client) client->abort();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     CaptionService::shutdown();
-    ChatReplays::shutdown();
     Storyboards::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();

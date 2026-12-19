@@ -9,6 +9,7 @@
 #include "vod/kick_vods.h"
 #include "vod/log_replay.h"
 #include "vod/twitch_vods.h"
+#include "vod/vod_views.h"
 
 namespace {
 
@@ -65,7 +66,7 @@ class TestVodData : public QObject {
     {
         log = std::make_shared<FakeSource::Log>();
         auto replay = std::make_unique<ChatReplay>(
-            ConnectionKey::vod(PlatformType::Twitch, "1", id), "alpha", [this](ReplaySource kind, const Vod&) {
+            VodViews::chat(PlatformType::Twitch, "1", id), [this](ReplaySource kind, const Vod&) {
             log->kind = kind;
             return std::make_unique<FakeSource>(log);
         });
@@ -77,7 +78,7 @@ class TestVodData : public QObject {
         vod.duration = 3600;
         replay->session()->setVod(vod);
         replay->session()->attach(&player);
-        replay->start();
+        replay->start("alpha");
         return replay;
     }
     void playAt(const ChatReplay& replay, double seconds, VodSession::State state = VodSession::State::Playing)

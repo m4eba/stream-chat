@@ -87,14 +87,14 @@ void EmptyCellWidget::dropEvent(QDropEvent* event)
     m_dropZoneOverlay->hide();
     m_showDropOverlay = false;
 
-    const auto channel = playerDragChannel(event->mimeData());
-    if (!m_parentWindow || !channel || !acceptPlayerCopy(event)) {
+    const auto video = PlayedVideo::fromDrag(event->mimeData());
+    if (!m_parentWindow || !video || !acceptPlayerCopy(event)) {
         event->ignore();
         return;
     }
 
     // Fill this empty cell with the stream
-    m_parentWindow->fillEmptyCell(m_gridRow, m_gridCol, *channel, channel->platform());
+    m_parentWindow->fillEmptyCell(m_gridRow, m_gridCol, *video, video->channel.platform());
 
     acceptPlayerCopy(event);
 }

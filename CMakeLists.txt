@@ -160,6 +160,8 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_drag.cpp
         src/ui/player/player_cell_vod.cpp
         src/ui/player/player_drag_data.cpp
+        src/ui/player/played_video.cpp
+        src/ui/player/played_video.h
         src/ui/player/player_cell_widget.h
         src/ui/player/empty_cell_widget.cpp
         src/ui/player/empty_cell_widget.h

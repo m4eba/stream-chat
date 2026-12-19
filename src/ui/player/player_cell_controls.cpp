@@ -2,7 +2,6 @@
 #include "core/logging.h"
 #include "stream_player_window.h"
 #include "caption_overlay.h"
-#include "core/models/connection_key.h"
 #include "player/mpv_widget.h"
 #include "player/stream_player.h"
 #include "services/settings_manager.h"
@@ -247,8 +246,7 @@ void PlayerCellWidget::setupUi()
 
     overlayLayout->addWidget(bottomBar);
 
-    m_captions = new CaptionOverlay(m_platform, m_channel.name(),
-                                    ConnectionKey{m_platform, m_channel.id(), 0, m_channel.view()}.isLive(), this);
+    m_captions = new CaptionOverlay(m_platform, m_channel.name(), !m_vod, this);
     m_captions->stackUnder(m_controlsOverlay);
     setCaptionMode(SettingsManager::instance()->captionMode());
 

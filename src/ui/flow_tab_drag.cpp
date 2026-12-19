@@ -1,10 +1,9 @@
 #include "flow_tab_bar.h"
-#include "services/chat_tab_manager.h"
+#include "split/view_drag.h"
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QDrag>
 #include <QMimeData>
-#include <QDataStream>
 #include <QApplication>
 #include <QCursor>
 #include <QPainter>
@@ -60,23 +59,7 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
     QDrag* drag = new QDrag(this);
     QMimeData* mimeData = new QMimeData;
 
-    mimeData->setData("application/x-flowtab-dbid", QByteArray::number(m_dbId));
-
-    // Also add channel data for split view drops
-    Channel ch = m_tabBar->channelForTab(m_dbId);
-    ConnectionKey connKey = m_tabBar->connectionKeyForTab(m_dbId);
-    qDebug() << "[DraggableTabWidget] Starting drag: dbId=" << m_dbId
-             << "channel=" << ch.name() << "connKey.channelId=" << connKey.channelId;
-    if (!ch.name().isEmpty()) {
-        QByteArray channelData;
-        QDataStream stream(&channelData, QIODevice::WriteOnly);
-        // Include full ConnectionKey for cross-window drops
-        stream << m_dbId << ch.name() << ch.displayName() << static_cast<int>(ch.platform())
-               << connKey.channelId << connKey.accountId << connKey.view;
-        mimeData->setData("application/x-streamchat-channel", channelData);
-    } else {
-        qDebug() << "[DraggableTabWidget] Channel name empty, not adding channel MIME data";
-    }
+    ViewDrag::writeTab(mimeData, m_dbId, m_tabBar->viewForTab(m_dbId), m_tabBar->channelForTab(m_dbId));
 
     drag->setMimeData(mimeData);
 
@@ -191,103 +174,22 @@ void FlowTabBar::dropEvent(QDropEvent* event)
     m_isDragging = false;
     update();
 
-    // Handle pane drop (create new tab from split pane)
-    if (event->mimeData()->hasFormat("application/x-streamchat-pane")) {
-        qDebug() << "[FlowTabBar] Has pane MIME, creating tab";
-        QByteArray data = event->mimeData()->data("application/x-streamchat-pane");
-        QDataStream stream(&data, QIODevice::ReadOnly);
+    const auto dragged = ViewDrag::read(event->mimeData());
+    if (!dragged) return;
 
-        ConnectionKey paneKey;
-        QString paneChannelName;
-        QUuid sourceNodeId;
-        int platform;
-        stream >> platform >> paneKey.channelId >> paneKey.accountId >> paneChannelName;
-        paneKey.platform = static_cast<PlatformType>(platform);
-
-        // Try to read source nodeId (may not be present for sidebar drags)
-        if (!stream.atEnd()) {
-            int contentType;
-            stream >> sourceNodeId >> contentType >> paneKey.view;
-        }
-
-        qDebug() << "[FlowTabBar] Emitting tabCreatedFromPane:" << paneChannelName << "platform:" << platform
-                 << "sourceNodeId:" << (sourceNodeId.isNull() ? "null" : sourceNodeId.toString());
-        emit tabCreatedFromPane(paneKey, paneChannelName, toPosition, sourceNodeId);
-        event->acceptProposedAction();
-        return;
-    }
-
-    // Handle tab reordering or cross-window drop
-    int fromDbId = -1;
-    QString channelName;
-    ConnectionKey connectionKey;
-
-    if (event->mimeData()->hasFormat("application/x-flowtab-dbid")) {
-        fromDbId = event->mimeData()->data("application/x-flowtab-dbid").toInt();
-    }
-
-    // Also extract channel data for cross-window drops
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-        int dbId;
-        QString name, displayName;
-        int platform;
-        QString channelId;
-        int accountId = 0;
-        QString view;
-        stream >> dbId >> name >> displayName >> platform;
-        // Read the ConnectionKey fields if available (new format)
-        if (!stream.atEnd()) {
-            stream >> channelId >> accountId >> view;
-        } else {
-            channelId = name;  // Fallback for old format
-        }
-        if (fromDbId < 0) fromDbId = dbId;
-        channelName = displayName.isEmpty() ? name : displayName;
-        connectionKey.platform = static_cast<PlatformType>(platform);
-        connectionKey.channelId = channelId;
-        connectionKey.accountId = accountId;
-        connectionKey.view = view;
-    }
-
-    if (fromDbId < 0) {
-        return;
-    }
-
-    if (m_tabs.contains(fromDbId) && toPosition >= 0) {
+    if (dragged->tabId < 0) {
+        // A pane, or a channel of the sidebar
+        emit tabCreatedFromPane(dragged->view, dragged->channelName, toPosition, dragged->nodeId);
+    } else if (m_tabs.contains(dragged->tabId)) {
         // Same window - reorder tabs
-        int fromPos = m_tabOrder.indexOf(fromDbId);
-        int actualTo = (fromPos < toPosition) ? toPosition - 1 : toPosition;
-        if (actualTo < 0) actualTo = 0;
-        if (actualTo >= m_tabOrder.size()) actualTo = m_tabOrder.size() - 1;
-        moveTab(fromDbId, actualTo);
-    } else if (!m_tabs.contains(fromDbId) && !channelName.isEmpty()) {
-        // Cross-window drop - create new tab here
-        // Check if Shift is held for copy (otherwise move)
-        bool isCopy = (event->modifiers() & Qt::ShiftModifier);
-
-        qDebug() << "[FlowTabBar] Cross-window drop check: fromDbId=" << fromDbId
-                 << "channelName=" << channelName << "connectionKey.channelId=" << connectionKey.channelId;
-
-        // Use ConnectionKey from MIME data (works for both MainWindow and ChatWindow tabs)
-        // If not in MIME data, try to get from ChatTabManager (fallback for MainWindow tabs)
-        if (connectionKey.channelId.isEmpty()) {
-            const ChatTab* sourceTab = ChatTabManager::instance()->tab(fromDbId);
-            if (sourceTab) {
-                connectionKey = sourceTab->primaryConnectionKey();
-                qDebug() << "[FlowTabBar] Fallback to ChatTabManager, got channelId=" << connectionKey.channelId;
-            } else {
-                qDebug() << "[FlowTabBar] ChatTabManager has no tab with dbId=" << fromDbId;
-            }
-        }
-
-        if (!connectionKey.channelId.isEmpty()) {
-            qDebug() << "[FlowTabBar] Cross-window drop, isCopy=" << isCopy << "channel=" << channelName;
-            emit tabDroppedFromOtherWindow(fromDbId, connectionKey, channelName, toPosition, isCopy);
-        }
+        const int fromPos = m_tabOrder.indexOf(dragged->tabId);
+        const int to = fromPos < toPosition ? toPosition - 1 : toPosition;
+        moveTab(dragged->tabId, qBound(0, to, int(m_tabOrder.size()) - 1));
+    } else {
+        // Shift copies the tab of the other window instead of moving it
+        const bool isCopy = event->modifiers() & Qt::ShiftModifier;
+        emit tabDroppedFromOtherWindow(dragged->tabId, dragged->view, dragged->channelName, toPosition, isCopy);
     }
 
     event->acceptProposedAction();
 }
-

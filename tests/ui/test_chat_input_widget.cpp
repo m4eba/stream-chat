@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "helpers/desktop_test_harness.h"
+#include "ui/chat_input.h"
 
 class TestChatInputWidget : public QObject {
     Q_OBJECT

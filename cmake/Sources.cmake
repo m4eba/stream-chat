@@ -12,6 +12,7 @@ set(CORE_SOURCES
     src/core/models/emote.cpp
     src/core/models/chat_event.cpp
     src/core/models/connection_state.cpp
+    src/core/models/view_key.cpp
 
     # Database
     src/database/database.cpp
@@ -61,6 +62,7 @@ set(CORE_SOURCES
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/http_handler.cpp
+    src/services/view_types.cpp
 
     # Translation
     src/translation/translator.cpp
@@ -74,6 +76,7 @@ set(CORE_SOURCES
     src/vod/twitch_vods.cpp
     src/vod/kick_vods.cpp
     src/vod/vod_session.cpp
+    src/vod/vod_list_session.cpp
     src/vod/replay_source.cpp
     src/vod/twitch_replay.cpp
     src/vod/kick_replay.cpp
@@ -103,6 +106,7 @@ set(CORE_HEADERS
     src/core/models/emote.h
     src/core/models/chat_event.h
     src/core/models/connection_state.h
+    src/core/models/view_key.h
     src/core/color_utils.h
 
     # Database
@@ -141,6 +145,7 @@ set(CORE_HEADERS
     src/services/image_cache.h
     src/services/badge_cache.h
     src/services/http_handler.h
+    src/services/view_types.h
 
     # Translation
     src/translation/translator.h
@@ -152,6 +157,8 @@ set(CORE_HEADERS
     # VODs
     src/vod/vod_api.h
     src/vod/vod_session.h
+    src/vod/vod_list_session.h
+    src/vod/vod_views.h
     src/vod/replay_source.h
     src/vod/twitch_replay.h
     src/vod/kick_replay.h
@@ -193,6 +200,7 @@ set(DESKTOP_SOURCES
     src/ui/channel_live_indicator.cpp
     src/ui/app_menu.cpp
     src/ui/play_button.cpp
+    src/ui/translate_button.cpp
     src/ui/stream_preview.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
@@ -211,13 +219,16 @@ set(DESKTOP_SOURCES
     src/ui/vod/vod_thumbnail.cpp
     src/ui/vod/vod_item.cpp
     src/ui/vod/vod_browser.cpp
-    src/ui/vod/replay_chat_widget.cpp
+    src/ui/vod/replay_chat_pane.cpp
     src/ui/vod/replay_settings_button.cpp
     src/ui/split/split_pane_header.cpp
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
     src/ui/split/split_container_drop.cpp
+    src/ui/split/chat_pane.cpp
+    src/ui/split/register_views.cpp
+    src/ui/split/view_drag.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -251,6 +262,7 @@ set(DESKTOP_HEADERS
     src/ui/elided_label.h
     src/ui/app_menu.h
     src/ui/play_button.h
+    src/ui/translate_button.h
     src/ui/stream_preview.h
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
@@ -261,10 +273,14 @@ set(DESKTOP_HEADERS
     src/ui/vod/vod_thumbnail.h
     src/ui/vod/vod_item.h
     src/ui/vod/vod_browser.h
-    src/ui/vod/replay_chat_widget.h
+    src/ui/vod/replay_chat_pane.h
     src/ui/vod/replay_settings_button.h
     src/ui/split/split_pane_header.h
     src/ui/split/split_pane.h
     src/ui/split/split_node.h
     src/ui/split/split_container.h
+    src/ui/split/pane_view.h
+    src/ui/split/chat_pane.h
+    src/ui/split/register_views.h
+    src/ui/split/view_drag.h
 )

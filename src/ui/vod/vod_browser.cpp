@@ -7,10 +7,9 @@
 #include <QScrollBar>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <algorithm>
 #include "services/settings_manager.h"
 #include "ui/flow_layout.h"
-#include "vod/vod_api.h"
+#include "vod/vod_list_session.h"
 #include "vod_item.h"
 #ifdef HAVE_MULTIMEDIA
 #include "ui/player/stream_player_window.h"
@@ -41,12 +40,9 @@ QPushButton* addButton(QHBoxLayout* layout, const QString& name, const QString& 
 
 }  // namespace
 
-QHash<ChannelKey, VodBrowser::State> VodBrowser::s_states;
-
-VodBrowser::VodBrowser(const ChannelKey& channel, const QString& channelName, QWidget* parent)
-    : QWidget(parent)
-    , m_channel(channel)
-    , m_channelName(channelName)
+VodBrowser::VodBrowser(const ConnectionKey& channel, const QString& channelName, QWidget* parent)
+    : PaneView(parent)
+    , m_session(VodListSession::get({channel.platform, channel.channelId}))
 {
     setObjectName("vodBrowser");
     setAttribute(Qt::WA_StyledBackground);
@@ -95,71 +91,42 @@ VodBrowser::VodBrowser(const ChannelKey& channel, const QString& channelName, QW
         });
     }
     (SettingsManager::instance()->showsVodGrid() ? m_gridButton : m_rowsButton)->setChecked(true);
-    connect(m_previousButton, &QPushButton::clicked, this, [this] { showPage(m_state.page - 1); });
-    connect(m_nextButton, &QPushButton::clicked, this, [this] { showPage(m_state.page + 1); });
-    connect(m_refreshButton, &QPushButton::clicked, this, &VodBrowser::refresh);
-    connect(m_scrollArea->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int position) {
-        m_state.scrollPosition = position;
-        if (!m_isLoading) s_states.insert(m_channel, m_state);
+    connect(m_previousButton, &QPushButton::clicked, this, [this] { showPage(m_session->page - 1); });
+    connect(m_nextButton, &QPushButton::clicked, this, [this] { showPage(m_session->page + 1); });
+    connect(m_refreshButton, &QPushButton::clicked, m_session.get(), &VodListSession::refresh);
+
+    const int position = m_session->scrollPosition;
+    m_session->open(channelName);
+    showItems();
+    connect(m_session.get(), &VodListSession::changed, this, &VodBrowser::showItems);
+    // The items get their size later
+    QTimer::singleShot(0, this, [this, position] {
+        m_scrollArea->verticalScrollBar()->setValue(position);
+        connect(m_scrollArea->verticalScrollBar(), &QScrollBar::valueChanged, m_session.get(),
+                [session = m_session.get()](int position) { session->scrollPosition = position; });
     });
-
-    m_state = s_states.value(m_channel);
-    if (!m_state.time.isValid() || m_state.time.secsTo(QDateTime::currentDateTime()) > KEPT_SECONDS) {
-        refresh();
-        return;
-    }
-    showStatus({});
-    const int position = m_state.scrollPosition;
-    showItems();
-    QTimer::singleShot(0, this, [this, position] { m_scrollArea->verticalScrollBar()->setValue(position); });
-}
-
-void VodBrowser::refresh()
-{
-    if (m_isLoading) return;
-    m_state = {};
-    m_state.time = QDateTime::currentDateTime();
-    load();
-}
-
-void VodBrowser::load()
-{
-    m_isLoading = true;
-    showStatus("Loading VODs...");
-    showItems();
-    VodApi::list(m_channel, m_channelName, m_state.next, this, [this](const VodList& list) { onLoaded(list); });
-}
-
-void VodBrowser::onLoaded(const VodList& list)
-{
-    m_isLoading = false;
-    if (list.error.isEmpty()) m_state.next = list.next;
-    if (list.total >= 0) m_state.total = list.total;
-    for (const Vod& vod : list.vods) {
-        const bool isKnown = std::any_of(m_state.vods.cbegin(), m_state.vods.cend(),
-                                         [&](const Vod& known) { return known.id == vod.id; });
-        if (!isKnown) m_state.vods.append(vod);
-    }
-    const int lastPage = qMax(0, int(m_state.vods.size() - 1) / PAGE_SIZE);
-    m_state.page = qMin(m_state.page, lastPage);
-    showStatus(!list.error.isEmpty() ? list.error : m_state.vods.isEmpty() ? "This channel has no VODs" : "");
-    showItems();
 }
 
 void VodBrowser::showPage(int page)
 {
-    m_state.page = qMax(0, page);
-    const bool isLoaded = (m_state.page + 1) * PAGE_SIZE <= m_state.vods.size() || m_state.next.isEmpty();
-    if (!isLoaded) return load();
-    showStatus({});
-    showItems();
+    m_session->page = qMax(0, page);
+    const bool isLoaded = (page + 1) * PAGE_SIZE <= m_session->vods().size() || m_session->isComplete();
+    if (isLoaded) showItems();
+    else m_session->loadMore();
 }
 
 void VodBrowser::showItems()
 {
+    const QList<Vod>& all = m_session->vods();
+    const bool isLoading = m_session->isLoading();
+    if (!isLoading) m_session->page = qMin(m_session->page, qMax(0, int(all.size() - 1) / PAGE_SIZE));
     const bool isGrid = m_gridButton->isChecked();
-    const int first = m_state.page * PAGE_SIZE;
-    const QList<Vod> vods = m_state.vods.mid(first, PAGE_SIZE);
+    const int first = m_session->page * PAGE_SIZE;
+    const QList<Vod> vods = all.mid(first, PAGE_SIZE);
+
+    m_status->setText(isLoading ? "Loading VODs..." : !m_session->error().isEmpty() ? m_session->error()
+                      : all.isEmpty() ? "This channel has no VODs" : "");
+    m_status->setVisible(!m_status->text().isEmpty());
 
     auto* list = new QWidget();
     list->setObjectName("vodList");
@@ -174,19 +141,11 @@ void VodBrowser::showItems()
     m_scrollArea->setWidget(list);  // Deletes the previous one
     m_scrollArea->verticalScrollBar()->setValue(0);
 
-    const int total = qMax(m_state.total, int(m_state.vods.size()));
     m_range->setText(vods.isEmpty() ? "" : QString::fromUtf8("%1–%2 of %3").arg(first + 1).arg(first + vods.size())
-                                               .arg(m_state.next.isEmpty() ? int(m_state.vods.size()) : total));
-    m_previousButton->setEnabled(m_state.page > 0 && !m_isLoading);
-    m_nextButton->setEnabled(!m_isLoading && (first + PAGE_SIZE < m_state.vods.size() || !m_state.next.isEmpty()));
-    m_refreshButton->setEnabled(!m_isLoading);
-    if (!m_isLoading && !m_state.vods.isEmpty()) s_states.insert(m_channel, m_state);
-}
-
-void VodBrowser::showStatus(const QString& text)
-{
-    m_status->setText(text);
-    m_status->setVisible(!text.isEmpty());
+                                               .arg(m_session->total()));
+    m_previousButton->setEnabled(m_session->page > 0 && !isLoading);
+    m_nextButton->setEnabled(!isLoading && (first + PAGE_SIZE < all.size() || !m_session->isComplete()));
+    m_refreshButton->setEnabled(!isLoading);
 }
 
 void VodBrowser::play(const Vod& vod, double seconds)

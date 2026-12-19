@@ -14,7 +14,7 @@
 #include <QPushButton>
 #include <QLabel>
 
-void StreamPlayerWindow::addStream(const Channel& channel, PlatformType platform, int row, int col)
+void StreamPlayerWindow::addStream(const PlayedVideo& video, PlatformType platform, int row, int col)
 {
     // If no position specified, find first available or expand
     if (row < 0 || col < 0) {
@@ -41,7 +41,7 @@ void StreamPlayerWindow::addStream(const Channel& channel, PlatformType platform
             }
             if (!found) {
                 // Expand to the right
-                expandRight(channel, platform);
+                expandRight(video, platform);
                 return;
             }
         }
@@ -54,7 +54,7 @@ void StreamPlayerWindow::addStream(const Channel& channel, PlatformType platform
     }
 
     // Create cell
-    PlayerCellWidget* cell = new PlayerCellWidget(channel, platform, this);
+    PlayerCellWidget* cell = new PlayerCellWidget(video, platform, this);
     cell->setGridPosition(row, col, m_rows, m_cols);
 
     connect(cell, &PlayerCellWidget::closeRequested, this, [this, cell]() {
@@ -72,7 +72,7 @@ void StreamPlayerWindow::addStream(const Channel& channel, PlatformType platform
     updateLayout();
 }
 
-void StreamPlayerWindow::replaceStream(int row, int col, const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::replaceStream(int row, int col, const PlayedVideo& video, PlatformType platform)
 {
     if (row < 0 || row >= m_rows || col < 0 || col >= m_cols) {
         return;
@@ -85,10 +85,10 @@ void StreamPlayerWindow::replaceStream(int row, int col, const Channel& channel,
     }
 
     // Add new stream
-    addStream(channel, platform, row, col);
+    addStream(video, platform, row, col);
 }
 
-void StreamPlayerWindow::expandRight(const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::expandRight(const PlayedVideo& video, PlatformType platform)
 {
     // Add new column
     m_cols++;
@@ -98,10 +98,10 @@ void StreamPlayerWindow::expandRight(const Channel& channel, PlatformType platfo
     }
 
     // Add stream to top-right
-    addStream(channel, platform, 0, m_cols - 1);
+    addStream(video, platform, 0, m_cols - 1);
 }
 
-void StreamPlayerWindow::expandBottom(const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::expandBottom(const PlayedVideo& video, PlatformType platform)
 {
     // Add new row
     m_rows++;
@@ -113,10 +113,10 @@ void StreamPlayerWindow::expandBottom(const Channel& channel, PlatformType platf
     }
 
     // Add stream to bottom-left
-    addStream(channel, platform, m_rows - 1, 0);
+    addStream(video, platform, m_rows - 1, 0);
 }
 
-void StreamPlayerWindow::expandLeft(const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::expandLeft(const PlayedVideo& video, PlatformType platform)
 {
     // Insert new column at position 0
     m_cols++;
@@ -137,11 +137,11 @@ void StreamPlayerWindow::expandLeft(const Channel& channel, PlatformType platfor
     }
 
     // Add stream to top-left
-    addStream(channel, platform, 0, 0);
+    addStream(video, platform, 0, 0);
     updateLayout();
 }
 
-void StreamPlayerWindow::expandTop(const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::expandTop(const PlayedVideo& video, PlatformType platform)
 {
     // Insert new row at position 0
     m_rows++;
@@ -167,11 +167,11 @@ void StreamPlayerWindow::expandTop(const Channel& channel, PlatformType platform
     }
 
     // Add stream to top-left
-    addStream(channel, platform, 0, 0);
+    addStream(video, platform, 0, 0);
     updateLayout();
 }
 
-void StreamPlayerWindow::insertStreamAt(int row, int col, const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::insertStreamAt(int row, int col, const PlayedVideo& video, PlatformType platform)
 {
     // Ensure grid is big enough
     while (m_rows <= row) {
@@ -194,13 +194,13 @@ void StreamPlayerWindow::insertStreamAt(int row, int col, const Channel& channel
     // If cell is occupied, shift or replace
     if (m_cells[row][col]) {
         // Replace
-        replaceStream(row, col, channel, platform);
+        replaceStream(row, col, video, platform);
     } else {
-        addStream(channel, platform, row, col);
+        addStream(video, platform, row, col);
     }
 }
 
-void StreamPlayerWindow::fillEmptyCell(int row, int col, const Channel& channel, PlatformType platform)
+void StreamPlayerWindow::fillEmptyCell(int row, int col, const PlayedVideo& video, PlatformType platform)
 {
     if (row < 0 || row >= m_rows || col < 0 || col >= m_cols) {
         return;
@@ -208,7 +208,7 @@ void StreamPlayerWindow::fillEmptyCell(int row, int col, const Channel& channel,
 
     // Only fill if the cell is actually empty
     if (!m_cells[row][col]) {
-        addStream(channel, platform, row, col);
+        addStream(video, platform, row, col);
     }
 }
 

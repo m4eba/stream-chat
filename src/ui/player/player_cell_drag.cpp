@@ -3,6 +3,9 @@
 #include "stream_player_window.h"
 #include "player_drag_data.h"
 #include "services/settings_manager.h"
+#include "ui/split/view_drag.h"
+#include "vod/vod_session.h"
+#include "vod/vod_views.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -12,7 +15,6 @@
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QDataStream>
 #include <QMimeData>
 #include <QIcon>
 
@@ -36,16 +38,10 @@ bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
                     QDrag* drag = new QDrag(this);
                     QMimeData* mimeData = new QMimeData;
 
-                    // Serialize video data: platform, channelId, accountId, channelName, view
-                    QByteArray data;
-                    QDataStream stream(&data, QIODevice::WriteOnly);
-                    stream << static_cast<int>(m_platform)
-                           << m_channel.id()
-                           << 0  // accountId (not used for video playback)
-                           << m_channel.displayName()
-                           << m_channel.view();
-
-                    mimeData->setData("application/x-streamchat-video", data);
+                    // Without an account: playing the video doesn't need one
+                    const ViewKey view = m_vod ? VodViews::player(m_platform, m_channel.id(), m_vod->vod().id)
+                                               : ViewKey::video({m_platform, m_channel.id(), 0});
+                    ViewDrag::write(mimeData, {view, m_channel.displayName()});
                     drag->setMimeData(mimeData);
 
                     m_channelLabel->setCursor(Qt::ClosedHandCursor);
@@ -100,34 +96,33 @@ void PlayerCellWidget::dropEvent(QDropEvent* event)
 {
     hideDropZoneOverlay();
 
-    const auto dragged = playerDragChannel(event->mimeData());
-    if (!m_parentWindow || !dragged || event->source() == this || !acceptPlayerCopy(event)) {
+    const auto video = PlayedVideo::fromDrag(event->mimeData());
+    if (!m_parentWindow || !video || event->source() == this || !acceptPlayerCopy(event)) {
         event->ignore();
         return;
     }
 
-    const auto& channel = *dragged;
-    const auto platform = channel.platform();
+    const auto platform = video->channel.platform();
 
     DropZone zone = dropZoneAt(event->position().toPoint());
-    qCDebug(lcPlayer) << "[Player] Drop zone:" << static_cast<int>(zone) << "for" << channel.name();
+    qCDebug(lcPlayer) << "[Player] Drop zone:" << static_cast<int>(zone) << "for" << video->channel.name();
 
     switch (zone) {
         case DropZone::Right:
-            m_parentWindow->expandRight(channel, platform);
+            m_parentWindow->expandRight(*video, platform);
             break;
         case DropZone::Bottom:
-            m_parentWindow->expandBottom(channel, platform);
+            m_parentWindow->expandBottom(*video, platform);
             break;
         case DropZone::Left:
-            m_parentWindow->expandLeft(channel, platform);
+            m_parentWindow->expandLeft(*video, platform);
             break;
         case DropZone::Top:
-            m_parentWindow->expandTop(channel, platform);
+            m_parentWindow->expandTop(*video, platform);
             break;
         case DropZone::Replace:
         default:
-            m_parentWindow->replaceStream(m_gridRow, m_gridCol, channel, platform);
+            m_parentWindow->replaceStream(m_gridRow, m_gridCol, *video, platform);
             break;
     }
 

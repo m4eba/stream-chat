@@ -7,9 +7,9 @@
 #include <QVBoxLayout>
 #include "vod/chat_replay.h"
 
-ReplaySettingsButton::ReplaySettingsButton(const ConnectionKey& key, QWidget* parent)
+ReplaySettingsButton::ReplaySettingsButton(const std::shared_ptr<ChatReplay>& replay, QWidget* parent)
     : QPushButton(parent)
-    , m_key(key)
+    , m_replay(replay)
 {
     setObjectName("replaySettings");
     setFixedSize(20, 20);
@@ -25,9 +25,7 @@ ReplaySettingsButton::ReplaySettingsButton(const ConnectionKey& key, QWidget* pa
 
 void ReplaySettingsButton::showSettings()
 {
-    ChatReplay* replay = ChatReplays::instance()->replay(m_key);
-    if (!replay) return;
-
+    ChatReplay* replay = m_replay.get();
     auto* popup = new QFrame(window(), Qt::Popup);
     popup->setObjectName("replaySettingsPopup");
     popup->setAttribute(Qt::WA_DeleteOnClose);
@@ -49,7 +47,7 @@ void ReplaySettingsButton::showSettings()
         layout->addWidget(choice);
     };
     layout->addWidget(new QLabel("Chat messages from", popup));
-    const QString platform = m_key.platform == PlatformType::Kick ? "Kick" : "Twitch";
+    const QString platform = replay->platform() == PlatformType::Kick ? "Kick" : "Twitch";
     addSource("replayFromPlatform", platform + "'s chat replay", "Messages that were deleted are missing",
               ReplaySource::Platform);
     addSource("replayFromLogs", "Local logs", "What this app wrote down while the chat was open",

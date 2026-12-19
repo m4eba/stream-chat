@@ -9,11 +9,11 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <memory>
-#include "core/models/channel.h"
 #include "core/models/platform_type.h"
 #include "providers/twitch/twitch_video_api.h"
 #include "providers/kick/kick_video_api.h"
 #include "services/settings_manager.h"
+#include "played_video.h"
 
 class CaptionOverlay;
 class MpvWidget;
@@ -26,7 +26,7 @@ class PlayerCellWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit PlayerCellWidget(const Channel& channel, PlatformType platform,
+    explicit PlayerCellWidget(const PlayedVideo& video, PlatformType platform,
                                StreamPlayerWindow* parentWindow, QWidget* parent = nullptr);
     ~PlayerCellWidget() override;
 

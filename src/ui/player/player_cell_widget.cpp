@@ -25,16 +25,17 @@ const int PlayerCellWidget::DROP_ZONE_SIZE;
 const int PlayerCellWidget::STALL_DELAY;
 const int PlayerCellWidget::RECONNECT_DELAY;
 
-PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform,
+PlayerCellWidget::PlayerCellWidget(const PlayedVideo& video, PlatformType platform,
                                      StreamPlayerWindow* parentWindow, QWidget* parent)
     : QWidget(parent)
     , m_parentWindow(parentWindow)
-    , m_channel(channel)
+    , m_channel(video.channel)
     , m_platform(platform)
     , m_videoWidget(new MpvWidget(this))
     , m_player(new StreamPlayer(m_videoWidget, this))
     , m_videoApi(new TwitchVideoApi(this))
     , m_kickVideoApi(new KickVideoApi(this))
+    , m_vod(video.vodId.isEmpty() ? nullptr : VodSession::get(platform, video.vodId))
     , m_hideControlsTimer(new QTimer(this))
     , m_stallTimer(new QTimer(this))
     , m_reconnectTimer(new QTimer(this))

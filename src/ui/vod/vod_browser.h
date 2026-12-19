@@ -1,52 +1,32 @@
 #ifndef VOD_BROWSER_H
 #define VOD_BROWSER_H
 
-#include <QHash>
-#include <QWidget>
-#include "core/models/channel_key.h"
+#include <memory>
 #include "core/models/vod.h"
+#include "ui/split/pane_view.h"
 
 class QLabel;
 class QPushButton;
 class QScrollArea;
-struct VodList;
+class VodListSession;
 
 /**
  * All VODs of a channel, page by page.
  */
-class VodBrowser : public QWidget {
+class VodBrowser : public PaneView {
     Q_OBJECT
 
 public:
-    VodBrowser(const ChannelKey& channel, const QString& channelName, QWidget* parent = nullptr);
+    VodBrowser(const ConnectionKey& channel, const QString& channelName, QWidget* parent = nullptr);
 
 private:
-    void refresh();
-    void load();
-    void onLoaded(const VodList& list);
     void showPage(int page);
     void showItems();
-    void showStatus(const QString& text);
     void play(const Vod& vod, double seconds);
 
     static constexpr int PAGE_SIZE = 20;
-    static constexpr int KEPT_SECONDS = 10 * 60;
 
-    struct State {
-        QList<Vod> vods;  // What is loaded, newest first
-        QString next;     // To load more. Empty: these are all
-        int total = -1;
-        int page = 0;
-        int scrollPosition = 0;
-        QDateTime time;
-    };
-    // Tabs create their widgets anew when they are shown again
-    static QHash<ChannelKey, State> s_states;
-
-    const ChannelKey m_channel;
-    const QString m_channelName;
-    State m_state;
-    bool m_isLoading = false;
+    const std::shared_ptr<VodListSession> m_session;
 
     QPushButton* m_gridButton;
     QPushButton* m_rowsButton;

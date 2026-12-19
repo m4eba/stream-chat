@@ -34,10 +34,6 @@ public:
     void setFavorite(bool favorite) { m_isFavorite = favorite; }
     void setId(const QString& id) { m_id = id; }
 
-    // What is played, see ConnectionKey::view
-    QString view() const { return m_view; }
-    void setView(const QString& view) { m_view = view; }
-
     bool isValid() const { return !m_id.isEmpty(); }
 
     bool operator==(const Channel& other) const {
@@ -56,7 +52,6 @@ private:
     QString m_streamTitle;
     QUrl m_profileImageUrl;
     bool m_isFavorite = false;
-    QString m_view;
 };
 
 using ChannelPtr = QSharedPointer<Channel>;

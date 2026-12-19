@@ -1,6 +1,7 @@
 #include "emote_cache.h"
 #include "core/logging.h"
 #include <QMutexLocker>
+#include <QPointer>
 
 EmoteCache* EmoteCache::s_instance = nullptr;
 
@@ -102,6 +103,8 @@ void EmoteCache::loadGlobalEmotes()
 
 void EmoteCache::loadChannelEmotes(const QString& channelId, PlatformType platform)
 {
+    if (const auto kept = m_keptChannels.find(channelId); kept != m_keptChannels.end()) kept->isOnlyKept = false;
+
     // If already fetching, don't start another fetch
     if (m_channelLoadPending.value(channelId, 0) > 0) {
         qCDebug(lcEmotes) << "[EmoteCache] loadChannelEmotes: already pending for" << channelId;
@@ -156,8 +159,35 @@ void EmoteCache::loadChannelEmotes(const QString& channelId, PlatformType platfo
     m_channelLoadPending[channelId] = providersToLoad;
 }
 
+std::shared_ptr<void> EmoteCache::keepChannelEmotes(const QString& channelId, PlatformType platform)
+{
+    const auto kept = m_keptChannels.constFind(channelId);
+    const bool isOnlyKept = kept != m_keptChannels.constEnd()
+        ? kept->isOnlyKept : !m_channelEmotes.contains(channelId) && m_channelLoadPending.value(channelId) == 0;
+    loadChannelEmotes(channelId, platform);
+    KeptChannel& channel = m_keptChannels[channelId];
+    ++channel.holders;
+    channel.isOnlyKept = isOnlyKept;
+    return {this, [cache = QPointer<EmoteCache>(this), channelId](void*) {
+        if (cache) cache->releaseChannelEmotes(channelId);
+    }};
+}
+
+void EmoteCache::releaseChannelEmotes(const QString& channelId)
+{
+    KeptChannel& channel = m_keptChannels[channelId];
+    if (--channel.holders > 0) return;
+    const bool isUnused = channel.isOnlyKept;
+    m_keptChannels.remove(channelId);
+    if (isUnused) unloadChannelEmotes(channelId);
+}
+
 void EmoteCache::unloadChannelEmotes(const QString& channelId)
 {
+    if (const auto kept = m_keptChannels.find(channelId); kept != m_keptChannels.end()) {
+        kept->isOnlyKept = true;
+        return;
+    }
     QMutexLocker locker(&m_mutex);
     m_channelEmotes.remove(channelId);
     m_channelLoadPending.remove(channelId);

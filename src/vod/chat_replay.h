@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <deque>
 #include <memory>
-#include "core/models/connection_key.h"
+#include "core/models/view_key.h"
 #include "replay_source.h"
 #include "services/settings_manager.h"
 #include "translation/translation_queue.h"
@@ -22,11 +22,17 @@ class ChatReplay : public QObject {
 public:
     using SourceFactory = std::function<std::unique_ptr<ChatReplaySource>(ReplaySource source, const Vod& vod)>;
 
-    ChatReplay(const ConnectionKey& key, const QString& channelName, SourceFactory factory = {});
+    // The view is a VodViews::chat()
+    explicit ChatReplay(const ViewKey& view, SourceFactory factory = {});
+
+    // The same one for everybody who holds it. It continues while its tab isn't visible
+    static std::shared_ptr<ChatReplay> get(const ViewKey& view);
+    static std::shared_ptr<ChatReplay> find(const ViewKey& view);  // Null if nobody does
 
     // Gets messages from now on
-    void start();
-    bool isStarted() const { return m_isStarted; }
+    void start(const QString& channelName);
+
+    PlatformType platform() const { return m_channel.platform; }
 
     const std::shared_ptr<VodSession>& session() const { return m_session; }
     const QList<ChatMessage>& messages() const { return m_messages; }
@@ -62,13 +68,14 @@ private:
     static constexpr int KEPT_TRANSLATIONS = 2000;
     static constexpr int KEPT_IDS = 20000;
 
-    const ConnectionKey m_key;
-    const QString m_channelName;
+    const ConnectionKey m_channel;
     const SourceFactory m_factory;
     const std::shared_ptr<VodSession> m_session;
+    QString m_channelName;
+    std::shared_ptr<void> m_emotes;  // Keeps them loaded
 
     ReplaySource m_sourceKind;
-    double m_offset;
+    double m_offset = 0;
     std::unique_ptr<ChatReplaySource> m_source;
     bool m_isStarted = false;
     bool m_isLoading = false;
@@ -85,32 +92,6 @@ private:
 
     TranslationQueue m_translations;
     QHash<QString, QString> m_translated;  // Seeking back must not translate again
-};
-
-/**
- * The replays that tabs and windows show. They continue while their tab isn't visible.
- */
-class ChatReplays : public QObject {
-    Q_OBJECT
-
-public:
-    static ChatReplays* instance();
-    static void shutdown();  // Must run before QApplication is destroyed
-
-    // Subscribers have the same ids as for live chats
-    void subscribe(int subscriber, const ConnectionKey& key, const QString& channelName);
-    void unsubscribe(int subscriber, const ConnectionKey& key);
-    ChatReplay* replay(const ConnectionKey& key) const;
-
-private:
-    struct Entry {
-        std::shared_ptr<ChatReplay> replay;
-        QSet<int> subscribers;
-    };
-    ChatReplays() = default;
-
-    static ChatReplays* s_instance;
-    QHash<ConnectionKey, Entry> m_replays;
 };
 
 #endif // CHAT_REPLAY_H

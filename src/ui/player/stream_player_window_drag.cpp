@@ -68,18 +68,18 @@ void StreamPlayerWindow::dropEvent(QDropEvent* event)
     update();
 
     event->ignore();
-    const auto channel = playerDragChannel(event->mimeData());
-    if (!channel || !(event->possibleActions() & Qt::CopyAction)) return;
+    const auto video = PlayedVideo::fromDrag(event->mimeData());
+    if (!video || !(event->possibleActions() & Qt::CopyAction)) return;
     const auto [row, col] = findDropPosition(event->position().toPoint());
     m_dropRow = row;
     m_dropCol = col;
-    if (showDropMenu(event->position().toPoint(), *channel, channel->platform(),
+    if (showDropMenu(event->position().toPoint(), *video, video->channel.platform(),
                      qobject_cast<QWidget*>(event->source()))) {
         acceptPlayerCopy(event);
     }
 }
 
-bool StreamPlayerWindow::showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform, QWidget* source)
+bool StreamPlayerWindow::showDropMenu(const QPoint& pos, const PlayedVideo& video, PlatformType platform, QWidget* source)
 {
     AppMenu menu(this);
 
@@ -99,15 +99,15 @@ bool StreamPlayerWindow::showDropMenu(const QPoint& pos, const Channel& channel,
 
     if (selected == replaceAction) {
         if (m_dropRow >= 0 && m_dropCol >= 0) {
-            if (m_rows == 0 || m_cols == 0) addStream(channel, platform);
-            else replaceStream(m_dropRow, m_dropCol, channel, platform);
+            if (m_rows == 0 || m_cols == 0) addStream(video, platform);
+            else replaceStream(m_dropRow, m_dropCol, video, platform);
             return true;
         }
     } else if (selected == expandRightAction) {
-        expandRight(channel, platform);
+        expandRight(video, platform);
         return true;
     } else if (selected == expandBottomAction) {
-        expandBottom(channel, platform);
+        expandBottom(video, platform);
         return true;
     }
     return false;

@@ -2,6 +2,7 @@
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
 #include "services/settings_manager.h"
+#include "split/view_drag.h"
 #include "core/models/channel.h"
 #ifdef HAVE_MULTIMEDIA
 #include "player/stream_player_window.h"
@@ -11,7 +12,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
-#include <QDataStream>
 #include <QSettings>
 #include <QLoggingCategory>
 
@@ -52,7 +52,7 @@ ChatWindow::~ChatWindow()
     // Unsubscribe from all chat connections
     auto* connMgr = ChatConnectionManager::instance();
     for (int i = 0; i < m_tabs.size(); ++i) {
-        connMgr->unsubscribe(subscriberIdForTab(i), m_tabs[i].key);
+        if (m_tabs[i].view.isChat()) connMgr->unsubscribe(subscriberIdForTab(i), m_tabs[i].view.channel);
     }
 
     // Explicitly delete TabChatWidget before base class destructor runs
@@ -97,43 +97,15 @@ void ChatWindow::setupConnections()
         }
     });
 
-    // Save split tree when structure changes
-    connect(m_tabChatWidget, &TabChatWidget::splitStructureChanged, this, [this]() {
-        if (m_activeTabId >= 0) {
-            SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
-            m_splitTrees[m_activeTabId] = tree;
-            m_tabChatWidget->setTabSplitTree(m_activeTabId, tree);
-
-            // Also sync to ChatTabManager database if we have a database tab ID
-            for (const auto& tab : m_tabs) {
-                if (tab.id == m_activeTabId && tab.dbTabId >= 0) {
-                    ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
-                    break;
-                }
-            }
-        }
-    });
-
-    // Also sync split tree on layout changes (pane modifications)
-    connect(m_tabChatWidget, &TabChatWidget::splitLayoutChanged, this, [this]() {
-        if (m_activeTabId >= 0) {
-            SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
-            m_splitTrees[m_activeTabId] = tree;
-            m_tabChatWidget->setTabSplitTree(m_activeTabId, tree);
-
-            // Also sync to ChatTabManager database if we have a database tab ID
-            for (const auto& tab : m_tabs) {
-                if (tab.id == m_activeTabId && tab.dbTabId >= 0) {
-                    ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
-                    break;
-                }
-            }
-        }
-    });
+    // Comes with every change of the panes
+    connect(m_tabChatWidget, &TabChatWidget::splitLayoutChanged, this, &ChatWindow::onSplitTreeChanged);
 
     // Connection state changes
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::connectionStateChanged,
             this, &ChatWindow::onConnectionStateChanged);
+
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelIdResolved,
+            this, &ChatWindow::onChannelIdResolved);
 
     // Note: Live status updates are handled by TabChatWidget
 
@@ -153,63 +125,77 @@ void ChatWindow::setupConnections()
 #endif
 }
 
-void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelName)
+void ChatWindow::onSplitTreeChanged()
 {
-    // Check if there's an existing tab in ChatTabManager with this connection key
-    // This preserves split trees (including video panes) across restarts
-    QList<int> existingTabIds = ChatTabManager::instance()->findTabsByConnectionKey(key);
-    int dbTabId = existingTabIds.isEmpty() ? -1 : existingTabIds.first();
+    if (m_activeTabId < 0) return;
 
-    // Create new local tab
+    const SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
+    m_splitTrees[m_activeTabId] = tree;
+    refreshTab(m_activeTabId);
+
+    // Also sync to ChatTabManager database if we have a database tab ID
+    for (const auto& tab : m_tabs) {
+        if (tab.id == m_activeTabId && tab.dbTabId >= 0) ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
+    }
+}
+
+void ChatWindow::refreshTab(int tabId)
+{
+    const SplitTree& tree = m_splitTrees[tabId];
+    const auto views = tree.views();
+    for (auto& tab : m_tabs) {
+        if (tab.id == tabId) ViewTypes::updateSessions(tab.sessions, views);
+    }
+    m_tabChatWidget->setTabSplitTree(tabId, tree);
+    if (views.size() == 1) {
+        const ViewKey& view = views.first();
+        m_tabChatWidget->setTabName(tabId, ViewTypes::title(view, ChatTabManager::instance()->channelName(view.channel)));
+    }
+}
+
+void ChatWindow::loadTree(int tabId)
+{
+    if (m_splitTrees.contains(tabId)) m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
+}
+
+void ChatWindow::openView(const ViewKey& view, const QString& channelName)
+{
+    // A tab of the main window with this view keeps its other panes here
+    const auto* manager = ChatTabManager::instance();
+    const QList<int> existing = manager->findVisibleTabs(view);
+    if (!existing.isEmpty()) {
+        addTab(view, channelName, existing.first(), manager->tab(existing.first())->splitTree);
+        return;
+    }
+    SplitTree tree;
+    tree.setRootId(tree.createLeaf(view));
+    addTab(view, channelName, -1, tree);
+}
+
+void ChatWindow::addTab(const ViewKey& view, const QString& channelName, int dbTabId, const SplitTree& tree)
+{
     LocalTab tab;
     tab.id = m_nextTabId++;
-    tab.key = key;
+    tab.view = view;
     tab.channelName = channelName;
-    tab.dbTabId = dbTabId;  // Store database tab ID for split tree lookup
-
+    tab.dbTabId = dbTabId;
     m_tabs.append(tab);
 
-    // Create channel object for tab bar
-    Channel channel(key.channelId, channelName, channelName, key.platform);
+    const ConnectionKey& key = view.channel;
+    m_tabChatWidget->addTab(tab.id, Channel(key.channelId, channelName, channelName, key.platform));
 
-    // Add to UI
-    m_tabChatWidget->addTab(tab.id, channel);
-    if (!key.isLive()) m_tabChatWidget->setAutoTabName(tab.id, {key.title(channelName)}, 25);
-
-    // Set the ConnectionKey for cross-window drag/drop
-    m_tabChatWidget->tabBar()->setTabConnectionKey(tab.id, key);
-
-    // Subscribe to connection
-    int subscriberId = subscriberIdForTab(m_tabs.size() - 1);
-    ChatConnectionManager::instance()->subscribe(subscriberId, key, channelName);
+    // Stay connected while other tabs are shown
+    if (view.isChat())
+        ChatConnectionManager::instance()->subscribe(subscriberIdForTab(m_tabs.size() - 1), key, channelName);
 
     // Cache channel info for SplitContainer to look up
-    ChatTabManager::instance()->cacheChannelForConnection(key, channelName);
+    ChatTabManager::instance()->cacheChannel(key, channelName);
 
-    // Get or create split tree
-    SplitTree tree;
-    if (dbTabId >= 0) {
-        // Use existing split tree from ChatTabManager (preserves video panes)
-        const ChatTab* existingTab = ChatTabManager::instance()->tab(dbTabId);
-        if (existingTab && existingTab->splitTree.hasRoot()) {
-            tree = existingTab->splitTree;
-        }
-    }
-
-    if (!tree.hasRoot()) {
-        // Create a new split tree with a single pane for this channel
-        QUuid leafId = tree.createLeaf(key);
-        tree.setRootId(leafId);
-    }
     m_splitTrees[tab.id] = tree;
-    m_tabChatWidget->setTabSplitTree(tab.id, tree);
+    refreshTab(tab.id);
 
-    // Set as active
     m_tabChatWidget->setCurrentTab(tab.id);
-
-    // Load the split tree
-    m_tabChatWidget->splitContainer()->loadSplitTree(tree);
-
+    loadTree(tab.id);
     m_activeTabId = tab.id;
 }
 
@@ -218,8 +204,8 @@ void ChatWindow::onTabCloseRequested(int tabId)
     // Find and remove the tab
     for (int i = 0; i < m_tabs.size(); ++i) {
         if (m_tabs[i].id == tabId) {
-            // Unsubscribe from connection
-            ChatConnectionManager::instance()->unsubscribe(subscriberIdForTab(i), m_tabs[i].key);
+            if (m_tabs[i].view.isChat())
+                ChatConnectionManager::instance()->unsubscribe(subscriberIdForTab(i), m_tabs[i].view.channel);
 
             // Remove from list
             m_tabs.removeAt(i);
@@ -243,32 +229,27 @@ void ChatWindow::onTabCloseRequested(int tabId)
 void ChatWindow::onCurrentTabChanged(int tabId)
 {
     m_activeTabId = tabId;
-
-    // Load the split tree for this tab
-    if (m_splitTrees.contains(tabId)) {
-        m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
-    }
+    loadTree(tabId);
 }
 
-void ChatWindow::onTabCreatedFromDrop(const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId)
+void ChatWindow::onTabCreatedFromDrop(const ViewKey& view, const QString& channelName, int position, const QUuid& sourceNodeId)
 {
     Q_UNUSED(position)
     Q_UNUSED(sourceNodeId)
 
-    // Open the dropped channel
-    openChannel(key, channelName);
+    openView(view, channelName);
 }
 
-void ChatWindow::onTabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName, int position, bool isCopy)
+void ChatWindow::onTabDroppedFromOtherWindow(int sourceDbId, const ViewKey& view, const QString& channelName, int position, bool isCopy)
 {
     Q_UNUSED(position)
 
-    // Open the dropped channel in this window
-    openChannel(key, channelName);
+    openView(view, channelName);
 
     // Query current live status from the cache and update the tab
     if (!m_tabs.isEmpty()) {
         LocalTab& tab = m_tabs.last();
+        const ConnectionKey& key = view.channel;
         Channel cachedChannel = ChatTabManager::instance()->getChannelForConnection(key);
         tab.isLive = cachedChannel.isLive();
         tab.viewerCount = cachedChannel.viewerCount();
@@ -297,9 +278,21 @@ void ChatWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionSt
 {
     // Update any tabs with this connection
     for (const auto& tab : m_tabs) {
-        if (tab.key == key) {
+        if (tab.view == ViewKey::chat(key)) {
             m_tabChatWidget->updateConnectionState(tab.id, state);
         }
+    }
+}
+
+void ChatWindow::onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId)
+{
+    ConnectionKey newKey = oldKey;
+    newKey.channelId = newChannelId;
+    for (auto& tab : m_tabs) {
+        if (tab.view.channel == oldKey) tab.view.channel = newKey;
+        if (!m_splitTrees[tab.id].replaceChannel(oldKey, newKey)) continue;
+        refreshTab(tab.id);
+        if (tab.id == m_activeTabId) loadTree(tab.id);
     }
 }
 
@@ -330,43 +323,12 @@ void ChatWindow::dragEnterEvent(QDragEnterEvent* event)
 
 void ChatWindow::dropEvent(QDropEvent* event)
 {
-    ConnectionKey key;
-    QString channelName;
-
-    // Try pane format first
-    if (event->mimeData()->hasFormat("application/x-streamchat-pane")) {
-        QByteArray data = event->mimeData()->data("application/x-streamchat-pane");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-
-        int platform;
-        stream >> platform >> key.channelId >> key.accountId >> channelName;
-        key.platform = static_cast<PlatformType>(platform);
-        QUuid sourceNodeId;
-        int contentType;
-        stream >> sourceNodeId >> contentType >> key.view;
-    }
-    // Try channel format (from tab bar)
-    else if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
-        QByteArray data = event->mimeData()->data("application/x-streamchat-channel");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-
-        int dbId;
-        QString name, displayName;
-        int platform;
-        stream >> dbId >> name >> displayName >> platform;
-
-        // Get connection key from ChatTabManager
-        const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
-        if (tab) {
-            key = tab->primaryConnectionKey();
-            channelName = displayName.isEmpty() ? name : displayName;
-        }
-    }
-
-    if (!key.channelId.isEmpty()) {
-        openChannel(key, channelName);
-        event->acceptProposedAction();
-    }
+    const auto dragged = ViewDrag::read(event->mimeData());
+    if (!dragged) return;
+    // Tabs of chat windows only come with their main view. Their other panes would be lost
+    if (dragged->tabId >= 0 && !ChatTabManager::instance()->tab(dragged->tabId)) return;
+    openView(dragged->view, dragged->channelName);
+    event->acceptProposedAction();
 }
 
 void ChatWindow::saveState()
@@ -384,7 +346,9 @@ void ChatWindow::saveState()
     QStringList tabNames;
     QStringList tabSplitTrees;
     for (const auto& tab : m_tabs) {
-        const QString keyStr = tab.key.toString();
+        // Older versions open these chats, and skip tabs without one. The view itself is in the split tree
+        const bool hasChat = tab.view.isChat() || tab.view.isVideo();
+        const QString keyStr = hasChat ? tab.view.channel.toString() : QString();
         tabKeys.append(keyStr);
         tabNames.append(tab.channelName);
 
@@ -426,37 +390,27 @@ void ChatWindow::restoreState()
 
     for (int i = 0; i < tabKeys.size() && i < tabNames.size(); ++i) {
         qCDebug(lcChatWindow) << "  Restoring tab:" << tabNames[i] << "key:" << tabKeys[i];
-        const ConnectionKey key = ConnectionKey::fromString(tabKeys[i]);
-        if (!key.channelId.isEmpty()) {
-            openChannel(key, tabNames[i]);
-
-            // Restore saved split tree if available (overrides the default single-pane tree)
-            if (i < tabSplitTrees.size() && !tabSplitTrees[i].isEmpty()) {
-                QJsonDocument doc = QJsonDocument::fromJson(tabSplitTrees[i].toUtf8());
-                if (!doc.isNull()) {
-                    SplitTree tree = SplitTree::fromJson(doc.object());
-                    if (tree.hasRoot()) {
-                        // Find the tab we just created (it's the last one)
-                        if (!m_tabs.isEmpty()) {
-                            int tabId = m_tabs.last().id;
-                            m_splitTrees[tabId] = tree;
-                            qCDebug(lcChatWindow) << "    Restored split tree with"
-                                                  << tree.allLeaves().size() << "leaves";
-                        }
-                    }
-                }
-            }
+        const auto tree = SplitTree::fromJson(QJsonDocument::fromJson(tabSplitTrees.value(i).toUtf8()).object());
+        const auto chat = ViewKey::chat(ConnectionKey::fromString(tabKeys[i]));
+        if (!tree.hasRoot()) {
+            if (chat.hasChannel()) openView(chat, tabNames[i]);
+            continue;
         }
+        const ViewKey view = tree.views().contains(chat) ? chat : tree.mainView();
+        const auto* manager = ChatTabManager::instance();
+        const QString name = view.channel == chat.channel ? tabNames[i] : manager->channelName(view.channel);
+        addTab(view, name, manager->findVisibleTabs(view).value(0, -1), tree);
     }
 
     // Query and update live status for all restored tabs
     for (auto& tab : m_tabs) {
-        Channel cachedChannel = ChatTabManager::instance()->getChannelForConnection(tab.key);
+        Channel cachedChannel = ChatTabManager::instance()->getChannelForConnection(tab.view.channel);
         if (cachedChannel.isLive()) {
             tab.isLive = true;
             tab.viewerCount = cachedChannel.viewerCount();
 
-            Channel channel(tab.key.channelId, tab.channelName, tab.channelName, tab.key.platform);
+            const ConnectionKey& key = tab.view.channel;
+            Channel channel(key.channelId, tab.channelName, tab.channelName, key.platform);
             channel.setLive(tab.isLive);
             channel.setViewerCount(tab.viewerCount);
             m_tabChatWidget->updateTab(tab.id, channel);
@@ -470,17 +424,13 @@ void ChatWindow::restoreState()
         if (activeId <= m_tabs.size() && activeId > 0) {
             int tabId = m_tabs[activeId - 1].id;
             m_tabChatWidget->setCurrentTab(tabId);
-            if (m_splitTrees.contains(tabId)) {
-                m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
-            }
+            loadTree(tabId);
         }
     } else if (!m_tabs.isEmpty()) {
         // Default to first tab
         int tabId = m_tabs.first().id;
         m_tabChatWidget->setCurrentTab(tabId);
-        if (m_splitTrees.contains(tabId)) {
-            m_tabChatWidget->splitContainer()->loadSplitTree(m_splitTrees[tabId]);
-        }
+        loadTree(tabId);
     }
 
     qCDebug(lcChatWindow) << "  Restored" << m_tabs.size() << "tabs";

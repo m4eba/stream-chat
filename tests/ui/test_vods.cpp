@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QMimeData>
 #include <QDoubleSpinBox>
 #include <QRadioButton>
 #include "helpers/desktop_test_harness.h"
@@ -10,14 +11,17 @@
 #include "providers/twitch/twitch_video_api.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
+#include "services/window_manager.h"
 #include "ui/channel_sidebar.h"
-#include "ui/chat_widget.h"
+#include "ui/chat_window.h"
 #include "ui/player/player_cell_widget.h"
 #include "ui/player/stream_player_window.h"
+#include "ui/split/view_drag.h"
 #include "ui/vod/vod_item.h"
 #include "ui/vod/vod_thumbnail.h"
 #include "ui/vod/vod_timeline.h"
 #include "vod/chat_replay.h"
+#include "vod/vod_views.h"
 
 // The VODs are 6 seconds long, see test_stream_player.cpp
 class TestVods : public QObject {
@@ -129,9 +133,11 @@ class TestVods : public QObject {
         emit cell->findChild<TwitchVideoApi*>()->vodPlaylistReceived(id, {quality});
         QTRY_VERIFY(cell->findChild<StreamPlayer*>()->recordingPosition() > 0.1);
     }
-    static ChatReplay* replay(const QString& id)
+    static ViewKey playerView(const QString& id) { return VodViews::player(PlatformType::Twitch, "alpha", id); }
+    static ViewKey chatView(const QString& id) { return VodViews::chat(PlatformType::Twitch, "alpha", id); }
+    static std::shared_ptr<ChatReplay> replay(const QString& id)
     {
-        return ChatReplays::instance()->replay(ConnectionKey::vod(PlatformType::Twitch, "alpha", id));
+        return ChatReplay::find(chatView(id));
     }
 
 private slots:
@@ -201,15 +207,15 @@ private slots:
         QVERIFY(!SettingsManager::instance()->showsVodGrid());
         QTRY_VERIFY(!shown<VodTimeline>().isEmpty());
         auto* timeline = shown<VodTimeline>().first();
-        QSignalSpy played(shown<VodItem>().first(), &VodItem::playRequested);
 
-        QTest::mouseMove(timeline, {timeline->width() / 4, 10});
         auto* preview = timeline->findChild<QWidget*>("vodTimelinePreview");
-        QTRY_VERIFY(preview->isVisible());
-        const auto color = [&] { return preview->grab().toImage().pixelColor(preview->width() / 2, 40); };
-        QTRY_COMPARE(color(), QColor(Qt::green));
-        QTest::mouseMove(timeline, {timeline->width() * 3 / 4, 10});
-        QTRY_COMPARE(color(), QColor(Qt::blue));
+        // Until the rows have their place, they can move away from below the pointer
+        const auto colorAt = [&](double share) {
+            QTest::mouseMove(timeline, {int(timeline->width() * share), 10});
+            return preview->isVisible() ? preview->grab().toImage().pixelColor(preview->width() / 2, 40) : QColor();
+        };
+        QTRY_COMPARE(colorAt(0.25), QColor(Qt::green));
+        QTRY_COMPARE(colorAt(0.75), QColor(Qt::blue));
     }
     void hoveringAPictureGoesThroughTheVod()
     {
@@ -238,8 +244,8 @@ private slots:
 
         // The chat is open next to the list of VODs
         QCOMPARE(ChatTabManager::instance()->tabOrder().size(), 2);
-        ChatReplay* chat = replay("77");
-        QVERIFY(chat && chat->isStarted());
+        const auto chat = replay("77");
+        QVERIFY(chat);
         QVERIFY(button("replaySettings"));
         QTRY_VERIFY(chat->messages().size() >= 2);
         QCOMPARE(chat->messages()[0].rawContent(), "message 0");
@@ -276,7 +282,7 @@ private slots:
         auto* cell = play("80", 4.5);
         QVERIFY(cell);
         auto* player = cell->findChild<StreamPlayer*>();
-        ChatReplay* chat = replay("80");
+        const auto chat = replay("80");
         QTRY_COMPARE_WITH_TIMEOUT(player->state(), StreamPlayer::State::Stopped, 15000);
         QVERIFY(chat->messages().size() >= 5);
 
@@ -294,15 +300,18 @@ private slots:
         QVERIFY(cell->findChild<QLabel*>("playerError")->isHidden());
         QCOMPARE(cell->findChild<StreamPlayer*>()->state(), StreamPlayer::State::Playing);
     }
-    void removingAChannelAlsoClosesItsHiddenTabs()
+    void vodTabsAreClosedInsteadOfHidden()
     {
         openBrowser();
         auto* manager = ChatTabManager::instance();
-        const auto list = ConnectionKey::vodList(PlatformType::Twitch, "alpha");
-        manager->hideTab(manager->activeTabId());
-        QVERIFY(manager->findHiddenTabForConnection(list) >= 0);
+        // Closing hides other tabs, but the sidebar couldn't bring this one back
+        const int list = manager->activeTabId();
+        emit app->tabs()->tabCloseRequested(list);
+        QVERIFY(!manager->tab(list));
+
+        openBrowser();
         emit app->window()->findChild<ChannelSidebar*>()->removeChannelRequested({PlatformType::Twitch, "alpha"});
-        QCOMPARE(manager->findHiddenTabForConnection(list), -1);
+        QCOMPARE(manager->tabCount(), 0);
     }
     void theReplayHasSettings()
     {
@@ -329,12 +338,11 @@ private slots:
         cell->findChild<QPushButton*>("playPauseButton")->click();
 
         // Like dropping it on a pane of the chat
-        const auto key = ConnectionKey::vod(PlatformType::Twitch, "alpha", "79");
         auto* manager = ChatTabManager::instance();
-        const int tab = manager->findTabsByConnectionKey(key).value(0);
+        const int tab = manager->findVisibleTabs(chatView("79")).value(0);
         SplitTree tree = manager->tab(tab)->splitTree;
         tree.setRootId(tree.createBranch(SplitDirection::Horizontal, tree.rootId(),
-                                         tree.createLeaf(key, PaneContentType::Video)));
+                                         tree.createLeaf(playerView("79"))));
         manager->setSplitTree(tab, tree);
         emit cell->draggedOut();
         QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
@@ -345,6 +353,102 @@ private slots:
         QCOMPARE(player->state(), StreamPlayer::State::Paused);
         QVERIFY(player->recordingPosition() >= 1.5);
         QVERIFY(replay("79")->status().isEmpty());
+
+        // It also continues after looking at another tab
+        const double position = player->recordingPosition();
+        app->open("bravo");
+        QTRY_VERIFY(shown<PlayerCellWidget>().isEmpty());
+        manager->setActiveTab(tab);
+        QTRY_COMPARE(shown<PlayerCellWidget>().size(), 1);
+        QVERIFY(VodSession::get(PlatformType::Twitch, "79")->position() >= position);
+    }
+    void vodsStayVodsWhenTheyAreDropped_data()
+    {
+        QTest::addColumn<ViewKey>("view");
+        QTest::addColumn<QString>("vodId");
+        const ConnectionKey alpha{PlatformType::Twitch, "alpha", 0};
+        QTest::newRow("player") << playerView("82") << "82";
+        QTest::newRow("chat replay") << chatView("82") << "82";
+        QTest::newRow("list") << VodViews::list(PlatformType::Twitch, "alpha") << "";
+        QTest::newRow("stream") << ViewKey::video(alpha) << "";
+    }
+    void vodsStayVodsWhenTheyAreDropped()
+    {
+        QFETCH(ViewKey, view);
+        QFETCH(QString, vodId);
+        const Channel alpha("alpha", "alpha", "Alpha", PlatformType::Twitch);
+        QMimeData fromPlayer, fromPane, fromTab;
+        ViewDrag::write(&fromPlayer, {view, "alpha"});
+        ViewDrag::write(&fromPane, {view, "alpha", QUuid::createUuid()});
+        ViewDrag::writeTab(&fromTab, 999999, view, alpha);
+        for (const QMimeData* mime : {&fromPlayer, &fromPane, &fromTab}) {
+            QCOMPARE(ViewDrag::read(mime)->view, view);
+            const auto video = PlayedVideo::fromDrag(mime);
+            QVERIFY(video);
+            QCOMPARE(video->channel.id(), "alpha");
+            QCOMPARE(video->vodId, vodId);
+        }
+    }
+    void aReplayIsOpenInOnlyOneWindow()
+    {
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openView(chatView("83"), "alpha");
+        const auto inWindow = replay("83");
+        QVERIFY(inWindow);
+        openBrowser();
+        const int tabs = ChatTabManager::instance()->tabCount();
+        QVERIFY(play("83", 1));
+        QCOMPARE(ChatTabManager::instance()->tabCount(), tabs);
+        QTRY_VERIFY(!inWindow->messages().isEmpty());
+        window->close();
+    }
+    void theReplayOpensItsPlayerAgain()
+    {
+        ChatTabManager::instance()->openView(chatView("84"), "alpha");
+        QTRY_VERIFY(button("replayPlay"));
+        QVERIFY(button("paneTranslate"));
+        button("replayPlay")->click();
+        const auto windows = StreamPlayerManager::instance()->windows();
+        QCOMPARE(windows.size(), 1);
+        QCOMPARE(VodSession::get(PlatformType::Twitch, "84")->player(), windows[0]->cellAt(0, 0));
+    }
+    void layoutsOfTestBuildsAreStillRead()
+    {
+        const auto leaf = [](const QString& contentType, const QString& view) {
+            return QJsonObject{{"type", "leaf"}, {"platform", 0}, {"channelId", "alpha"}, {"accountId", 0},
+                               {"contentType", contentType}, {"view", view}};
+        };
+        QCOMPARE(*ViewKey::fromJson(leaf("chat", "vods")), VodViews::list(PlatformType::Twitch, "alpha"));
+        QCOMPARE(*ViewKey::fromJson(leaf("video", "vod/85")), playerView("85"));
+        QCOMPARE(*ViewKey::fromJson(leaf("chat", "vod/85")), chatView("85"));
+    }
+    void vodViewsComeBackAfterARestart()
+    {
+        QTemporaryDir root;
+        const auto written = DesktopTestHarness::persistedSession(root.path(), "seed-vods");
+        QCOMPARE(written["tabs"].toArray().size(), 1);
+        QVERIFY(written["tabs"][0]["name"].toString().startsWith("alpha VODs, alpha VOD"));
+        const auto restored = DesktopTestHarness::persistedSession(root.path(), "inspect");
+        QCOMPARE(restored["tabs"], written["tabs"]);
+        const auto views = SplitTree::fromJson(restored["tabs"][0]["tree"].toObject()).views();
+        QCOMPARE(QSet<ViewKey>(views.begin(), views.end()),
+                 (QSet<ViewKey>{VodViews::list(PlatformType::Twitch, "alpha"), chatView("77"), playerView("77")}));
+    }
+    void aReplayKeepsItsEmotes()
+    {
+        const auto isLoaded = [] { return EmoteCache::instance()->findEmote("Wave", "alpha").isValid(); };
+        auto* manager = ChatTabManager::instance();
+        const int chat = app->open("alpha");
+        const int replay = manager->openView(chatView("86"), "alpha");
+        emit EmoteCache::instance()->findChild<SevenTVProvider*>()->emoteAdded(
+            "alpha", Emote("wave", "Wave", EmoteProvider::SevenTV, QUrl()));
+        QVERIFY(isLoaded());
+        manager->closeTab(chat);
+        QVERIFY(isLoaded());
+        manager->closeTab(replay);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!isLoaded());
     }
 };
 

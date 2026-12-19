@@ -1,7 +1,7 @@
 #include "play_button.h"
+#include "split/view_drag.h"
 #include <QApplication>
 #include <QCursor>
-#include <QDataStream>
 #include <QDrag>
 #include <QFontMetrics>
 #include <QMimeData>
@@ -9,9 +9,9 @@
 #include <QPainter>
 #include <QPointer>
 
-PlayButton::PlayButton(const ConnectionKey& key, const QString& channelName, QWidget* parent)
+PlayButton::PlayButton(const ViewKey& video, const QString& channelName, QWidget* parent)
     : QPushButton(parent)
-    , m_key(key)
+    , m_video(video)
     , m_channelName(channelName)
 {
     setIcon(QIcon(":/icons/play.svg"));
@@ -20,9 +20,9 @@ PlayButton::PlayButton(const ConnectionKey& key, const QString& channelName, QWi
     setToolTip("Open in video player\nDrag onto a chat or player to place it there");
 }
 
-void PlayButton::setChannel(const ConnectionKey& key, const QString& channelName)
+void PlayButton::setVideo(const ViewKey& video, const QString& channelName)
 {
-    m_key = key;
+    m_video = video;
     m_channelName = channelName;
 }
 
@@ -42,12 +42,8 @@ void PlayButton::mouseMoveEvent(QMouseEvent* event)
     }
     setDown(false);
 
-    QByteArray data;
-    QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << static_cast<int>(m_key.platform) << m_key.channelId << m_key.accountId << m_channelName
-           << m_key.view;
     auto* mimeData = new QMimeData;
-    mimeData->setData("application/x-streamchat-video", data);
+    ViewDrag::write(mimeData, {m_video, m_channelName});
 
     const QString label = QString::fromUtf8("▶  ") + m_channelName;
     QPixmap pixmap(fontMetrics().horizontalAdvance(label) + 24, 28);

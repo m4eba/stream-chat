@@ -43,19 +43,19 @@ private slots:
         QCOMPARE(root->direction, zone < 2 ? SplitDirection::Horizontal : SplitDirection::Vertical);
         const auto* inserted = tree.node((zone == 0 || zone == 2) ? root->childA : root->childB);
         QVERIFY(inserted);
-        QCOMPARE(inserted->connectionKey.channelId, QString("bravo"));
+        QCOMPARE(inserted->view.channel.channelId, QString("bravo"));
         QCOMPARE(app->tabs()->splitContainer()->findChildren<SplitPane*>().size(), 2);
         QCOMPARE(app->tabs()->tabCount(), 1);
     }
     void everyPaneShowsItsOwnLiveStatus() {
         const int id = app->open("alpha");
-        ChatTabManager::instance()->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        ChatTabManager::instance()->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
             ChatTabManager::instance()->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         ChannelStore::instance()->addChannel({PlatformType::Twitch, "bravo"}, "bravo", "bravo");
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         auto live = [this](const QString& channel) {
             for (auto* pane : app->tabs()->splitContainer()->findChildren<SplitPane*>())
-                if (pane->channelName() == channel)
+                if (pane->title() == channel)
                     return pane->findChild<QWidget*>("paneLiveDot")->isVisible();
             return false;
         };

@@ -6,7 +6,6 @@
 #include <QList>
 #include <QColor>
 #include "core/models/channel.h"
-#include "core/models/channel_key.h"
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
@@ -15,6 +14,7 @@
 #include "database/tab_dao.h"
 #include "chat_connection_manager.h"
 #include "ui/split/split_tree.h"
+#include "view_types.h"
 
 struct ChatTab {
     int dbId = 0;
@@ -22,22 +22,19 @@ struct ChatTab {
     bool isHidden = false;         // Hidden tab (connection alive, not in tab bar)
     QString customName;            // User-set custom tab name (empty = auto-name from channels)
 
-    // Helper to get all connection keys in this tab
-    QList<ConnectionKey> connectionKeys() const;
+    ViewSessions sessions;         // Keeps the state of its views while other tabs are shown
 
-    // Helper to get primary connection (first leaf) for display purposes
-    ConnectionKey primaryConnectionKey() const;
+    // Stands for the tab where only one view fits
+    ViewKey mainView() const { return splitTree.mainView(); }
 
-    // Check if tab contains a specific connection
-    bool hasConnection(const ConnectionKey& key) const;
-    bool showsChat(const ConnectionKey& key) const;  // And not only its video
+    // Live chats it shows, which are the only views with a connection
+    QSet<ConnectionKey> chats() const;
 
-    // Also with another account, or its VODs
-    bool showsChannel(const ChannelKey& channel) const;
+    // Whether one of its views is of the live channel, so that the sidebar can bring it back
+    bool follows(const ConnectionKey& channel) const;
 
-    // Access messages through connection manager (for primary connection)
-    const QList<ChatMessage>& messages() const;
-    const QSet<QString>& timedOutUsers() const;
+    // Hidden tabs come back through the sidebar, so one of its views has to be listed there
+    bool canHide() const;
 };
 
 class ChatTabManager : public QObject {
@@ -47,11 +44,15 @@ public:
     static ChatTabManager* instance();
 
     // Tab management - all identifiers are dbId (stable database ID)
+    // Always opens another tab. openView() goes to the one that shows the view already
+    int openTab(const ViewKey& view, const QString& channelName, const QUrl& profileImageUrl = QUrl());
     int openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId = 0, const QUrl& profileImageUrl = QUrl());
-    int openTab(const ConnectionKey& key, const QString& channelName, const QUrl& profileImageUrl = QUrl());
+    // Switches to the tab with this view, and on to the next one if several have it. Shows a
+    // hidden tab again, and opens a new one otherwise
+    int openView(const ViewKey& view, const QString& channelName = QString(), const QUrl& profileImageUrl = QUrl());
     void closeTab(int dbId);
     void hideTab(int dbId);
-    int showHiddenTab(const ConnectionKey& key);
+    int showHiddenTab(const ViewKey& view);
     void moveTab(int dbId, int newPosition);
 
     int tabCount() const { return m_tabOrder.size(); }
@@ -67,20 +68,18 @@ public:
     void setActiveTab(int dbId);
     ChatTab* activeTab();
 
-    QList<int> findVisibleTabsForConnection(const ConnectionKey& key) const;
-    int findHiddenTabForConnection(const ConnectionKey& key) const;
-    QList<int> findTabsOfChannel(const ChannelKey& channel) const;  // By their first pane, also hidden ones
+    QList<int> findVisibleTabs(const ViewKey& view) const;
 
     // Split operations on specified tab (by dbId)
-    void addPaneToTab(int dbId, const ConnectionKey& key, const QString& channelName,
+    void addPaneToTab(int dbId, const ViewKey& view, const QString& channelName,
                       const QUuid& targetNodeId, SplitDirection direction, bool insertFirst);
-    void replacePaneInTab(int dbId, const QUuid& nodeId, const ConnectionKey& newKey, const QString& channelName);
+    void replacePaneInTab(int dbId, const QUuid& nodeId, const ViewKey& view, const QString& channelName);
     void removePaneFromTab(int dbId, const QUuid& nodeId);
     void setSplitTree(int dbId, const SplitTree& tree);
 
     // Tab naming
     void setTabCustomName(int dbId, const QString& name);
-    QStringList getTabChannelNames(int dbId) const;
+    QStringList tabTitles(int dbId) const;  // One for each pane
 
     // Channel operations (operates on primary channel of tab)
     void setChannelFavorite(int dbId, bool favorite);
@@ -88,24 +87,20 @@ public:
 
     // Get channel info for a connection key
     Channel getChannelForConnection(const ConnectionKey& key) const;
+    QString channelName(const ConnectionKey& key) const;
     // Check if a channel is currently live (reads from database)
     bool isChannelLive(const ConnectionKey& key) const;
-    // Cache channel info for a connection (used when creating splits from drags)
-    void cacheChannelForConnection(const ConnectionKey& key, const QString& channelName);
+    // Remember the name of a channel, unless it's known already (used when creating splits from drags)
+    void cacheChannel(const ConnectionKey& key, const QString& channelName);
 
-    // Message operations (routes to correct connection based on target)
-    void sendMessage(int dbId, const ConnectionKey& key, const QString& message);
+    // Message operations
     void sendMessage(const ConnectionKey& key, const QString& message);
-    void sendReply(int dbId, const ConnectionKey& key, const QString& message, const QString& replyToId);
     void sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId);
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;
     // Switches the panes that use the account to anonymous
     void setAccountToAnonymous(int dbId, int accountId);
-
-    // Tab lookup
-    QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
     // Splits the message into text, emotes, links and names
     static void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
@@ -147,13 +142,15 @@ private:
     void saveTabOrder();
     void reparseMessages(const ConnectionKey& key);  // And show them again
 
-    // Subscription management (all use dbId)
-    void subscribeTab(int dbId);
-    void unsubscribeTab(int dbId);
-    void subscribeToLeaf(int dbId, const ConnectionKey& key, const QString& channelName);
-    void unsubscribeFromLeaf(int dbId, const ConnectionKey& key);
-    // Tells the sidebar which of these accounts still have a chat in a visible tab
-    void updateOpenAccounts(const QSet<ConnectionKey>& keys);
+    int findHiddenTab(const ViewKey& view) const;
+    void activateLastTab();
+    void loadEmotes(const ConnectionKey& key);
+    QString emoteChannelId(const ConnectionKey& key) const;
+
+    // Connects and disconnects chats, so that the tab keeps the ones it shows, even while hidden
+    void updateChats(int dbId, const QSet<ConnectionKey>& previous, const QSet<ConnectionKey>& current);
+    // Tells the sidebar which accounts have these channels open or hidden
+    void updateSidebar(const QList<ViewKey>& views);
 
     static ChatTabManager* s_instance;
 
@@ -162,9 +159,6 @@ private:
     // Display order of visible tabs (list of dbIds)
     QList<int> m_tabOrder;
     int m_activeTabId = -1;
-
-    // Track which tabs are subscribed to which connections (keyed by dbId)
-    QHash<int, QSet<ConnectionKey>> m_tabSubscriptions;
 
     ChannelDao* m_channelDao;
     TabDao* m_tabDao;

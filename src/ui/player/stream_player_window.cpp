@@ -2,7 +2,6 @@
 #include "core/logging.h"
 #include "player_cell_widget.h"
 #include "empty_cell_widget.h"
-#include "core/models/connection_key.h"
 #include "vod/vod_session.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -37,17 +36,15 @@ void StreamPlayerManager::openVod(const Vod& vod, double seconds)
     const auto session = VodSession::get(vod.platform, vod.id);
     session->setVod(vod);
     session->seek(seconds);
-    Channel channel(vod.channelId, vod.channelName, vod.displayName, vod.platform);
-    channel.setView(ConnectionKey::vod(vod.platform, vod.channelId, vod.id).view);
-    openPlayer(channel, vod.platform);
+    openPlayer({Channel(vod.channelId, vod.channelName, vod.displayName, vod.platform), vod.id}, vod.platform);
     emit vodOpened(vod);
 }
 
 // A second player of the same VOD would be out of step with the chat replay
-static bool showPlayerOfVod(const ConnectionKey& key)
+static bool showPlayerOfVod(PlatformType platform, const QString& vodId)
 {
-    if (!key.isVod()) return false;
-    auto* cell = qobject_cast<PlayerCellWidget*>(VodSession::get(key.platform, key.vodId())->player());
+    if (vodId.isEmpty()) return false;
+    auto* cell = qobject_cast<PlayerCellWidget*>(VodSession::get(platform, vodId)->player());
     if (!cell) return false;
     if (!cell->isPlaying()) cell->play();
     cell->window()->raise();
@@ -55,13 +52,13 @@ static bool showPlayerOfVod(const ConnectionKey& key)
     return true;
 }
 
-void StreamPlayerManager::openPlayer(const Channel& channel, PlatformType platform)
+void StreamPlayerManager::openPlayer(const PlayedVideo& video, PlatformType platform)
 {
-    if (showPlayerOfVod({platform, channel.id(), 0, channel.view()})) return;
-    qCDebug(lcPlayer) << "[Player] StreamPlayerManager::openPlayer called for:" << channel.name() << "platform:" << static_cast<int>(platform);
+    if (showPlayerOfVod(platform, video.vodId)) return;
+    qCDebug(lcPlayer) << "[Player] StreamPlayerManager::openPlayer called for:" << video.channel.name() << "platform:" << static_cast<int>(platform);
     StreamPlayerWindow* window = new StreamPlayerWindow();
     qCDebug(lcPlayer) << "[Player] StreamPlayerWindow created";
-    window->addStream(channel, platform);
+    window->addStream(video, platform);
     qCDebug(lcPlayer) << "[Player] Stream added to window";
     m_windows.append(window);
 

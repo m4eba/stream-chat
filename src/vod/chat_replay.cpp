@@ -1,4 +1,5 @@
 #include "chat_replay.h"
+#include <QCoreApplication>
 #include <algorithm>
 #include "emotes/emote_cache.h"
 #include "services/badge_cache.h"
@@ -11,13 +12,29 @@ qint64 timeOf(const ChatMessage& message) { return message.timestamp().toMSecsSi
 
 }  // namespace
 
-ChatReplay::ChatReplay(const ConnectionKey& key, const QString& channelName, SourceFactory factory)
-    : m_key(key)
-    , m_channelName(channelName)
+static QHash<ViewKey, std::weak_ptr<ChatReplay>>& replays()
+{
+    static QHash<ViewKey, std::weak_ptr<ChatReplay>> replays;
+    return replays;
+}
+
+std::shared_ptr<ChatReplay> ChatReplay::get(const ViewKey& view)
+{
+    auto replay = find(view);
+    if (!replay) replays()[view] = replay = std::make_shared<ChatReplay>(view);
+    return replay;
+}
+
+std::shared_ptr<ChatReplay> ChatReplay::find(const ViewKey& view)
+{
+    return replays().value(view).lock();
+}
+
+ChatReplay::ChatReplay(const ViewKey& view, SourceFactory factory)
+    : m_channel(view.channel)
     , m_factory(std::move(factory))
-    , m_session(VodSession::get(key.platform, key.vodId()))
+    , m_session(VodSession::get(view.channel.platform, view.argument))
     , m_sourceKind(SettingsManager::instance()->replaySource())
-    , m_offset(SettingsManager::instance()->replayOffset(key.platform, channelName))
     , m_translations({1500, 40, 120})
 {
     m_retryTimer.setSingleShot(true);
@@ -54,8 +71,10 @@ ChatReplay::ChatReplay(const ConnectionKey& key, const QString& channelName, Sou
         ChatTranslator::instance()->setError(error);
     });
 
+    connect(qApp, &QCoreApplication::aboutToQuit, &m_translations, &TranslationQueue::clear);
+
     const auto onChannelLoaded = [this](const QString& channel) {
-        if (channel == m_key.channelId || channel.compare(m_channelName, Qt::CaseInsensitive) == 0) refreshParsed();
+        if (channel == m_channel.channelId || channel.compare(m_channelName, Qt::CaseInsensitive) == 0) refreshParsed();
     };
     connect(EmoteCache::instance(), &EmoteCache::globalEmotesLoaded, this, &ChatReplay::refreshParsed);
     connect(EmoteCache::instance(), &EmoteCache::channelEmotesLoaded, this, onChannelLoaded);
@@ -63,10 +82,15 @@ ChatReplay::ChatReplay(const ConnectionKey& key, const QString& channelName, Sou
     connect(BadgeCache::instance(), &BadgeCache::channelBadgesLoaded, this, onChannelLoaded);
 }
 
-void ChatReplay::start()
+void ChatReplay::start(const QString& channelName)
 {
     if (m_isStarted) return;
     m_isStarted = true;
+    m_channelName = channelName;
+    m_offset = SettingsManager::instance()->replayOffset(m_channel.platform, channelName);
+    // Kick's emotes are listed by the name of the channel
+    m_emotes = EmoteCache::instance()->keepChannelEmotes(
+        m_channel.platform == PlatformType::Kick ? channelName : m_channel.channelId, m_channel.platform);
     m_session->load();
     restart();
 }
@@ -91,7 +115,7 @@ void ChatReplay::setOffset(double seconds)
 {
     if (m_offset == seconds) return;
     m_offset = seconds;
-    SettingsManager::instance()->setReplayOffset(m_key.platform, m_channelName, seconds);
+    SettingsManager::instance()->setReplayOffset(m_channel.platform, m_channelName, seconds);
     onSeeked();
 }
 
@@ -177,7 +201,7 @@ void ChatReplay::onPage(const ReplayPage& page)
         while (!m_upcoming.empty() && timeOf(m_upcoming.front()) <= chatTime()) {
             ChatMessage message = m_upcoming.front();
             m_upcoming.pop_front();
-            ChatTabManager::parseMessageEmotes(message, m_key);
+            ChatTabManager::parseMessageEmotes(message, m_channel);
             message.setTranslation(m_translated.value(message.id()));
             m_messages.append(message);
         }
@@ -202,12 +226,12 @@ void ChatReplay::update()
 
 void ChatReplay::show(ChatMessage message)
 {
-    ChatTabManager::parseMessageEmotes(message, m_key);
+    ChatTabManager::parseMessageEmotes(message, m_channel);
     message.setTranslation(m_translated.value(message.id()));
     m_messages.append(message);
     limitMessages();
     emit messageAdded(message);
-    if (SettingsManager::instance()->translatesChat(m_key.platform, m_channelName)) translate(message);
+    if (SettingsManager::instance()->translatesChat(m_channel.platform, m_channelName)) translate(message);
 }
 
 void ChatReplay::limitMessages()
@@ -232,7 +256,7 @@ void ChatReplay::translate(const ChatMessage& message)
 void ChatReplay::translateRecent()
 {
     m_translations.clear();
-    if (!SettingsManager::instance()->translatesChat(m_key.platform, m_channelName)) return;
+    if (!SettingsManager::instance()->translatesChat(m_channel.platform, m_channelName)) return;
     for (qsizetype i = qMax<qsizetype>(0, m_messages.size() - TRANSLATED_AT_ONCE); i < m_messages.size(); ++i)
         translate(m_messages[i]);
 }
@@ -242,7 +266,7 @@ void ChatReplay::refreshParsed()
 {
     if (m_messages.isEmpty() && m_upcoming.empty()) return;
     const auto refreshBadges = [this](ChatMessage& message) {
-        if (m_key.platform != PlatformType::Twitch) return;
+        if (m_channel.platform != PlatformType::Twitch) return;
         ChatUser user = message.user();
         QList<UserBadge> badges = user.badges();
         for (UserBadge& badge : badges)
@@ -253,41 +277,7 @@ void ChatReplay::refreshParsed()
     for (ChatMessage& message : m_upcoming) refreshBadges(message);
     for (ChatMessage& message : m_messages) {
         refreshBadges(message);
-        ChatTabManager::parseMessageEmotes(message, m_key);
+        ChatTabManager::parseMessageEmotes(message, m_channel);
     }
     emit messagesReset();
-}
-
-ChatReplays* ChatReplays::s_instance = nullptr;
-
-ChatReplays* ChatReplays::instance()
-{
-    if (!s_instance) s_instance = new ChatReplays();
-    return s_instance;
-}
-
-void ChatReplays::shutdown()
-{
-    delete s_instance;
-    s_instance = nullptr;
-}
-
-void ChatReplays::subscribe(int subscriber, const ConnectionKey& key, const QString& channelName)
-{
-    Entry& entry = m_replays[key];
-    if (!entry.replay) entry.replay = std::make_shared<ChatReplay>(key, channelName);
-    entry.subscribers.insert(subscriber);
-}
-
-void ChatReplays::unsubscribe(int subscriber, const ConnectionKey& key)
-{
-    const auto entry = m_replays.find(key);
-    if (entry == m_replays.end()) return;
-    entry->subscribers.remove(subscriber);
-    if (entry->subscribers.isEmpty()) m_replays.erase(entry);
-}
-
-ChatReplay* ChatReplays::replay(const ConnectionKey& key) const
-{
-    return m_replays.value(key).replay.get();
 }

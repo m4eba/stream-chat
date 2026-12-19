@@ -1,254 +1,76 @@
 #include "split_pane.h"
-#include "services/chat_connection_manager.h"
-#include "services/chat_tab_manager.h"
-#include "translation/chat_translator.h"
 #include "services/channel_store.h"
-#include "ui/vod/replay_chat_widget.h"
-#include "ui/vod/vod_browser.h"
+#include "services/chat_tab_manager.h"
+#include "services/view_types.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QMimeData>
+#include <QLabel>
 #include <QPainter>
-#include <QDataStream>
+#include <QVBoxLayout>
 
-// Use negative IDs for split panes to avoid collision with tab indices
-// Base is -1000000, then subtract nodeId.data1() for uniqueness
-static constexpr int SPLIT_PANE_ID_BASE = -1000000;
-
-SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
-                     const QString& channelName, PaneContentType contentType,
-                     QWidget* parent)
+SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& channelName, QWidget* parent)
     : QWidget(parent)
     , m_nodeId(nodeId)
-    , m_connectionKey(key)
+    , m_view(view)
     , m_channelName(channelName)
-    , m_contentType(contentType)
-    , m_contentWidget(nullptr)
+    , m_header(new SplitPaneHeader(nodeId, view, channelName, this))
 {
-    fprintf(stderr, "[SplitPane] ctor: start nodeId=%s channel=%s contentType=%d\n",
-            nodeId.toString().toUtf8().constData(), channelName.toUtf8().constData(),
-            static_cast<int>(contentType));
     setAcceptDrops(true);
 
-    m_layout = new QVBoxLayout(this);
-    m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(0);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(m_header);
+    layout->addWidget(createWidget(), 1);
 
-    // Create header
-    fprintf(stderr, "[SplitPane] ctor: creating header\n");
-    m_header = new SplitPaneHeader(nodeId, key, channelName, contentType, this);
-    connect(m_header, &SplitPaneHeader::closeRequested, this, [this]() {
-        emit closeRequested(m_nodeId);
-    });
-    connect(m_header, &SplitPaneHeader::playRequested, this, [this]() {
-        emit playRequested(m_connectionKey, m_channelName);
-    });
-    connect(m_header, &SplitPaneHeader::dragStarted, this, [this]() {
-        emit dragStarted(m_nodeId);
-    });
+    connect(m_header, &SplitPaneHeader::closeRequested, this, [this]() { emit closeRequested(m_nodeId); });
+    connect(m_header, &SplitPaneHeader::playRequested, this, [this]() { emit playRequested(m_view.channel, m_channelName); });
     connect(m_header, &SplitPaneHeader::dragCompletedWithMove, this, &SplitPane::dragCompletedWithMove);
-    m_layout->addWidget(m_header);
-
-    // Create content widget based on type
-    if (contentType == PaneContentType::Chat && !key.isLive()) {
-        setupVodContent();
-    } else if (contentType == PaneContentType::Chat) {
-        setupChatContent();
-    }
-#ifdef HAVE_MULTIMEDIA
-    else if (contentType == PaneContentType::Video) {
-        setupVideoContent();
-    }
-#endif
-
-    // Channels that aren't in the sidebar get their live status from the database
-    if (!ChannelStore::instance()->channel({key.platform, key.channelId}))
-        m_header->setLive(ChatTabManager::instance()->isChannelLive(key));
-    fprintf(stderr, "[SplitPane] ctor: done\n");
+    if (ViewTypes::followsChannel(view)) followLiveStatus();
 }
 
-void SplitPane::setupChatContent()
+QWidget* SplitPane::createWidget()
 {
-    auto* connMgr = ChatConnectionManager::instance();
+    const auto* type = ViewTypes::find(m_view.type);
+    if (!type || !type->create) {
+        auto* label = new QLabel("This version of Stream Chat can't show this pane.", this);
+        label->setObjectName("paneUnavailable");
+        label->setAlignment(Qt::AlignCenter);
+        label->setWordWrap(true);
+        label->setStyleSheet("color: #888888; font-size: 14px;");
+        return label;
+    }
 
-    // Create chat widget with unique ID
-    fprintf(stderr, "[SplitPane] ctor: creating ChatWidget with subscriberId=%d\n", subscriberId());
-    ChatWidget* chatWidget = new ChatWidget(subscriberId(), this);
-    m_contentWidget = chatWidget;
-    fprintf(stderr, "[SplitPane] ctor: ChatWidget created\n");
-    chatWidget->setChannelName(m_channelName);
-    chatWidget->setChannelId(m_connectionKey.channelId);
-    chatWidget->setAccountId(m_connectionKey.accountId);
-    chatWidget->setPlatform(m_connectionKey.platform);
-    chatWidget->setAnonymous(m_connectionKey.accountId == 0);
-    m_layout->addWidget(chatWidget);
-
-    // Subscribe to connection
-    fprintf(stderr, "[SplitPane] ctor: subscribing to connection\n");
-    connMgr->subscribe(subscriberId(), m_connectionKey, m_channelName);
-    fprintf(stderr, "[SplitPane] ctor: subscribed\n");
-
-    // Connect signals - use ChatTabManager's parsed messages (with emotes)
-    connect(ChatTabManager::instance(), &ChatTabManager::messageReceived,
-            this, &SplitPane::onMessageReceived);
-    connect(connMgr, &ChatConnectionManager::eventReceived,
-            this, &SplitPane::onEventReceived);
-    connect(connMgr, &ChatConnectionManager::connectionStateChanged,
-            this, &SplitPane::onConnectionStateChanged);
-    connect(ChatTabManager::instance(), &ChatTabManager::channelInfoUpdated,
-            this, [this](int /*dbId*/, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount) {
-                onChannelInfoUpdated(key, profileImageUrl, isLive, viewerCount);
-            });
-
-    // Connect to messagesUpdated for emote reload handling
-    connect(ChatTabManager::instance(), &ChatTabManager::messagesUpdated,
-            this, &SplitPane::onMessagesUpdated);
-    connect(ChatTranslator::instance(), &ChatTranslator::messageTranslated, chatWidget,
-            [this, chatWidget](const ConnectionKey& key, const QString& messageId, const QString& translation) {
-        if (key == m_connectionKey) chatWidget->setTranslation(messageId, translation);
+    m_widget = type->create(m_view, m_channelName, this);
+    m_header->addWidgets(m_widget->headerWidgets());
+    m_header->setConnectionState(m_widget->connectionState());
+    connect(m_widget, &PaneView::connectionStateChanged, m_header, &SplitPaneHeader::setConnectionState);
+    connect(m_widget, &PaneView::closeRequested, this, [this]() { emit closeRequested(m_nodeId); });
+    connect(m_widget, &PaneView::dropReceived, this, &SplitPane::handleDropWithZone);
+    connect(m_widget, &PaneView::keyChanged, this, [this](const ViewKey& view) {
+        m_view = view;
+        m_header->setView(view);
+        emit viewChanged(m_nodeId, view);
     });
+    return m_widget;
+}
 
-    // Connect chat widget signals — route through ChatTabManager for local echo
-    connect(chatWidget, &ChatWidget::messageSent, this, [this](const QString& message) {
-        ChatTabManager::instance()->sendMessage(m_connectionKey, message);
+void SplitPane::followLiveStatus()
+{
+    // The header follows the store for channels in the sidebar, others get it from the database and their chat
+    const auto isInSidebar = [this]() {
+        return ChannelStore::instance()->channel({m_view.channel.platform, m_view.channel.channelId}) != nullptr;
+    };
+    if (!isInSidebar()) m_header->setLive(ChatTabManager::instance()->isChannelLive(m_view.channel));
+    connect(ChatTabManager::instance(), &ChatTabManager::channelInfoUpdated, this,
+            [this, isInSidebar](int, const ConnectionKey& key, const QUrl&, bool isLive) {
+        if (key == m_view.channel && !isInSidebar()) m_header->setLive(isLive);
     });
-    connect(chatWidget, &ChatWidget::replySent, this, [this](const QString& message, const QString& replyToId) {
-        ChatTabManager::instance()->sendReply(m_connectionKey, message, replyToId);
-    });
-
-    // Forward drops from ChatWidget to SplitPane's handler
-    // This way ChatPaintView shows its drop indicator
-    connect(chatWidget, &ChatWidget::dropReceived, this, [this](QDropEvent* event, DropZone zone) {
-        handleDropWithZone(event, zone);
-    });
-
-    // Load existing messages from connection
-    fprintf(stderr, "[SplitPane] ctor: loading existing messages\n");
-    const auto& messages = connMgr->messages(m_connectionKey);
-    fprintf(stderr, "[SplitPane] ctor: got %d messages\n", messages.size());
-    chatWidget->refreshMessages(messages);
-
-    // Set initial connection state
-    const ChatConnection* conn = connMgr->getConnection(m_connectionKey);
-    if (conn) {
-        chatWidget->setConnectionState(conn->state);
-        m_header->setConnectionState(conn->state);
-    }
 }
 
-void SplitPane::setupVodContent()
+QString SplitPane::title() const
 {
-    if (m_connectionKey.isVodList()) {
-        auto* browser = new VodBrowser(ChannelKey(m_connectionKey.platform, m_connectionKey.channelId), m_channelName, this);
-        m_contentWidget = browser;  // Drops end up here by themselves
-    } else {
-        ChatConnectionManager::instance()->subscribe(subscriberId(), m_connectionKey, m_channelName);
-        auto* chat = new ReplayChatWidget(subscriberId(), m_connectionKey, m_channelName, this);
-        connect(chat, &ChatWidget::dropReceived, this, &SplitPane::handleDropWithZone);
-        m_contentWidget = chat;
-    }
-    m_layout->addWidget(m_contentWidget);
-}
-
-#ifdef HAVE_MULTIMEDIA
-void SplitPane::setupVideoContent()
-{
-    fprintf(stderr, "[SplitPane] ctor: creating EmbeddedPlayerWidget\n");
-    EmbeddedPlayerWidget* playerWidget = new EmbeddedPlayerWidget(m_connectionKey, m_channelName, this);
-    m_contentWidget = playerWidget;
-    m_layout->addWidget(playerWidget);
-
-    // Connect close signal
-    connect(playerWidget, &EmbeddedPlayerWidget::closeRequested, this, [this]() {
-        emit closeRequested(m_nodeId);
-    });
-
-    // Forward drops from EmbeddedPlayerWidget to SplitPane's handler
-    connect(playerWidget, &EmbeddedPlayerWidget::dropReceived, this, [this](QDropEvent* event, DropZone zone) {
-        handleDropWithZone(event, zone);
-    });
-
-    // Video panes don't subscribe to chat - they just play video
-    // Live status is updated via header
-    connect(ChatTabManager::instance(), &ChatTabManager::channelInfoUpdated,
-            this, [this](int /*dbId*/, const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount) {
-                onChannelInfoUpdated(key, profileImageUrl, isLive, viewerCount);
-            });
-
-    fprintf(stderr, "[SplitPane] ctor: EmbeddedPlayerWidget created\n");
-}
-#endif
-
-SplitPane::~SplitPane()
-{
-    // Only unsubscribe for chat panes (video panes don't subscribe to chat)
-    if (m_contentType == PaneContentType::Chat) {
-        ChatConnectionManager::instance()->unsubscribe(subscriberId(), m_connectionKey);
-    }
-}
-
-ChatWidget* SplitPane::chatWidget() const
-{
-    if (m_contentType == PaneContentType::Chat) {
-        return qobject_cast<ChatWidget*>(m_contentWidget);
-    }
-    return nullptr;
-}
-
-#ifdef HAVE_MULTIMEDIA
-EmbeddedPlayerWidget* SplitPane::embeddedPlayerWidget() const
-{
-    if (m_contentType == PaneContentType::Video) {
-        return qobject_cast<EmbeddedPlayerWidget*>(m_contentWidget);
-    }
-    return nullptr;
-}
-#endif
-
-int SplitPane::subscriberId() const
-{
-    // Use hash of UUID string to create a unique negative ID
-    uint hash = qHash(m_nodeId.toString());
-    return SPLIT_PANE_ID_BASE - static_cast<int>(hash & 0x7FFFFFFF);
-}
-
-void SplitPane::onMessageReceived(const ConnectionKey& key, const ChatMessage& message)
-{
-    if (key == m_connectionKey && m_contentType == PaneContentType::Chat) {
-        if (auto* chat = chatWidget()) {
-            chat->addMessage(message);
-        }
-    }
-}
-
-void SplitPane::onEventReceived(const ConnectionKey& key, ChatEventPtr event)
-{
-    if (key == m_connectionKey && m_contentType == PaneContentType::Chat) {
-        if (auto* chat = chatWidget()) {
-            chat->handleEvent(event);
-        }
-    }
-}
-
-void SplitPane::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
-{
-    if (key == m_connectionKey && m_contentType == PaneContentType::Chat) {
-        if (auto* chat = chatWidget()) {
-            chat->setConnectionState(state);
-        }
-        m_header->setConnectionState(state);
-    }
-}
-
-void SplitPane::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
-{
-    Q_UNUSED(profileImageUrl);
-    Q_UNUSED(viewerCount);
-
-    // The header follows the store for channels in the sidebar
-    if (key == m_connectionKey && !ChannelStore::instance()->channel({key.platform, key.channelId})) {
-        m_header->setLive(isLive);
-    }
+    return ViewTypes::title(m_view, m_channelName);
 }
 
 DropZone SplitPane::detectDropZone(const QPoint& pos) const
@@ -265,233 +87,60 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
     return DropZone::Center;
 }
 
-bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, QString& channelName,
-                                 int& sourceTabDbId, QUuid& sourceNodeId, PaneContentType& contentType)
+void SplitPane::setDropZone(DropZone zone)
 {
-    sourceTabDbId = -1;      // Default: not from a tab
-    sourceNodeId = QUuid();  // Default: no source pane
-    contentType = PaneContentType::Chat;  // Default content type
-
-    // Check for video source (player drag)
-    if (mimeData->hasFormat("application/x-streamchat-video")) {
-        QByteArray data = mimeData->data("application/x-streamchat-video");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-
-        int platform;
-        stream >> platform >> key.channelId >> key.accountId >> channelName;
-        key.platform = static_cast<PlatformType>(platform);
-
-        stream >> key.view;
-
-        contentType = PaneContentType::Video;
-        sourceTabDbId = -1;
-        return true;
-    }
-
-    // Check for pane source (pane-to-pane drag)
-    if (mimeData->hasFormat("application/x-streamchat-pane")) {
-        QByteArray data = mimeData->data("application/x-streamchat-pane");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-
-        int platform;
-        stream >> platform >> key.channelId >> key.accountId >> channelName;
-        key.platform = static_cast<PlatformType>(platform);
-
-        // Try to read source nodeId (may not be present for sidebar drags)
-        if (!stream.atEnd()) {
-            stream >> sourceNodeId;
-        }
-
-        // Try to read content type (may not be present in older format)
-        if (!stream.atEnd()) {
-            int contentTypeInt;
-            stream >> contentTypeInt >> key.view;
-            contentType = static_cast<PaneContentType>(contentTypeInt);
-        }
-
-        sourceTabDbId = -1;  // Not from a tab
-        return true;
-    }
-
-    // Check for tab source (tab-to-split drag)
-    if (mimeData->hasFormat("application/x-streamchat-channel")) {
-        QByteArray data = mimeData->data("application/x-streamchat-channel");
-        QDataStream stream(&data, QIODevice::ReadOnly);
-
-        // FlowTabBar format: dbId << channelName << displayName << platform << channelId << accountId
-        int dbId;
-        QString name, displayName;
-        int platform;
-        QString streamChannelId;
-        int streamAccountId = 0;
-        QString streamView;
-        stream >> dbId >> name >> displayName >> platform;
-
-        // Read connection key fields if available (new format)
-        if (!stream.atEnd()) {
-            stream >> streamChannelId >> streamAccountId >> streamView;
-        }
-
-        // Try to get full connection info from tab manager first
-        ChatTabManager* manager = ChatTabManager::instance();
-        const ChatTab* tab = manager->tab(dbId);
-        if (tab) {
-            // Tab found in manager - use its data
-            sourceTabDbId = dbId;
-            key = tab->primaryConnectionKey();
-
-            // Get channel name from cache (more reliable than drag data)
-            Channel channel = manager->getChannelForConnection(key);
-            if (!channel.displayName().isEmpty()) {
-                channelName = channel.displayName();
-            } else if (!channel.name().isEmpty()) {
-                channelName = channel.name();
-            } else {
-                channelName = displayName.isEmpty() ? name : displayName;
-            }
-        } else {
-            // Tab not in manager (ChatWindow tabs) - use MIME data directly
-            sourceTabDbId = -1;  // Not a ChatTabManager tab
-            key.platform = static_cast<PlatformType>(platform);
-            key.channelId = streamChannelId.isEmpty() ? name : streamChannelId;
-            key.accountId = streamAccountId;
-            key.view = streamView;
-            channelName = displayName.isEmpty() ? name : displayName;
-        }
-
-        contentType = PaneContentType::Chat;  // Tabs are always chat
-        return true;
-    }
-
-    return false;
+    if (zone == m_currentDropZone) return;
+    m_currentDropZone = zone;
+    update();
 }
 
 void SplitPane::dragEnterEvent(QDragEnterEvent* event)
 {
-    fprintf(stderr, "[SplitPane] dragEnterEvent for %s\n", m_channelName.toUtf8().constData());
-
-    // Quick check for acceptable MIME types before full extraction
-    if (event->mimeData()->hasFormat("application/x-streamchat-pane") ||
-        event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-streamchat-video")) {
-
-        ConnectionKey key;
-        QString channelName;
-        int sourceTabDbId;
-        QUuid sourceNodeId;
-        PaneContentType contentType;
-        if (extractDragData(event->mimeData(), key, channelName, sourceTabDbId, sourceNodeId, contentType)) {
-            fprintf(stderr, "[SplitPane] Accepting drag (contentType=%d)\n", static_cast<int>(contentType));
-            event->acceptProposedAction();
-            m_currentDropZone = detectDropZone(event->position().toPoint());
-            update();
-            return;
-        }
-    }
-
-    fprintf(stderr, "[SplitPane] Rejecting drag - extract failed\n");
+    if (!ViewDrag::read(event->mimeData())) return;
+    event->acceptProposedAction();
+    setDropZone(detectDropZone(event->position().toPoint()));
 }
 
 void SplitPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    DropZone newZone = detectDropZone(event->position().toPoint());
-    if (newZone != m_currentDropZone) {
-        fprintf(stderr, "[SplitPane] dragMoveEvent zone changed to %d\n", static_cast<int>(newZone));
-        m_currentDropZone = newZone;
-        update();
-    }
+    setDropZone(detectDropZone(event->position().toPoint()));
     event->acceptProposedAction();
 }
 
 void SplitPane::dragLeaveEvent(QDragLeaveEvent* event)
 {
     Q_UNUSED(event);
-    m_currentDropZone = DropZone::None;
-    update();
+    setDropZone(DropZone::None);
 }
 
 void SplitPane::dropEvent(QDropEvent* event)
 {
-    fprintf(stderr, "[SplitPane] dropEvent received\n");
-    DropZone zone = detectDropZone(event->position().toPoint());
-    fprintf(stderr, "[SplitPane] dropEvent zone=%d\n", static_cast<int>(zone));
-    handleDropWithZone(event, zone);
-    fprintf(stderr, "[SplitPane] dropEvent done\n");
+    handleDropWithZone(event, detectDropZone(event->position().toPoint()));
 }
 
 void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
 {
-    fprintf(stderr, "[SplitPane] handleDropWithZone zone=%d\n", static_cast<int>(zone));
-    ConnectionKey key;
-    QString channelName;
-    int sourceTabDbId;
-    QUuid sourceNodeId;
-    PaneContentType contentType;
-    if (!extractDragData(event->mimeData(), key, channelName, sourceTabDbId, sourceNodeId, contentType)) {
-        fprintf(stderr, "[SplitPane] handleDropWithZone extractDragData failed\n");
-        return;
-    }
-    fprintf(stderr, "[SplitPane] handleDropWithZone extracted: %s (sourceTab=%d, sourceNode=%s, contentType=%d)\n",
-            channelName.toUtf8().constData(), sourceTabDbId,
-            sourceNodeId.isNull() ? "null" : sourceNodeId.toString().toUtf8().constData(),
-            static_cast<int>(contentType));
+    setDropZone(DropZone::None);
+    const auto dragged = ViewDrag::read(event->mimeData());
+    if (!dragged) return;
 
-    // Don't allow dropping on itself
-    // Check by node ID (for pane drags) or by connection key (for tab/channel drags)
-    bool isSelfDrop = false;
-    if (!sourceNodeId.isNull() && sourceNodeId == m_nodeId) {
-        isSelfDrop = true;
-    } else if (sourceNodeId.isNull() && key == m_connectionKey && contentType == m_contentType) {
-        // Tab drag onto its own pane - check connection key match
-        isSelfDrop = true;
-    }
-
-    if (isSelfDrop) {
-        fprintf(stderr, "[SplitPane] handleDropWithZone - ignoring drop on self\n");
-        m_currentDropZone = DropZone::None;
-        update();
-        return;
-    }
-
-    m_currentDropZone = DropZone::None;
-    update();
+    // A pane knows where it comes from, a tab or a channel of the sidebar only what it shows
+    const bool isSelfDrop = dragged->nodeId.isNull() ? dragged->view == m_view : dragged->nodeId == m_nodeId;
+    if (isSelfDrop) return;
 
     if (zone == DropZone::Center) {
-        // Center drop: replace this pane with source's primary connection
-        fprintf(stderr, "[SplitPane] emitting replaceRequested\n");
-        emit replaceRequested(m_nodeId, key, channelName, sourceNodeId, contentType);
+        emit replaceRequested(m_nodeId, *dragged);
     } else {
-        SplitDirection dir = (zone == DropZone::Left || zone == DropZone::Right)
+        const auto direction = zone == DropZone::Left || zone == DropZone::Right
             ? SplitDirection::Horizontal : SplitDirection::Vertical;
-        bool insertFirst = (zone == DropZone::Left || zone == DropZone::Top);
-
-        if (sourceTabDbId >= 0) {
-            // Source is a tab - merge its entire split tree
-            fprintf(stderr, "[SplitPane] emitting tabMergeRequested sourceTab=%d dir=%d insertFirst=%d\n",
-                    sourceTabDbId, static_cast<int>(dir), insertFirst);
-            emit tabMergeRequested(m_nodeId, sourceTabDbId, dir, insertFirst);
-        } else {
-            // Source is a single channel - create new leaf
-            fprintf(stderr, "[SplitPane] emitting splitRequested dir=%d insertFirst=%d sourceNode=%s contentType=%d\n",
-                    static_cast<int>(dir), insertFirst,
-                    sourceNodeId.isNull() ? "null" : sourceNodeId.toString().toUtf8().constData(),
-                    static_cast<int>(contentType));
-            emit splitRequested(m_nodeId, dir, key, channelName, insertFirst, sourceNodeId, contentType);
-        }
+        const bool insertFirst = zone == DropZone::Left || zone == DropZone::Top;
+        // Tabs bring all their panes, except those of chat windows, which the manager doesn't know
+        if (ChatTabManager::instance()->tab(dragged->tabId))
+            emit tabMergeRequested(m_nodeId, dragged->tabId, direction, insertFirst);
+        else
+            emit splitRequested(m_nodeId, direction, *dragged, insertFirst);
     }
-    fprintf(stderr, "[SplitPane] handleDropWithZone done, accepting\n");
-
     event->acceptProposedAction();
-}
-
-void SplitPane::onMessagesUpdated(const ConnectionKey& key)
-{
-    if (key == m_connectionKey && m_contentType == PaneContentType::Chat) {
-        if (auto* chat = chatWidget()) {
-            const auto& messages = ChatConnectionManager::instance()->messages(key);
-            chat->refreshMessages(messages);
-        }
-    }
 }
 
 void SplitPane::paintEvent(QPaintEvent* event)

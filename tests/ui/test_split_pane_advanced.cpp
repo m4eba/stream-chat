@@ -16,7 +16,7 @@ class TestSplitPaneAdvanced : public QObject {
     int openSplit() {
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
                               manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTest::qWait(50);
@@ -24,12 +24,7 @@ class TestSplitPaneAdvanced : public QObject {
     }
     SplitContainer* container() { return app->tabs()->splitContainer(); }
     static void fillDragData(QMimeData& mime, const QString& name, const QUuid& sourceNode = {}) {
-        QByteArray data;
-        QDataStream stream(&data, QIODevice::WriteOnly);
-        stream << static_cast<int>(PlatformType::Twitch) << name << 0 << name << sourceNode
-               << static_cast<int>(PaneContentType::Chat);
-        mime.setData("application/x-streamchat-pane", data);
-        mime.setText(name);
+        ViewDrag::write(&mime, {ViewKey::chat({PlatformType::Twitch, name, 0}), name, sourceNode});
     }
     // Drops a channel of the sidebar, or the pane sourceNode, at a point of the split view
     bool dropAt(const QPoint& pos, const QString& name, const QUuid& sourceNode = {}) {
@@ -57,8 +52,8 @@ private slots:
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();
         const auto first = manager->tab(id)->splitTree.rootId();
-        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo", first, SplitDirection::Horizontal, false);
-        manager->addPaneToTab(id, {PlatformType::Twitch, "charlie", 0}, "charlie", first, SplitDirection::Vertical, false);
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo", first, SplitDirection::Horizontal, false);
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "charlie", 0}), "charlie", first, SplitDirection::Vertical, false);
         manager->setActiveTab(id);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCOMPARE(app->tabs()->splitContainer()->findChildren<SplitPane*>().size(), 3);
@@ -85,12 +80,12 @@ private slots:
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();
         manager->replacePaneInTab(id, manager->tab(id)->splitTree.rootId(),
-                                  {PlatformType::Twitch, "bravo", 0}, "bravo");
+                                  ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo");
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         auto panes = app->tabs()->splitContainer()->findChildren<SplitPane*>();
         QCOMPARE(panes.size(), 1);
-        QCOMPARE(panes.first()->connectionKey().channelId, QString("bravo"));
-        QCOMPARE(app->tabs()->tabBar()->connectionKeyForTab(id).channelId, QString("bravo"));
+        QCOMPARE(panes.first()->view().channel.channelId, QString("bravo"));
+        QCOMPARE(app->tabs()->tabBar()->viewForTab(id).channel.channelId, QString("bravo"));
     }
     void droppingOnTheOuterEdgeUsesTheWholeWidthOrHeight_data() {
         QTest::addColumn<DropZone>("zone");
@@ -125,7 +120,7 @@ private slots:
         const bool first = zone == DropZone::Top || zone == DropZone::Left;
         const auto* dropped = tree.node(first ? root->childA : root->childB);
         QVERIFY(dropped->isLeaf());
-        QCOMPARE(dropped->connectionKey.channelId, QString(movesPane ? "alpha" : "charlie"));
+        QCOMPARE(dropped->view.channel.channelId, QString(movesPane ? "alpha" : "charlie"));
         QCOMPARE(tree.allLeaves().size(), movesPane ? 2 : 3);
     }
     // Sends the events to the window, so Qt picks the target widgets like in a real drag
@@ -207,7 +202,7 @@ private slots:
         QVERIFY(header()->findChild<AccountIcon*>()->isVisible());
         settings->setPaneAccountIcon(PaneAccountIcon::CombinedTabs);
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
                               manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCOMPARE(container()->findChildren<AccountIcon*>().size(), 2);

@@ -8,6 +8,7 @@
 #include "split/split_tree.h"
 #include "core/models/connection_state.h"
 #include "services/chat_connection_manager.h"
+#include "services/view_types.h"
 
 class ChatTabManager;
 
@@ -32,8 +33,8 @@ public:
     QString windowId() const { return m_windowId; }
     TabChatWidget* tabChatWidget() const { return m_tabChatWidget; }
 
-    // Open a channel in this window
-    void openChannel(const ConnectionKey& key, const QString& channelName);
+    // Open a view in this window
+    void openView(const ViewKey& view, const QString& channelName);
 
     // State persistence
     void saveState();
@@ -53,18 +54,25 @@ protected:
 private slots:
     void onTabCloseRequested(int tabId);
     void onCurrentTabChanged(int tabId);
-    void onTabCreatedFromDrop(const ConnectionKey& key, const QString& channelName, int position, const QUuid& sourceNodeId);
-    void onTabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName, int position, bool isCopy);
+    void onTabCreatedFromDrop(const ViewKey& view, const QString& channelName, int position, const QUuid& sourceNodeId);
+    void onTabDroppedFromOtherWindow(int sourceDbId, const ViewKey& view, const QString& channelName, int position, bool isCopy);
     void onLastPaneClosed(int tabId);
 
     // Connection signals
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
+    void onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
 
 private:
     void setupUi();
     void setupConnections();
     void loadWindowGeometry();
     void saveWindowGeometry();
+
+    void addTab(const ViewKey& view, const QString& channelName, int dbTabId, const SplitTree& tree);
+    void onSplitTreeChanged();
+    // Updates the name, the sessions and the tab bar after the split tree changed
+    void refreshTab(int tabId);
+    void loadTree(int tabId);
 
     // Generate unique subscriber ID for this window's tabs
     int subscriberIdForTab(int tabIndex) const;
@@ -76,10 +84,11 @@ private:
     struct LocalTab {
         int id;  // Local tab ID (not database ID)
         int dbTabId = -1;  // Database tab ID from ChatTabManager (for split tree lookup)
-        ConnectionKey key;
+        ViewKey view;
         QString channelName;
         bool isLive = false;
         int viewerCount = 0;
+        ViewSessions sessions;
     };
     QList<LocalTab> m_tabs;
     // Far above database IDs: drops and menus look tabs up in ChatTabManager by ID

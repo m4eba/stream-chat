@@ -3,16 +3,13 @@
 #include <QVBoxLayout>
 #include "caption_overlay.h"
 #include "core/vod_text.h"
-#include "core/models/connection_key.h"
 #include "player/stream_player.h"
 #include "ui/vod/vod_timeline.h"
 #include "vod/vod_session.h"
 
 void PlayerCellWidget::setupVod()
 {
-    const ConnectionKey key{m_platform, m_channel.id(), 0, m_channel.view()};
-    if (!key.isVod()) return;
-    m_vod = VodSession::get(m_platform, key.vodId());
+    if (!m_vod) return;
     m_vod->attach(this);
     m_vod->load();
     addVodBar();

@@ -46,8 +46,8 @@ private slots:
         const auto* a = ChatConnectionManager::instance()->getConnection({PlatformType::Twitch, "alpha", firstAccount});
         const auto* b = ChatConnectionManager::instance()->getConnection({PlatformType::Twitch, "alpha", secondAccount});
         QVERIFY(a && b && a->provider != b->provider);
-        QCOMPARE(ChatTabManager::instance()->tab(first)->primaryConnectionKey().accountId, firstAccount);
-        QCOMPARE(ChatTabManager::instance()->tab(second)->primaryConnectionKey().accountId, secondAccount);
+        QCOMPARE(ChatTabManager::instance()->tab(first)->mainView().channel.accountId, firstAccount);
+        QCOMPARE(ChatTabManager::instance()->tab(second)->mainView().channel.accountId, secondAccount);
         QCOMPARE(accounts->getActiveAccount(PlatformType::Twitch).id, secondAccount);
     }
     void removeAnUnusedAccountThroughSettings() {

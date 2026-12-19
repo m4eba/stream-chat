@@ -169,13 +169,15 @@ struct ChatConnection {
 struct ChatTab {
     int dbId;
     SplitTree splitTree;    // Tree of panes (single leaf for simple tab, multi-leaf for split)
-    int accountId;          // Default account (0 = anonymous)
-    QColor accountColor;
+    bool isHidden;          // Not in the tab bar, but its chats stay connected
+    QString customName;     // Empty if the name comes from the views
+    ViewSessions sessions;  // State of its views that outlives their widgets
 
     // Helpers
-    QList<ConnectionKey> connectionKeys() const;  // All connections in tree
-    ConnectionKey primaryConnectionKey() const;   // First leaf for display
-    const QList<ChatMessage>& messages() const;   // Via connection manager
+    ViewKey mainView() const;             // Stands for the tab where only one view fits
+    QSet<ConnectionKey> chats() const;    // Live chats in the tree, the only views with a connection
+    bool follows(const ConnectionKey& channel) const;  // Has a view of the live channel
+    bool canHide() const;                 // Can come back through the sidebar
 };
 ```
 
@@ -248,7 +250,9 @@ Routes messages from connections to tabs.
 
 **Key Methods**:
 ```cpp
-openTab(platform, channelId, channelName, accountId)
+openView(view, channelName)                           // Existing tab, hidden tab, or a new one
+openTab(view, channelName)                            // Always a new one
+openTab(platform, channelId, channelName, accountId)  // Short for the chat of a channel
 closeTab(index)
 sendMessage(tabIndex, message)
 ```
@@ -350,20 +354,17 @@ Custom-painted message display.
 ## 6. Drag & Drop System
 
 ### MIME Types
-Two separate MIME types for independent ordering:
+Dragging a view and reordering the sidebar use separate types:
 
 | MIME Type | Purpose |
 |-----------|---------|
-| `application/x-streamchat-channel` | Tab/pane dragging for split view |
+| `application/x-streamchat-channel` | A whole tab |
+| `application/x-streamchat-pane` | One view, from a pane or the sidebar |
+| `application/x-streamchat-video` | A video from a player |
 | `application/x-streamchat-sidebar` | Sidebar reordering (independent from tabs) |
 
-### Tab/Pane Drag Format (QDataStream)
-```
-tabIndex (int)
-channelName (QString)
-displayName (QString)
-platform (int)
-```
+The first three are written and read by `ViewDrag` (`ui/split/view_drag.h`), which gives a `DraggedView`. Add new
+fields at the end: players read the first ones, and data may come from another version.
 
 ### Sidebar Drag Format (QDataStream)
 ```
@@ -374,12 +375,12 @@ sidebarIndex (int)
 
 ### Drag Sources
 1. **FlowTabBar**: Tab dragging (`x-streamchat-channel`)
-2. **SplitPaneHeader**: Pane dragging (`x-streamchat-channel`)
+2. **SplitPaneHeader**: Pane dragging (`x-streamchat-pane`)
 3. **ChannelTileWidget**: Sidebar reordering (`x-streamchat-sidebar`)
 
 ### Drop Targets
-1. **SplitContainer**: Creates/expands splits (accepts `x-streamchat-channel`)
-2. **SplitPane**: Split or replace pane (accepts `x-streamchat-channel`)
+1. **SplitContainer**: Creates/expands splits (accepts all views)
+2. **SplitPane**: Split or replace pane (accepts all views)
 3. **ChannelSidebar**: Reorder channels (accepts `x-streamchat-sidebar`)
 
 ### Drop Zones
@@ -441,7 +442,7 @@ struct SplitNodeData {
     QUuid id;
     SplitDirection direction;  // None (leaf), Horizontal, Vertical
 
-    // Leaf: ConnectionKey
+    // Leaf: ViewKey view
     // Branch: childA, childB, splitRatio
 };
 ```
@@ -450,14 +451,12 @@ struct SplitNodeData {
 Displays tree as widgets.
 
 **Modes**:
-1. **Single**: One ChatWidget (tab has single-leaf SplitTree)
+1. **Single**: One SplitPane (tab has single-leaf SplitTree)
 2. **Split**: Recursive SplitPane/SplitNode hierarchy (tab has multi-leaf SplitTree)
 
 **Transitions**:
 ```cpp
-enterSplitMode(key, channelName)  // Creates initial pane
-exitSplitMode()                   // Returns to single mode
-setCurrentTab(index)              // Loads tab's split tree (single or multi-pane)
+setCurrentTab(dbId)               // Loads tab's split tree (single or multi-pane)
 loadSplitTree(tree)               // Rebuilds UI from tree data
 ```
 
@@ -475,11 +474,15 @@ Split layouts are persisted **per-tab** in the database via `TabDao`.
   "version": 1,
   "rootId": "uuid-of-root",
   "nodes": [
-    {"id": "uuid", "type": "leaf", "platform": 0, "channelId": "123", "accountId": 0},
+    {"id": "uuid", "type": "leaf", "contentType": "chat", "platform": 0, "channelId": "123", "accountId": 0},
     {"id": "uuid", "type": "branch", "direction": "horizontal", "childA": "uuid", "childB": "uuid", "splitRatio": 0.5}
   ]
 }
 ```
+
+`contentType` is the type of the view; views that have an argument also write `argument`. Layouts with
+anything but chats and videos get `"version": 2`. Versions before view types would connect to the channel of
+such a leaf as if it was a chat; with the new number they leave the layout alone.
 
 **Lifecycle**:
 ```
@@ -511,11 +514,43 @@ Ratio Change:
 - Split ratios are persisted and restored ✓
 
 ### SplitPane
-Individual pane with header + ChatWidget.
+Individual pane: a header, drop zones and the widget of one view.
 
-- Creates independent connection subscription
-- Handles drop zones for further splitting
-- Emits `splitRequested()` or `replaceRequested()`
+- Creates the widget through the `ViewType` of its `ViewKey`; says so if this version doesn't have that type
+- Emits `splitRequested()` or `replaceRequested()` with the `DraggedView`
+
+### Views
+What a pane shows is a `ViewKey` (`core/models/view_key.h`): the ID of a type, the channel if there is one, and an
+argument such as a query or a VOD ID. Tabs, layouts and drags only pass the key around. Chats are the only views with
+a connection: `ChatConnectionManager` takes a `ConnectionKey`, and a `ViewKey` doesn't convert to one.
+
+Adding a view:
+
+1. Write the widget as a `PaneView` (`ui/split/pane_view.h`). Emit `keyChanged` when the user makes it show something
+   else, and `closeRequested` to close the pane. Return buttons for the header from `headerWidgets()`.
+2. Add a `ViewType` (`services/view_types.h`) in `registerViews()`:
+
+```cpp
+ViewType notes;
+notes.id = "notes";  // Saved in layouts, so it can't change later
+notes.closeText = "Close these notes";
+notes.title = [](const ViewKey& key, const QString& channelName) { return "Notes: " + key.argument; };
+notes.session = [](const ViewKey& key) { return NotesSession::get(key); };
+notes.create = [](const ViewKey& key, const QString& channelName, QWidget* parent) { return new NotesView(key, parent); };
+ViewTypes::add(notes);
+```
+
+3. Open it with `ChatTabManager::openView(ViewKey{"notes", {}, "plans"})`.
+
+Saving, restoring, splitting, dragging, chat windows and the tab menu then work without further changes.
+
+- `session` is optional. Panes are deleted and built anew on every tab switch, so messages, scroll position or a
+  player's position belong into an object that the tab keeps. Return the same object while it's in use.
+- `followsChannel` is for views of the live channel: the header shows its live status, and the sidebar lists it and
+  can bring back a hidden tab. Tabs without such a view can't be hidden and close instead.
+- Views that don't accept drops need nothing for dragging. Others check `ViewDrag::accepts()` and emit `dropReceived`.
+  `ViewDrag` (`ui/split/view_drag.h`) is the only code that reads or writes the drag formats, except for the players,
+  which only read the channel. `PlayedVideo::fromDrag()` adds which VOD it is.
 
 ### SplitNode
 QSplitter wrapper for recursive layout.
@@ -560,11 +595,10 @@ ChatConnectionManager
 ### Split Creation
 ```
 User drags tab to SplitContainer
-    ↓ dropEvent() extracts MIME data
-    ↓ enterSplitMode(key, channelName)
-    ↓ Create tree with initial pane
+    ↓ ViewDrag::read() gives the DraggedView
+    ↓ Split the tree at the pane or edge
     ↓ rebuildSplitView()
-    ↓ emit tabConsumedBySplit()
+    ↓ emit tabConsumed(sourceDbId)
 MainWindow
     ↓ Remove tab from bar
 ```
@@ -589,6 +623,10 @@ MainWindow
 | `src/ui/split/split_container.cpp` | Split view container |
 | `src/ui/split/split_pane.cpp` | Individual pane |
 | `src/ui/split/split_tree.h` | Tree data structure |
+| `src/core/models/view_key.h` | What a pane shows |
+| `src/services/view_types.h` | Types of views |
+| `src/ui/split/register_views.cpp` | List of all view types |
+| `src/ui/split/view_drag.cpp` | Drag formats |
 | `src/providers/twitch/twitch_chat_provider.cpp` | Twitch IRC |
 | `src/providers/kick/kick_chat_provider.cpp` | Kick WebSocket |
 | `src/emotes/emote_cache.cpp` | Emote management |

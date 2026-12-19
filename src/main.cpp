@@ -2,7 +2,6 @@
 #include <QIcon>
 #include "database/database.h"
 #include "emotes/emote_cache.h"
-#include "vod/chat_replay.h"
 #include "vod/storyboards.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
@@ -17,6 +16,7 @@
 #include "core/shared_network.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
+#include "ui/split/register_views.h"
 #include <QTimer>
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -51,6 +51,7 @@ int main(int argc, char *argv[])
     SettingsManager::instance();
     AccountManager::instance();
     ChannelStore::instance()->initialize();  // Load sidebar channels from DB
+    registerViews();
     ChatTabManager::instance();
     ImageCache::instance();
 
@@ -88,7 +89,6 @@ int main(int argc, char *argv[])
 #ifdef HAVE_MULTIMEDIA
     CaptionService::shutdown();
 #endif
-    ChatReplays::shutdown();
     Storyboards::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
