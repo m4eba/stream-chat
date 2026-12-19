@@ -111,7 +111,7 @@ private slots:
         const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
         stream->setTranslated(true);
         QTimer sound;
-        connect(&sound, &QTimer::timeout, this, [&] { stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100}); });
+        connect(&sound, &QTimer::timeout, this, [&] { stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100}, QDateTime::currentDateTime()); });
         sound.start(20);
 
         for (const QString card : {"speech", "translation"}) {

@@ -92,7 +92,7 @@ void WhisperClient::onEvent(const QJsonObject& event)
 
     if (event["event"] == "text") {
         emit textRecognized(stream, event["text"].toString(), event["language"].toString(),
-                            event["start"].toInteger(), event["end"].toInteger(), event["age"].toInt());
+                            event["start"].toInteger(), event["end"].toInteger());
     } else if (event["event"] == "preview") {
         emit textPreviewed(stream, event["text"].toString(), event["certain"].toInt(), event["start"].toInteger());
     } else if (event["event"] == "slow") {

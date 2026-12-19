@@ -1,6 +1,7 @@
 #ifndef HLS_SOURCE_H
 #define HLS_SOURCE_H
 
+#include <QDateTime>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -27,8 +28,9 @@ public:
     QByteArray header() const { return m_header; }
 
 signals:
-    // beginsPart: it doesn't continue the previous one. It includes the header then
-    void segmentArrived(const QByteArray& data, double duration, bool beginsPart);
+    // beginsPart: it doesn't continue the previous one. It includes the header then.
+    // time: when it was broadcast, invalid if the stream doesn't tell
+    void segmentArrived(const QByteArray& data, double duration, bool beginsPart, const QDateTime& time);
     void ended();
 
 private:
@@ -37,6 +39,7 @@ private:
         QUrl url;
         QUrl header;
         double duration = 0;
+        QDateTime time;
         bool beginsPart = false;
     };
     struct Playlist {

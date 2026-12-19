@@ -13,9 +13,8 @@
  * Audio frames to the server: quint32 stream, then 16 kHz mono 16-bit samples
  *
  * Json frames from the server, besides those in frames.h:
- *   {"event": "text", "stream": 1, "text": "...", "language": "en", "age": 2300,
- *    "start": 61000, "end": 62500}                         age: ms since it was said. start, end: its
- *                                                          place in the stream's audio, in ms
+ *   {"event": "text", "stream": 1, "text": "...", "language": "en",
+ *    "start": 61000, "end": 62500}                         Its place in the stream's audio, in ms
  *   {"event": "preview", "stream": 1, "text": "...", "certain": 12,
  *    "start": 61000, "end": 62000}                         The phrase so far, until its "text".
  *                                                          certain: characters that stayed the same

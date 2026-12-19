@@ -33,7 +33,6 @@ protected:
         bool streaming = true;  // Wants the text of unfinished phrases
 
         std::vector<float> waiting;  // Guarded by the recognizer's mutex
-        std::atomic<qint64> received{0};
         std::atomic<bool> closed{false};
     };
     struct Text {

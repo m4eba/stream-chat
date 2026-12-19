@@ -27,7 +27,7 @@ public:
     // Speech is only recognized while the stream plays
     void setPlaying(bool playing);
     // From the player: what will be heard soon, and what is heard now
-    void addSound(const QByteArray& samples, const PlayPosition& position);
+    void addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void setPosition(const PlayPosition& position);
     // Space for the player's controls
     void setBottomMargin(int margin);

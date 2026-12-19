@@ -13,6 +13,7 @@
 
 class TestCaptions : public QObject {
     Q_OBJECT
+    static inline const QDateTime BROADCAST{QDate(2026, 5, 4), QTime(12, 30, 5, 320), Qt::UTC};
     std::unique_ptr<DesktopTestHarness> app;
 
     static bool shows(CaptionOverlay& overlay, const QColor& color) {
@@ -32,13 +33,13 @@ class TestCaptions : public QObject {
         auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
         auto* sound = new QTimer(stream.get());
         connect(sound, &QTimer::timeout, stream.get(), [stream = stream.get()] {
-            stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100});  // Until the server is ready for it
+            stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100}, BROADCAST);  // Until the server is ready for it
         });
         sound->start(20);
         return stream;
     }
     QString streamLog(const QString& language = {}) const {
-        QFile file(app->root() + "/log/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd") + "-stream" + language
+        QFile file(app->root() + "/log/twitch/alpha/" + BROADCAST.toLocalTime().toString("yyyy-MM-dd") + "-stream" + language
                    + ".txt");
         return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
     }
@@ -184,7 +185,8 @@ private slots:
         QCOMPARE(translations[0], QVariantList({captions[0][0], "Hello everyone"}));
         const QString original = streamLog();
         QCOMPARE(original.count('\n'), 1);
-        QVERIFY(original.endsWith("] Hola a todos\n"));
+        // It was said 1 s after the sound began
+        QCOMPARE(original, BROADCAST.addSecs(1).toLocalTime().toString("[HH:mm:ss.zzz]") + " Hola a todos\n");
         QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
         settings->setEnableTranscriptLogging(false);
     }
