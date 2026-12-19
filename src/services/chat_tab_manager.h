@@ -30,9 +30,8 @@ struct ChatTab {
     // Live chats it shows, which are the only views with a connection
     QSet<ConnectionKey> chats() const;
 
-    // Whether opening the view can lead to this tab. A chat stands for its channel here: a tab
-    // with only the video counts as well, or the sidebar couldn't bring it back
-    bool shows(const ViewKey& view) const;
+    // Whether one of its views is of the live channel, so that the sidebar can bring it back
+    bool follows(const ConnectionKey& channel) const;
 
     // Hidden tabs come back through the sidebar, so one of its views has to be listed there
     bool canHide() const;

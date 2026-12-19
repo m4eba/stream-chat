@@ -20,11 +20,11 @@ QSet<ConnectionKey> ChatTab::chats() const
     return keys;
 }
 
-bool ChatTab::shows(const ViewKey& view) const
+bool ChatTab::follows(const ConnectionKey& channel) const
 {
     const auto views = splitTree.views();
-    return std::any_of(views.begin(), views.end(), [&](const ViewKey& own) {
-        return own == view || (view.isChat() && own.channel == view.channel && ViewTypes::followsChannel(own));
+    return std::any_of(views.begin(), views.end(), [&](const ViewKey& view) {
+        return view.channel == channel && ViewTypes::followsChannel(view);
     });
 }
 
@@ -207,14 +207,16 @@ void ChatTabManager::closeTab(int dbId)
     updateChats(dbId, tab.chats(), {});
     updateSidebar(tab.splitTree.views());
 
-    for (const ConnectionKey& key : tab.chats()) {
-        const bool isChannelOpen = std::any_of(m_tabs.cbegin(), m_tabs.cend(), [&](const ChatTab& other) {
-            const auto views = other.splitTree.views();
-            return std::any_of(views.begin(), views.end(), [&](const ViewKey& view) {
-                return view.channel.platform == key.platform && view.channel.channelId == key.channelId;
+    // Only chats need emotes. The chat of a video may have been closed before, with its emotes still loaded
+    for (const ViewKey& view : tab.splitTree.views()) {
+        if (!ViewTypes::followsChannel(view)) continue;
+        const bool isChatOpen = std::any_of(m_tabs.cbegin(), m_tabs.cend(), [&](const ChatTab& other) {
+            const auto chats = other.chats();
+            return std::any_of(chats.begin(), chats.end(), [&](const ConnectionKey& key) {
+                return key.platform == view.channel.platform && key.channelId == view.channel.channelId;
             });
         });
-        if (!isChannelOpen) EmoteCache::instance()->unloadChannelEmotes(emoteChannelId(key));
+        if (!isChatOpen) EmoteCache::instance()->unloadChannelEmotes(emoteChannelId(view.channel));
     }
 
     emit tabClosed(dbId);
@@ -334,17 +336,21 @@ QList<int> ChatTabManager::findVisibleTabs(const ViewKey& view) const
 {
     QList<int> result;
     for (int dbId : m_tabOrder) {
-        if (m_tabs[dbId].shows(view)) result.append(dbId);
+        if (m_tabs[dbId].splitTree.views().contains(view)) result.append(dbId);
     }
     return result;
 }
 
 int ChatTabManager::findHiddenTab(const ViewKey& view) const
 {
+    int sameChannel = -1;
     for (const ChatTab& tab : m_tabs) {
-        if (tab.isHidden && tab.shows(view)) return tab.dbId;
+        if (!tab.isHidden) continue;
+        if (tab.splitTree.views().contains(view)) return tab.dbId;
+        // The sidebar asks for the chat, also if only the video is hidden
+        if (view.isChat() && tab.follows(view.channel)) sameChannel = tab.dbId;
     }
-    return -1;
+    return sameChannel;
 }
 
 void ChatTabManager::addPaneToTab(int dbId, const ViewKey& view, const QString& channelName,
@@ -651,8 +657,8 @@ void ChatTabManager::onChannelInfoUpdated(const ConnectionKey& key, const QUrl& 
         m_channelDao->updateLiveStatus(record.id, isLive, viewerCount, record.gameName, record.streamTitle);
     }
 
-    for (int id : findVisibleTabs(ViewKey::chat(key))) {
-        emit channelInfoUpdated(id, key, profileImageUrl, isLive, viewerCount);
+    for (int id : std::as_const(m_tabOrder)) {
+        if (m_tabs[id].follows(key)) emit channelInfoUpdated(id, key, profileImageUrl, isLive, viewerCount);
     }
 }
 
@@ -671,31 +677,28 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     ChannelStore::instance()->updateChannelId(oldChannelKey, newChannelId);
 
     // Update tabs that were using the old key
-    const QList<int> tabIds = findVisibleTabs(ViewKey::chat(oldKey));
+    ConnectionKey newKey = oldKey;
+    newKey.channelId = newChannelId;
+    QList<int> tabIds;
     for (ChatTab& tab : m_tabs) {
-        bool changed = false;
-        for (const QUuid& leafId : tab.splitTree.allLeaves()) {
-            ConnectionKey& key = tab.splitTree.node(leafId)->view.channel;
-            if (key != oldKey) continue;
-            key.channelId = newChannelId;
-            changed = true;
-        }
-        if (changed) m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+        if (!tab.splitTree.replaceChannel(oldKey, newKey)) continue;
+        ViewTypes::updateSessions(tab.sessions, tab.splitTree.views());
+        m_tabDao->updateSplitTree(tab.dbId, tab.splitTree.toJson());
+        tabIds.append(tab.dbId);
     }
 
     // Update channel cache with new key
     if (m_channelCache.contains(oldKey)) {
         Channel channel = m_channelCache.take(oldKey);
         channel.setId(newChannelId);
-        ConnectionKey newKey = oldKey;
-        newKey.channelId = newChannelId;
         m_channelCache.insert(newKey, channel);
     }
 
     // Now load channel emotes with the correct numeric ID
     EmoteCache::instance()->loadChannelEmotes(newChannelId, oldKey.platform);
 
-    for (int id : tabIds) emit tabUpdated(id);
+    // Builds the panes anew, which still have the old key
+    for (int id : std::as_const(tabIds)) emit tabSplitChanged(id);
 }
 
 void ChatTabManager::onGlobalEmotesLoaded()

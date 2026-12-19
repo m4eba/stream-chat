@@ -78,12 +78,12 @@ class TestViewTypes : public QObject {
         emit handle->customContextMenuRequested({5, 5});
         return entries;
     }
-    static bool dropOnTabs(FlowTabBar* bar, QMimeData& mime)
+    static bool dropOn(QWidget* target, QMimeData& mime)
     {
-        QDragEnterEvent enter({bar->width() - 5, 5}, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(bar, &enter);
-        QDropEvent drop(QPointF(bar->width() - 5, 5), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(bar, &drop);
+        QDragEnterEvent enter({target->width() - 5, 5}, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &enter);
+        QDropEvent drop(QPointF(target->width() - 5, 5), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &drop);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         return drop.isAccepted();
     }
@@ -152,6 +152,80 @@ private slots:
         QVERIFY(sidebar && sidebar->hiddenAccountIds.contains(0));
         QCOMPARE(manager()->openView(ViewKey::chat(channel("alpha")), "alpha"), id);
         QVERIFY(sidebar->hiddenAccountIds.isEmpty());
+    }
+    void aVisibleVideoDoesNotStandInForTheChat()
+    {
+        const auto chat = ViewKey::chat(channel("alpha"));
+        const int hidden = manager()->openTab(chat, "alpha");
+        const int video = manager()->openTab(ViewKey::video(channel("alpha")), "alpha");
+        manager()->hideTab(hidden);
+        QCOMPARE(manager()->openView(chat, "alpha"), hidden);
+        manager()->closeTab(hidden);
+        const int opened = manager()->openView(chat, "alpha");
+        QVERIFY(opened != video);
+        QCOMPARE(manager()->tab(opened)->splitTree.views(), QList<ViewKey>{chat});
+    }
+    void emotesGoWithTheLastChat()
+    {
+        const auto isLoaded = [] { return EmoteCache::instance()->findEmote("Wave", "alpha").isValid(); };
+        const auto load = [] {
+            const Emote emote("wave", "Wave", EmoteProvider::SevenTV, QUrl());
+            emit EmoteCache::instance()->findChild<SevenTVProvider*>()->emoteAdded("alpha", emote);
+        };
+        // A remaining video doesn't keep them
+        const int chat = app->open("alpha");
+        const int video = manager()->openTab(ViewKey::video(channel("alpha")), "alpha");
+        load();
+        QVERIFY(isLoaded());
+        manager()->closeTab(chat);
+        QVERIFY(!isLoaded());
+
+        // The video was left of a tab with both
+        manager()->addPaneToTab(video, ViewKey::chat(channel("alpha")), "alpha", manager()->tab(video)->splitTree.rootId(),
+                                SplitDirection::Horizontal, false);
+        load();
+        manager()->removePaneFromTab(video, manager()->tab(video)->splitTree.allLeaves().last());
+        manager()->closeTab(video);
+        QVERIFY(!isLoaded());
+    }
+    void panesFollowAResolvedChannelId()
+    {
+        const int id = app->open("alpha");
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openView(ViewKey::chat(channel("alpha")), "alpha");
+        auto* connection = ChatConnectionManager::instance()->getConnection(channel("alpha"));
+        QVERIFY(connection && connection->provider);
+        emit connection->provider->channelIdResolved("42");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+        const auto resolved = ViewKey::chat(channel("42"));
+        auto* otherPanes = window->tabChatWidget()->splitContainer();
+        QCOMPARE(connections(), QList<ConnectionKey>{resolved.channel});
+        QCOMPARE(SplitTree::fromJson(savedTree(id)).views(), QList<ViewKey>{resolved});
+        for (auto* panes : {container(), otherPanes}) {
+            QCOMPARE(panes->splitTree().views(), QList<ViewKey>{resolved});
+            QCOMPARE(panes->findChild<SplitPane*>()->view(), resolved);
+        }
+        // Nothing stays subscribed under the old key
+        manager()->closeTab(id);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(connections(), QList<ConnectionKey>{resolved.channel});
+        emit window->tabChatWidget()->tabCloseRequested(window->tabChatWidget()->currentTabId());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(connections().isEmpty());
+    }
+    void aChatWindowKeepsItsOwnTabDroppedOnIt()
+    {
+        auto* window = WindowManager::instance()->createWindow();
+        window->show();
+        window->openView(ViewKey::chat(channel("alpha")), "alpha");
+        auto* bar = window->tabChatWidget()->tabBar();
+        const int local = bar->tabIds().first();
+        QMimeData mime;
+        ViewDrag::writeTab(&mime, local, bar->viewForTab(local), bar->channelForTab(local));
+        QVERIFY(!dropOn(window, mime));
+        QCOMPARE(bar->tabIds(), QList<int>{local});
     }
     void onlyChatsConnect()
     {
@@ -246,7 +320,7 @@ private slots:
         // From its pane to the tab bar
         QMimeData pane;
         ViewDrag::write(&pane, {view, "bravo", container()->splitTree().allLeaves().last()});
-        QVERIFY(dropOnTabs(app->tabs()->tabBar(), pane));
+        QVERIFY(dropOn(app->tabs()->tabBar(), pane));
         QCOMPARE(manager()->tab(id)->splitTree.views(), QList<ViewKey>{ViewKey::chat(channel("alpha"))});
         const int own = manager()->activeTabId();
         QCOMPARE(manager()->tab(own)->splitTree.views(), QList<ViewKey>{view});
@@ -257,7 +331,7 @@ private slots:
         auto* bar = app->tabs()->tabBar();
         QMimeData tab;
         ViewDrag::writeTab(&tab, own, bar->viewForTab(own), bar->channelForTab(own));
-        QVERIFY(dropOnTabs(window->tabChatWidget()->tabBar(), tab));
+        QVERIFY(dropOn(window->tabChatWidget()->tabBar(), tab));
         QVERIFY(!manager()->tab(own));
         auto* panes = window->tabChatWidget()->splitContainer();
         QCOMPARE(panes->splitTree().views(), QList<ViewKey>{view});
@@ -266,7 +340,7 @@ private slots:
         const int local = otherBar->tabIds().first();
         QMimeData back;
         ViewDrag::writeTab(&back, local, otherBar->viewForTab(local), otherBar->channelForTab(local));
-        QVERIFY(dropOnTabs(bar, back));
+        QVERIFY(dropOn(bar, back));
         QCOMPARE(manager()->activeTab()->splitTree.views(), QList<ViewKey>{view});
         QCOMPARE(connections(), QList<ConnectionKey>{channel("alpha")});
     }

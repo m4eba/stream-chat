@@ -60,6 +60,7 @@ private slots:
 
     // Connection signals
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
+    void onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
 
 private:
     void setupUi();

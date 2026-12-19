@@ -80,14 +80,18 @@ private slots:
         QVERIFY(read);
         QCOMPARE(*read, view);
     }
-    void theMainViewOfACombinedTabIsAChat() {
+    void aChatStandsForATabWithItsVideo() {
         const ConnectionKey channel{PlatformType::Twitch, "xqc", 0};
         SplitTree tree;
         const auto video = tree.createLeaf(ViewKey::video(channel));
         tree.setRootId(video);
         QCOMPARE(tree.mainView(), ViewKey::video(channel));
         const auto chat = tree.createLeaf(ViewKey::chat({PlatformType::Kick, "668", 7}));
-        tree.setRootId(tree.createBranch(SplitDirection::Horizontal, video, chat));
+        const auto both = tree.createBranch(SplitDirection::Horizontal, video, chat);
+        tree.setRootId(both);
+        QCOMPARE(tree.mainView(), ViewKey::video(channel));
+        const auto own = tree.createLeaf(ViewKey::chat(channel));
+        tree.setRootId(tree.createBranch(SplitDirection::Horizontal, both, own));
         QCOMPARE(tree.mainView(), ViewKey::chat(channel));
     }
     void malformed_data() {

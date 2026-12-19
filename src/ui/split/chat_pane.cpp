@@ -45,6 +45,11 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
             [this](const ConnectionKey& from, ConnectionState state) {
         if (from == m_key) showState(state);
     });
+    // A new pane takes over. This one still has to unsubscribe from the connection it was using
+    connect(connections, &ChatConnectionManager::channelIdResolved, this,
+            [this](const ConnectionKey& oldKey, const QString& newChannelId) {
+        if (oldKey == m_key) m_key.channelId = newChannelId;
+    });
 
     // Through ChatTabManager, which shows sent messages right away
     connect(m_chat, &ChatWidget::messageSent, this, [this](const QString& message) {

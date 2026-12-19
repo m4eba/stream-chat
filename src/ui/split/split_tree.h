@@ -79,6 +79,9 @@ public:
     // The view that stands for the whole tree where only one fits, e.g. when a tab moves to another window
     ViewKey mainView() const;
 
+    // Moves all views of a channel to its new key. False if there are none.
+    bool replaceChannel(const ConnectionKey& oldKey, const ConnectionKey& newKey);
+
     // Clear the tree
     void clear();
 

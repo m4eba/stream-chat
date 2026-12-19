@@ -169,14 +169,15 @@ struct ChatConnection {
 struct ChatTab {
     int dbId;
     SplitTree splitTree;    // Tree of panes (single leaf for simple tab, multi-leaf for split)
-    int accountId;          // Default account (0 = anonymous)
-    QColor accountColor;
+    bool isHidden;          // Not in the tab bar, but its chats stay connected
+    QString customName;     // Empty if the name comes from the views
+    ViewSessions sessions;  // State of its views that outlives their widgets
 
     // Helpers
-    ViewSessions sessions;  // State of its views that outlives their widgets
     ViewKey mainView() const;             // Stands for the tab where only one view fits
     QSet<ConnectionKey> chats() const;    // Live chats in the tree, the only views with a connection
-    const QList<ChatMessage>& messages() const;   // Via connection manager
+    bool follows(const ConnectionKey& channel) const;  // Has a view of the live channel
+    bool canHide() const;                 // Can come back through the sidebar
 };
 ```
 

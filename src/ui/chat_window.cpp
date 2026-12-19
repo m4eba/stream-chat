@@ -104,6 +104,9 @@ void ChatWindow::setupConnections()
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::connectionStateChanged,
             this, &ChatWindow::onConnectionStateChanged);
 
+    connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelIdResolved,
+            this, &ChatWindow::onChannelIdResolved);
+
     // Note: Live status updates are handled by TabChatWidget
 
 #ifdef HAVE_MULTIMEDIA
@@ -281,6 +284,18 @@ void ChatWindow::onConnectionStateChanged(const ConnectionKey& key, ConnectionSt
     }
 }
 
+void ChatWindow::onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId)
+{
+    ConnectionKey newKey = oldKey;
+    newKey.channelId = newChannelId;
+    for (auto& tab : m_tabs) {
+        if (tab.view.channel == oldKey) tab.view.channel = newKey;
+        if (!m_splitTrees[tab.id].replaceChannel(oldKey, newKey)) continue;
+        refreshTab(tab.id);
+        if (tab.id == m_activeTabId) loadTree(tab.id);
+    }
+}
+
 int ChatWindow::subscriberIdForTab(int tabIndex) const
 {
     // Create unique subscriber ID based on window ID hash and tab index
@@ -310,6 +325,8 @@ void ChatWindow::dropEvent(QDropEvent* event)
 {
     const auto dragged = ViewDrag::read(event->mimeData());
     if (!dragged) return;
+    // Tabs of chat windows only come with their main view. Their other panes would be lost
+    if (dragged->tabId >= 0 && !ChatTabManager::instance()->tab(dragged->tabId)) return;
     openView(dragged->view, dragged->channelName);
     event->acceptProposedAction();
 }

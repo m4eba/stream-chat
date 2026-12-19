@@ -186,8 +186,20 @@ ViewKey SplitTree::mainView() const
 {
     const auto all = views();
     if (all.isEmpty()) return {};
-    // Next to other panes a stream is mostly there for the chat
-    return all.size() > 1 && all.first().isVideo() ? ViewKey::chat(all.first().channel) : all.first();
+    // Next to its chat a stream is mostly there for the chat
+    const ViewKey chat = ViewKey::chat(all.first().channel);
+    return all.first().isVideo() && all.contains(chat) ? chat : all.first();
+}
+
+bool SplitTree::replaceChannel(const ConnectionKey& oldKey, const ConnectionKey& newKey)
+{
+    bool replaced = false;
+    for (SplitNodeData& node : m_nodes) {
+        if (!node.isLeaf() || node.view.channel != oldKey) continue;
+        node.view.channel = newKey;
+        replaced = true;
+    }
+    return replaced;
 }
 
 void SplitTree::clear()
