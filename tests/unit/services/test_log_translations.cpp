@@ -149,6 +149,11 @@ private slots:
         QStringList expected;
         for (int i = 0; i < 20000; i += 2000) expected.append(QString("*frase %1|phrase %1 needle").arg(i));
         QCOMPARE(find("needle"), expected);
+
+        // Of too many the newest, though they come first in this file
+        const auto newest = search("phrase", 2);
+        QVERIFY(newest.limited);
+        QCOMPARE(shown(newest.entries), QStringList({"*frase 19998|phrase 19998", "*frase 19999|phrase 19999"}));
     }
     void contextHasBothKindsWithTranslations() {
         QStringList lines;  // A busy chat, with two messages a second
