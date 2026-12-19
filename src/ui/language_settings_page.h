@@ -7,11 +7,12 @@
 
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QLineEdit;
-class QProgressBar;
 class QPushButton;
+class ModelDownloadWidget;
 
 // Settings for captions and translation
 class LanguageSettingsPage : public QScrollArea {
@@ -38,27 +39,28 @@ private:
     void addColorChoice(QFormLayout* layout, const QString& label, const QString& name, ColorChoice& choice,
                         bool transparent);
     void setColor(ColorChoice& choice, const QColor& color);
-    void updateSpeechModel();
-    void toggleDownload();
+    void showSpeechModel();
     void showBackend(TranslationBackend backend);
     void rememberBackend();
 
     QComboBox* m_modeCombo;
     QComboBox* m_sizeCombo;
+    QDoubleSpinBox* m_lingerSpin;
     ColorChoice m_color;
     ColorChoice m_translationColor;
     ColorChoice m_background;
 
     QComboBox* m_speechModelCombo;
-    QPushButton* m_downloadButton;
-    QProgressBar* m_downloadProgress;
-    QLabel* m_downloadError;
+    ModelDownloadWidget* m_speechDownload;
+    QComboBox* m_streamingCombo;
     QComboBox* m_speechLanguageCombo;
     QCheckBox* m_gpuCheck;
 
     QComboBox* m_backendCombo;
+    QFormLayout* m_translationLayout;
     QComboBox* m_modelCombo;
-    QLabel* m_keyLabel;
+    ModelDownloadWidget* m_translationDownload;
+    QCheckBox* m_translationGpuCheck;
     QLineEdit* m_keyEdit;
     QLabel* m_backendHint;
     QComboBox* m_languageCombo;

@@ -2,21 +2,18 @@
 #define WHISPER_CLIENT_H
 
 #include <QHash>
-#include <QLocalSocket>
 #include <QObject>
-#include <QProcess>
-#include <QTimer>
+#include "local_models/model_server.h"
 
 /**
- * Runs the speech recognition server (src/whisper) while there are streams,
- * and talks to it. The protocol is in whisper/whisper_protocol.h.
+ * Talks to the speech recognition server (src/whisper), which runs while there
+ * are streams. The protocol is in whisper/whisper_protocol.h.
  */
 class WhisperClient : public QObject {
     Q_OBJECT
 
 public:
     explicit WhisperClient(QObject* parent = nullptr);
-    ~WhisperClient() override;
 
     void open(quint32 stream);
     void close(quint32 stream);
@@ -24,55 +21,35 @@ public:
     qint64 addAudio(quint32 stream, const QByteArray& samples);
 
     // Why there is no text at the moment, empty if everything works
-    QString status() const { return m_status; }
+    QString status() const { return m_server.status(); }
+    ModelServer& server() { return m_server; }
 
 signals:
     void statusChanged();
-    // start: its place in the sent audio, age: how long ago it was sent, in milliseconds
-    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, int age);
-    // The phrase somebody is still saying. May change until textRecognized
-    void textPreviewed(quint32 stream, const QString& text, qint64 start);
+    // start, end: its place in the sent audio, age: how long ago it was sent, in milliseconds
+    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end,
+                        int age);
+    // The phrase somebody is still saying, until textRecognized. Certain: characters that stayed the same
+    void textPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
     void audioSkipped(quint32 stream);  // The computer is too slow
 
 private:
-    struct Config {
-        QString model;
-        QString language;
-        bool gpu = true;
-
-        bool operator==(const Config& other) const
-        {
-            return model == other.model && language == other.language && gpu == other.gpu;
-        }
+    struct Stream {
+        qint64 sent = 0;  // Samples
+        // When which samples were sent: their count, ModelStats::now()
+        QList<QPair<qint64, qint64>> times;
+        qint64 shown = 0;  // Milliseconds of its audio whose words arrived
     };
 
-    static Config currentConfig();
-    static QString serverProgram();
-
-    void start();
-    void stop();
-    void onServerOutput();
-    void onServerFinished();
-    void onFramesArrived();
+    void onEvent(const QJsonObject& event);
     void sendOpen(quint32 stream);
-    void retryLater(const QString& status);
-    void setStatus(const QString& status);
+    void measure(Stream& stream, const QJsonObject& event);
 
-    static constexpr int IDLE_TIME = 60 * 1000;
-    static constexpr int RETRY_DELAY = 10 * 1000;
     static constexpr qint64 MAX_UNSENT = 4 * 1024 * 1024;
+    static constexpr qint64 TIMES_KEPT = 60 * 1000;
 
-    QProcess* m_process = nullptr;
-    QLocalSocket* m_socket = nullptr;
-    QString m_socketName;
-    QString m_serverError;
-    Config m_config;
-    QHash<quint32, qint64> m_streams;  // Samples that were sent
-    QTimer m_idleTimer;   // Stops the server some time after the last stream
-    QTimer m_retryTimer;
-    QString m_status;
-    bool m_ready = false;
-    bool m_gpuFailed = false;  // Until the settings change
+    ModelServer m_server;
+    QHash<quint32, Stream> m_streams;
 };
 
 #endif // WHISPER_CLIENT_H

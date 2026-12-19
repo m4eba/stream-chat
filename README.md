@@ -17,7 +17,7 @@ sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
   libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
   autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
-  glslc libvulkan-dev spirv-headers xvfb xauth xdotool libgl1-mesa-dri
+  libvulkan-dev xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat
@@ -33,12 +33,13 @@ To reuse a compatible local curl-impersonate build, set both
 `CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
 configuring CMake. A regular system libcurl does not implement impersonation.
 
-The speech recognition server is built from the whisper.cpp submodule into
-`build/whisper`, for the CPU and, with `glslc libvulkan-dev spirv-headers`
-installed, for every GPU with a Vulkan driver. In existing clones run
-`git submodule update --init` first. CMake options: `ENABLE_WHISPER=OFF` leaves it
-out, `WHISPER_JOBS` limits its parallel build, and `WHISPER_CMAKE_ARGS` is passed
-to whisper.cpp (e.g. `-DGGML_CUDA=ON`).
+The servers for speech recognition and local translation are built from the
+whisper.cpp, parakeet.cpp and llama.cpp submodules into `build/local-models`, for
+the CPU and, with `libvulkan-dev` installed, for every GPU with a Vulkan driver. In
+existing clones run `git submodule update --init` first. This takes about an hour
+of CPU time once. CMake options: `ENABLE_LOCAL_MODELS=OFF` leaves out speech
+recognition and Hy-MT3, `LOCAL_MODELS_JOBS` limits their parallel build, and
+`LOCAL_MODELS_CMAKE_ARGS` is passed to the libraries (e.g. `-DGGML_CUDA=ON`).
 
 ## Tests
 
@@ -122,16 +123,24 @@ more than that behind live, depending on the length of their segments.
 
 The **CC** button of a player shows what is said in the stream: transcribed,
 translated, or both. **Settings → Captions & Translation** has the size, the
-colors, and what new players show.
+colors, what new players show, and how long captions stay after they were spoken.
 
-Speech is recognized on your computer by [Whisper](https://github.com/ggml-org/whisper.cpp),
-without Python. It runs in its own process, `StreamChatWhisper`, which StreamChat
-starts with the first captions and stops a minute after the last ones. Download a
-model in the settings first; larger ones are more accurate, but need a faster
-computer. Without a usable GPU, or if it has too little memory, the CPU is used.
-Captions appear when the words are spoken, because the sound is recognized while it
-waits in the player's buffer; faint words may still be corrected. Translations need
-the finished phrase, so long ones may come late. A larger buffer helps.
+Speech is recognized on your computer, without Python, in a process of its own:
+`StreamChatWhisper`, which StreamChat starts with the first captions and stops a
+minute after the last ones. Download a model in the settings first:
+
+- [Whisper](https://github.com/ggml-org/whisper.cpp) in several sizes. Larger ones
+  are more accurate, but need a faster computer. **Recognize** decides whether it
+  already recognizes unfinished phrases, or waits for the pause after them, which
+  needs less computing power.
+- [Nemotron Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+  recognizes every word as it is spoken and doesn't change it later.
+
+Without a usable GPU, or if it has too little memory, the CPU is used. Captions
+appear when the words are spoken, because the sound is recognized while it waits in
+the player's buffer. Until a phrase is finished its words may still be corrected,
+most of all the faint ones. Translations need a finished sentence, so long ones may
+come late. A larger buffer helps.
 
 The translate button in a chat's header translates that chat; translations appear
 below the messages. These services can translate:
@@ -142,17 +151,22 @@ below the messages. These services can translate:
 | Claude | Anthropic API key, in the settings or `ANTHROPIC_API_KEY` |
 | Codex | `codex` command line program, signed in |
 | Claude Code | `claude` command line program, signed in |
+| Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
 
-The command line programs use your subscription, but take some seconds longer. What
-is translated is sent to the chosen service. Keys are stored unencrypted in
-StreamChat's settings file.
+The process `StreamChatTranslator` does this, while there is something to translate.
+The command line programs use your subscription, but take some seconds longer.
+[Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
+less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
+slowly for captions. To the other services, what is translated is sent over the
+internet. Keys are stored unencrypted in StreamChat's settings file.
 
 **Save captions and translations** writes logs to
 `<directory>/<platform>/<channel>/<date>-stream.txt` and `<date>-chat.txt`, for
 streams while their captions are on and for chats that are being translated.
 
-`STREAMCHAT_WHISPER_SERVER` selects another speech recognition server; the
-protocol is described in `src/whisper/whisper_protocol.h`.
+`STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
+for speech recognition and translation. Their protocols are described in
+`src/whisper/whisper_protocol.h` and `src/translation_server/translation_protocol.h`.
 
 ## Emotes
 

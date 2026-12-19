@@ -4,9 +4,12 @@
 #include <QTemporaryDir>
 #include "core/shared_network.h"
 #include "helpers/http_test_server.h"
-#include "translation/api_translators.h"
-#include "translation/cli_translators.h"
+#include "local_models/local_model.h"
+#include "services/settings_manager.h"
+#include "translation/translation_client.h"
 #include "translation/translation_queue.h"
+#include "translation_server/api_translators.h"
+#include "translation_server/cli_translators.h"
 
 namespace {
 
@@ -61,6 +64,7 @@ private slots:
         FakeTranslator::requests.clear();
         FakeTranslator::answer = nullptr;
     }
+    void cleanup() { TranslationClient::shutdown(); }
     void cleanupTestCase() { shutdownSharedNetwork(); }
 
     void openAi() {
@@ -68,11 +72,13 @@ private slots:
         const QJsonObject text{{"type", "output_text"}, {"text", ANSWER}};
         server.responseBody = json({{"output", QJsonArray{
             QJsonObject{{"type", "reasoning"}},
-            QJsonObject{{"type", "message"}, {"content", QJsonArray{text}}}}}});
+            QJsonObject{{"type", "message"}, {"content", QJsonArray{text}}}}},
+            {"usage", QJsonObject{{"output_tokens", 12}}}});
         OpenAiTranslator translator("secret", "gpt-6-luna", nullptr, server.url());
         const auto result = translate(translator);
         QCOMPARE(result.error, QString());
         QCOMPARE(result.translations, EXPECTED);
+        QCOMPARE(result.tokens, 12);
         QVERIFY(sentHeaders(server).contains("authorization: bearer secret"));
         const QJsonObject body = sentBody(server);
         QCOMPARE(body["model"].toString(), QString("gpt-6-luna"));
@@ -117,10 +123,12 @@ private slots:
     void claudeCode() {
         const QString input = m_dir.filePath("input");
         ClaudeCodeTranslator translator("claude-opus-5-5", nullptr, script(
-            "cat > '" + input + "'\necho '{\"is_error\": false, \"structured_output\": " + ANSWER + "}'\n"));
+            "cat > '" + input + "'\necho '{\"is_error\": false, \"usage\": {\"output_tokens\": 12}, "
+            "\"structured_output\": " + ANSWER + "}'\n"));
         const auto result = translate(translator);
         QCOMPARE(result.error, QString());
         QCOMPARE(result.translations, EXPECTED);
+        QCOMPARE(result.tokens, 12);
         QFile file(input);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(file.readAll().contains("Hola a todos"));
@@ -138,6 +146,64 @@ private slots:
         QCOMPARE(translate(failing).error, QString("Codex: Not signed in"));
         ClaudeCodeTranslator missing("claude-opus-5-5", nullptr, "streamchat-no-such-program");
         QVERIFY(translate(missing).error.contains("not installed"));
+    }
+
+    void servicesAreUsedByTheServer() {
+        qputenv("STREAMCHAT_TRANSLATION_SERVER", TRANSLATION_SERVER);
+        qunsetenv("OPENAI_API_KEY");
+        const ModelStats& stats = TranslationClient::instance()->server().stats();
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationBackend(TranslationBackend::OpenAiApi);
+        ServerTranslator first(TranslationClient::instance(), nullptr);
+        QVERIFY(translate(first).error.contains("API key"));
+        QVERIFY(stats.problem.contains("API key"));
+        QCOMPARE(stats.device(), "OpenAI API");
+
+        QDir().mkpath(m_dir.filePath("bin"));
+        const QString program = m_dir.filePath("bin/claude");
+        QVERIFY(QFile::rename(script("cat > /dev/null\necho '{\"structured_output\": " + ANSWER + "}'\n"), program));
+        qputenv("PATH", m_dir.filePath("bin").toUtf8() + ":" + qgetenv("PATH"));
+        settings->setTranslationBackend(TranslationBackend::ClaudeCodeCli);  // Needs another server
+        ServerTranslator second(TranslationClient::instance(), nullptr);
+        const auto result = translate(second);
+        QCOMPARE(result.error, QString());
+        QCOMPARE(result.translations, EXPECTED);
+        QCOMPARE(stats.device(), "Claude Code");
+        QCOMPARE(stats.results, 2);
+        QVERIFY(stats.problem.isEmpty());
+
+        // Without the app the server stops what it runs, which would cost something
+        const QString started = m_dir.filePath("started"), finished = m_dir.filePath("finished");
+        QFile::remove(program);
+        QVERIFY(QFile::rename(script("touch '" + started + "'\nsleep 1\ntouch '" + finished + "'\n"),
+                              program));
+        ServerTranslator third(TranslationClient::instance(), nullptr);
+        third.translate(REQUEST, [](const TranslationResult&) {});
+        QTRY_VERIFY(QFile::exists(started));
+        TranslationClient::shutdown();
+        QTest::qWait(1500);
+        QVERIFY(!QFile::exists(finished));
+    }
+    void theLocalModelIsStartedWhenItIsNeeded() {
+        qputenv("STREAMCHAT_TRANSLATION_SERVER", FAKE_MODEL_SERVER);
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::Local);
+        QFile::remove(LocalModel::translation().path());
+        ServerTranslator first(TranslationClient::instance(), nullptr);
+        QVERIFY(translate(first).error.contains("Download the translation model"));
+
+        QDir().mkpath(QFileInfo(LocalModel::translation().path()).path());
+        QFile model(LocalModel::translation().path());
+        QVERIFY(model.open(QIODevice::WriteOnly));
+        TranslationClient::shutdown();  // Would wait before it tries again
+        ServerTranslator second(TranslationClient::instance(), nullptr);
+        auto cancelled = std::make_unique<ServerTranslator>(TranslationClient::instance(), nullptr);
+        bool answered = false;
+        cancelled->translate(REQUEST, [&](const TranslationResult&) { answered = true; });
+        cancelled.reset();
+        const auto result = translate(second);
+        QCOMPARE(result.error, QString());
+        QCOMPARE(result.translations, QStringList({"English: Hola a todos", "English: good morning"}));
+        QVERIFY(!answered);
     }
 
     void textsThatArriveDuringARequestAreSentTogether() {

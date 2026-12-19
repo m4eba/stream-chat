@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
-#include "translator.h"
+#include "translation_client.h"
 
 /**
  * Collects texts and translates them together, one request at a time, so that
@@ -25,7 +25,7 @@ public:
     };
 
     explicit TranslationQueue(const Limits& limits, QObject* parent = nullptr,
-                              TranslatorFactory factory = &Translator::create);
+                              TranslatorFactory factory = &ServerTranslator::create);
 
     void add(const QString& id, const QString& text);
     void clear();

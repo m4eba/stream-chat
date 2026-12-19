@@ -33,8 +33,9 @@ public:
     void setBottomMargin(int margin);
 
     // Shows what is still being said, until addCaption with the same id
-    void previewCaption(const QString& id, const QString& text);
-    void addCaption(const QString& id, const QString& text);
+    void previewCaption(const QString& id, const QString& text, int certain);
+    // Speaking: ms until it was said completely
+    void addCaption(const QString& id, const QString& text, int speaking = 0);
     void setTranslation(const QString& id, const QString& translation);
     void setStatus(const QString& status);
 
@@ -49,10 +50,12 @@ private:
         QString id;
         QString text;
         QString translation;
-        int certain = 0;  // Characters of the text that probably won't change any more
+        int certain = 0;  // Characters of the text that will hardly change any more
         bool finished = false;
+        QDateTime spokenAt;       // When it was said completely
+        QDateTime hideAt;
         bool translating = false;
-        QDateTime time;  // When to hide it, or to give up waiting for its translation
+        QDateTime translatingEnd;  // Gives up waiting for the translation
     };
     struct Paragraph {
         QString text;
@@ -63,6 +66,8 @@ private:
     void updateStream();
     void removeOld();
     Caption& captionFor(const QString& id);
+    // From now on, until it was said and can be read
+    static void show(Caption& caption, const QString& text);
     QList<Paragraph> paragraphs(const Caption& caption) const;
     QFont captionFont() const;
     // Draws above bottom, and returns where the next one can go

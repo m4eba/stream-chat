@@ -4,6 +4,7 @@
 #include "services/chat_connection_manager.h"
 #include "services/chat_logger.h"
 #include "services/chat_tab_manager.h"
+#include "services/settings_manager.h"
 
 namespace {
 

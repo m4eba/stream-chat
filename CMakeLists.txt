@@ -84,9 +84,7 @@ else()
 endif()
 
 include(cmake/Sources.cmake)
-if(HAVE_MULTIMEDIA)
-    include(cmake/Whisper.cmake)
-endif()
+include(cmake/LocalModels.cmake)
 
 # Resources
 set(RESOURCES

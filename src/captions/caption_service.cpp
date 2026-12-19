@@ -26,7 +26,7 @@ CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& c
     connect(&m_translations, &TranslationQueue::failed, this, [this](const QStringList& ids, const QString& error) {
         m_translationError = error;
         for (const QString& id : ids)
-            show({m_translating.take(id).position, &CaptionStream::captionTranslated, id, {}});
+            showTranslation(m_translating.take(id).position, id, {});
         emit statusChanged();
     });
     m_whisper->open(m_id);
@@ -73,8 +73,7 @@ void CaptionStream::setPosition(const PlayPosition& position)
             ++i;
             continue;
         }
-        const Event event = m_waiting.takeAt(i);
-        emit (this->*event.signal)(event.id, event.text);
+        m_waiting.takeAt(i).show();
     }
 }
 
@@ -84,10 +83,27 @@ bool CaptionStream::isDue(const PlayPosition& position) const
     return position.until(m_position) >= LEAD_IN;
 }
 
-void CaptionStream::show(const Event& event)
+int CaptionStream::millisecondsUntil(const PlayPosition& position) const
 {
-    if (isDue(event.position)) emit (this->*event.signal)(event.id, event.text);
-    else m_waiting.append(event);
+    if (position.part != m_position.part) return 0;
+    return qRound(1000 * qBound(0.0, m_position.until(position), MAX_SPEAKING));
+}
+
+void CaptionStream::measureDelay(ModelStats::Series& series, const PlayPosition& position) const
+{
+    if (!isDue(position)) series.add(0);
+    else if (position.part == m_position.part) series.add(position.until(m_position) - LEAD_IN);
+}
+
+void CaptionStream::showAt(const PlayPosition& position, std::function<void()> show)
+{
+    if (isDue(position)) show();
+    else m_waiting.append({position, std::move(show)});
+}
+
+void CaptionStream::showTranslation(const PlayPosition& position, const QString& id, const QString& translation)
+{
+    showAt(position, [=] { emit captionTranslated(id, translation); });
 }
 
 void CaptionStream::setTranslated(bool translated)
@@ -113,27 +129,29 @@ void CaptionStream::showSlow()
     emit statusChanged();
 }
 
-void CaptionStream::onTextPreviewed(quint32 stream, const QString& text, qint64 start)
+void CaptionStream::onTextPreviewed(quint32 stream, const QString& text, int certain, qint64 start)
 {
-    if (stream == m_id)
-        show({positionOf(start), &CaptionStream::captionPreviewed, QString::number(m_captionCount + 1), text});
+    if (stream != m_id) return;
+    const QString id = QString::number(m_captionCount + 1);
+    showAt(positionOf(start), [=] { emit captionPreviewed(id, text, certain); });
 }
 
 void CaptionStream::onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start,
-                                     int age)
+                                     qint64 end, int age)
 {
     if (stream != m_id) return;
 
     const QString id = QString::number(++m_captionCount);
     const QDateTime time = QDateTime::currentDateTime().addMSecs(-age);
-    const PlayPosition position = positionOf(start);
+    const PlayPosition position = positionOf(start), spoken = positionOf(end);
     if (CaptionService::instance()->writesLog(this))
         ChatLogger::instance()->logCaption(m_platform, m_channelName, time, text);
-    show({position, &CaptionStream::captionAdded, id, text});
+    measureDelay(CaptionService::instance()->captionDelays, position);
+    showAt(position, [=] { emit captionAdded(id, text, millisecondsUntil(spoken)); });
 
     if (!m_translated) return;
     if (QLocale::languageToString(QLocale(language).language()) == SettingsManager::instance()->translationLanguage()) {
-        show({position, &CaptionStream::captionTranslated, id, {}});
+        showTranslation(position, id, {});
         return;
     }
     m_translating.insert(id, {position, time});
@@ -143,9 +161,10 @@ void CaptionStream::onTextRecognized(quint32 stream, const QString& text, const 
 void CaptionStream::onTranslated(const QString& id, const QString& translation)
 {
     const Phrase phrase = m_translating.take(id);
+    if (!translation.isEmpty()) measureDelay(CaptionService::instance()->translationDelays, phrase.position);
     if (!translation.isEmpty() && CaptionService::instance()->writesLog(this))
         ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, phrase.time, translation);
-    show({phrase.position, &CaptionStream::captionTranslated, id, translation});
+    showTranslation(phrase.position, id, translation);
 
     if (m_translationError.isEmpty()) return;
     m_translationError.clear();

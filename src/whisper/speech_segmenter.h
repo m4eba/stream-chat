@@ -24,11 +24,13 @@ public:
 
     // The phrase that somebody is still saying. Empty if there is none
     std::vector<float> unfinished() const;
+    // Finishes the first part of it, which ends about after this many samples
+    Phrase cut(qint64 samples);
     qint64 position() const { return m_position; }  // Samples since the beginning of the stream
 
 private:
     std::optional<Phrase> finish();
-    Phrase split();
+    Phrase split(int firstWindow, int lastWindow);
 
     static constexpr float SPEECH_START = 0.5f;
     static constexpr float SPEECH_END = 0.35f;
@@ -39,6 +41,7 @@ private:
     static constexpr int LONG_PHRASE = 94;      // 3 s
     static constexpr int MAX_PHRASE = 219;      // 7 s
     static constexpr int SPLIT_SEARCH = 78;     // Looks for a quiet spot in the last 2.5 s
+    static constexpr int CUT_SEARCH = 9;        // and 0.3 s around a given time
 
     std::vector<float> m_samples;
     std::vector<float> m_probabilities;  // One for each window in m_samples

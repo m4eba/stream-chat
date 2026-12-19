@@ -60,6 +60,20 @@ private slots:
         QVERIFY(position >= 500 * WINDOW);
         QCOMPARE(phrases[0].samples.back(), 0.6f);
     }
+    void aFinishedSentenceIsCutOff() {
+        SpeechSegmenter segmenter;
+        add(segmenter, 60, 1);
+        add(segmenter, 1, 0.6f);
+        add(segmenter, 40, 1);
+        const auto sentence = segmenter.cut(57 * WINDOW);  // The quietest moment is near it
+        QCOMPARE(sentence.start, qint64(0));
+        QCOMPARE(sentence.samples.back(), 0.6f);
+        const int length = int(sentence.samples.size());
+        QCOMPARE(length + int(segmenter.unfinished().size()), 101 * WINDOW);
+        const auto rest = add(segmenter, 40, 0);
+        QCOMPARE(rest.size(), 1);
+        QCOMPARE(rest[0].start, qint64(length));
+    }
     void skippedAudioMovesThePosition() {
         SpeechSegmenter segmenter;
         add(segmenter, 20, 1);

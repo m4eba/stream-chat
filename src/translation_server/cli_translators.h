@@ -3,14 +3,14 @@
 
 #include <QProcess>
 #include <QTemporaryDir>
-#include "translator.h"
+#include "service_translator.h"
 
 /**
  * Runs a coding agent once for each request, which uses the subscription it is
  * signed in with. The texts come from strangers, so the agents get no tools, no
  * user configuration and an empty working directory.
  */
-class CliTranslator : public Translator {
+class CliTranslator : public ServiceTranslator {
     Q_OBJECT
 
 public:
@@ -22,7 +22,8 @@ protected:
 
     virtual QStringList arguments(const TranslationRequest& request) = 0;
     virtual QString standardInput(const TranslationRequest& request) const = 0;
-    virtual QJsonObject answer(const QByteArray& output, QString& error) const = 0;
+    // Tokens stays 0 if the program doesn't tell
+    virtual QJsonObject answer(const QByteArray& output, QString& error, qint64& tokens) const = 0;
 
     const QString m_name;
     const QString m_program;
@@ -45,7 +46,7 @@ public:
 protected:
     QStringList arguments(const TranslationRequest& request) override;
     QString standardInput(const TranslationRequest& request) const override;
-    QJsonObject answer(const QByteArray& output, QString& error) const override;
+    QJsonObject answer(const QByteArray& output, QString& error, qint64& tokens) const override;
 };
 
 // codex exec
@@ -58,7 +59,7 @@ public:
 protected:
     QStringList arguments(const TranslationRequest& request) override;
     QString standardInput(const TranslationRequest& request) const override;
-    QJsonObject answer(const QByteArray& output, QString& error) const override;
+    QJsonObject answer(const QByteArray& output, QString& error, qint64& tokens) const override;
 
 private:
     QString answerFile() const { return m_directory.filePath("answer.json"); }

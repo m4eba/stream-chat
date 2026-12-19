@@ -63,9 +63,7 @@ set(CORE_SOURCES
     src/services/http_handler.cpp
 
     # Translation
-    src/translation/translator.cpp
-    src/translation/api_translators.cpp
-    src/translation/cli_translators.cpp
+    src/translation/translation_client.cpp
     src/translation/translation_queue.cpp
     src/translation/chat_translator.cpp
 
@@ -132,8 +130,7 @@ set(CORE_HEADERS
 
     # Translation
     src/translation/translator.h
-    src/translation/api_translators.h
-    src/translation/cli_translators.h
+    src/translation/translation_client.h
     src/translation/translation_queue.h
     src/translation/chat_translator.h
 
@@ -175,7 +172,10 @@ set(DESKTOP_SOURCES
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
     src/ui/language_settings_page.cpp
-    src/captions/whisper_models.cpp
+    src/ui/model_download_widget.cpp
+    src/local_models/local_model.cpp
+    src/local_models/model_server.cpp
+    src/local_models/model_stats.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
@@ -215,7 +215,11 @@ set(DESKTOP_HEADERS
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
     src/ui/language_settings_page.h
-    src/captions/whisper_models.h
+    src/ui/model_download_widget.h
+    src/local_models/frames.h
+    src/local_models/local_model.h
+    src/local_models/model_server.h
+    src/local_models/model_stats.h
     src/ui/join_channel_dialog.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h

@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QLineEdit>
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
@@ -95,7 +96,14 @@ private slots:
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
             QVERIFY(key->text().isEmpty());
             key->setText("claude-key");
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Local)));
+            auto* download = dialog.findChild<QWidget*>("translationModelDownload");
+            QVERIFY(!download->isHidden() && key->isHidden() && model->isHidden());
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
+            QVERIFY(download->isHidden() && !key->isHidden() && !model->isHidden());
+            dialog.findChild<QComboBox*>("speechStreaming")->setCurrentIndex(1);
             dialog.findChild<QComboBox*>("captionSize")->setCurrentIndex(2);
+            dialog.findChild<QDoubleSpinBox*>("captionLinger")->setValue(2.5);
             dialog.findChild<QComboBox*>("speechLanguage")->setCurrentIndex(0);
             DesktopTestHarness::button(&dialog, "Apply")->click();
         }
@@ -104,7 +112,9 @@ private slots:
         QCOMPARE(settings->translationApiKey(TranslationBackend::OpenAiApi), QString("openai-key"));
         QCOMPARE(settings->translationModel(TranslationBackend::OpenAiApi), QString("own-model"));
         QCOMPARE(settings->captionSize(), CaptionSize::Large);
+        QCOMPARE(settings->captionLinger(), 2.5);
         QCOMPARE(settings->speechLanguage(), QString("auto"));
+        QVERIFY(!settings->speechStreaming());
     }
 };
 

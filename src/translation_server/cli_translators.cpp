@@ -5,7 +5,7 @@
 #include <QTimer>
 
 CliTranslator::CliTranslator(const QString& name, const QString& program, const QString& model, QObject* parent)
-    : Translator(parent)
+    : ServiceTranslator(parent)
     , m_name(name)
     , m_program(program)
     , m_model(model)
@@ -32,12 +32,16 @@ void CliTranslator::translate(const TranslationRequest& request, Callback callba
 
     connect(&m_process, &QProcess::finished, this, [this, request, callback](int exitCode, QProcess::ExitStatus status) {
         QString error;
-        const QJsonObject result = answer(m_process.readAllStandardOutput(), error);
+        qint64 tokens = 0;
+        const QJsonObject result = answer(m_process.readAllStandardOutput(), error, tokens);
         if (error.isEmpty() && (exitCode != 0 || status != QProcess::NormalExit)) {
             const QString details = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
             error = details.isEmpty() ? "failed" : details.section('\n', -1).left(200);
         }
-        callback(error.isEmpty() ? parseAnswer(result, request) : TranslationResult{{}, m_name + ": " + error});
+        TranslationResult translated = error.isEmpty() ? parseAnswer(result, request)
+                                                       : TranslationResult{{}, m_name + ": " + error};
+        translated.tokens = tokens;
+        callback(translated);
     });
     connect(&m_process, &QProcess::errorOccurred, this, [this, callback](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) callback({{}, m_name + ": " + m_process.errorString()});
@@ -76,10 +80,11 @@ QString ClaudeCodeTranslator::standardInput(const TranslationRequest& request) c
     return input(request);
 }
 
-QJsonObject ClaudeCodeTranslator::answer(const QByteArray& output, QString& error) const
+QJsonObject ClaudeCodeTranslator::answer(const QByteArray& output, QString& error, qint64& tokens) const
 {
     const QJsonObject result = QJsonDocument::fromJson(output).object();
     if (result["is_error"].toBool()) error = result["result"].toString("failed").left(200);
+    tokens = result["usage"]["output_tokens"].toInteger();
     return result["structured_output"].toObject();
 }
 
@@ -115,7 +120,7 @@ QString CodexCliTranslator::standardInput(const TranslationRequest& request) con
     return instructions(request) + "\n\n" + input(request);
 }
 
-QJsonObject CodexCliTranslator::answer(const QByteArray&, QString&) const
+QJsonObject CodexCliTranslator::answer(const QByteArray&, QString&, qint64&) const
 {
     QFile file(answerFile());
     if (!file.open(QIODevice::ReadOnly)) return {};

@@ -13,6 +13,7 @@
 #include "captions/caption_service.h"
 #endif
 #include "core/shared_network.h"
+#include "translation/translation_client.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
 #include <QTimer>
@@ -86,6 +87,7 @@ int main(int argc, char *argv[])
 #ifdef HAVE_MULTIMEDIA
     CaptionService::shutdown();
 #endif
+    TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();

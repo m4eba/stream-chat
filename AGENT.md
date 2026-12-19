@@ -63,7 +63,9 @@ Proxy runs on `http://localhost:8688`
 - `src/providers/` - Platform providers (Twitch, Kick chat/auth/API)
 - `src/services/` - Services (ImageCache, SettingsManager, CurlMultiHandler)
 - `src/database/` - SQLite DAOs
-- `src/translation/` - Translation backends (OpenAI, Claude, Codex, Claude Code) and chat translation
+- `src/translation/` - Chat translation, queue and client of the translation server
 - `src/player/` - Stream playback: HLS download, libmpv view, sound for the captions
 - `src/captions/` - Stream captions: client of the speech recognition server, timing
-- `src/whisper/` - Speech recognition server `StreamChatWhisper` (own process, whisper.cpp)
+- `src/whisper/` - Speech recognition server `StreamChatWhisper` (own process, whisper.cpp and parakeet.cpp)
+- `src/translation_server/` - Translation server `StreamChatTranslator` (own process): OpenAI, Claude, Codex, Claude Code, or Hy-MT3 with llama.cpp
+- `src/local_models/` - What both servers share: model downloads, process handling, message frames

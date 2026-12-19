@@ -7,24 +7,6 @@
 
 namespace {
 
-// Long enough to read it
-QDateTime hideTimeFor(const QString& text)
-{
-    return QDateTime::currentDateTime().addMSecs(qBound(4000, 2000 + 70 * int(text.size()), 12000));
-}
-
-// Length of the whole words that both texts start with
-int commonStart(const QString& a, const QString& b)
-{
-    const int shorter = qMin(a.size(), b.size());
-    int length = 0;
-    int words = 0;
-    for (; length < shorter && a[length] == b[length]; ++length)
-        if (a[length].isSpace()) words = length;
-    const auto wordEnds = [length](const QString& text) { return length == text.size() || text[length].isSpace(); };
-    return wordEnds(a) && wordEnds(b) ? length : words;
-}
-
 // Breaks the text into centered lines
 QSize layOut(QTextLayout& layout, int width)
 {
@@ -53,7 +35,7 @@ CaptionOverlay::CaptionOverlay(PlatformType platform, const QString& channelName
     setAttribute(Qt::WA_TransparentForMouseEvents);
     hide();
 
-    m_hideTimer.setInterval(500);
+    m_hideTimer.setInterval(200);
     connect(&m_hideTimer, &QTimer::timeout, this, &CaptionOverlay::removeOld);
     connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, qOverload<>(&QWidget::update));
 }
@@ -122,22 +104,31 @@ CaptionOverlay::Caption& CaptionOverlay::captionFor(const QString& id)
     return m_captions.last();
 }
 
-void CaptionOverlay::previewCaption(const QString& id, const QString& text)
+void CaptionOverlay::show(Caption& caption, const QString& text)
+{
+    const QDateTime read = QDateTime::currentDateTime().addMSecs(qMax(1000, 500 + 50 * int(text.size())));
+    const int linger = qRound(1000 * SettingsManager::instance()->captionLinger());
+    caption.hideAt = qMax(read, caption.spokenAt).addMSecs(linger);
+}
+
+void CaptionOverlay::previewCaption(const QString& id, const QString& text, int certain)
 {
     Caption& caption = captionFor(id);
-    caption.certain = commonStart(caption.text, text);
+    caption.certain = qBound(0, certain, int(text.size()));
     caption.text = text;
-    caption.time = hideTimeFor(text);
+    show(caption, text);
     update();
 }
 
-void CaptionOverlay::addCaption(const QString& id, const QString& text)
+void CaptionOverlay::addCaption(const QString& id, const QString& text, int speaking)
 {
     Caption& caption = captionFor(id);
     caption.text = text;
     caption.finished = true;
+    caption.spokenAt = QDateTime::currentDateTime().addMSecs(speaking);
     caption.translating = translates();
-    caption.time = caption.translating ? QDateTime::currentDateTime().addMSecs(TRANSLATION_TIMEOUT) : hideTimeFor(text);
+    caption.translatingEnd = caption.spokenAt.addMSecs(TRANSLATION_TIMEOUT);
+    show(caption, text);
     update();
 }
 
@@ -146,8 +137,9 @@ void CaptionOverlay::setTranslation(const QString& id, const QString& translatio
     for (Caption& caption : m_captions) {
         if (caption.id != id) continue;
         caption.translation = translation;
-        if (translates()) caption.time = hideTimeFor(translation.isEmpty() ? caption.text : translation);
         caption.translating = false;
+        if (m_mode == CaptionMode::Translation || !translation.isEmpty())
+            show(caption, translation.isEmpty() ? caption.text : translation);
     }
     update();
 }
@@ -163,13 +155,12 @@ void CaptionOverlay::removeOld()
     const QDateTime now = QDateTime::currentDateTime();
     for (int i = m_captions.size() - 1; i >= 0; --i) {
         Caption& caption = m_captions[i];
-        if (caption.time > now) continue;
         if (caption.translating) {
-            caption.translating = false;  // Shows the original
-            caption.time = hideTimeFor(caption.text);
-        } else {
-            m_captions.removeAt(i);
+            if (caption.translatingEnd > now) continue;
+            caption.translating = false;
+            if (m_mode == CaptionMode::Translation) show(caption, caption.text);
         }
+        if (caption.hideAt <= now) m_captions.removeAt(i);
     }
     if (m_captions.isEmpty()) m_hideTimer.stop();
     update();
@@ -181,8 +172,9 @@ QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& capti
     const Paragraph original{caption.text, settings->captionColor(), caption.finished ? -1 : caption.certain};
     const Paragraph translation{caption.translation, settings->captionTranslationColor()};
 
-    if (m_mode == CaptionMode::Original) return {original};
     if (m_mode == CaptionMode::Translation && (caption.translating || !caption.finished)) return {};
+    if (caption.hideAt <= QDateTime::currentDateTime()) return {};  // Its translation may still come
+    if (m_mode == CaptionMode::Original) return {original};
     if (caption.translation.isEmpty()) return {original};
     if (m_mode == CaptionMode::Translation) return {translation};
     return {original, translation};
@@ -190,12 +182,11 @@ QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& capti
 
 QFont CaptionOverlay::captionFont() const
 {
-    double share = 0.055;
+    double share = 0.04;
     switch (SettingsManager::instance()->captionSize()) {
-        case CaptionSize::Small: share = 0.04; break;
-        case CaptionSize::Medium: break;
-        case CaptionSize::Large: share = 0.07; break;
-        case CaptionSize::ExtraLarge: share = 0.09; break;
+        case CaptionSize::Normal: break;
+        case CaptionSize::Small: share = 0.032; break;
+        case CaptionSize::Large: share = 0.05; break;
     }
     QFont font = this->font();
     font.setPixelSize(qMax(10, qRound(height() * share)));

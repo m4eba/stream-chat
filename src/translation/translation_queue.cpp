@@ -1,4 +1,5 @@
 #include "translation_queue.h"
+#include "services/settings_manager.h"
 
 TranslationQueue::TranslationQueue(const Limits& limits, QObject* parent, TranslatorFactory factory)
     : QObject(parent)
