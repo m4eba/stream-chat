@@ -1,10 +1,7 @@
 #ifndef EMBEDDED_PLAYER_WIDGET_H
 #define EMBEDDED_PLAYER_WIDGET_H
 
-#include <QWidget>
-#include <QMimeData>
-#include "services/chat_connection_manager.h"
-#include "ui/split/split_tree.h"  // For DropZone enum
+#include "pane_view.h"
 
 class PlayerCellWidget;
 class QDropEvent;
@@ -17,7 +14,7 @@ class QDropEvent;
  * - Drop zones are disabled (SplitPane handles drops)
  * - Still participates in auto-mute via StreamPlayerManager
  */
-class EmbeddedPlayerWidget : public QWidget {
+class EmbeddedPlayerWidget : public PaneView {
     Q_OBJECT
 
 public:
@@ -39,9 +36,7 @@ public:
     float volume() const;
 
 signals:
-    void closeRequested();
     void playbackError(const QString& error);
-    void dropReceived(QDropEvent* event, DropZone zone);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -52,7 +47,6 @@ protected:
 
 private:
     DropZone detectDropZone(const QPoint& pos) const;
-    bool isAcceptableDrag(const QMimeData* mimeData) const;
     void updateDropZoneOverlay();
 
     PlayerCellWidget* m_player;

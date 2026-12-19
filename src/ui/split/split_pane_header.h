@@ -7,8 +7,8 @@
 #include <QHBoxLayout>
 #include <QPoint>
 #include <QUuid>
-#include "services/chat_connection_manager.h"
-#include "split_tree.h"
+#include "core/models/connection_state.h"
+#include "core/models/view_key.h"
 #include "ui/account_icon.h"
 #include "ui/play_button.h"
 
@@ -17,13 +17,13 @@ class SplitPaneHeader : public QWidget
     Q_OBJECT
 
 public:
-    explicit SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
-                              PaneContentType contentType = PaneContentType::Chat, QWidget* parent = nullptr);
+    explicit SplitPaneHeader(const QUuid& nodeId, const ViewKey& view, const QString& channelName,
+                             QWidget* parent = nullptr);
 
-    QUuid nodeId() const { return m_nodeId; }
-    ConnectionKey connectionKey() const { return m_connectionKey; }
-    PaneContentType contentType() const { return m_contentType; }
-    void setChannelName(const QString& name);
+    // Another view of the same type
+    void setView(const ViewKey& view);
+    // Puts them after the title
+    void addWidgets(const QList<QWidget*>& widgets);
     void setConnectionState(ConnectionState state);
     void setLive(bool live);
     // Whether the tab shows other panes next to this one
@@ -32,7 +32,6 @@ public:
 signals:
     void closeRequested();
     void playRequested();
-    void dragStarted(const ConnectionKey& key, const QString& channelName);
     void dragCompletedWithMove(const QUuid& nodeId);  // Emitted when pane was moved to another window
 
 protected:
@@ -45,9 +44,8 @@ private:
     void refreshFromStore();
 
     QUuid m_nodeId;
-    ConnectionKey m_connectionKey;
+    ViewKey m_view;
     QString m_channelName;
-    PaneContentType m_contentType;
     ConnectionState m_connectionState = ConnectionState::Disconnected;
     bool m_isLive = false;
     int m_viewerCount = 0;

@@ -3,6 +3,7 @@
 #include <QTimer>
 #include <QJsonArray>
 #include "helpers/desktop_test_harness.h"
+#include "ui/chat_input.h"
 #include "services/account_manager.h"
 #include "services/channel_store.h"
 #include "ui/join_channel_dialog.h"

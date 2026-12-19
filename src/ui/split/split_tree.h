@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QUuid>
-#include "core/models/connection_key.h"
+#include "core/models/view_key.h"
 
 enum class SplitDirection {
     None,       // Leaf node (single pane)
@@ -22,11 +22,6 @@ enum class DropZone {
     Center
 };
 
-enum class PaneContentType {
-    Chat,   // ChatWidget - displays chat messages
-    Video   // EmbeddedPlayerWidget - displays video stream
-};
-
 struct SplitNodeData {
     QUuid id;
     SplitDirection direction = SplitDirection::None;
@@ -37,14 +32,12 @@ struct SplitNodeData {
     double splitRatio = 0.5;
 
     // For leaf nodes (direction == None)
-    ConnectionKey connectionKey;
-    PaneContentType contentType = PaneContentType::Chat;
+    ViewKey view;
 
     bool isLeaf() const { return direction == SplitDirection::None; }
     bool isBranch() const { return direction != SplitDirection::None; }
 
     QJsonObject toJson() const;
-    static SplitNodeData fromJson(const QJsonObject& json);
 };
 
 class SplitTree {
@@ -65,7 +58,7 @@ public:
     const SplitNodeData* node(const QUuid& id) const;
 
     // Node creation
-    QUuid createLeaf(const ConnectionKey& key, PaneContentType contentType = PaneContentType::Chat);
+    QUuid createLeaf(const ViewKey& view);
     QUuid createBranch(SplitDirection dir, const QUuid& childA, const QUuid& childB, double ratio = 0.5);
 
     // Tree modification
@@ -80,6 +73,11 @@ public:
 
     // Find all leaf nodes
     QList<QUuid> allLeaves() const;
+
+    // Views of all leaves, in the same order
+    QList<ViewKey> views() const;
+    // The view that stands for the whole tree where only one fits, e.g. when a tab moves to another window
+    ViewKey mainView() const;
 
     // Clear the tree
     void clear();

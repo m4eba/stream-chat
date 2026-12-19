@@ -11,6 +11,7 @@
 #include "flow_layout.h"
 #include "core/models/channel.h"
 #include "core/models/connection_state.h"
+#include "core/models/view_key.h"
 #include "channel_live_indicator.h"
 #include "tab_underline.h"
 #include "services/chat_connection_manager.h"
@@ -54,10 +55,10 @@ public:
     void setDragging(bool dragging);
     Channel channelForTab(int dbId) const;
 
-    // ConnectionKey for cross-window drag/drop
-    void setTabConnectionKey(int dbId, const ConnectionKey& key);
+    // The view that another window gets when the tab is dropped there
+    void setTabView(int dbId, const ViewKey& view);
     void setTabChannels(int dbId, const QList<ChannelKey>& channels);
-    ConnectionKey connectionKeyForTab(int dbId) const;
+    ViewKey viewForTab(int dbId) const;
 
     // Get all tab IDs
     QList<int> tabIds() const { return m_tabOrder; }
@@ -72,11 +73,11 @@ signals:
     void openInPlayerRequested(int dbId);
     // Emitted when a pane is dropped to create a new tab
     // sourceNodeId is null for sidebar drags, valid UUID for pane drags
-    void tabCreatedFromPane(const ConnectionKey& key, const QString& channelName, int position,
+    void tabCreatedFromPane(const ViewKey& view, const QString& channelName, int position,
                             const QUuid& sourceNodeId = QUuid());
     // Emitted when a tab from another window is dropped here
     // sourceDbId is the original tab's dbId, isCopy=true means Shift was held (keep source)
-    void tabDroppedFromOtherWindow(int sourceDbId, const ConnectionKey& key, const QString& channelName,
+    void tabDroppedFromOtherWindow(int sourceDbId, const ViewKey& view, const QString& channelName,
                                    int position, bool isCopy);
     // Emitted when a tab is dropped outside all windows (create new ChatWindow)
     void tabDroppedOutside(int dbId, const QPoint& globalPos);
@@ -105,7 +106,7 @@ private:
         QPushButton* playerButton = nullptr;
         QPushButton* closeButton = nullptr;
         Channel channel;
-        ConnectionKey connectionKey;  // For cross-window drag/drop
+        ViewKey view;
         ConnectionState connectionState = ConnectionState::Disconnected;
         bool isFavorite = false;
         QList<QColor> accountColors;
