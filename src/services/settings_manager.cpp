@@ -299,6 +299,17 @@ void SettingsManager::setTwitchVideoToken(const QString& token)
     emit settingsChanged();
 }
 
+int SettingsManager::videoBuffer() const
+{
+    return qBound(1, m_settings.value("player/buffer", 3).toInt(), 20);
+}
+
+void SettingsManager::setVideoBuffer(int seconds)
+{
+    m_settings.setValue("player/buffer", seconds);
+    emit settingsChanged();
+}
+
 QByteArray SettingsManager::windowGeometry() const
 {
     return m_settings.value("window/geometry").toByteArray();

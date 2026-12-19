@@ -69,6 +69,11 @@ ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
     updateConnectionStatus();
 }
 
+void ChatWidget::setTranslation(const QString& messageId, const QString& translation)
+{
+    m_chatView->setTranslation(messageId, translation);
+}
+
 void ChatWidget::addMessage(const ChatMessage& message)
 {
     m_chatView->addMessage(message);

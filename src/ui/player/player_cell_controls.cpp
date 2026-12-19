@@ -1,7 +1,9 @@
 #include "player_cell_widget.h"
 #include "core/logging.h"
 #include "stream_player_window.h"
-#include "opengl_video_widget.h"
+#include "caption_overlay.h"
+#include "player/mpv_widget.h"
+#include "player/stream_player.h"
 #include "services/settings_manager.h"
 #include "services/channel_store.h"
 #include "core/viewer_count.h"
@@ -18,6 +20,7 @@
 #include <QDataStream>
 #include <QMimeData>
 #include <QIcon>
+#include <QMenu>
 
 void PlayerCellWidget::updateStreamInfo()
 {
@@ -42,12 +45,9 @@ void PlayerCellWidget::setupUi()
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    // Video widget fills the cell - using custom OpenGL widget
+    // Video widget fills the cell
     layout->addWidget(m_videoWidget);
-    m_mediaPlayer->setVideoSink(m_videoWidget->videoSink());
-    m_mediaPlayer->setAudioOutput(m_audioOutput);
-    m_audioOutput->setVolume(0.5f);
-    m_audioOutput->setMuted(false); // Start unmuted
+    m_player->setVolume(0.5f);
 
     // Controls overlay - child widget positioned over video
     m_controlsOverlay = new QWidget(this);
@@ -174,7 +174,7 @@ void PlayerCellWidget::setupUi()
     // Bottom bar
     QWidget* bottomBar = new QWidget();
     bottomBar->setObjectName("bottomBar");
-    bottomBar->setFixedHeight(50);
+    bottomBar->setFixedHeight(BOTTOM_BAR_HEIGHT);
     QHBoxLayout* bottomLayout = new QHBoxLayout(bottomBar);
     bottomLayout->setContentsMargins(8, 4, 8, 8);
     bottomLayout->setSpacing(8);
@@ -235,6 +235,8 @@ void PlayerCellWidget::setupUi()
 
     bottomLayout->addStretch();
 
+    addCaptionButton(bottomLayout);
+
     // Quality selector
     m_qualityCombo = new QComboBox();
     m_qualityCombo->setToolTip("Stream quality");
@@ -243,8 +245,12 @@ void PlayerCellWidget::setupUi()
 
     overlayLayout->addWidget(bottomBar);
 
+    m_captions = new CaptionOverlay(m_platform, m_channel.name(), this);
+    m_captions->stackUnder(m_controlsOverlay);
+    setCaptionMode(SettingsManager::instance()->captionMode());
+
     // Stack video widget at bottom, overlay on top
-    m_videoWidget->stackUnder(m_controlsOverlay);
+    m_videoWidget->stackUnder(m_captions);
     // Initially hide controls
     m_controlsOverlay->hide();
 
@@ -302,4 +308,36 @@ void PlayerCellWidget::setupUi()
 
     // Top zone
     m_dropZoneTop = createDropZone("↑");
+}
+
+void PlayerCellWidget::addCaptionButton(QHBoxLayout* layout)
+{
+    m_captionButton = new QPushButton("CC");
+    m_captionButton->setObjectName("captionButton");
+    m_captionButton->setToolTip("Captions");
+    m_captionButton->setFixedSize(32, 24);
+
+    auto* menu = new QMenu(m_captionButton);
+    for (const auto& [mode, text] : {std::pair{CaptionMode::Off, "No captions"},
+                                     std::pair{CaptionMode::Original, "Transcribed"},
+                                     std::pair{CaptionMode::Translation, "Translated"},
+                                     std::pair{CaptionMode::Both, "Transcribed and translated"}}) {
+        QAction* action = menu->addAction(text, this, [this, mode = mode] { setCaptionMode(mode); });
+        action->setCheckable(true);
+        action->setData(static_cast<int>(mode));
+    }
+    m_captionButton->setMenu(menu);
+    layout->addWidget(m_captionButton);
+}
+
+void PlayerCellWidget::setCaptionMode(CaptionMode mode)
+{
+    m_captions->setMode(mode);
+    for (QAction* action : m_captionButton->menu()->actions())
+        action->setChecked(action->data().toInt() == static_cast<int>(mode));
+    m_captionButton->setStyleSheet(QString(
+        "QPushButton { background-color: %1; border: none; border-radius: 4px; color: white; font-weight: bold; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.25); }"
+        "QPushButton::menu-indicator { image: none; width: 0; }")
+        .arg(mode == CaptionMode::Off ? "transparent" : "rgba(145, 71, 255, 0.6)"));
 }

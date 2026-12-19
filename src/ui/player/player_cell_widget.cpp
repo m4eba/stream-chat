@@ -1,7 +1,9 @@
 #include "player_cell_widget.h"
 #include "core/logging.h"
 #include "stream_player_window.h"
-#include "opengl_video_widget.h"
+#include "caption_overlay.h"
+#include "player/mpv_widget.h"
+#include "player/stream_player.h"
 #include "services/settings_manager.h"
 #include "services/channel_store.h"
 #include <QVBoxLayout>
@@ -28,9 +30,8 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
     , m_parentWindow(parentWindow)
     , m_channel(channel)
     , m_platform(platform)
-    , m_mediaPlayer(new QMediaPlayer(this))
-    , m_audioOutput(new QAudioOutput(this))
-    , m_videoWidget(new OpenGLVideoWidget(this))
+    , m_videoWidget(new MpvWidget(this))
+    , m_player(new StreamPlayer(m_videoWidget, this))
     , m_videoApi(new TwitchVideoApi(this))
     , m_kickVideoApi(new KickVideoApi(this))
     , m_hideControlsTimer(new QTimer(this))
@@ -60,9 +61,6 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
 PlayerCellWidget::~PlayerCellWidget()
 {
     StreamPlayerManager::instance()->unregisterAutoMuteCell(this);
-    m_mediaPlayer->stop();
-    // Qt clears the last picture when it deletes the player, which is too late for onVideoFrame()
-    m_videoWidget->videoSink()->disconnect(this);
 }
 
 void PlayerCellWidget::setupConnections()
@@ -77,22 +75,29 @@ void PlayerCellWidget::setupConnections()
     connect(m_kickVideoApi, &KickVideoApi::errorOccurred,
             this, &PlayerCellWidget::onPlaylistError);
 
-    connect(m_mediaPlayer, &QMediaPlayer::mediaStatusChanged,
-            this, &PlayerCellWidget::onMediaStatusChanged);
-    connect(m_mediaPlayer, &QMediaPlayer::playbackStateChanged,
-            this, [this](QMediaPlayer::PlaybackState){ updatePlayPauseButton(); });
-    connect(m_mediaPlayer, &QMediaPlayer::errorOccurred,
-            this, &PlayerCellWidget::onMediaErrorOccurred);
-    connect(m_videoWidget->videoSink(), &QVideoSink::videoFrameChanged,
-            this, &PlayerCellWidget::onVideoFrame);
+    connect(m_player, &StreamPlayer::stateChanged, this, [this] {
+        updatePlayPauseButton();
+        m_captions->setPlaying(isPlaying());
+    });
+    connect(m_player, &StreamPlayer::positionChanged, this, &PlayerCellWidget::onProgress);
+    connect(m_player, &StreamPlayer::failed, this, &PlayerCellWidget::showError);
+    connect(m_player, &StreamPlayer::ended, this, [this] {
+        // Maybe it was only interrupted
+        stopStallTimers();
+        QTimer::singleShot(5000, this, &PlayerCellWidget::fetchStream);
+    });
+    connect(m_player, &StreamPlayer::positionChanged, m_captions, &CaptionOverlay::setPosition);
+    connect(m_player, &StreamPlayer::soundDecoded, m_captions, &CaptionOverlay::addSound);
+    connect(m_captions, &CaptionOverlay::soundWanted, m_player, &StreamPlayer::setSoundWanted);
     connect(m_stallTimer, &QTimer::timeout, this, [this] {
-        if (m_mediaPlayer->playbackState() == QMediaPlayer::PausedState) return;
-        showBuffering();
+        if (m_player->state() == StreamPlayer::State::Paused) return;
+        m_loadingLabel->setText("Buffering...");
+        m_loadingLabel->show();
         m_reconnectTimer->start();
     });
-    // The player doesn't recover from long interruptions, and not every stream reports its end
+    // The address of a stream can become invalid, and not every stream reports its end
     connect(m_reconnectTimer, &QTimer::timeout, this, [this] {
-        if (m_mediaPlayer->playbackState() != QMediaPlayer::PausedState) fetchStream();
+        if (m_player->state() != StreamPlayer::State::Paused) fetchStream();
     });
 
     connect(m_closeButton, &QPushButton::clicked,
@@ -178,37 +183,8 @@ void PlayerCellWidget::onPlaylistError(const QString& error)
     if (!error.endsWith("offline")) m_reconnectTimer->start();
 }
 
-void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
+void PlayerCellWidget::onProgress()
 {
-    switch (status) {
-        case QMediaPlayer::LoadingMedia:
-            m_loadingLabel->setText("Loading stream...");
-            m_loadingLabel->show();
-            break;
-        case QMediaPlayer::BufferingMedia:
-            // Also reported while the video keeps running from a buffer that isn't full
-            if (!m_stallTimer->isActive()) showBuffering();
-            break;
-        case QMediaPlayer::BufferedMedia:
-        case QMediaPlayer::LoadedMedia:
-            m_loadingLabel->hide();
-            break;
-        case QMediaPlayer::EndOfMedia:
-            // Stream ended, or only interrupted
-            stopStallTimers();
-            QTimer::singleShot(5000, this, &PlayerCellWidget::fetchStream);
-            break;
-        case QMediaPlayer::InvalidMedia:
-            showError("Invalid media format");
-            break;
-        default:
-            break;
-    }
-}
-
-void PlayerCellWidget::onVideoFrame(const QVideoFrame& frame)
-{
-    if (!frame.isValid()) return;
     m_loadingLabel->hide();
     m_reconnectTimer->stop();
     m_stallTimer->start();
@@ -218,18 +194,6 @@ void PlayerCellWidget::stopStallTimers()
 {
     m_stallTimer->stop();
     m_reconnectTimer->stop();
-}
-
-void PlayerCellWidget::showBuffering()
-{
-    m_loadingLabel->setText("Buffering...");
-    m_loadingLabel->show();
-}
-
-void PlayerCellWidget::onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message)
-{
-    Q_UNUSED(error)
-    showError(message);
 }
 
 void PlayerCellWidget::onMuteClicked()
@@ -250,7 +214,7 @@ void PlayerCellWidget::onMuteClicked()
 void PlayerCellWidget::onPlayPauseClicked()
 {
     if (isPlaying()) {
-        m_mediaPlayer->pause();
+        m_player->pause();
     } else {
         play();
     }
@@ -293,11 +257,7 @@ void PlayerCellWidget::onQualityChanged(int index)
 {
     if (index >= 0 && index < m_qualities.size()) {
         m_currentQualityIndex = index;
-        bool wasPlaying = isPlaying();
-        if (wasPlaying) {
-            stop();
-            play();
-        }
+        if (isPlaying()) play();
     }
 }
 
@@ -319,6 +279,7 @@ void PlayerCellWidget::hideControls()
 {
     m_controlsVisible = false;
     m_controlsOverlay->hide();
+    m_captions->setBottomMargin(0);
 }
 
 void PlayerCellWidget::showError(const QString& message)
@@ -347,6 +308,7 @@ void PlayerCellWidget::enterEvent(QEnterEvent* event)
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->show();
     m_controlsOverlay->raise();
+    m_captions->setBottomMargin(BOTTOM_BAR_HEIGHT);
     m_persistentMuteIndicator->raise();
     m_hideControlsTimer->stop();
 }
@@ -361,6 +323,7 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
 
+    m_captions->setGeometry(rect());
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->raise();
     centerErrorLabel();
@@ -382,13 +345,13 @@ void PlayerCellWidget::paintEvent(QPaintEvent* event)
 
 bool PlayerCellWidget::isMuted() const
 {
-    return m_audioOutput->isMuted();
+    return m_player->isMuted();
 }
 
 void PlayerCellWidget::setMuted(bool muted)
 {
-    m_audioOutput->setMuted(muted);
-    
+    m_player->setMuted(muted);
+
     // Update small volume mute button in bottom bar
     m_volumeMuteButton->setIcon(muted ? QIcon(":/icons/volume-mute.svg") : QIcon(":/icons/volume-high.svg"));
     m_volumeMuteButton->setStyleSheet(muted
@@ -401,12 +364,12 @@ void PlayerCellWidget::setMuted(bool muted)
 
 float PlayerCellWidget::volume() const
 {
-    return m_audioOutput->volume();
+    return m_player->volume();
 }
 
 void PlayerCellWidget::setVolume(float volume)
 {
-    m_audioOutput->setVolume(volume);
+    m_player->setVolume(volume);
     m_volumeSlider->blockSignals(true);
     m_volumeSlider->setValue(qRound(volume * 100));
     m_volumeSlider->blockSignals(false);
@@ -441,20 +404,20 @@ void PlayerCellWidget::play()
         m_errorLabel->hide();
         m_loadingLabel->setText("Starting playback...");
         m_loadingLabel->show();
-        m_mediaPlayer->setSource(QUrl(m_qualities[m_currentQualityIndex].url));
-        m_mediaPlayer->play();
+        m_player->play(QUrl(m_qualities[m_currentQualityIndex].url));
+        m_reconnectTimer->start();
     }
 }
 
 void PlayerCellWidget::stop()
 {
     stopStallTimers();
-    m_mediaPlayer->stop();
+    m_player->stop();
 }
 
 bool PlayerCellWidget::isPlaying() const
 {
-    return m_mediaPlayer->playbackState() == QMediaPlayer::PlayingState;
+    return m_player->state() == StreamPlayer::State::Playing;
 }
 
 void PlayerCellWidget::updateControlsVisibility()

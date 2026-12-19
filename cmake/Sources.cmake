@@ -56,9 +56,17 @@ set(CORE_SOURCES
     src/services/channel_picture_updater.cpp
     src/services/channel_store.cpp
     src/services/settings_manager.cpp
+    src/services/settings_manager_language.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/http_handler.cpp
+
+    # Translation
+    src/translation/translator.cpp
+    src/translation/api_translators.cpp
+    src/translation/cli_translators.cpp
+    src/translation/translation_queue.cpp
+    src/translation/chat_translator.cpp
 
     # Split tree (data structure)
     src/ui/split/split_tree.cpp
@@ -121,6 +129,13 @@ set(CORE_HEADERS
     src/services/badge_cache.h
     src/services/http_handler.h
 
+    # Translation
+    src/translation/translator.h
+    src/translation/api_translators.h
+    src/translation/cli_translators.h
+    src/translation/translation_queue.h
+    src/translation/chat_translator.h
+
     # Split tree (data structure)
     src/ui/split/split_tree.h
 
@@ -158,6 +173,8 @@ set(DESKTOP_SOURCES
     src/ui/stream_preview.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
+    src/ui/language_settings_page.cpp
+    src/captions/whisper_models.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
@@ -196,6 +213,8 @@ set(DESKTOP_HEADERS
     src/ui/channel_live_indicator.h
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
+    src/ui/language_settings_page.h
+    src/captions/whisper_models.h
     src/ui/join_channel_dialog.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h

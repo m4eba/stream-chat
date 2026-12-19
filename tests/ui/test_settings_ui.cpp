@@ -55,6 +55,17 @@ private slots:
         settings->setShowPaneLiveDot(true);
         settings->setShowPaneViewers(true);
     }
+    void theVideoBufferIsStored() {
+        QCOMPARE(SettingsManager::instance()->videoBuffer(), 3);
+        {
+            SettingsDialog dialog;
+            dialog.findChild<QSpinBox*>("videoBuffer")->setValue(8);
+            DesktopTestHarness::button(&dialog, "Apply")->click();
+        }
+        QCOMPARE(SettingsManager::instance()->videoBuffer(), 8);
+        QCOMPARE(SettingsDialog().findChild<QSpinBox*>("videoBuffer")->value(), 8);
+        SettingsManager::instance()->setVideoBuffer(3);
+    }
     void theAccountListIsOnlyAsTallAsItsRows() {
         auto listHeight = [] {
             SettingsDialog dialog;

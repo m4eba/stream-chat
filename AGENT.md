@@ -10,7 +10,7 @@ A Qt-based multi-platform chat client for Twitch and Kick. Features custom-paint
 - **Emote picker**: Searchable grid with tabs per provider
 - **Multi-account**: Connect to multiple accounts/channels simultaneously
 - **Sidebar**: Channel list with drag-drop reordering and filtering
-- **Video player**: Optional stream playback (requires Qt Multimedia)
+- **Video player**: Optional stream playback (requires libmpv and the FFmpeg libraries)
 
 ---
 
@@ -63,3 +63,7 @@ Proxy runs on `http://localhost:8688`
 - `src/providers/` - Platform providers (Twitch, Kick chat/auth/API)
 - `src/services/` - Services (ImageCache, SettingsManager, CurlMultiHandler)
 - `src/database/` - SQLite DAOs
+- `src/translation/` - Translation backends (OpenAI, Claude, Codex, Claude Code) and chat translation
+- `src/player/` - Stream playback: HLS download, libmpv view, sound for the captions
+- `src/captions/` - Stream captions: client of the speech recognition server, timing
+- `src/whisper/` - Speech recognition server `StreamChatWhisper` (own process, whisper.cpp)

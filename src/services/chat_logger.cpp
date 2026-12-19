@@ -107,8 +107,8 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
     ChannelLogKey key{platform, channelName.toLower()};
     if (isDuplicateRaw(key, rawData)) return;
 
-    bool isKickRaw = (platform == PlatformType::Kick);
-    QFile* file = getLogFile(rawLogPath, platform, channelName, QDate::currentDate(), isKickRaw);
+    QFile* file = getLogFile(rawLogPath, platform, channelName, QDate::currentDate(),
+                             platform == PlatformType::Kick ? ".jsonl" : ".txt");
     if (!file) return;
 
     // Ensure single line (compact JSON for Kick, IRC already single-line for Twitch)
@@ -121,20 +121,58 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
     file->flush();
 }
 
+// --- Captions and translations ---
+
+void ChatLogger::logCaption(PlatformType platform, const QString& channelName, const QDateTime& time,
+                            const QString& text)
+{
+    logTranscriptLines(platform, channelName, "-stream.txt", {QString("[%1] %2").arg(time.toString("HH:mm:ss"), text)});
+}
+
+void ChatLogger::logCaptionTranslation(PlatformType platform, const QString& channelName, const QDateTime& time,
+                                       const QString& translation)
+{
+    logTranscriptLines(platform, channelName, "-stream.txt",
+                       {QString("[%1] → %2").arg(time.toString("HH:mm:ss"), translation)});
+}
+
+void ChatLogger::logChatTranslation(PlatformType platform, const QString& channelName, const ChatMessage& message,
+                                    const QString& translation)
+{
+    logTranscriptLines(platform, channelName, "-chat.txt",
+                       {formatMessageLine(message), QString("[%1] → %2").arg(
+                           message.timestamp().toLocalTime().toString("HH:mm:ss"), translation)});
+}
+
+void ChatLogger::logTranscriptLines(PlatformType platform, const QString& channelName, const QString& suffix,
+                                    const QStringList& lines)
+{
+    if (!SettingsManager::instance()->enableTranscriptLogging()) return;
+
+    QFile* file = getLogFile(SettingsManager::instance()->transcriptLogPath(), platform, channelName,
+                             QDate::currentDate(), suffix);
+    if (!file) return;
+
+    for (QString line : lines) {
+        line.replace('\n', ' ').replace('\r', ' ');
+        file->write(line.toUtf8() + '\n');
+    }
+    file->flush();
+}
+
 // --- File management ---
 
 QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
                               const QString& channelName, const QDate& date,
-                              bool isKickRaw)
+                              const QString& suffix)
 {
     QString platformStr = platformString(platform);
     static const QRegularExpression validChannel("^[A-Za-z0-9_-]+$");
     if (!validChannel.match(channelName).hasMatch()) return nullptr;
     QString channel = channelName.toLower();
-    QString extension = isKickRaw ? ".jsonl" : ".txt";
     QString dateStr = date.toString("yyyy-MM-dd");
 
-    QString filePath = basePath + "/" + platformStr + "/" + channel + "/" + dateStr + extension;
+    QString filePath = basePath + "/" + platformStr + "/" + channel + "/" + dateStr + suffix;
 
     // Return cached handle if already open
     if (m_openFiles.contains(filePath)) {

@@ -12,6 +12,8 @@
 #include <QListWidget>
 #include <QColor>
 
+class LanguageSettingsPage;
+
 class SettingsDialog : public QDialog {
     Q_OBJECT
 
@@ -41,6 +43,7 @@ private:
     void updateAccountColorButton(const QColor& color);
 
     QTabWidget* m_tabWidget;
+    LanguageSettingsPage* m_languagePage;
     QPushButton* m_applyButton;
     QPushButton* m_cancelButton;
 
@@ -70,6 +73,7 @@ private:
     QSpinBox* m_maxConcurrentSpinBox;
 
     // Account settings
+    QSpinBox* m_videoBufferSpin;
     QLineEdit* m_videoTokenEdit;
     QListWidget* m_accountList;
     QPushButton* m_addAccountButton;

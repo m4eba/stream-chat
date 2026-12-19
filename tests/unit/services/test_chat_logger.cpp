@@ -26,6 +26,35 @@ private slots:
         QVERIFY(content.contains("hello forged line"));
         settings->setEnableChatLogging(false);
     }
+    void captionsAndTranslationsHaveTheirOwnLogs() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto* settings = SettingsManager::instance();
+        auto* logger = ChatLogger::instance();
+        const QDateTime time(QDate::currentDate(), QTime(12, 30, 5));
+        const QString base = directory.path() + "/twitch/example/" + QDate::currentDate().toString("yyyy-MM-dd");
+        settings->setTranscriptLogPath(directory.path());
+        settings->setEnableTranscriptLogging(false);
+        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola");
+        QVERIFY(!QFile::exists(base + "-stream.txt"));
+
+        settings->setEnableTranscriptLogging(true);
+        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola a\ntodos");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "Hello everyone");
+        ChatMessage message("1", "668", ChatUser("1", "user", "User", PlatformType::Twitch), "Buenas",
+                            PlatformType::Twitch);
+        logger->logChatTranslation(PlatformType::Twitch, "Example", message, "Good evening");
+        settings->setEnableTranscriptLogging(false);
+
+        QFile stream(base + "-stream.txt");
+        QVERIFY(stream.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(stream.readAll()), QString("[12:30:05] Hola a todos\n[12:30:05] → Hello everyone\n"));
+        QFile chat(base + "-chat.txt");
+        QVERIFY(chat.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(chat.readAll()).split('\n');
+        QVERIFY(lines[0].contains("User") && lines[0].contains("Buenas"));
+        QVERIFY(lines[1].endsWith("→ Good evening"));
+    }
     void preventsPathTraversal() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

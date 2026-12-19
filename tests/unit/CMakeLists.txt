@@ -76,3 +76,12 @@ add_streamchat_test(test_account_manager services/test_account_manager.cpp
     ${CMAKE_SOURCE_DIR}/src/services/account_manager.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_auth_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_auth_provider.cpp)
+
+# Captions and translation
+add_streamchat_test(test_speech_segmenter captions/test_speech_segmenter.cpp
+    ${CMAKE_SOURCE_DIR}/src/whisper/speech_segmenter.cpp)
+add_streamchat_test(test_translation translation/test_translation.cpp
+    ${CMAKE_SOURCE_DIR}/src/translation/translator.cpp
+    ${CMAKE_SOURCE_DIR}/src/translation/api_translators.cpp
+    ${CMAKE_SOURCE_DIR}/src/translation/cli_translators.cpp
+    ${CMAKE_SOURCE_DIR}/src/translation/translation_queue.cpp)

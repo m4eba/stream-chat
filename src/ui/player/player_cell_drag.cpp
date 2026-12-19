@@ -2,7 +2,6 @@
 #include "core/logging.h"
 #include "stream_player_window.h"
 #include "player_drag_data.h"
-#include "opengl_video_widget.h"
 #include "services/settings_manager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>

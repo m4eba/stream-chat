@@ -49,6 +49,14 @@ public:
     // Raw logging (verbatim protocol data)
     void logRaw(PlatformType platform, const QString& channelName, const QString& rawData);
 
+    // Captions of a stream and their translations, which arrive later
+    void logCaption(PlatformType platform, const QString& channelName, const QDateTime& time, const QString& text);
+    void logCaptionTranslation(PlatformType platform, const QString& channelName, const QDateTime& time,
+                               const QString& translation);
+    // Chat message together with its translation
+    void logChatTranslation(PlatformType platform, const QString& channelName, const ChatMessage& message,
+                            const QString& translation);
+
     void flushAll();
 
 private:
@@ -56,7 +64,9 @@ private:
 
     QFile* getLogFile(const QString& basePath, PlatformType platform,
                       const QString& channelName, const QDate& date,
-                      bool isKickRaw = false);
+                      const QString& suffix = ".txt");
+    void logTranscriptLines(PlatformType platform, const QString& channelName, const QString& suffix,
+                            const QStringList& lines);
     void closeStaleFiles();
 
     bool isDuplicateMessage(const ChannelLogKey& key, const QString& messageId);

@@ -118,6 +118,10 @@ public:
     const QList<NativeEmotePosition>& nativeEmotes() const { return m_nativeEmotes; }
     void setNativeEmotes(const QList<NativeEmotePosition>& emotes) { m_nativeEmotes = emotes; }
 
+    // Empty without one
+    QString translation() const { return m_translation; }
+    void setTranslation(const QString& translation) { m_translation = translation; }
+
     bool isValid() const { return !m_id.isEmpty(); }
 
 private:
@@ -136,6 +140,7 @@ private:
     QString m_replyToId;
     QString m_replyToUsername;
     QList<NativeEmotePosition> m_nativeEmotes;
+    QString m_translation;
 };
 
 using ChatMessagePtr = QSharedPointer<ChatMessage>;

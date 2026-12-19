@@ -1,0 +1,88 @@
+#ifndef CAPTION_OVERLAY_H
+#define CAPTION_OVERLAY_H
+
+#include <QDateTime>
+#include <QList>
+#include <QTimer>
+#include <QWidget>
+#include <memory>
+#include "core/models/platform_type.h"
+#include "player/play_position.h"
+#include "services/settings_manager.h"
+
+class CaptionStream;
+
+/**
+ * Shows what is said in a stream, at the bottom of the player it covers.
+ */
+class CaptionOverlay : public QWidget {
+    Q_OBJECT
+
+public:
+    CaptionOverlay(PlatformType platform, const QString& channelName, QWidget* parent);
+    ~CaptionOverlay() override;
+
+    CaptionMode mode() const { return m_mode; }
+    void setMode(CaptionMode mode);
+    // Speech is only recognized while the stream plays
+    void setPlaying(bool playing);
+    // From the player: what will be heard soon, and what is heard now
+    void addSound(const QByteArray& samples, const PlayPosition& position);
+    void setPosition(const PlayPosition& position);
+    // Space for the player's controls
+    void setBottomMargin(int margin);
+
+    // Shows what is still being said, until addCaption with the same id
+    void previewCaption(const QString& id, const QString& text);
+    void addCaption(const QString& id, const QString& text);
+    void setTranslation(const QString& id, const QString& translation);
+    void setStatus(const QString& status);
+
+signals:
+    void soundWanted(bool wanted);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    struct Caption {
+        QString id;
+        QString text;
+        QString translation;
+        int certain = 0;  // Characters of the text that probably won't change any more
+        bool finished = false;
+        bool translating = false;
+        QDateTime time;  // When to hide it, or to give up waiting for its translation
+    };
+    struct Paragraph {
+        QString text;
+        QColor color;
+        int certain = -1;  // The text after it is drawn fainter. -1: none
+    };
+
+    void updateStream();
+    void removeOld();
+    Caption& captionFor(const QString& id);
+    QList<Paragraph> paragraphs(const Caption& caption) const;
+    QFont captionFont() const;
+    // Draws above bottom, and returns where the next one can go
+    int drawBlock(QPainter& painter, const QList<Paragraph>& paragraphs, int bottom) const;
+
+    bool translates() const { return m_mode == CaptionMode::Translation || m_mode == CaptionMode::Both; }
+
+    static constexpr int SHOWN_CAPTIONS = 2;
+    static constexpr int KEPT_CAPTIONS = 10;  // Some may wait for their translation
+    static constexpr int TRANSLATION_TIMEOUT = 10 * 1000;
+
+    const PlatformType m_platform;
+    const QString m_channelName;
+    std::unique_ptr<CaptionStream> m_stream;  // Only while it plays and captions are on
+    CaptionMode m_mode = CaptionMode::Off;
+    bool m_playing = false;
+    int m_bottomMargin = 0;
+    QList<Caption> m_captions;
+    QString m_status;
+    QTimer m_hideTimer;
+};
+
+#endif // CAPTION_OVERLAY_H

@@ -2,6 +2,7 @@
 #include "core/viewer_count.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
+#include "translation/chat_translator.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QDrag>
@@ -59,6 +60,8 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
 
     layout->addStretch();
 
+    if (contentType == PaneContentType::Chat) addTranslateButton();
+
     m_closeButton = new QPushButton(this);
     m_closeButton->setFixedSize(20, 20);
     m_closeButton->setFlat(true);
@@ -89,6 +92,46 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     refreshFromStore();
 }
 
+void SplitPaneHeader::addTranslateButton()
+{
+    m_translateButton = new QPushButton(this);
+    m_translateButton->setObjectName("paneTranslate");
+    m_translateButton->setCheckable(true);
+    m_translateButton->setFixedSize(20, 20);
+    m_translateButton->setFlat(true);
+    m_translateButton->setIcon(QIcon(":/icons/translate.svg"));
+    m_translateButton->setIconSize(QSize(14, 14));
+    m_translateButton->setCursor(Qt::PointingHandCursor);
+    layout()->addWidget(m_translateButton);
+
+    connect(m_translateButton, &QPushButton::clicked, this, [this](bool checked) {
+        SettingsManager::instance()->setTranslatesChat(m_connectionKey.platform, m_channelName, checked);
+    });
+    connect(SettingsManager::instance(), &SettingsManager::chatTranslationToggled,
+            this, &SplitPaneHeader::updateTranslateButton);
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged,
+            this, &SplitPaneHeader::updateTranslateButton);
+    connect(ChatTranslator::instance(), &ChatTranslator::errorChanged,
+            this, &SplitPaneHeader::updateTranslateButton);
+    updateTranslateButton();
+}
+
+void SplitPaneHeader::updateTranslateButton()
+{
+    const auto* settings = SettingsManager::instance();
+    const bool active = settings->translatesChat(m_connectionKey.platform, m_channelName);
+    const QString error = active ? ChatTranslator::instance()->error() : QString();
+
+    m_translateButton->setChecked(active);
+    m_translateButton->setToolTip(!error.isEmpty() ? "Can't translate: " + error
+                                  : active ? QString("Translating to %1").arg(settings->translationLanguage())
+                                           : QString("Translate this chat to %1").arg(settings->translationLanguage()));
+    m_translateButton->setStyleSheet(QString(
+        "QPushButton { border: none; padding: 2px; border-radius: 3px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
+        "QPushButton:checked { background-color: %1; }").arg(error.isEmpty() ? "#9147ff" : "#b91c1c"));
+}
+
 void SplitPaneHeader::refreshFromStore()
 {
     const auto* channel = ChannelStore::instance()->channel({m_connectionKey.platform, m_connectionKey.channelId});
@@ -101,6 +144,7 @@ void SplitPaneHeader::setChannelName(const QString& name)
 {
     m_channelName = name;
     m_playButton->setChannel(m_connectionKey, name);
+    if (m_translateButton) updateTranslateButton();
     updateDisplay();
 }
 

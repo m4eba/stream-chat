@@ -43,6 +43,8 @@ protected:
 private:
     void updateDisplay();
     void refreshFromStore();
+    void addTranslateButton();
+    void updateTranslateButton();
 
     QUuid m_nodeId;
     ConnectionKey m_connectionKey;
@@ -58,6 +60,7 @@ private:
     AccountIcon* m_accountIcon = nullptr;
     QLabel* m_viewersLabel;
     PlayButton* m_playButton;
+    QPushButton* m_translateButton = nullptr;  // Only in chats
     QPushButton* m_closeButton;
 
     QPoint m_dragStartPos;

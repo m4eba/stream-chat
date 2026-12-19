@@ -1,0 +1,265 @@
+#include "caption_overlay.h"
+#include <QPainter>
+#include <QTextLayout>
+#include <QtMath>
+#include <list>
+#include "captions/caption_service.h"
+
+namespace {
+
+// Long enough to read it
+QDateTime hideTimeFor(const QString& text)
+{
+    return QDateTime::currentDateTime().addMSecs(qBound(4000, 2000 + 70 * int(text.size()), 12000));
+}
+
+// Length of the whole words that both texts start with
+int commonStart(const QString& a, const QString& b)
+{
+    const int shorter = qMin(a.size(), b.size());
+    int length = 0;
+    int words = 0;
+    for (; length < shorter && a[length] == b[length]; ++length)
+        if (a[length].isSpace()) words = length;
+    const auto wordEnds = [length](const QString& text) { return length == text.size() || text[length].isSpace(); };
+    return wordEnds(a) && wordEnds(b) ? length : words;
+}
+
+// Breaks the text into centered lines
+QSize layOut(QTextLayout& layout, int width)
+{
+    QTextOption option(Qt::AlignHCenter);
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(option);
+    QSizeF size;
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        line.setLineWidth(width);
+        line.setPosition({0, size.height()});
+        size = {qMax(size.width(), line.naturalTextWidth()), size.height() + line.height()};
+    }
+    layout.endLayout();
+    return {qCeil(size.width()), qCeil(size.height())};
+}
+
+}  // namespace
+
+CaptionOverlay::CaptionOverlay(PlatformType platform, const QString& channelName, QWidget* parent)
+    : QWidget(parent)
+    , m_platform(platform)
+    , m_channelName(channelName)
+{
+    setObjectName("captionOverlay");
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    hide();
+
+    m_hideTimer.setInterval(500);
+    connect(&m_hideTimer, &QTimer::timeout, this, &CaptionOverlay::removeOld);
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, qOverload<>(&QWidget::update));
+}
+
+CaptionOverlay::~CaptionOverlay() = default;
+
+void CaptionOverlay::setMode(CaptionMode mode)
+{
+    m_mode = mode;
+    updateStream();
+    update();
+}
+
+void CaptionOverlay::setPlaying(bool playing)
+{
+    if (m_playing == playing) return;
+    m_playing = playing;
+    updateStream();
+}
+
+void CaptionOverlay::addSound(const QByteArray& samples, const PlayPosition& position)
+{
+    if (m_stream) m_stream->addSound(samples, position);
+}
+
+void CaptionOverlay::setPosition(const PlayPosition& position)
+{
+    if (m_stream) m_stream->setPosition(position);
+}
+
+void CaptionOverlay::setBottomMargin(int margin)
+{
+    m_bottomMargin = margin;
+    update();
+}
+
+void CaptionOverlay::updateStream()
+{
+    const bool active = m_playing && m_mode != CaptionMode::Off;
+    setVisible(active);
+    if (active && !m_stream) {
+        m_stream = CaptionService::instance()->createStream(m_platform, m_channelName);
+        connect(m_stream.get(), &CaptionStream::captionPreviewed, this, &CaptionOverlay::previewCaption);
+        connect(m_stream.get(), &CaptionStream::captionAdded, this, &CaptionOverlay::addCaption);
+        connect(m_stream.get(), &CaptionStream::captionTranslated, this, &CaptionOverlay::setTranslation);
+        connect(m_stream.get(), &CaptionStream::statusChanged, this, [this] { setStatus(m_stream->status()); });
+        setStatus(m_stream->status());
+        emit soundWanted(true);
+    }
+    if (m_stream) m_stream->setTranslated(translates());
+    if (!active && m_stream) {
+        m_stream.reset();
+        emit soundWanted(false);
+        m_captions.clear();
+        m_hideTimer.stop();
+    }
+}
+
+CaptionOverlay::Caption& CaptionOverlay::captionFor(const QString& id)
+{
+    for (Caption& caption : m_captions)
+        if (caption.id == id) return caption;
+    if (m_captions.size() >= KEPT_CAPTIONS) m_captions.removeFirst();
+    m_captions.append({id});
+    m_hideTimer.start();
+    return m_captions.last();
+}
+
+void CaptionOverlay::previewCaption(const QString& id, const QString& text)
+{
+    Caption& caption = captionFor(id);
+    caption.certain = commonStart(caption.text, text);
+    caption.text = text;
+    caption.time = hideTimeFor(text);
+    update();
+}
+
+void CaptionOverlay::addCaption(const QString& id, const QString& text)
+{
+    Caption& caption = captionFor(id);
+    caption.text = text;
+    caption.finished = true;
+    caption.translating = translates();
+    caption.time = caption.translating ? QDateTime::currentDateTime().addMSecs(TRANSLATION_TIMEOUT) : hideTimeFor(text);
+    update();
+}
+
+void CaptionOverlay::setTranslation(const QString& id, const QString& translation)
+{
+    for (Caption& caption : m_captions) {
+        if (caption.id != id) continue;
+        caption.translation = translation;
+        if (translates()) caption.time = hideTimeFor(translation.isEmpty() ? caption.text : translation);
+        caption.translating = false;
+    }
+    update();
+}
+
+void CaptionOverlay::setStatus(const QString& status)
+{
+    m_status = status;
+    update();
+}
+
+void CaptionOverlay::removeOld()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    for (int i = m_captions.size() - 1; i >= 0; --i) {
+        Caption& caption = m_captions[i];
+        if (caption.time > now) continue;
+        if (caption.translating) {
+            caption.translating = false;  // Shows the original
+            caption.time = hideTimeFor(caption.text);
+        } else {
+            m_captions.removeAt(i);
+        }
+    }
+    if (m_captions.isEmpty()) m_hideTimer.stop();
+    update();
+}
+
+QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& caption) const
+{
+    const auto* settings = SettingsManager::instance();
+    const Paragraph original{caption.text, settings->captionColor(), caption.finished ? -1 : caption.certain};
+    const Paragraph translation{caption.translation, settings->captionTranslationColor()};
+
+    if (m_mode == CaptionMode::Original) return {original};
+    if (m_mode == CaptionMode::Translation && (caption.translating || !caption.finished)) return {};
+    if (caption.translation.isEmpty()) return {original};
+    if (m_mode == CaptionMode::Translation) return {translation};
+    return {original, translation};
+}
+
+QFont CaptionOverlay::captionFont() const
+{
+    double share = 0.055;
+    switch (SettingsManager::instance()->captionSize()) {
+        case CaptionSize::Small: share = 0.04; break;
+        case CaptionSize::Medium: break;
+        case CaptionSize::Large: share = 0.07; break;
+        case CaptionSize::ExtraLarge: share = 0.09; break;
+    }
+    QFont font = this->font();
+    font.setPixelSize(qMax(10, qRound(height() * share)));
+    font.setWeight(QFont::DemiBold);
+    return font;
+}
+
+int CaptionOverlay::drawBlock(QPainter& painter, const QList<Paragraph>& paragraphs, int bottom) const
+{
+    const int padding = painter.fontMetrics().height() / 4;
+    const int lineWidth = qRound(width() * 0.9) - 4 * padding;
+
+    std::list<QTextLayout> layouts;
+    QSize size;
+    for (const Paragraph& paragraph : paragraphs) {
+        const QSize bounds = layOut(layouts.emplace_back(paragraph.text, painter.font()), lineWidth);
+        size = QSize(qMax(size.width(), bounds.width()), size.height() + bounds.height());
+    }
+    const QRect block((width() - size.width()) / 2 - 2 * padding, bottom - size.height() - 2 * padding,
+                      size.width() + 4 * padding, size.height() + 2 * padding);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(SettingsManager::instance()->captionBackground());
+    painter.drawRoundedRect(block, padding, padding);
+
+    QPointF position((width() - lineWidth) / 2, block.top() + padding);
+    auto layout = layouts.cbegin();
+    for (const Paragraph& paragraph : paragraphs) {
+        QList<QTextLayout::FormatRange> formats;
+        if (paragraph.certain >= 0) {
+            QColor faint = paragraph.color;
+            faint.setAlphaF(faint.alphaF() * 0.6);
+            QTextCharFormat format;
+            format.setForeground(faint);
+            formats.append({paragraph.certain, int(paragraph.text.size()) - paragraph.certain, format});
+        }
+        painter.setPen(paragraph.color);
+        layout->draw(&painter, position, formats);
+        position.ry() += qCeil(layout->boundingRect().height());
+        ++layout;
+    }
+    return block.top() - padding;
+}
+
+void CaptionOverlay::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    int bottom = height() - m_bottomMargin - height() / 30;
+
+    if (!m_status.isEmpty()) {
+        QFont font = this->font();
+        font.setPixelSize(qBound(10, height() / 28, 16));
+        painter.setFont(font);
+        bottom = drawBlock(painter, {{m_status, QColor("#dedee3")}}, bottom);
+    }
+
+    painter.setFont(captionFont());
+    int shown = 0;
+    for (int i = m_captions.size() - 1; i >= 0 && shown < SHOWN_CAPTIONS; --i) {
+        const QList<Paragraph> text = paragraphs(m_captions[i]);
+        if (text.isEmpty()) continue;
+        if (shown > 0 && bottom < height() / 2) break;  // Leave most of the picture free
+        bottom = drawBlock(painter, text, bottom);
+        ++shown;
+    }
+}

@@ -2,19 +2,21 @@
 #define PLAYER_CELL_WIDGET_H
 
 #include <QWidget>
-#include <QMediaPlayer>
-#include <QVideoFrame>
-#include <QAudioOutput>
 #include <QPushButton>
 #include <QLabel>
 #include <QSlider>
 #include <QTimer>
 #include <QComboBox>
+#include <QHBoxLayout>
 #include "core/models/channel.h"
 #include "core/models/platform_type.h"
 #include "providers/twitch/twitch_video_api.h"
 #include "providers/kick/kick_video_api.h"
+#include "services/settings_manager.h"
 
+class CaptionOverlay;
+class MpvWidget;
+class StreamPlayer;
 class StreamPlayerWindow;
 
 class PlayerCellWidget : public QWidget {
@@ -77,9 +79,7 @@ protected:
 private slots:
     void onStreamPlaylistReceived(const QString& channelName, const QList<StreamQuality>& qualities);
     void onPlaylistError(const QString& error);
-    void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
-    void onVideoFrame(const QVideoFrame& frame);
-    void onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message);
+    void onProgress();
     void onMuteClicked();
     void onPlayPauseClicked();
     void onVolumeMuteClicked();
@@ -96,10 +96,11 @@ private:
     void fetchStream();
     void updateControlsVisibility();
     void showError(const QString& message);
-    void showBuffering();
     void stopStallTimers();
     void centerErrorLabel();
     void updatePlayPauseButton();
+    void addCaptionButton(QHBoxLayout* layout);
+    void setCaptionMode(CaptionMode mode);
 
     StreamPlayerWindow* m_parentWindow;
     Channel m_channel;
@@ -110,9 +111,8 @@ private:
     int m_gridCols = 0;
 
     // Video playback
-    QMediaPlayer* m_mediaPlayer;
-    QAudioOutput* m_audioOutput;
-    class OpenGLVideoWidget* m_videoWidget;
+    MpvWidget* m_videoWidget;
+    StreamPlayer* m_player;
     TwitchVideoApi* m_videoApi;
     KickVideoApi* m_kickVideoApi;
     QList<StreamQuality> m_qualities;
@@ -131,9 +131,11 @@ private:
     // Always-visible mute indicator (shown when muted, even without hover)
     QPushButton* m_persistentMuteIndicator;
     QSlider* m_volumeSlider;
+    QPushButton* m_captionButton;
     QComboBox* m_qualityCombo;
     QLabel* m_errorLabel;
     QLabel* m_loadingLabel;
+    CaptionOverlay* m_captions;
 
     QTimer* m_hideControlsTimer;
     QTimer* m_stallTimer;  // Runs while pictures arrive
@@ -153,6 +155,7 @@ private:
     DropZone m_currentDropZone = DropZone::None;
 
     static const int CONTROLS_HIDE_DELAY = 2000;
+    static const int BOTTOM_BAR_HEIGHT = 50;
     static const int DROP_ZONE_SIZE = 60;
     static const int STALL_DELAY = 1500;
     static const int RECONNECT_DELAY = 20000;

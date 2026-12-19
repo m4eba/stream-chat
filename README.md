@@ -1,7 +1,8 @@
 # Stream Chat
 
 Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
-account management, saved split layouts, chat logging, and optional video playback.
+account management, saved split layouts, chat logging, and optional video playback
+with live captions and translation.
 
 ## Desktop build (Ubuntu 24.04)
 
@@ -9,23 +10,31 @@ account management, saved split layouts, chat logging, and optional video playba
 git clone --recurse-submodules git@github.com:m4eba/stream-chat.git
 cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
-  qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
-  libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
+  qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
+  libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
   autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
-  xvfb xauth xdotool libgl1-mesa-dri
+  glslc libvulkan-dev spirv-headers xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat
 ```
 
-Desktop requires C++17 and Qt 6.2 or newer; CI tests Ubuntu's Qt 6.4. Multimedia
-modules enable video playback. The first build downloads and compiles the pinned
+Desktop requires C++17 and Qt 6.2 or newer; CI tests Ubuntu's Qt 6.4. libmpv and
+the FFmpeg libraries enable video playback; Ubuntu's builds of them are under the
+GPL, which matters if you pass on packages that include them. The first build downloads and compiles the pinned
 curl-impersonate submodule and its dependencies; allow extra time and disk space.
 
 To reuse a compatible local curl-impersonate build, set both
 `CURL_IMPERSONATE_LIBRARY` (the shared library) and
 `CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
 configuring CMake. A regular system libcurl does not implement impersonation.
+
+The speech recognition server is built from the whisper.cpp submodule into
+`build/whisper`, for the CPU and, with `glslc libvulkan-dev spirv-headers`
+installed, for every GPU with a Vulkan driver. In existing clones run
+`git submodule update --init` first. CMake options: `ENABLE_WHISPER=OFF` leaves it
+out, `WHISPER_JOBS` limits its parallel build, and `WHISPER_CMAKE_ARGS` is passed
+to whisper.cpp (e.g. `-DGGML_CUDA=ON`).
 
 ## Tests
 
@@ -99,6 +108,47 @@ or player to place the stream there. Drag another player's channel label, a chan
 **↓** drop zone to add a stream beside or below it. The original channel/player
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.
+
+**Settings → Accounts → Video Player → Buffer** is how many seconds of video the
+players keep in reserve. More prevents interruptions and gives captions and
+translations more time, less is closer to live. Streams run about 3 to 5 seconds
+more than that behind live, depending on the length of their segments.
+
+## Captions and translation
+
+The **CC** button of a player shows what is said in the stream: transcribed,
+translated, or both. **Settings → Captions & Translation** has the size, the
+colors, and what new players show.
+
+Speech is recognized on your computer by [Whisper](https://github.com/ggml-org/whisper.cpp),
+without Python. It runs in its own process, `StreamChatWhisper`, which StreamChat
+starts with the first captions and stops a minute after the last ones. Download a
+model in the settings first; larger ones are more accurate, but need a faster
+computer. Without a usable GPU, or if it has too little memory, the CPU is used.
+Captions appear when the words are spoken, because the sound is recognized while it
+waits in the player's buffer; faint words may still be corrected. Translations need
+the finished phrase, so long ones may come late. A larger buffer helps.
+
+The translate button in a chat's header translates that chat; translations appear
+below the messages. These services can translate:
+
+| Service | Needs |
+| --- | --- |
+| ChatGPT | OpenAI API key, in the settings or `OPENAI_API_KEY` |
+| Claude | Anthropic API key, in the settings or `ANTHROPIC_API_KEY` |
+| Codex | `codex` command line program, signed in |
+| Claude Code | `claude` command line program, signed in |
+
+The command line programs use your subscription, but take some seconds longer. What
+is translated is sent to the chosen service. Keys are stored unencrypted in
+StreamChat's settings file.
+
+**Save captions and translations** writes logs to
+`<directory>/<platform>/<channel>/<date>-stream.txt` and `<date>-chat.txt`, for
+streams while their captions are on and for chats that are being translated.
+
+`STREAMCHAT_WHISPER_SERVER` selects another speech recognition server; the
+protocol is described in `src/whisper/whisper_protocol.h`.
 
 ## Emotes
 

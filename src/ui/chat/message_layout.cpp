@@ -67,6 +67,7 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
 
     addUsername();
     addMessageContent();
+    addTranslation();
 
     // Finalize the last line
     finalizeLine();
@@ -96,7 +97,7 @@ int MessageLayout::estimateHeight(const ChatMessage& message, int emoteSize, int
     // Estimate number of lines based on message length
     // Average ~60 chars per line for typical chat width
     int messageLength = message.rawContent().length();
-    int estimatedLines = qMax(1, (messageLength + 59) / 60);
+    int estimatedLines = qMax(1, (messageLength + 59) / 60) + (message.translation().length() + 59) / 60;
 
     // Add margins and line spacing
     int height = MARGIN_TOP + MARGIN_BOTTOM + (lineHeight * estimatedLines) + (LINE_SPACING * (estimatedLines - 1));
@@ -262,71 +263,7 @@ void MessageLayout::addMessageContent()
     for (const MessageFragment& fragment : m_message.fragments()) {
         switch (fragment.type) {
             case FragmentType::Text: {
-                // Split text into words for wrapping
-                QStringList words = fragment.text.split(' ', Qt::SkipEmptyParts);
-                bool endsWithSpace = fragment.text.endsWith(' ');
-                for (int i = 0; i < words.size(); i++) {
-                    QString word = words[i];
-                    if (i < words.size() - 1 || endsWithSpace) {
-                        word += " ";  // Add space back, including for last word if original had trailing space
-                    }
-
-                    int wordWidth = fm.horizontalAdvance(word);
-
-                    // Check if word fits on current line
-                    if (m_currentX + wordWidth > maxX && m_currentX > MARGIN_LEFT) {
-                        // Word doesn't fit, check if it's too long for any line
-                        if (wordWidth > maxX - MARGIN_LEFT) {
-                            // Break the word
-                            QString remaining = word;
-                            int safetyCounter = 0;
-                            while (!remaining.isEmpty() && safetyCounter < 1000) {
-                                safetyCounter++;
-                                int fitChars = 0;
-                                int availableWidth = maxX - m_currentX;
-
-                                // Ensure at least 1 character fits
-                                if (availableWidth < fm.horizontalAdvance(remaining.left(1))) {
-                                    newLine();
-                                    availableWidth = maxX - m_currentX;
-                                }
-
-                                for (int j = 1; j <= remaining.length(); j++) {
-                                    if (fm.horizontalAdvance(remaining.left(j)) <= availableWidth) {
-                                        fitChars = j;
-                                    } else {
-                                        break;
-                                    }
-                                }
-
-                                // Always fit at least 1 character to make progress
-                                if (fitChars == 0) {
-                                    fitChars = 1;
-                                }
-
-                                QString part = remaining.left(fitChars);
-                                remaining = remaining.mid(fitChars);
-
-                                auto* element = new TextLayoutElement(part, textColor, font, m_isDeleted);
-                                element->setRect(QRect(0, 0, fm.horizontalAdvance(part), fm.height()));
-                                addElement(element);
-
-                                if (!remaining.isEmpty()) {
-                                    newLine();
-                                }
-                            }
-                        } else {
-                            newLine();
-                            auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
-                            element->setRect(QRect(0, 0, wordWidth, fm.height()));
-                            addElement(element);
-                        }
-                    } else {
-                        auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
-                        element->setRect(QRect(0, 0, wordWidth, fm.height()));
-                        addElement(element);
-                    }
-                }
+                addText(fragment.text, textColor, font);
                 break;
             }
 
@@ -393,6 +330,86 @@ void MessageLayout::addMessageContent()
             }
         }
     }
+}
+
+void MessageLayout::addText(const QString& text, const QColor& color, const QFont& font)
+{
+    QFontMetrics fm(font);
+    int maxX = m_layoutWidth - MARGIN_RIGHT;
+
+    // Split text into words for wrapping
+    QStringList words = text.split(' ', Qt::SkipEmptyParts);
+    bool endsWithSpace = text.endsWith(' ');
+    for (int i = 0; i < words.size(); i++) {
+        QString word = words[i];
+        if (i < words.size() - 1 || endsWithSpace) {
+            word += " ";  // Add space back, including for last word if original had trailing space
+        }
+
+        int wordWidth = fm.horizontalAdvance(word);
+
+        // Check if word fits on current line
+        if (m_currentX + wordWidth > maxX && m_currentX > MARGIN_LEFT) {
+            // Word doesn't fit, check if it's too long for any line
+            if (wordWidth > maxX - MARGIN_LEFT) {
+                // Break the word
+                QString remaining = word;
+                int safetyCounter = 0;
+                while (!remaining.isEmpty() && safetyCounter < 1000) {
+                    safetyCounter++;
+                    int fitChars = 0;
+                    int availableWidth = maxX - m_currentX;
+
+                    // Ensure at least 1 character fits
+                    if (availableWidth < fm.horizontalAdvance(remaining.left(1))) {
+                        newLine();
+                        availableWidth = maxX - m_currentX;
+                    }
+
+                    for (int j = 1; j <= remaining.length(); j++) {
+                        if (fm.horizontalAdvance(remaining.left(j)) <= availableWidth) {
+                            fitChars = j;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    // Always fit at least 1 character to make progress
+                    if (fitChars == 0) {
+                        fitChars = 1;
+                    }
+
+                    QString part = remaining.left(fitChars);
+                    remaining = remaining.mid(fitChars);
+
+                    auto* element = new TextLayoutElement(part, color, font, m_isDeleted);
+                    element->setRect(QRect(0, 0, fm.horizontalAdvance(part), fm.height()));
+                    addElement(element);
+
+                    if (!remaining.isEmpty()) {
+                        newLine();
+                    }
+                }
+            } else {
+                newLine();
+                auto* element = new TextLayoutElement(word, color, font, m_isDeleted);
+                element->setRect(QRect(0, 0, wordWidth, fm.height()));
+                addElement(element);
+            }
+        } else {
+            auto* element = new TextLayoutElement(word, color, font, m_isDeleted);
+            element->setRect(QRect(0, 0, wordWidth, fm.height()));
+            addElement(element);
+        }
+    }
+}
+
+void MessageLayout::addTranslation()
+{
+    if (m_message.translation().isEmpty()) return;
+
+    newLine();
+    addText("→ " + m_message.translation(), QColor(m_isDeleted ? "#53535f" : "#a9a3c9"), getFont());
 }
 
 void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int selectionEnd)

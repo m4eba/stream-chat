@@ -3,9 +3,9 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMenu>
-#include <QVideoSink>
 #include <QTimer>
 #include "helpers/desktop_test_harness.h"
+#include "player/stream_player.h"
 #include "ui/player/stream_player_window.h"
 #include "ui/player/player_cell_widget.h"
 #include "ui/player/empty_cell_widget.h"
@@ -122,19 +122,13 @@ private slots:
     void bufferingIsOnlyShownWhenThePictureStops() {
         auto* cell = player("target", {1100, 30})->cellAt(0, 0);
         auto* loading = cell->findChild<QLabel*>("playerLoading");
-        auto* media = cell->findChild<QMediaPlayer*>();
-        auto* sink = cell->findChild<QVideoSink*>();
-        QVERIFY(loading && media && sink);
+        auto* stream = cell->findChild<StreamPlayer*>();
+        QVERIFY(loading && stream);
         cell->findChild<KickVideoApi*>()->disconnect(cell);  // Its failed request would end the playback
-        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
         QVERIFY(!loading->isHidden());
 
-        auto showPicture = [sink] {
-            sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
-        };
+        auto showPicture = [stream] { emit stream->positionChanged({0, 1}); };
         showPicture();
-        QVERIFY(loading->isHidden());
-        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
         QVERIFY(loading->isHidden());
 
         QTRY_VERIFY(!loading->isHidden());
@@ -170,20 +164,6 @@ private slots:
         QCOMPARE(quality->currentText(), QString("480p"));
         emit api->streamPlaylistReceived("target", {stream("1080p")});
         QCOMPARE(quality->currentText(), QString("1080p"));
-    }
-    void closingAPlayerWithAPictureIsSafe() {
-        auto* window = player("target", {1100, 30});
-        auto* cell = window->cellAt(0, 0);
-        auto* sink = cell->findChild<QVideoSink*>();
-        sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
-        // Qt clears the picture while it deletes the player, after the destructor of the cell
-        bool cleared = false;
-        connect(cell, &QObject::destroyed, sink, [&cleared, sink] {
-            sink->setVideoFrame(QVideoFrame());
-            cleared = true;
-        });
-        delete window;
-        QVERIFY(cleared);
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

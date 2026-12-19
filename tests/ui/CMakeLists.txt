@@ -6,6 +6,17 @@ set(CMAKE_AUTOMOC ON)
 
 if(HAVE_MULTIMEDIA)
     add_desktop_test(test_drag_drop_panes test_drag_drop_panes.cpp)
+    add_desktop_test(test_stream_player test_stream_player.cpp)
+    target_compile_definitions(test_stream_player PRIVATE
+        STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
+
+    add_executable(fake_whisper_server ${CMAKE_SOURCE_DIR}/tests/helpers/fake_whisper_server.cpp)
+    target_link_libraries(fake_whisper_server PRIVATE Qt6::Core Qt6::Network)
+    target_include_directories(fake_whisper_server PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    add_desktop_test(test_captions test_captions.cpp)
+    add_dependencies(test_captions fake_whisper_server)
+    target_compile_definitions(test_captions PRIVATE
+        FAKE_WHISPER_SERVER="$<TARGET_FILE:fake_whisper_server>")
 endif()
 
 add_desktop_test(test_flow_tab_bar_ui
@@ -27,6 +38,10 @@ add_desktop_test(test_settings_ui
 # New comprehensive UI tests
 add_desktop_test(test_chat_features
     test_chat_features.cpp
+)
+
+add_desktop_test(test_chat_translation
+    test_chat_translation.cpp
 )
 
 add_desktop_test(test_subscriber_emotes

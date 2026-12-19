@@ -32,6 +32,7 @@ set(APP_SOURCES
 
     # Services
     ${CMAKE_SOURCE_DIR}/src/services/settings_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/settings_manager_language.cpp
 )
 
 # Test helpers library

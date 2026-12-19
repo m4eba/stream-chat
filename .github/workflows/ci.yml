@@ -17,7 +17,7 @@ jobs:
   desktop:
     name: Linux desktop and C++ tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -26,10 +26,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
-            qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
-            libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
+            qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
+            libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
             autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev gcovr \
-            xvfb xauth xdotool libgl1-mesa-dri
+            glslc libvulkan-dev spirv-headers xvfb xauth xdotool libgl1-mesa-dri
       - name: Identify curl source
         id: curl
         run: echo "commit=$(git -C deps/curl-impersonate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -81,6 +81,7 @@ jobs:
           path: |
             build/StreamChat
             build/curl-impersonate-install/lib/*.so*
+            build/whisper
           if-no-files-found: error
 
   proxy:

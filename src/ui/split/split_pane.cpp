@@ -1,6 +1,7 @@
 #include "split_pane.h"
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
+#include "translation/chat_translator.h"
 #include "services/channel_store.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -98,6 +99,10 @@ void SplitPane::setupChatContent()
     // Connect to messagesUpdated for emote reload handling
     connect(ChatTabManager::instance(), &ChatTabManager::messagesUpdated,
             this, &SplitPane::onMessagesUpdated);
+    connect(ChatTranslator::instance(), &ChatTranslator::messageTranslated, chatWidget,
+            [this, chatWidget](const ConnectionKey& key, const QString& messageId, const QString& translation) {
+        if (key == m_connectionKey) chatWidget->setTranslation(messageId, translation);
+    });
 
     // Connect chat widget signals — route through ChatTabManager for local echo
     connect(chatWidget, &ChatWidget::messageSent, this, [this](const QString& message) {
