@@ -124,6 +124,7 @@ set(CORE_HEADERS
     src/services/image_cache.h
     src/services/badge_cache.h
     src/services/sync_manager.h
+    src/services/sync_payload.h
     src/services/http_handler.h
     src/services/live_status_service.h
     src/services/message_history.h
@@ -139,6 +140,7 @@ set(CORE_HEADERS
 # Desktop-only sources
 set(DESKTOP_SOURCES
     src/main.cpp
+    deps/qrcodegen/qrcodegen.cpp
     src/core/single_instance.cpp
     src/services/curl_multi_handler.cpp
     src/services/window_manager.cpp
@@ -159,6 +161,7 @@ set(DESKTOP_SOURCES
     src/ui/channel_live_indicator.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
+    src/ui/sync_code_widget.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
@@ -193,6 +196,7 @@ set(DESKTOP_HEADERS
     src/ui/channel_live_indicator.h
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
+    src/ui/sync_code_widget.h
     src/ui/join_channel_dialog.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
@@ -213,9 +217,11 @@ set(MOBILE_SOURCES
     src/mobile/main_mobile.cpp
     src/mobile/http_client.cpp
     src/mobile/channel_lookup.cpp
+    src/mobile/sync_scanner.cpp
 )
 
 set(MOBILE_HEADERS
     src/mobile/http_client.h
     src/mobile/channel_lookup.h
+    src/mobile/sync_scanner.h
 )

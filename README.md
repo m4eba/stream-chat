@@ -168,15 +168,21 @@ self-contained AppImage.
 
 ## Account sync
 
-The legacy QR format places the obfuscation key beside the account data. It does
-not provide encryption against someone who can see the QR code. Treat an
-account-bearing sync code like a login credential. Parsing validates the schema,
-size, identifiers, supported version, and five-minute validity window. Android
+The desktop app copies channels, and logins if chosen, to the phone with QR codes:
+Settings > Phone on the desktop, Settings > Import from Desktop on the phone. The
+data is split over several codes that take turns ([sync_payload.cpp](src/services/sync_payload.cpp)).
+
+The codes are not encrypted. Treat codes with logins like a password. They are valid
+for five minutes, and are only on screen while that page is open. Both devices then
+use the same refresh token, so a platform that replaces it on every use logs out one
+of them. Logging in on the phone avoids that. Android
 backup is disabled, and SQLite files are restricted to their owner.
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+MIT; see [LICENSE](LICENSE). QR codes are made with Project Nayuki's
+[QR Code generator](https://www.nayuki.io/page/qr-code-generator-library), also MIT
+([deps/qrcodegen](deps/qrcodegen)).
 
 The `STREAMCHAT_TWITCH_IRC_URL` environment variable selects a custom Twitch IRC
 WebSocket endpoint for local protocol fixtures; it is read when a provider is

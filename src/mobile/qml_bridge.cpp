@@ -2,6 +2,7 @@
 #include "chat_message_model.h"
 #include "channel_list_model.h"
 #include "channel_lookup.h"
+#include "sync_scanner.h"
 #include "account_list_model.h"
 #include "core/models/chat_message.h"
 #include "services/live_status_service.h"
@@ -381,24 +382,9 @@ void QmlBridge::removeChannel(const QString& platform, const QString& channelId)
     ChannelStore::instance()->removeChannel(key);
 }
 
-bool QmlBridge::importSyncPayload(const QString& qrData)
+void QmlBridge::scanSyncCode()
 {
-    SyncPayload payload = SyncManager::instance()->parseSyncPayload(qrData.toUtf8());
-    if (!payload.isValid()) {
-        emit syncFailed("Invalid QR code data");
-        return false;
-    }
-    return SyncManager::instance()->importPayload(payload);
-}
-
-int QmlBridge::syncAccountCount() const
-{
-    return SyncManager::instance()->accountCount();
-}
-
-int QmlBridge::syncChannelCount() const
-{
-    return SyncManager::instance()->channelCount();
+    if (!SyncScanner::open()) emit syncFailed("Codes can only be scanned on a phone.");
 }
 
 QVariant QmlBridge::getSetting(const QString& key) const
