@@ -73,7 +73,7 @@ Item {
             SwipeArea {
                 anchors.fill: parent
                 // Not where the header and the resize handles are dragged
-                anchors.topMargin: 32
+                anchors.topMargin: root.splitContainer.showHeaders ? 32 : 12
                 anchors.bottomMargin: 12
                 onSwiped: (up) => root.splitContainer.swiped(up)
             }
@@ -96,6 +96,7 @@ Item {
                     showDeletedMessages: Bridge.showDeletedMessages
                     canReply: Bridge.loggedInPlatforms.includes(platform)
                     marked: root.splitContainer !== null && root.splitContainer.isMarked(connectionKey)
+                    showHeader: root.splitContainer === null || root.splitContainer.showHeaders
                     // Elsewhere the message box is always there
                     showWriteButton: root.splitContainer !== null && root.splitContainer.isLandscape
 
@@ -152,6 +153,8 @@ Item {
 
                     partlyCovered: root.splitContainer !== null && root.splitContainer.tight
                         && root.splitContainer.isLandscape
+
+                    showHeader: root.splitContainer === null || root.splitContainer.showHeaders
 
                     // Hide video texture when drawers are open (OpenGL z-order fix)
                     hideVideoTexture: root.hideVideoTextures
