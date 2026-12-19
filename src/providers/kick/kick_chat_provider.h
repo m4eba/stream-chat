@@ -5,7 +5,6 @@
 #include "kick_message.h"
 #include <QWebSocket>
 #include <QTimer>
-#include <QNetworkAccessManager>
 
 class KickChatProvider : public ChatProvider {
     Q_OBJECT
@@ -31,6 +30,8 @@ public:
 
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
+
+    QList<ChatMessage> parseRawLog(const QStringList& lines) override;
 
 private slots:
     void onConnected();
@@ -69,7 +70,6 @@ private:
     static const int MAX_RECONNECT_ATTEMPTS = 5;
     static const QString PUSHER_URL;
 
-    QNetworkAccessManager* m_networkManager;
 };
 
 #endif // KICK_CHAT_PROVIDER_H

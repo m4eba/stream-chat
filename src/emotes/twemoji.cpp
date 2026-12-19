@@ -173,7 +173,8 @@ QList<EmojiMatch> Twemoji::findEmoji(const QString& text) {
                 break;
             }
 
-            // Remove trailing fe0f for URL (Twemoji sometimes doesn't include it)
+            // Twemoji names files without fe0f, except for joined emoji
+            if (!codepoints.contains("200d")) codepoints.removeAll("fe0f");
             QString codepointsStr = codepoints.join("-");
 
             EmojiMatch match;

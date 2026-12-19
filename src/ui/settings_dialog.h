@@ -20,7 +20,6 @@ public:
 
 signals:
     void accountRemoved();
-    void accountColorChanged(int accountId, const QColor& color);
 
 private slots:
     void onApply();
@@ -51,6 +50,9 @@ private:
     QComboBox* m_fontSizeCombo;
     QCheckBox* m_showBadgesCheck;
     QCheckBox* m_showDeletedCheck;
+    QComboBox* m_paneAccountCombo;
+    QCheckBox* m_paneLiveDotCheck;
+    QCheckBox* m_paneViewersCheck;
 
     // Chat settings
     QRadioButton* m_closeHidesRadio;

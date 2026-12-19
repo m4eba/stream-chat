@@ -36,6 +36,7 @@ add_streamchat_test(test_channel_dao
 add_streamchat_test(test_emote_cache
     services/test_emote_cache.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache_accounts.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/emote_cache_disk.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/emote_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/betterttv_provider.cpp

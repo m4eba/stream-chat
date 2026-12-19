@@ -86,12 +86,12 @@ private:
         int dbTabId = -1;  // Database tab ID from ChatTabManager (for split tree lookup)
         ConnectionKey key;
         QString channelName;
-        QColor accountColor;
         bool isLive = false;
         int viewerCount = 0;
     };
     QList<LocalTab> m_tabs;
-    int m_nextTabId = 1;
+    // Far above database IDs: drops and menus look tabs up in ChatTabManager by ID
+    int m_nextTabId = 1000000000;
     int m_activeTabId = -1;
 
     // Whether to save state on app quit (false if explicitly closed)

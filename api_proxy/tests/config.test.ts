@@ -40,7 +40,7 @@ describe('environment configuration', () => {
     expect(config).toMatchObject({
       port: 8688,
       nodeEnv: 'development',
-      twitch: { clientId: 'test-client', scopes: ['chat:read', 'chat:edit', 'user:read:email'] },
+      twitch: { clientId: 'test-client', scopes: ['chat:read', 'chat:edit', 'user:read:email', 'user:read:emotes'] },
       cache: { defaultTtl: 3600000, persistInterval: 300000, persistPath: './cache/cache.json' },
       rateLimiting: { enabled: true, globalMax: 100, oauthMax: 10, apiMax: 200 },
     });

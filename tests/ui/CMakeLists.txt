@@ -29,6 +29,14 @@ add_desktop_test(test_chat_features
     test_chat_features.cpp
 )
 
+add_desktop_test(test_subscriber_emotes
+    test_subscriber_emotes.cpp
+)
+
+add_desktop_test(test_restored_messages
+    test_restored_messages.cpp
+)
+
 add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )

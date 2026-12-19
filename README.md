@@ -3,6 +3,10 @@
 Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
 account management, saved split layouts, chat logging, and optional video playback.
 
+With logging enabled in the settings, a chat starts with its last 100 messages from
+the log. The raw log brings back emotes, badges, and colors; the plain chat log only
+times, names, and text.
+
 ## Desktop build (Ubuntu 24.04)
 
 ```bash
@@ -66,13 +70,31 @@ are counted separately.
 Channel-tab live dots follow the sidebar's status refresh. A split tab shows a
 red dot while any of its channels is live, including channels in inactive tabs
 and detached chat windows.
-Each chat pane's header shows its own channel's dot and viewer count. Hover a live
+Each chat pane's header shows its own channel's dot and viewer count; both can be
+turned off under **Settings → Appearance → Chat Header**. Hover a live
 channel in the sidebar to see its thumbnail, title, and category.
+
+## Tabs and split views
+
+Drop a channel, tab or chat-pane header onto a chat to split that chat. Dropping
+it along the outer edge of a split view places it next to all chats, over the
+full width or height.
+
+A tab's name turns lighter when a chat in it has new messages and orange when
+someone mentions or replies to one of your accounts, until you open the tab. The
+line below the name has the color of the account in use; in a tab with several
+chats, each channel name has its own line.
+
+The arrow above the sidebar makes it smaller: first a strip of channel pictures,
+then hidden, with its buttons at the start of the tab bar. **<** brings it back.
 
 ## Accounts and anonymous chats
 
 Right-click a channel in the sidebar and pick **Open chat as** to open it with
 another account, or with **Anonymous (read-only)**, which needs no sign-in.
+
+Chats in a tab with several chats show the picture of their account behind the
+channel name. **Settings → Appearance → Chat Header** can show it always or never.
 
 ## Filter open chats
 
@@ -84,7 +106,7 @@ chats. Click a message to jump to it in its chat.
 **Open as tab** or **Open as window** keeps the filter; the next name you click then opens a
 new one. **Ctrl+Shift+F** or the funnel above the channel list opens a filter tab for all open
 chats. A filter tab works like a chat tab: drag it into a split or to another window, and it is
-still there after a restart, but without its old messages.
+still there after a restart. It then starts with the messages its chats restored from the log.
 
 It takes words and `from:`, `mentions:` and `in:` like the search below, and suggests the
 names of users who wrote recently. **Search logs** searches the saved chat for the same.
@@ -133,6 +155,14 @@ or player to place the stream there. Drag another player's channel label, a chan
 **↓** drop zone to add a stream beside or below it. The original channel/player
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.
+
+## Emotes
+
+The **Twitch** tab of the emote picker lists every emote your account may use,
+grouped by channel, including channels you are subscribed to. Accounts connected
+before this was added have to sign in to Twitch once more; the tab then shows a
+button for it. Kick's API does not offer this, so Kick only shows global emotes
+and those of the open channel.
 
 ## API proxy
 

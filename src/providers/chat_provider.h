@@ -2,6 +2,7 @@
 #define CHAT_PROVIDER_H
 
 #include <QObject>
+#include <QStringList>
 #include <memory>
 #include "core/models/platform_type.h"
 #include "core/models/connection_state.h"
@@ -31,6 +32,17 @@ public:
 
     virtual QString currentChannelId() const = 0;
     virtual QString currentChannelName() const = 0;
+
+    // The chat messages in logged protocol data, oldest first. Nothing is emitted or
+    // sent. Deleted messages are marked, and a cleared chat drops what came before.
+    virtual QList<ChatMessage> parseRawLog(const QStringList& lines) { Q_UNUSED(lines) return {}; }
+
+protected:
+    static void markDeleted(QList<ChatMessage>& messages, const QString& messageId) {
+        for (ChatMessage& message : messages) {
+            if (message.id() == messageId) message.setDeleted(true);
+        }
+    }
 
 signals:
     void connectionStateChanged(ConnectionState state);

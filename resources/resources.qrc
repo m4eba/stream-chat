@@ -23,6 +23,7 @@
         <file>icons/chevron-down.svg</file>
         <file>icons/check.svg</file>
         <file>icons/trash.svg</file>
+        <file>icons/settings.svg</file>
         <file>icons/chat.svg</file>
     </qresource>
 </RCC>

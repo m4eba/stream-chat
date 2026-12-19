@@ -1,5 +1,7 @@
 #include "core/network_urls.h"
+#include "core/shared_network.h"
 #include "channel_sidebar.h"
+#include "account_icon.h"
 #include "app_menu.h"
 #include "elided_label.h"
 #include "play_button.h"
@@ -7,6 +9,7 @@
 #include "core/viewer_count.h"
 #include "core/logging.h"
 #include "services/account_manager.h"
+#include "services/channel_picture_updater.h"
 #include "services/chat_tab_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
@@ -32,6 +35,9 @@
 #include <QPointer>
 
 
+// Width of the collapsed sidebar without its scrollbar
+static constexpr int STRIP_WIDTH = 48;
+
 ChannelSidebar::ChannelSidebar(QWidget* parent)
     : QWidget(parent)
     , m_networkManager(new QNetworkAccessManager(this))
@@ -41,13 +47,13 @@ ChannelSidebar::ChannelSidebar(QWidget* parent)
     setupUi();
 
     // Update stream statuses every 60 seconds
-    connect(m_streamStatusTimer, &QTimer::timeout, this, &ChannelSidebar::onStreamStatusUpdate);
+    connect(m_streamStatusTimer, &QTimer::timeout, this, &ChannelSidebar::updateStreamStatuses);
     m_streamStatusTimer->start(60000);
 
     refreshAccounts();
 
     // Check stream status immediately on startup
-    QTimer::singleShot(0, this, &ChannelSidebar::onStreamStatusUpdate);
+    QTimer::singleShot(0, this, &ChannelSidebar::updateStreamStatuses);
 }
 
 void ChannelSidebar::initialize()
@@ -87,7 +93,14 @@ void ChannelSidebar::initialize()
     }
 
     updateFilterCounts();
-    applyFilter();
+    const int filter = SettingsManager::instance()->channelFilter();
+    onFilterChanged(static_cast<ChannelFilter>(qBound(0, filter, static_cast<int>(ChannelFilter::Favorites))));
+
+    auto* pictures = new ChannelPictureUpdater(this);
+    connect(pictures, &ChannelPictureUpdater::pictureFound, this, [this](const ChannelKey& key, const QUrl& url) {
+        if (ChannelTileWidget* tile = m_channelTiles.value(key)) tile->loadProfileImage(url);
+    });
+    pictures->refresh();
 }
 
 void ChannelSidebar::connectTile(ChannelTileWidget* tile)
@@ -126,12 +139,12 @@ void ChannelSidebar::setupUi()
     channelsHeader->setFixedHeight(32);
     channelsHeader->setStyleSheet("background: transparent;");
     QHBoxLayout* channelsHeaderLayout = new QHBoxLayout(channelsHeader);
-    channelsHeaderLayout->setContentsMargins(16, 8, 16, 4);
+    channelsHeaderLayout->setContentsMargins(16, 0, 12, 0);
+    m_channelsHeaderLayout = channelsHeaderLayout;
 
     m_channelsLabel = new QLabel("CHANNELS", channelsHeader);
     m_channelsLabel->setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold; letter-spacing: 1px; background: transparent; border: none;");
-    channelsHeaderLayout->addWidget(m_channelsLabel);
-    channelsHeaderLayout->addStretch();
+    channelsHeaderLayout->addWidget(m_channelsLabel, 1);
 
     const QString headerButtonStyle =
         "QPushButton { background: transparent; border: none; border-radius: 4px; }"
@@ -155,7 +168,7 @@ void ChannelSidebar::setupUi()
     connect(m_searchLogsButton, &QPushButton::clicked, this, &ChannelSidebar::searchLogsClicked);
 
     m_collapseButton = new QPushButton(channelsHeader);
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
     m_collapseButton->setIconSize(QSize(16, 16));
     m_collapseButton->setFixedSize(24, 24);
     m_collapseButton->setCursor(Qt::PointingHandCursor);
@@ -163,7 +176,7 @@ void ChannelSidebar::setupUi()
     m_collapseButton->setStyleSheet(headerButtonStyle);
     channelsHeaderLayout->addWidget(m_collapseButton);
     connect(m_collapseButton, &QPushButton::clicked, this, [this]() {
-        setState(m_state == SidebarState::Full ? SidebarState::IconsOnly : SidebarState::Full);
+        setState(m_state == SidebarState::Full ? SidebarState::IconsOnly : SidebarState::Collapsed);
     });
 
     m_mainLayout->addWidget(channelsHeader);
@@ -376,7 +389,7 @@ void ChannelSidebar::setupUi()
     QHBoxLayout* footerLayout = new QHBoxLayout(m_footerWidget);
     footerLayout->setContentsMargins(12, 0, 12, 0);
 
-    m_settingsButton = new QPushButton("⚙  Settings", m_footerWidget);
+    m_settingsButton = new QPushButton(QIcon(":/icons/settings.svg"), "Settings", m_footerWidget);
     m_settingsButton->setStyleSheet(
         "QPushButton { color: #a1a1aa; background: transparent; border: 1px solid #3f3f46; font-size: 13px; padding: 10px; text-align: center; border-radius: 6px; }"
         "QPushButton:hover { color: #efeff1; background-color: #2f2f35; border-color: #52525b; }"
@@ -409,7 +422,8 @@ void ChannelSidebar::setupUi()
     connect(addBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::addChannelClicked);
     iconsFooterLayout->addWidget(addBtnCompact, 0, Qt::AlignHCenter);
 
-    auto* settingsBtnCompact = new QPushButton(QString::fromUtf8("\u2699"), m_iconsOnlyFooter);
+    auto* settingsBtnCompact = new QPushButton(QIcon(":/icons/settings.svg"), QString(), m_iconsOnlyFooter);
+    settingsBtnCompact->setIconSize(QSize(16, 16));
     settingsBtnCompact->setFixedSize(36, 36);
     settingsBtnCompact->setCursor(Qt::PointingHandCursor);
     settingsBtnCompact->setToolTip("Settings");
@@ -417,15 +431,15 @@ void ChannelSidebar::setupUi()
     connect(settingsBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::settingsClicked);
     iconsFooterLayout->addWidget(settingsBtnCompact, 0, Qt::AlignHCenter);
 
-    auto* hideButton = new QPushButton(m_iconsOnlyFooter);
-    hideButton->setIcon(QIcon(":/icons/chevron-left.svg"));
-    hideButton->setIconSize(QSize(16, 16));
-    hideButton->setFixedSize(36, 28);
-    hideButton->setCursor(Qt::PointingHandCursor);
-    hideButton->setToolTip("Hide sidebar");
-    hideButton->setStyleSheet(compactBtnStyle);
-    connect(hideButton, &QPushButton::clicked, this, [this]() { setState(SidebarState::Collapsed); });
-    iconsFooterLayout->addWidget(hideButton, 0, Qt::AlignHCenter);
+    auto* expandButton = new QPushButton(m_iconsOnlyFooter);
+    expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    expandButton->setIconSize(QSize(16, 16));
+    expandButton->setFixedSize(36, 28);
+    expandButton->setCursor(Qt::PointingHandCursor);
+    expandButton->setToolTip("Expand sidebar");
+    expandButton->setStyleSheet(compactBtnStyle);
+    connect(expandButton, &QPushButton::clicked, this, [this]() { setState(SidebarState::Full); });
+    iconsFooterLayout->addWidget(expandButton, 0, Qt::AlignHCenter);
 
     m_iconsOnlyFooter->hide();
     m_mainLayout->addWidget(m_iconsOnlyFooter);
@@ -469,7 +483,7 @@ void ChannelSidebar::addChannel(int dbId, const Channel& channel)
     applyFilter();
 
     // Trigger stream status update
-    QTimer::singleShot(500, this, &ChannelSidebar::onStreamStatusUpdate);
+    QTimer::singleShot(500, this, &ChannelSidebar::updateStreamStatuses);
 }
 
 void ChannelSidebar::updateChannel(int dbId, const Channel& channel)
@@ -560,26 +574,17 @@ void ChannelSidebar::updateConnectionState(int dbId, ConnectionState state)
     }
 }
 
-void ChannelSidebar::updateChannelInfo(int dbId, const QUrl& profileImageUrl, bool isLive, int viewerCount)
+void ChannelSidebar::updateChannelInfo(const ChannelKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount)
 {
-    if (m_dbIdToKey.contains(dbId)) {
-        ChannelKey key = m_dbIdToKey[dbId];
-        if (m_channelTiles.contains(key)) {
-            ChannelTileWidget* tile = m_channelTiles[key];
+    ChannelTileWidget* tile = m_channelTiles.value(key);
+    if (!tile) return;
 
-            // Update profile image if provided
-            if (!profileImageUrl.isEmpty()) {
-                tile->loadProfileImage(profileImageUrl);
-            }
+    if (!profileImageUrl.isEmpty()) tile->loadProfileImage(profileImageUrl);
+    tile->setLiveStatus(isLive, viewerCount);
 
-            // Update live status
-            tile->setLiveStatus(isLive, viewerCount);
-
-            // Update filter counts since live status may have changed
-            updateFilterCounts();
-            applyFilter();
-        }
-    }
+    // Live status may have changed
+    updateFilterCounts();
+    applyFilter();
 }
 
 void ChannelSidebar::refreshAccounts()
@@ -678,17 +683,6 @@ void ChannelSidebar::onDefaultAccountClicked(int accountId)
     }
 }
 
-void ChannelSidebar::onStreamStatusUpdate()
-{
-    updateStreamStatuses();
-
-    // Only fetch profile images once on initial load
-    if (!m_initialProfileFetchDone) {
-        m_initialProfileFetchDone = true;
-        fetchMissingProfileImages();
-    }
-}
-
 void ChannelSidebar::updateStreamStatuses()
 {
     if (m_channelTiles.isEmpty()) return;
@@ -709,171 +703,41 @@ void ChannelSidebar::updateStreamStatuses()
         }
     }
 
-    // Fetch Twitch streams
-    if (!twitchLogins.isEmpty()) {
-        QString urlStr = apiProxyBaseUrl() + "/twitch/streams?logins=" + twitchLogins.join(",");
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch Twitch stream statuses:" << reply->errorString();
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject root = doc.object();
-            QJsonObject streams = root["streams"].toObject();
-
-            // Update Twitch tiles
-            for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                ChannelKey key = it.key();
-                if (key.platform != PlatformType::Twitch) continue;
-
-                QString channelName = it.value()->channelName().toLower();
-                bool isLive = false;
-                int viewers = 0;
-                QString gameName, streamTitle, thumbnailUrl;
-
-                if (streams.contains(channelName)) {
-                    QJsonObject stream = streams[channelName].toObject();
-                    viewers = stream["viewer_count"].toInt();
-                    gameName = stream["game_name"].toString();
-                    streamTitle = stream["title"].toString();
-                    thumbnailUrl = stream["thumbnail_url"].toString();
-                    isLive = true;
-                }
-                // Update ChannelStore (persists to DB)
-                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle, thumbnailUrl);
-                it.value()->setLiveStatus(isLive, viewers);
-
-                // Emit liveStatusChanged with dbId if we have one
-                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
-                    if (tabIt.value() == key) {
-                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
-                        break;
-                    }
-                }
-            }
-
-            updateFilterCounts();
-            applyFilter();
-        });
-    }
-
-    // Fetch Kick streams
-    if (!kickSlugs.isEmpty()) {
-        QString urlStr = apiProxyBaseUrl() + "/kick/streams?slugs=" + kickSlugs.join(",");
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch Kick stream statuses:" << reply->errorString();
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject root = doc.object();
-            QJsonObject streams = root["streams"].toObject();
-
-            // Update Kick tiles
-            for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-                ChannelKey key = it.key();
-                if (key.platform != PlatformType::Kick) continue;
-
-                QString channelName = it.value()->channelName().toLower();
-                bool isLive = false;
-                int viewers = 0;
-                QString gameName, streamTitle, thumbnailUrl;
-
-                if (streams.contains(channelName)) {
-                    QJsonObject stream = streams[channelName].toObject();
-                    viewers = stream["viewer_count"].toInt();
-                    gameName = stream["game_name"].toString();
-                    streamTitle = stream["title"].toString();
-                    thumbnailUrl = stream["thumbnail_url"].toString();
-                    isLive = true;
-                }
-                // Update ChannelStore (persists to DB)
-                ChannelStore::instance()->setLiveStatus(key, isLive, viewers, gameName, streamTitle, thumbnailUrl);
-                it.value()->setLiveStatus(isLive, viewers);
-
-                // Emit liveStatusChanged with dbId if we have one
-                for (auto tabIt = m_dbIdToKey.begin(); tabIt != m_dbIdToKey.end(); ++tabIt) {
-                    if (tabIt.value() == key) {
-                        emit liveStatusChanged(tabIt.key(), isLive, viewers);
-                        break;
-                    }
-                }
-            }
-
-            updateFilterCounts();
-            applyFilter();
-        });
-    }
+    if (!twitchLogins.isEmpty())
+        fetchStreamStatuses(PlatformType::Twitch, "/twitch/streams?logins=" + twitchLogins.join(","));
+    if (!kickSlugs.isEmpty())
+        fetchStreamStatuses(PlatformType::Kick, "/kick/streams?slugs=" + kickSlugs.join(","));
 }
 
-void ChannelSidebar::fetchMissingProfileImages()
+void ChannelSidebar::fetchStreamStatuses(PlatformType platform, const QString& path)
 {
-    if (m_channelTiles.isEmpty()) return;
+    QNetworkReply* reply = m_networkManager->get(QNetworkRequest{QUrl(apiProxyBaseUrl() + path)});
+    connect(reply, &QNetworkReply::finished, this, [this, reply, platform]() {
+        reply->deleteLater();
 
-    for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
-        ChannelKey key = it.key();
-        ChannelTileWidget* tile = it.value();
-        QString channelName = tile->channelName();
-        if (channelName.isEmpty()) continue;
-
-        // Skip if we're already fetching this one (use channelId as tracking key)
-        if (m_pendingProfileImageRequests.contains(key.channelId)) {
-            continue;
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "Failed to fetch stream statuses:" << reply->errorString();
+            return;
         }
 
-        // TODO: Check if tile already has a profile image loaded
-        // For now, just fetch all missing images
+        const QJsonObject streams = QJsonDocument::fromJson(reply->readAll()).object()["streams"].toObject();
+        for (auto it = m_channelTiles.begin(); it != m_channelTiles.end(); ++it) {
+            if (it.key().platform != platform) continue;
 
-        m_pendingProfileImageRequests.insert(key.channelId);
-
-        // Fetch user info from proxy based on platform
-        QString urlStr;
-        if (key.platform == PlatformType::Kick) {
-            urlStr = apiProxyBaseUrl() + "/kick/users/" + channelName.toLower();
-        } else {
-            urlStr = apiProxyBaseUrl() + "/twitch/users/" + channelName.toLower();
+            // Channels that aren't in the answer are offline
+            const QString channelName = it.value()->channelName().toLower();
+            const bool isLive = streams.contains(channelName);
+            const QJsonObject stream = streams[channelName].toObject();
+            const int viewers = stream["viewer_count"].toInt();
+            // Update ChannelStore (persists to DB)
+            ChannelStore::instance()->setLiveStatus(it.key(), isLive, viewers, stream["game_name"].toString(),
+                                                    stream["title"].toString(), stream["thumbnail_url"].toString());
+            it.value()->setLiveStatus(isLive, viewers);
         }
 
-        QNetworkRequest request{QUrl(urlStr)};
-        QNetworkReply* reply = m_networkManager->get(request);
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply, key, channelName]() {
-            reply->deleteLater();
-            m_pendingProfileImageRequests.remove(key.channelId);
-
-            if (reply->error() != QNetworkReply::NoError) {
-                qWarning() << "Failed to fetch user info for" << channelName << ":" << reply->errorString();
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject user = doc.object();
-
-            if (user.contains("profile_image_url")) {
-                QUrl profileUrl = QUrl(user["profile_image_url"].toString());
-
-                // Update the tile directly
-                if (m_channelTiles.contains(key)) {
-                    m_channelTiles[key]->loadProfileImage(profileUrl);
-                }
-
-                // Update ChannelStore
-                ChannelStore::instance()->setProfileImageUrl(key, profileUrl);
-            }
-        });
-    }
+        updateFilterCounts();
+        applyFilter();
+    });
 }
 
 void ChannelSidebar::setChannelFavorite(int dbId, bool favorite)
@@ -925,7 +789,7 @@ void ChannelSidebar::enterFullState()
     for (auto* tile : m_channelTiles)
         tile->setIconsOnly(false);
 
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-left.svg"));
+    m_channelsHeaderLayout->setContentsMargins(16, 0, 12, 0);
     m_collapseButton->setToolTip("Collapse sidebar");
     m_searchLogsButton->show();
     m_filterChatsButton->show();
@@ -963,7 +827,8 @@ void ChannelSidebar::enterIconsOnlyState()
 
     // Set initial width based on scrollbar, then lock splitter
     bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
-    int w = hasScrollbar ? 56 : 48;
+    int w = STRIP_WIDTH + (hasScrollbar ? 8 : 0);
+    centerStripButtons(w);
     setMinimumWidth(w);
     setMaximumWidth(w);
 
@@ -983,11 +848,18 @@ void ChannelSidebar::enterIconsOnlyState()
         }
     }
 
-    m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
-    m_collapseButton->setToolTip("Expand sidebar");
+    m_collapseButton->setToolTip("Hide sidebar");
     m_searchLogsButton->hide();
     m_filterChatsButton->hide();
     show();
+}
+
+void ChannelSidebar::centerStripButtons(int stripWidth)
+{
+    // Above and below the avatars, which don't move when the scrollbar appears
+    const int scrollBarWidth = stripWidth - STRIP_WIDTH;
+    m_channelsHeaderLayout->setContentsMargins(0, 0, scrollBarWidth, 0);
+    m_iconsOnlyFooter->layout()->setContentsMargins(4, 4, 4 + scrollBarWidth, 4);
 }
 
 void ChannelSidebar::enterCollapsedState()
@@ -1000,10 +872,11 @@ void ChannelSidebar::updateIconsOnlyWidth()
     if (m_state != SidebarState::IconsOnly) return;
 
     bool hasScrollbar = m_channelScrollArea->verticalScrollBar()->maximum() > 0;
-    int w = hasScrollbar ? 56 : 48;
+    int w = STRIP_WIDTH + (hasScrollbar ? 8 : 0);
 
     if (minimumWidth() == w) return;
 
+    centerStripButtons(w);
     setMinimumWidth(w);
     setMaximumWidth(w);
     if (auto* splitter = qobject_cast<QSplitter*>(parentWidget())) {
@@ -1018,6 +891,7 @@ void ChannelSidebar::updateIconsOnlyWidth()
 void ChannelSidebar::onFilterChanged(ChannelFilter filter)
 {
     m_currentFilter = filter;
+    SettingsManager::instance()->setChannelFilter(static_cast<int>(filter));
 
     // Update button states
     m_filterAll->setChecked(filter == ChannelFilter::All);
@@ -1524,7 +1398,8 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
     // Account avatars container (inline with name)
     m_accountAvatarsWidget = new QWidget(infoWidget);
     m_accountAvatarsLayout = new QHBoxLayout(m_accountAvatarsWidget);
-    m_accountAvatarsLayout->setContentsMargins(0, 0, 0, 0);
+    // A line of text has its visual middle below the middle of its box
+    m_accountAvatarsLayout->setContentsMargins(0, 3, 0, 0);
     m_accountAvatarsLayout->setSpacing(2);
     nameRow->addWidget(m_accountAvatarsWidget);
 
@@ -1539,11 +1414,12 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
 
     // Player button
     m_playerButton = new PlayButton({key.platform, key.channelId, 0}, channel.displayName(), this);
-    m_playerButton->setIconSize(QSize(12, 12));
-    m_playerButton->setFixedSize(28, 28);
+    m_playerButton->setIconSize(QSize(20, 20));
+    m_playerButton->setFixedSize(26, 26);
     m_playerButton->setStyleSheet(
-        "QPushButton { background: rgba(145, 71, 255, 0.2); border: 1px solid #9147ff; border-radius: 4px; }"
+        "QPushButton { background: rgba(255, 255, 255, 0.1); border: none; border-radius: 13px; }"
         "QPushButton:hover { background: #9147ff; }"
+        "QPushButton:pressed { background: #772ce8; }"
     );
     connect(m_playerButton, &QPushButton::clicked, this, [this]() {
         emit openPlayerClicked(m_key);
@@ -1628,7 +1504,7 @@ void ChannelTileWidget::setIconsOnly(bool iconsOnly)
         if (m_playerButton) m_playerButton->hide();
         m_accountAvatarsWidget->hide();
         layout()->setContentsMargins(6, 6, 6, 6);
-        setFixedWidth(48);
+        setFixedWidth(STRIP_WIDTH);
     } else {
         m_nameLabel->show();
         m_statusLabel->show();
@@ -1672,29 +1548,30 @@ void ChannelTileWidget::loadProfileImage(const QUrl& url)
 
     m_loadedProfileImageUrl = url;
 
-    QNetworkAccessManager* nam = new QNetworkAccessManager(this);
     QNetworkRequest request(url);
-    QNetworkReply* reply = nam->get(request);
+    QNetworkReply* reply = sharedNetworkManager()->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
         reply->deleteLater();
-        if (reply->error() == QNetworkReply::NoError) {
-            QByteArray data = reply->readAll();
-            QPixmap pixmap;
-            if (pixmap.loadFromData(data)) {
-                // Create circular mask (32x32 to fit inside 2px border)
-                int imgSize = 32;
-                QPixmap rounded(imgSize, imgSize);
-                rounded.fill(Qt::transparent);
-                QPainter painter(&rounded);
-                painter.setRenderHint(QPainter::Antialiasing);
-                QPainterPath path;
-                path.addEllipse(0, 0, imgSize, imgSize);
-                painter.setClipPath(path);
-                painter.drawPixmap(0, 0, pixmap.scaled(imgSize, imgSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
-                m_avatarLabel->setPixmap(rounded);
-                m_avatarLabel->setText("");
-            }
+        if (url != m_loadedProfileImageUrl) return;  // Replaced by a newer picture
+
+        QPixmap pixmap;
+        if (reply->error() != QNetworkReply::NoError || !pixmap.loadFromData(reply->readAll())) {
+            m_loadedProfileImageUrl.clear();  // Try again next time
+            return;
         }
+
+        // Create circular mask (32x32 to fit inside 2px border)
+        int imgSize = 32;
+        QPixmap rounded(imgSize, imgSize);
+        rounded.fill(Qt::transparent);
+        QPainter painter(&rounded);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath path;
+        path.addEllipse(0, 0, imgSize, imgSize);
+        painter.setClipPath(path);
+        painter.drawPixmap(0, 0, pixmap.scaled(imgSize, imgSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+        m_avatarLabel->setPixmap(rounded);
+        m_avatarLabel->setText("");
     });
 }
 
@@ -1953,9 +1830,8 @@ AccountAvatarWidget::AccountAvatarWidget(int accountId, const ChannelKey& channe
 
     // Load profile image if available
     if (!m_isAnonymous && profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
-        QNetworkAccessManager* nam = new QNetworkAccessManager(this);
         QNetworkRequest request(profileImageUrl);
-        QNetworkReply* reply = nam->get(request);
+        QNetworkReply* reply = sharedNetworkManager()->get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             reply->deleteLater();
             if (reply->error() == QNetworkReply::NoError) {
@@ -1989,40 +1865,7 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
 
     QRectF avatarRect(1, 1, 16, 16);
 
-    if (m_isAnonymous) {
-        // Draw incognito/anonymous icon
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(63, 63, 70));
-        painter.drawEllipse(avatarRect);
-
-        // Draw simple silhouette
-        QPen pen(QColor(113, 113, 122), 1.5);
-        painter.setPen(pen);
-        painter.setBrush(Qt::NoBrush);
-
-        // Head
-        painter.drawEllipse(QRectF(6, 3, 6, 6));
-        // Body
-        painter.drawArc(QRectF(4, 9, 10, 8), 0, 180 * 16);
-    } else if (!m_profilePixmap.isNull()) {
-        // Draw profile image as circle
-        QPainterPath path;
-        path.addEllipse(avatarRect);
-        painter.setClipPath(path);
-        painter.drawPixmap(avatarRect.toRect(), m_profilePixmap);
-        painter.setClipping(false);
-    } else {
-        // No picture: the initial, like in the accounts list
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(63, 63, 70));
-        painter.drawEllipse(avatarRect);
-        QFont initialFont = font();
-        initialFont.setPixelSize(10);
-        initialFont.setBold(true);
-        painter.setFont(initialFont);
-        painter.setPen(QColor(239, 239, 241));
-        painter.drawText(avatarRect, Qt::AlignCenter, m_name.left(1).toUpper());
-    }
+    paintAccountIcon(painter, avatarRect, m_profilePixmap, m_name);
 
     // Draw state indicator
     if (m_isOpen) {
@@ -2030,7 +1873,7 @@ void AccountAvatarWidget::paintEvent(QPaintEvent* event)
         QPen pen(QColor(145, 71, 255), 2);
         painter.setPen(pen);
         painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(avatarRect.adjusted(-0.5, -0.5, 0.5, 0.5));
+        painter.drawEllipse(avatarRect);
     } else if (m_isHidden) {
         // Hidden tab (logger active): purple dot at bottom-right
         painter.setPen(QPen(QColor(24, 24, 27), 1));
@@ -2155,9 +1998,8 @@ AccountTileWidget::AccountTileWidget(int accountId, const QString& username, con
 
     // Load profile image if available
     if (profileImageUrl.isValid() && !profileImageUrl.isEmpty()) {
-        QNetworkAccessManager* nam = new QNetworkAccessManager(this);
         QNetworkRequest request(profileImageUrl);
-        QNetworkReply* reply = nam->get(request);
+        QNetworkReply* reply = sharedNetworkManager()->get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             reply->deleteLater();
             if (reply->error() == QNetworkReply::NoError) {

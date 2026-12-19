@@ -83,6 +83,10 @@ public:
                 const QString& rawContent,
                 PlatformType platform);
 
+    // A message sent from here, shown before Twitch gave it an ID
+    static constexpr const char* SENT_PREFIX = "sent_";
+    bool isSentFromHere() const { return m_id.startsWith(QLatin1String(SENT_PREFIX)); }
+
     QString id() const { return m_id; }
     QString channelId() const { return m_channelId; }
     ChatUser user() const { return m_user; }
@@ -122,6 +126,12 @@ public:
     const QList<NativeEmotePosition>& nativeEmotes() const { return m_nativeEmotes; }
     void setNativeEmotes(const QList<NativeEmotePosition>& emotes) { m_nativeEmotes = emotes; }
 
+    // Loaded from the log of an earlier run. The last one is followed by a divider.
+    enum class Restored { No, Yes, Last };
+    bool isRestored() const { return m_restored != Restored::No; }
+    bool isLastRestored() const { return m_restored == Restored::Last; }
+    void setRestored(Restored restored) { m_restored = restored; }
+
     bool isValid() const { return !m_id.isEmpty(); }
 
 private:
@@ -141,6 +151,7 @@ private:
     QString m_replyToId;
     QString m_replyToUsername;
     QList<NativeEmotePosition> m_nativeEmotes;
+    Restored m_restored = Restored::No;
 };
 
 using ChatMessagePtr = QSharedPointer<ChatMessage>;

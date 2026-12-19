@@ -200,6 +200,13 @@ std::optional<ChatMessage> parse(const QJsonObject& data, const QString& channel
     return msg;
 }
 
+QJsonObject frameData(const QJsonObject& frame)
+{
+    const QJsonValue data = frame["data"];
+    return data.isObject() ? data.toObject()
+        : QJsonDocument::fromJson(data.toString().toUtf8()).object();
+}
+
 SubscriberBadges parseSubscriberBadges(const QJsonArray& badges)
 {
     SubscriberBadges result;

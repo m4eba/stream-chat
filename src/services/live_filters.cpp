@@ -16,7 +16,7 @@ bool isSameMessage(const LiveFilters::Match& a, const LiveFilters::Match& b)
 {
     if (a.chat == b.chat || a.chat.platform != b.chat.platform || a.chat.channelId != b.chat.channelId) return false;
     if (a.message.id() == b.message.id()) return true;
-    return a.message.id().startsWith("sent_") != b.message.id().startsWith("sent_") &&
+    return a.message.isSentFromHere() != b.message.isSentFromHere() &&
            a.message.user().id() == b.message.user().id() &&
            a.message.rawContent() == b.message.rawContent() &&
            qAbs(a.message.timestamp().secsTo(b.message.timestamp())) < OWN_MESSAGE_DELAY_SECONDS;
@@ -66,6 +66,22 @@ bool LiveFilters::Filter::accepts(const ConnectionKey& chat, const ChatMessage& 
            });
 }
 
+bool LiveFilters::Filter::add(const ConnectionKey& chat, const QList<ChatMessage>& messages)
+{
+    if (messages.isEmpty() || !query.includesChannel(channel(chat))) return false;
+    since = qMin(since, messages.first().timestamp());
+    for (ChatMessage message : messages) {
+        if (!accepts(chat, message)) continue;
+        message.setRestored(ChatMessage::Restored::No);  // The divider is only for the chat itself
+        matches.append({chat, channel(chat), message});
+    }
+    std::stable_sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) {
+        return a.message.timestamp() < b.message.timestamp();
+    });
+    trim();
+    return true;
+}
+
 void LiveFilters::Filter::trim()
 {
     const int limit = qMax(1, SettingsManager::instance()->messageHistoryLimit());
@@ -76,16 +92,7 @@ LiveFilters::Filter LiveFilters::start(const MessageQuery& query)
 {
     Filter filter(query);
     filter.since = QDateTime::currentDateTime();
-    for (const auto& chat : chats(query)) {
-        const auto& messages = ChatConnectionManager::instance()->messages(chat);
-        if (!messages.isEmpty()) filter.since = qMin(filter.since, messages.first().timestamp());
-        for (const auto& message : messages)
-            if (filter.accepts(chat, message)) filter.matches.append({chat, channel(chat), message});
-    }
-    std::stable_sort(filter.matches.begin(), filter.matches.end(), [](const Match& a, const Match& b) {
-        return a.message.timestamp() < b.message.timestamp();
-    });
-    filter.trim();
+    for (const auto& chat : chats(query)) filter.add(chat, ChatConnectionManager::instance()->messages(chat));
     return filter;
 }
 
@@ -130,6 +137,14 @@ void LiveFilters::addMessage(const ConnectionKey& chat, const ChatMessage& messa
     }
 }
 
+void LiveFilters::addRestoredMessages(const ConnectionKey& chat)
+{
+    auto messages = ChatConnectionManager::instance()->messages(chat);
+    messages.removeIf([](const ChatMessage& message) { return !message.isRestored(); });
+    for (auto it = m_filters.begin(); it != m_filters.end(); ++it)
+        if (it->add(chat, messages)) emit changed(it.key());
+}
+
 void LiveFilters::applyEvent(const ConnectionKey& chat, const ChatEventPtr& event)
 {
     const auto* deleted = dynamic_cast<const MessageDeletedEvent*>(event.data());
@@ -155,7 +170,7 @@ void LiveFilters::reparseMessages(const ConnectionKey& chat)
         bool isChanged = false;
         for (Match& match : it->matches) {
             if (match.chat != chat) continue;
-            match.message.setFragments(parseMessageFragments(match.message, chat.channelId));
+            match.message.setFragments(parseLiveFragments(match.message, chat));
             isChanged = true;
         }
         if (isChanged) emit changed(it.key());

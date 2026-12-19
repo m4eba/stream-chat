@@ -33,7 +33,8 @@ FlowTabBar::FlowTabBar(QWidget* parent)
     )";
 
     m_expandButton = new QPushButton(this);
-    m_expandButton->setIcon(QIcon(":/icons/chevron-right.svg"));
+    m_expandButton->setObjectName("expandSidebar");
+    m_expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
     m_expandButton->setIconSize(QSize(16, 16));
     m_expandButton->setFixedSize(28, 28);
     m_expandButton->setCursor(Qt::PointingHandCursor);
@@ -42,15 +43,13 @@ FlowTabBar::FlowTabBar(QWidget* parent)
     m_expandButton->hide();
     connect(m_expandButton, &QPushButton::clicked, this, &FlowTabBar::expandSidebarClicked);
 
-    m_settingsButton = new QPushButton(QString::fromUtf8("\u2699"), this);
+    m_settingsButton = new QPushButton(this);
+    m_settingsButton->setIcon(QIcon(":/icons/settings.svg"));
+    m_settingsButton->setIconSize(QSize(16, 16));
     m_settingsButton->setFixedSize(28, 28);
     m_settingsButton->setCursor(Qt::PointingHandCursor);
     m_settingsButton->setToolTip("Settings");
-    m_settingsButton->setStyleSheet(
-        "QPushButton { background: transparent; border: none; border-radius: 4px; "
-        "color: #a1a1aa; font-size: 16px; padding: 4px; }"
-        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); color: #efeff1; }"
-    );
+    m_settingsButton->setStyleSheet(btnStyle);
     m_settingsButton->hide();
     connect(m_settingsButton, &QPushButton::clicked, this, &FlowTabBar::settingsClicked);
 
@@ -64,12 +63,11 @@ void FlowTabBar::setCollapsedButtonsVisible(bool visible)
     m_settingsButton->setVisible(visible);
 }
 
-void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountColor)
+void FlowTabBar::addTab(int dbId, const Channel& channel)
 {
     TabData tab;
     tab.channel = channel;
     tab.isFavorite = channel.isFavorite();
-    tab.accountColor = accountColor;
 
     // Container for tab button + close button
     tab.container = new DraggableTabWidget(this, dbId, this);
@@ -99,9 +97,8 @@ void FlowTabBar::addTab(int dbId, const Channel& channel, const QColor& accountC
     buttonAreaLayout->addWidget(tab.button);
 
     // Color indicator (underline under the name)
-    tab.colorIndicator = new QWidget(buttonArea);
-    tab.colorIndicator->setFixedHeight(2);
-    buttonAreaLayout->addWidget(tab.colorIndicator);
+    tab.underline = new TabUnderline(buttonArea);
+    buttonAreaLayout->addWidget(tab.underline);
 
     // Player button - hidden but kept for signal compatibility
     tab.playerButton = new QPushButton(tab.container);
@@ -228,12 +225,25 @@ void FlowTabBar::setTabFavorite(int dbId, bool favorite)
     updateTabStyle(dbId);
 }
 
-void FlowTabBar::setTabAccountColor(int dbId, const QColor& color)
+void FlowTabBar::setTabAccountColors(int dbId, const QList<QColor>& colors)
 {
     if (!m_tabs.contains(dbId)) return;
 
-    m_tabs[dbId].accountColor = color;
+    m_tabs[dbId].accountColors = colors;
+    updateUnderline(m_tabs[dbId], dbId == m_currentTabId);
+}
+
+void FlowTabBar::addTabActivity(int dbId, TabActivity activity)
+{
+    if (!m_tabs.contains(dbId) || dbId == m_currentTabId || m_tabs[dbId].activity >= activity) return;
+
+    m_tabs[dbId].activity = activity;
     updateTabStyle(dbId);
+}
+
+QList<TabUnderline::Segment> FlowTabBar::tabUnderline(int dbId) const
+{
+    return m_tabs.contains(dbId) ? m_tabs[dbId].underline->segments() : QList<TabUnderline::Segment>();
 }
 
 void FlowTabBar::setCurrentTab(int dbId)
@@ -298,6 +308,8 @@ void FlowTabBar::moveTab(int dbId, int newPosition)
     while (m_layout->count() > 0) {
         m_layout->takeAt(0);
     }
+    m_layout->addWidget(m_expandButton);
+    m_layout->addWidget(m_settingsButton);
     for (int id : m_tabOrder) {
         m_layout->addWidget(m_tabs[id].container);
     }

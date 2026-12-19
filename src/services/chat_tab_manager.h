@@ -19,8 +19,6 @@
 struct ChatTab {
     int dbId = 0;
     SplitTree splitTree;           // Tree of panes (single leaf for simple tab, multi-leaf for split)
-    int accountId = 0;             // Default account for this tab (0 = anonymous)
-    QColor accountColor;           // Color for tab indicator
     bool isHidden = false;         // Hidden tab (connection alive, not in tab bar)
     QString customName;            // User-set custom tab name (empty = auto-name from channels)
 
@@ -102,8 +100,8 @@ public:
 
     // Account operations
     QList<int> getTabsUsingAccount(int accountId) const;
-    void setTabToAnonymous(int dbId);
-    void updateAccountColor(int accountId, const QColor& color);
+    // Switches the panes that use the account to anonymous
+    void setAccountToAnonymous(int dbId, int accountId);
 
     // Tab lookup
     QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
@@ -135,6 +133,7 @@ private slots:
     void onSelfUserUpdated(const ConnectionKey& key, const ChatUser& user);
     void onChannelInfoUpdated(const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount);
     void onChannelIdResolved(const ConnectionKey& oldKey, const QString& newChannelId);
+    void onHistoryRestored(const ConnectionKey& key);
     void onGlobalEmotesLoaded();
     void onChannelEmotesLoaded(const QString& channelId);
 
@@ -144,12 +143,15 @@ private:
     void saveTabOrder();
     void echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId = {});
     static void loadChannelEmotes(const ConnectionKey& key, const QString& channelName);
+    void reparseMessages(const ConnectionKey& key);  // And show them again
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);
     void unsubscribeTab(int dbId);
     void subscribeToLeaf(int dbId, const ConnectionKey& key, const QString& channelName);
     void unsubscribeFromLeaf(int dbId, const ConnectionKey& key);
+    // Tells the sidebar which of these accounts still have a chat in a visible tab
+    void updateOpenAccounts(const QSet<ConnectionKey>& keys);
 
     static ChatTabManager* s_instance;
 

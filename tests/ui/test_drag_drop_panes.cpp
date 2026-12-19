@@ -3,6 +3,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMenu>
+#include <QVideoSink>
 #include <QTimer>
 #include "helpers/desktop_test_harness.h"
 #include "ui/player/stream_player_window.h"
@@ -117,6 +118,72 @@ private slots:
         QCOMPARE(cell->findChild<QLabel*>("playerStreamTitle")->text(), QString("Morning news"));
         ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "target"}, false, 0);
         QVERIFY(cell->findChild<QLabel*>("playerViewers")->isHidden());
+    }
+    void bufferingIsOnlyShownWhenThePictureStops() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* loading = cell->findChild<QLabel*>("playerLoading");
+        auto* media = cell->findChild<QMediaPlayer*>();
+        auto* sink = cell->findChild<QVideoSink*>();
+        QVERIFY(loading && media && sink);
+        cell->findChild<KickVideoApi*>()->disconnect(cell);  // Its failed request would end the playback
+        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
+        QVERIFY(!loading->isHidden());
+
+        auto showPicture = [sink] {
+            sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
+        };
+        showPicture();
+        QVERIFY(loading->isHidden());
+        emit media->mediaStatusChanged(QMediaPlayer::BufferingMedia);
+        QVERIFY(loading->isHidden());
+
+        QTRY_VERIFY(!loading->isHidden());
+        QCOMPARE(loading->text(), QString("Buffering..."));
+        showPicture();
+        QVERIFY(loading->isHidden());
+    }
+    void offlineIsShownWithoutTheControls() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* api = cell->findChild<KickVideoApi*>();
+        auto* error = cell->findChild<QLabel*>("playerError");
+        QVERIFY(error);
+        cell->findChild<QWidget*>("controlsOverlay")->hide();
+        emit api->errorOccurred("Stream is offline");
+        QVERIFY(error->isVisible());
+        QVERIFY(error->text().contains("Offline"));
+        QVERIFY((error->geometry().center() - cell->rect().center()).manhattanLength() <= 2);
+    }
+    void reconnectingKeepsTheChosenQuality() {
+        auto* cell = player("target", {1100, 30})->cellAt(0, 0);
+        auto* api = cell->findChild<KickVideoApi*>();
+        auto* quality = cell->findChild<QComboBox*>();
+        auto stream = [](const QString& name) {
+            StreamQuality q;
+            q.quality = name;
+            q.url = "http://127.0.0.1:9/" + name + ".m3u8";
+            return q;
+        };
+        emit api->streamPlaylistReceived("target", {stream("1080p"), stream("480p")});
+        QCOMPARE(quality->currentIndex(), 0);
+        quality->setCurrentIndex(1);
+        emit api->streamPlaylistReceived("target", {stream("1080p"), stream("720p"), stream("480p")});
+        QCOMPARE(quality->currentText(), QString("480p"));
+        emit api->streamPlaylistReceived("target", {stream("1080p")});
+        QCOMPARE(quality->currentText(), QString("1080p"));
+    }
+    void closingAPlayerWithAPictureIsSafe() {
+        auto* window = player("target", {1100, 30});
+        auto* cell = window->cellAt(0, 0);
+        auto* sink = cell->findChild<QVideoSink*>();
+        sink->setVideoFrame(QVideoFrame(QVideoFrameFormat({16, 16}, QVideoFrameFormat::Format_YUV420P)));
+        // Qt clears the picture while it deletes the player, after the destructor of the cell
+        bool cleared = false;
+        connect(cell, &QObject::destroyed, sink, [&cleared, sink] {
+            sink->setVideoFrame(QVideoFrame());
+            cleared = true;
+        });
+        delete window;
+        QVERIFY(cleared);
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

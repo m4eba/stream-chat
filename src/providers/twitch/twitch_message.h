@@ -14,6 +14,7 @@ struct IrcLine {
     QString prefix;   // "login!login@host"
     QString command;
     QString message;  // Everything after the prefix, including the command
+    QString text() const;  // What follows the colon
 };
 
 std::optional<IrcLine> parseLine(const QString& rawLine);

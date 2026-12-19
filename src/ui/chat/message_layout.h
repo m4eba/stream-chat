@@ -94,6 +94,8 @@ private:
     void addBadges();
     void addUsername();
     void addMessageContent();
+    int dividerHeight() const;  // 0 unless this is the last restored message
+    void paintDivider(QPainter& painter, int y) const;
 
     // Helper to add element and advance position
     void addElement(MessageLayoutElement* element);
@@ -134,6 +136,8 @@ private:
     static constexpr int MARGIN_BOTTOM = 2;
     static constexpr int ELEMENT_SPACING = 0;  // Text already has spaces built in
     static constexpr int LINE_SPACING = 2;
+    static constexpr int DIVIDER_MARGIN = 6;
+    static constexpr qreal RESTORED_OPACITY = 0.75;
 };
 
 #endif // MESSAGE_LAYOUT_H

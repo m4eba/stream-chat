@@ -19,6 +19,8 @@
 
 const int PlayerCellWidget::CONTROLS_HIDE_DELAY;
 const int PlayerCellWidget::DROP_ZONE_SIZE;
+const int PlayerCellWidget::STALL_DELAY;
+const int PlayerCellWidget::RECONNECT_DELAY;
 
 PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform,
                                      StreamPlayerWindow* parentWindow, QWidget* parent)
@@ -32,7 +34,13 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
     , m_videoApi(new TwitchVideoApi(this))
     , m_kickVideoApi(new KickVideoApi(this))
     , m_hideControlsTimer(new QTimer(this))
+    , m_stallTimer(new QTimer(this))
+    , m_reconnectTimer(new QTimer(this))
 {
+    m_stallTimer->setSingleShot(true);
+    m_stallTimer->setInterval(STALL_DELAY);
+    m_reconnectTimer->setSingleShot(true);
+    m_reconnectTimer->setInterval(RECONNECT_DELAY);
     setupUi();
     setupConnections();
 
@@ -53,6 +61,8 @@ PlayerCellWidget::~PlayerCellWidget()
 {
     StreamPlayerManager::instance()->unregisterAutoMuteCell(this);
     m_mediaPlayer->stop();
+    // Qt clears the last picture when it deletes the player, which is too late for onVideoFrame()
+    m_videoWidget->videoSink()->disconnect(this);
 }
 
 void PlayerCellWidget::setupConnections()
@@ -73,7 +83,17 @@ void PlayerCellWidget::setupConnections()
             this, [this](QMediaPlayer::PlaybackState){ updatePlayPauseButton(); });
     connect(m_mediaPlayer, &QMediaPlayer::errorOccurred,
             this, &PlayerCellWidget::onMediaErrorOccurred);
-
+    connect(m_videoWidget->videoSink(), &QVideoSink::videoFrameChanged,
+            this, &PlayerCellWidget::onVideoFrame);
+    connect(m_stallTimer, &QTimer::timeout, this, [this] {
+        if (m_mediaPlayer->playbackState() == QMediaPlayer::PausedState) return;
+        showBuffering();
+        m_reconnectTimer->start();
+    });
+    // The player doesn't recover from long interruptions, and not every stream reports its end
+    connect(m_reconnectTimer, &QTimer::timeout, this, [this] {
+        if (m_mediaPlayer->playbackState() != QMediaPlayer::PausedState) fetchStream();
+    });
 
     connect(m_closeButton, &QPushButton::clicked,
             this, &PlayerCellWidget::onCloseClicked);
@@ -126,7 +146,14 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
         return;
     }
 
+    // Reconnecting keeps the chosen quality. New streams start with the highest
+    const QString chosen = m_qualities.value(m_currentQualityIndex).quality;
+    m_currentQualityIndex = 0;
+    for (int i = 0; i < qualities.size(); ++i)
+        if (qualities[i].quality == chosen) m_currentQualityIndex = i;
+
     m_qualities = qualities;
+    const QSignalBlocker blocker(m_qualityCombo);
     m_qualityCombo->clear();
 
     for (const auto& q : qualities) {
@@ -138,10 +165,8 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
     }
     m_qualityCombo->setVisible(!qualities.isEmpty());
 
-    // Select highest quality by default
     if (!qualities.isEmpty()) {
-        m_currentQualityIndex = 0;
-        m_qualityCombo->setCurrentIndex(0);
+        m_qualityCombo->setCurrentIndex(m_currentQualityIndex);
         play();
     }
 }
@@ -149,6 +174,8 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
 void PlayerCellWidget::onPlaylistError(const QString& error)
 {
     showError(error);
+    // Maybe only the connection is down
+    if (!error.endsWith("offline")) m_reconnectTimer->start();
 }
 
 void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
@@ -159,15 +186,16 @@ void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
             m_loadingLabel->show();
             break;
         case QMediaPlayer::BufferingMedia:
-            m_loadingLabel->setText("Buffering...");
-            m_loadingLabel->show();
+            // Also reported while the video keeps running from a buffer that isn't full
+            if (!m_stallTimer->isActive()) showBuffering();
             break;
         case QMediaPlayer::BufferedMedia:
         case QMediaPlayer::LoadedMedia:
             m_loadingLabel->hide();
             break;
         case QMediaPlayer::EndOfMedia:
-            // Stream ended, try to reconnect
+            // Stream ended, or only interrupted
+            stopStallTimers();
             QTimer::singleShot(5000, this, &PlayerCellWidget::fetchStream);
             break;
         case QMediaPlayer::InvalidMedia:
@@ -176,6 +204,26 @@ void PlayerCellWidget::onMediaStatusChanged(QMediaPlayer::MediaStatus status)
         default:
             break;
     }
+}
+
+void PlayerCellWidget::onVideoFrame(const QVideoFrame& frame)
+{
+    if (!frame.isValid()) return;
+    m_loadingLabel->hide();
+    m_reconnectTimer->stop();
+    m_stallTimer->start();
+}
+
+void PlayerCellWidget::stopStallTimers()
+{
+    m_stallTimer->stop();
+    m_reconnectTimer->stop();
+}
+
+void PlayerCellWidget::showBuffering()
+{
+    m_loadingLabel->setText("Buffering...");
+    m_loadingLabel->show();
 }
 
 void PlayerCellWidget::onMediaErrorOccurred(QMediaPlayer::Error error, const QString& message)
@@ -276,11 +324,19 @@ void PlayerCellWidget::hideControls()
 void PlayerCellWidget::showError(const QString& message)
 {
     qCDebug(lcPlayer) << "[PlayerCell] Error:" << message;
+    stopStallTimers();
     m_loadingLabel->hide();
     m_errorLabel->setText(message.endsWith("offline") ? "📺 Offline" : "Can't play this stream");
     m_errorLabel->setToolTip(message);
-    m_errorLabel->setStyleSheet("QLabel { color: #71717a; background: transparent; font-size: 18px; font-weight: bold; }");
     m_errorLabel->show();
+    centerErrorLabel();
+}
+
+void PlayerCellWidget::centerErrorLabel()
+{
+    m_errorLabel->adjustSize();
+    m_errorLabel->move(rect().center() - m_errorLabel->rect().center());
+    m_errorLabel->raise();
 }
 
 void PlayerCellWidget::enterEvent(QEnterEvent* event)
@@ -307,6 +363,7 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->raise();
+    centerErrorLabel();
 
     // Position persistent mute indicator in upper right corner
     int margin = 8;
@@ -380,6 +437,8 @@ void PlayerCellWidget::setGridPosition(int row, int col, int totalRows, int tota
 void PlayerCellWidget::play()
 {
     if (m_currentQualityIndex >= 0 && m_currentQualityIndex < m_qualities.size()) {
+        stopStallTimers();
+        m_errorLabel->hide();
         m_loadingLabel->setText("Starting playback...");
         m_loadingLabel->show();
         m_mediaPlayer->setSource(QUrl(m_qualities[m_currentQualityIndex].url));
@@ -389,6 +448,7 @@ void PlayerCellWidget::play()
 
 void PlayerCellWidget::stop()
 {
+    stopStallTimers();
     m_mediaPlayer->stop();
 }
 

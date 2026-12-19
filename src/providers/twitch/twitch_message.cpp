@@ -86,10 +86,15 @@ std::optional<IrcLine> parseLine(const QString& rawLine)
     return line;
 }
 
+QString IrcLine::text() const
+{
+    const int colonIndex = message.indexOf(':', 1);
+    return colonIndex > 0 ? message.mid(colonIndex + 1) : QString();
+}
+
 ChatMessage parseChatMessage(const IrcLine& line, const QString& channelId, const QString& channelName)
 {
-    const int colonIndex = line.message.indexOf(':', 1);
-    const QString raw = colonIndex > 0 ? line.message.mid(colonIndex + 1) : QString();
+    const QString raw = line.text();
     auto tags = line.tags;
     // PRIVMSG has no login tag, and a localized display name doesn't contain the login
     const int loginEnd = line.prefix.indexOf('!');

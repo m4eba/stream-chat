@@ -41,6 +41,7 @@ set(CORE_SOURCES
     # Emotes
     src/emotes/emote_provider.cpp
     src/emotes/emote_cache.cpp
+    src/emotes/emote_cache_accounts.cpp
     src/emotes/emote_cache_disk.cpp
     src/emotes/betterttv_provider.cpp
     src/emotes/seventv_provider.cpp
@@ -51,14 +52,17 @@ set(CORE_SOURCES
 
     # Services
     src/services/account_manager.cpp
+    src/services/mention_detector.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
+    src/services/chat_history.cpp
     src/services/chat_logger.cpp
     src/services/chat_log_search.cpp
     src/services/log_file.cpp
     src/services/log_context.cpp
     src/services/live_filters.cpp
     src/services/message_fragments.cpp
+    src/services/channel_picture_updater.cpp
     src/services/channel_store.cpp
     src/services/settings_manager.cpp
     src/services/image_cache.cpp
@@ -122,6 +126,7 @@ set(CORE_HEADERS
 
     # Services
     src/services/account_manager.h
+    src/services/mention_detector.h
     src/services/chat_tab_manager.h
     src/services/chat_connection_manager.h
     src/services/chat_log_search.h
@@ -153,6 +158,9 @@ set(DESKTOP_SOURCES
     src/ui/main_window.cpp
     src/ui/chat_window.cpp
     src/ui/tab_chat_widget.cpp
+    src/ui/tab_underline.cpp
+    src/ui/account_icon.cpp
+    src/ui/app_font.cpp
     src/ui/chat_widget.cpp
     src/ui/chat_input.cpp
     src/ui/channel_sidebar.cpp
@@ -187,6 +195,7 @@ set(DESKTOP_SOURCES
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
+    src/ui/split/split_container_drop.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -198,6 +207,9 @@ set(DESKTOP_HEADERS
     src/ui/main_window.h
     src/ui/chat_window.h
     src/ui/tab_chat_widget.h
+    src/ui/tab_underline.h
+    src/ui/account_icon.h
+    src/ui/app_font.h
     src/ui/chat_widget.h
     src/ui/chat_input.h
     src/ui/channel_sidebar.h

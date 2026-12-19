@@ -43,4 +43,22 @@ export default class TwitchEmotesController {
       throw new ApiError(500, 'Failed to fetch channel emotes', 'TWITCH_API_ERROR');
     }
   }
+
+  /**
+   * GET /twitch/emotes/user/:userId
+   * Header: Authorization: Bearer <the user's own access token>
+   */
+  async getUserEmotes(req: Request, res: Response): Promise<void> {
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) throw new ApiError(401, 'A user access token is required', 'MISSING_TOKEN');
+
+    try {
+      res.set('Cache-Control', 'no-store');
+      res.json(await this.twitchService.getUserEmotes(String(req.params.userId), token));
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      logger.error({ error: err }, 'Failed to get user emotes');
+      throw new ApiError(500, 'Failed to fetch user emotes', 'TWITCH_API_ERROR');
+    }
+  }
 }

@@ -38,6 +38,7 @@ public:
 
 public slots:
     void addMessage(const ConnectionKey& chat, const ChatMessage& message);
+    void addRestoredMessages(const ConnectionKey& chat);  // Its logged messages were loaded
     void applyEvent(const ConnectionKey& chat, const ChatEventPtr& event);
     void reparseMessages(const ConnectionKey& chat);  // Other emotes are known now
 
@@ -50,6 +51,7 @@ private:
         explicit Filter(const MessageQuery& query) : query(query), matcher(query) {}
 
         bool accepts(const ConnectionKey& chat, const ChatMessage& message) const;
+        bool add(const ConnectionKey& chat, const QList<ChatMessage>& messages);  // From any time
         void trim();
 
         MessageQuery query;

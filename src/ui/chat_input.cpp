@@ -181,7 +181,7 @@ void EmoteTextEdit::replaceEmoteImagesWithText()
     m_suppressTextEdited = false;
 }
 
-void EmoteTextEdit::replaceEmoteTextWithImages(const QString& channelId)
+void EmoteTextEdit::replaceEmoteTextWithImages(const QString& channelId, int accountId)
 {
     QString text = toPlainText();
     QStringList words = text.split(' ');
@@ -196,7 +196,7 @@ void EmoteTextEdit::replaceEmoteTextWithImages(const QString& channelId)
         const QString& word = words[i];
         if (word.isEmpty()) continue;
 
-        Emote emote = EmoteCache::instance()->findEmote(word, channelId);
+        Emote emote = EmoteCache::instance()->findEmote(word, channelId, accountId);
         if (emote.isValid()) {
             QUrl url = emote.bestUrl(EMOTE_DISPLAY_HEIGHT);
             QPixmap pixmap = ImageCache::instance()->getImage(url);
@@ -307,6 +307,14 @@ void EmoteTextEdit::resizeEvent(QResizeEvent* event)
 {
     QTextEdit::resizeEvent(event);
     positionToggleButton();
+}
+
+bool EmoteTextEdit::canInsertFromMimeData(const QMimeData* source) const
+{
+    // Dragged tabs, panes and streams carry their name as text, but belong to the split view
+    for (const auto& format : source->formats())
+        if (format.startsWith("application/x-streamchat-")) return false;
+    return source->hasText();
 }
 
 void EmoteTextEdit::insertFromMimeData(const QMimeData* source)
@@ -538,7 +546,7 @@ ChatInput::ChatInput(QWidget* parent)
     // Rich mode toggle: convert existing content
     connect(m_input, &EmoteTextEdit::richModeChanged, this, [this](bool enabled) {
         if (enabled) {
-            m_input->replaceEmoteTextWithImages(m_channelId);
+            m_input->replaceEmoteTextWithImages(m_channelId, m_accountId);
         } else {
             m_input->replaceEmoteImagesWithText();
         }
@@ -662,7 +670,7 @@ void ChatInput::trackEmoteUsage(const QString& message)
     QStringList words = message.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
 
     for (const QString& word : words) {
-        Emote emote = EmoteCache::instance()->findEmote(word, m_channelId);
+        Emote emote = EmoteCache::instance()->findEmote(word, m_channelId, m_accountId);
         if (emote.isValid()) {
             usageDao->recordUsage(emote.code(), emote.id(), emote.provider(), m_channelId, m_accountId);
         }
@@ -696,7 +704,7 @@ void ChatInput::onEmoteButtonClicked()
 
 void ChatInput::onEmoteSelected(const QString& emoteCode)
 {
-    Emote emote = EmoteCache::instance()->findEmote(emoteCode, m_channelId);
+    Emote emote = EmoteCache::instance()->findEmote(emoteCode, m_channelId, m_accountId);
 
     // Add space before if needed
     QTextCursor cursor = m_input->textCursor();
@@ -798,7 +806,7 @@ void ChatInput::updateCompletions()
     m_completionPrefix = word;
     m_completionWordStart = wordStart;
 
-    QList<Emote> allResults = EmoteCache::instance()->searchEmotes(word, m_channelId, 50);
+    QList<Emote> allResults = EmoteCache::instance()->searchEmotes(word, m_channelId, 50, m_accountId);
 
     // Filter to case-sensitive prefix matches only
     QList<Emote> results;
@@ -918,7 +926,7 @@ bool ChatInput::eventFilter(QObject* obj, QEvent* event)
             QString word = currentWord(&wordStart);
 
             if (!word.isEmpty()) {
-                Emote emote = EmoteCache::instance()->findEmote(word, m_channelId);
+                Emote emote = EmoteCache::instance()->findEmote(word, m_channelId, m_accountId);
                 if (emote.isValid()) {
                     m_suppressUpdate = true;
 

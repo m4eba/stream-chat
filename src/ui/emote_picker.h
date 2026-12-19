@@ -6,6 +6,7 @@
 #include <QTabBar>
 #include <QScrollArea>
 #include <QLabel>
+#include <QPushButton>
 #include <QVBoxLayout>
 #include <QHash>
 #include <QSet>
@@ -89,6 +90,7 @@ private:
     void populateFrequent();
     void populateFavorites();
     void populateProvider(EmoteProvider provider);
+    void signInAgain();
     void populateEmoji();
     void updateStatusBar(const QString& text);
 
@@ -103,6 +105,7 @@ private:
     QScrollArea* m_scrollArea;
     EmoteGridWidget* m_gridWidget;
     QLabel* m_statusLabel;
+    QPushButton* m_signInButton;
 
     // Data
     EmoteCache* emoteCache() const;

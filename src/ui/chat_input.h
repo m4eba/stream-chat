@@ -55,7 +55,7 @@ public:
 
     // Replace images<>text for mode switching
     void replaceEmoteImagesWithText();
-    void replaceEmoteTextWithImages(const QString& channelId);
+    void replaceEmoteTextWithImages(const QString& channelId, int accountId);
 
     // Extract plain text with emote codes restored (for sending)
     QString toMessageText() const;
@@ -72,6 +72,7 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    bool canInsertFromMimeData(const QMimeData* source) const override;
     void insertFromMimeData(const QMimeData* source) override;
 
 private:

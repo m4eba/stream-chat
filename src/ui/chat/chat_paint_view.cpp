@@ -216,8 +216,11 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages, const QS
     m_activeAnimationUrls.clear();
     m_lastFrameNumbers.clear();
 
-    // Clear existing messages. Those still waiting are part of the new list.
+    // The waiting messages are in the new list too
+    m_batchTimer->stop();
     m_pendingMessages.clear();
+
+    // Clear existing messages
     m_messageMap.clear();
     qDeleteAll(m_messages);
     m_messages.clear();

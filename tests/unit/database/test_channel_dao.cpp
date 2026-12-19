@@ -20,11 +20,13 @@ private slots:
         QCOMPARE(dao.getChannelByChannelId(PlatformType::Kick, "668").id, id);
         QVERIFY(dao.setChannelFavorite(id, true));
         QVERIFY(dao.updateLiveStatus(id, true, 123, "Game", "Title"));
+        QVERIFY(dao.updateProfileImageUrl(id, QUrl("https://example.com/new.webp")));
         const auto restored = dao.getChannelById(id);
         QVERIFY(restored.isFavorite);
         QVERIFY(restored.isLive);
         QCOMPARE(restored.viewerCount, 123);
         QCOMPARE(restored.gameName, QString("Game"));
+        QCOMPARE(restored.profileImageUrl, QUrl("https://example.com/new.webp"));
         QCOMPARE(dao.getFavoriteChannels().size(), 1);
         QVERIFY(dao.deleteChannel(id));
         QVERIFY(dao.getAllChannels().isEmpty());

@@ -29,7 +29,6 @@ KickChatProvider::KickChatProvider(const QUrl& websocketUrl, const QUrl& channel
     , m_websocketUrl(websocketUrl)
     , m_channelApiUrl(channelApiUrl)
     , m_chatApiUrl(chatApiUrl)
-    , m_networkManager(new QNetworkAccessManager(this))
 {
     QObject::connect(m_webSocket, &QWebSocket::connected, this, &KickChatProvider::onConnected);
     QObject::connect(m_webSocket, &QWebSocket::disconnected, this, &KickChatProvider::onDisconnected);
@@ -315,9 +314,7 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
     QString event = obj["event"].toString();
     qCDebug(lcKick) << "[Kick] Received event:" << event;
 
-    const QJsonValue value = obj["data"];
-    const QJsonObject data = value.isObject() ? value.toObject()
-        : QJsonDocument::fromJson(value.toString().toUtf8()).object();
+    const QJsonObject data = KickMessage::frameData(obj);
     if (event.startsWith("App\\Events\\") && obj.contains("channel") &&
         obj["channel"].toString() != "chatrooms." + m_chatroomId + ".v2") return;
     if (event == "pusher:ping") {
@@ -362,4 +359,20 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
         );
         emit eventReceived(banEvent);
     }
+}
+
+QList<ChatMessage> KickChatProvider::parseRawLog(const QStringList& lines)
+{
+    QList<ChatMessage> messages;
+    for (const QString& line : lines) {
+        const QJsonObject frame = QJsonDocument::fromJson(line.toUtf8()).object();
+        const QString event = frame["event"].toString();
+        if (event == "App\\Events\\ChatMessageEvent") {
+            const auto message = KickMessage::parse(KickMessage::frameData(frame), m_channelId, m_subscriberBadges);
+            if (message) messages.append(*message);
+        } else if (event == "App\\Events\\MessageDeletedEvent") {
+            markDeleted(messages, KickMessage::frameData(frame)["message"].toObject()["id"].toString());
+        }
+    }
+    return messages;
 }

@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QIcon>
 #include "database/database.h"
+#include "emotes/emote_cache.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
@@ -8,8 +9,13 @@
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/window_manager.h"
+#include "core/shared_network.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
+#include <QTimer>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -59,14 +65,24 @@ int main(int argc, char *argv[])
             }
         });
 
+#ifdef __GLIBC__
+        // Video players free large buffers from many threads, and glibc keeps that memory
+        // for each thread: hundreds of MB after opening some streams.
+        QTimer trimTimer;
+        QObject::connect(&trimTimer, &QTimer::timeout, [] { malloc_trim(0); });
+        trimTimer.start(60 * 1000);
+#endif
+
         result = app.exec();
     }
 
     // Note: ChatWindows are saved and closed in MainWindow::closeEvent
 
     // Cleanup
+    EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();
+    shutdownSharedNetwork();
     Database::instance()->close();
 
     return result;

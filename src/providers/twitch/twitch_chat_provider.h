@@ -33,6 +33,8 @@ public:
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
 
+    QList<ChatMessage> parseRawLog(const QStringList& lines) override;
+
     TwitchApi* api() const { return m_api; }
 
 private slots:
@@ -53,6 +55,8 @@ private:
     void handleClearChat(const QHash<QString, QString>& tags, const QString& message);
     void handleClearMsg(const QHash<QString, QString>& tags);
     void handleUserNotice(const QHash<QString, QString>& tags, const QString& message);
+    // The line shown for a sub or raid; invalid for other notices
+    ChatMessage userNoticeMessage(const QHash<QString, QString>& tags) const;
     void handleRoomState(const QHash<QString, QString>& tags);
 
     QWebSocket* m_webSocket;

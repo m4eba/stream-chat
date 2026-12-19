@@ -39,6 +39,7 @@ public:
     bool setChannelFavorite(int id, bool favorite);
     bool updateSidebarOrder(int id, int order);
     bool updateLiveStatus(int id, bool isLive, int viewerCount, const QString& gameName, const QString& streamTitle);
+    bool updateProfileImageUrl(int id, const QUrl& url);
     bool updateChannelId(int id, const QString& newChannelId);
 
     Channel toChannel(const ChannelRecord& record);

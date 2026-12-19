@@ -5,6 +5,7 @@
 #include <QUrl>
 #include <QSharedPointer>
 #include <QJsonObject>
+#include <QList>
 
 enum class EmoteProvider {
     Twitch,
@@ -101,5 +102,11 @@ private:
 };
 
 using EmotePtr = QSharedPointer<Emote>;
+
+// Emotes shown together under one title, such as those of one channel
+struct EmoteSection {
+    QString title;
+    QList<Emote> emotes;
+};
 
 #endif // EMOTE_H

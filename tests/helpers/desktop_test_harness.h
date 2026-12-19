@@ -7,7 +7,10 @@
 #include <QWebSocket>
 #include <QTemporaryDir>
 #include <QPointer>
+#include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <memory>
 #include "ui/main_window.h"
 #include "services/chat_tab_manager.h"
@@ -27,6 +30,11 @@ public:
     void setLive(const QString& channel, bool live);
     QStringList frames;
     QStringList httpRequests;
+    // What /twitch/emotes/user answers, keyed by access token; a token that is
+    // in signInAgain lacks the permission
+    QHash<QString, QJsonArray> userEmotes;
+    QHash<QString, QByteArray> files;  // Answers by path, e.g. pictures
+    QSet<QString> signInAgain;
     QString root() const { return m_root; }
     QJsonObject snapshot() const;
 

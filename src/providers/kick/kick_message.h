@@ -14,6 +14,7 @@ using SubscriberBadges = QMap<int, QString>;  // Months -> image URL
 
 std::optional<ChatMessage> parse(const QJsonObject& data, const QString& channelId,
                                  const SubscriberBadges& subscriberBadges);
+QJsonObject frameData(const QJsonObject& frame);  // An object, or one written as a string
 SubscriberBadges parseSubscriberBadges(const QJsonArray& badges);
 
 } // namespace KickMessage

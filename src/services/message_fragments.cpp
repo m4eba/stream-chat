@@ -5,7 +5,7 @@
 #include <algorithm>
 
 std::vector<MessageFragment> parseMessageFragments(const ChatMessage& message, const QString& channelId,
-                                                   bool withEmotes)
+                                                   bool withEmotes, int senderAccountId)
 {
     QString text = message.rawContent();
     std::vector<MessageFragment> newFragments;
@@ -51,7 +51,7 @@ std::vector<MessageFragment> parseMessageFragments(const ChatMessage& message, c
                     continue;
                 }
 
-                const Emote emote = withEmotes ? EmoteCache::instance()->findEmote(word, channelId) : Emote();
+                const Emote emote = withEmotes ? EmoteCache::instance()->findEmote(word, channelId, senderAccountId) : Emote();
                 const auto mention = mentionPattern.match(word);
                 if (emote.isValid()) {
                     if (!pendingText.isEmpty()) {
@@ -158,4 +158,10 @@ std::vector<MessageFragment> parseMessageFragments(const ChatMessage& message, c
     }
 
     return newFragments;
+}
+
+std::vector<MessageFragment> parseLiveFragments(const ChatMessage& message, const ConnectionKey& chat)
+{
+    // Twitch marks the emotes in all other messages
+    return parseMessageFragments(message, chat.channelId, true, message.isSentFromHere() ? chat.accountId : 0);
 }

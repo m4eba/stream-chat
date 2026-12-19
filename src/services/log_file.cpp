@@ -61,10 +61,7 @@ std::optional<LogEntry> parseLogLine(const QByteArray& line, const LogFile& file
     } else if (line.startsWith('{')) {
         const auto frame = QJsonDocument::fromJson(line).object();
         if (frame["event"].toString() != "App\\Events\\ChatMessageEvent") return std::nullopt;
-        const auto data = frame["data"];
-        message = KickMessage::parse(
-            data.isObject() ? data.toObject() : QJsonDocument::fromJson(data.toString().toUtf8()).object(),
-            QString(), kickBadges.value(file.channel.name));
+        message = KickMessage::parse(KickMessage::frameData(frame), QString(), kickBadges.value(file.channel.name));
     } else {
         const auto irc = TwitchMessage::parseLine(QString::fromUtf8(line));
         if (irc && irc->command == "PRIVMSG")

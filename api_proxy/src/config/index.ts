@@ -16,7 +16,7 @@ const configSchema = z.object({
   twitch: z.object({
     clientId: z.string().min(1, 'TWITCH_CLIENT_ID is required'),
     clientSecret: z.string().min(1, 'TWITCH_CLIENT_SECRET is required'),
-    scopes: z.array(z.string()).default(['chat:read', 'chat:edit', 'user:read:email']),
+    scopes: z.array(z.string()).default(['chat:read', 'chat:edit', 'user:read:email', 'user:read:emotes']),
   }),
 
   kick: z
@@ -66,7 +66,7 @@ function buildConfig(): Config {
       clientId: process.env.TWITCH_CLIENT_ID,
       clientSecret: process.env.TWITCH_CLIENT_SECRET,
       redirectUri: twitchRedirectUri,
-      scopes: (process.env.TWITCH_SCOPES || 'chat:read,chat:edit,user:read:email').split(','),
+      scopes: (process.env.TWITCH_SCOPES || 'chat:read,chat:edit,user:read:email,user:read:emotes').split(','),
     },
 
     kick: process.env.KICK_CLIENT_ID

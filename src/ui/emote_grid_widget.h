@@ -17,6 +17,7 @@ struct EmoteCell {
     QRect rect;
     QPixmap pixmap;
     QPointer<QMovie> movie;  // Weak ref - auto-nulls when movie deleted
+    bool animated = false;   // Kick emotes turn out to be animated only after loading
     int lastFrameNumber = -1;
     QPixmap scaledFrame;
     bool loadRequested = false;
@@ -33,11 +34,10 @@ class EmoteGridWidget : public QWidget {
 
 public:
     explicit EmoteGridWidget(QWidget* parent = nullptr);
-    ~EmoteGridWidget();
 
-    // Set emotes with optional sections
     void setEmotes(const QList<Emote>& emotes);
-    void setEmotesWithSections(const QList<Emote>& channelEmotes, const QList<Emote>& globalEmotes);
+    // Sections without a title get no header
+    void setSections(const QList<EmoteSection>& sections);
     void clear();
 
     int emoteSize() const { return m_emoteSize; }
@@ -69,19 +69,17 @@ private:
     void layoutEmotes();
     EmoteCell* cellAt(const QPoint& pos);
     void loadEmoteImage(EmoteCell& cell);
-    void cleanupMovies();
     int getEmoteWidth(const EmoteCell& cell) const;
 
     QList<EmoteCell> m_cells;
     QList<SectionHeader> m_headers;
     QHash<QUrl, QList<int>> m_urlToCellIndices;  // Map URL to cell indices for async loading
-    QSet<QMovie*> m_activeMovies;
     QTimer* m_animationTimer;
 
     int m_emoteSize = 32;
     int m_spacing = 4;
     int m_hoveredIndex = -1;
-    int m_globalStartIndex = -1;  // Index where global emotes start
+    QHash<int, QString> m_sectionTitles;  // Keyed by the index of the first emote
 
     bool m_needsLayout = true;
 };

@@ -12,9 +12,13 @@
 #include "core/models/channel.h"
 #include "core/models/connection_state.h"
 #include "channel_live_indicator.h"
+#include "tab_underline.h"
 #include "services/chat_connection_manager.h"
 
 class DraggableTabWidget;
+
+// What happened in a tab since it was last open
+enum class TabActivity { None, Messages, Mention };
 
 class FlowTabBar : public QWidget {
     Q_OBJECT
@@ -22,16 +26,19 @@ class FlowTabBar : public QWidget {
 public:
     explicit FlowTabBar(QWidget* parent = nullptr);
 
-    void addTab(int dbId, const Channel& channel, const QColor& accountColor = QColor());
+    void addTab(int dbId, const Channel& channel);
     void removeTab(int dbId);
     void updateTab(int dbId, const Channel& channel);
     void updateConnectionState(int dbId, ConnectionState state);
     void setTabFavorite(int dbId, bool favorite);
-    void setTabAccountColor(int dbId, const QColor& color);
+    // One color per chat, in the order of the names; invalid for a chat without an account
+    void setTabAccountColors(int dbId, const QList<QColor>& colors);
+    // Keeps the more important activity; opening the tab clears it
+    void addTabActivity(int dbId, TabActivity activity);
+    TabActivity tabActivity(int dbId) const { return m_tabs.value(dbId).activity; }
+    QList<TabUnderline::Segment> tabUnderline(int dbId) const;
     void setTabName(int dbId, const QString& name);
     void setAutoTabName(int dbId, const QStringList& channelNames, int maxLength = 25);
-    void clearAutoName(int dbId);
-    bool isAutoName(int dbId) const;
     QString tabName(int dbId) const;
 
     int currentTabId() const { return m_currentTabId; }
@@ -91,21 +98,24 @@ private:
     int dropPositionAtPoint(const QPoint& pos) const;
 
     struct TabData {
-        DraggableTabWidget* container;
-        QWidget* colorIndicator;
-        ChannelLiveIndicator* liveIndicator;
-        QLabel* queryIcon;  // Instead of the live indicator on search and filter tabs
-        QPushButton* button;
-        QPushButton* playerButton;
-        QPushButton* closeButton;
+        DraggableTabWidget* container = nullptr;
+        TabUnderline* underline = nullptr;
+        ChannelLiveIndicator* liveIndicator = nullptr;
+        QLabel* queryIcon = nullptr;  // Instead of the live indicator on search and filter tabs
+        QPushButton* button = nullptr;
+        QPushButton* playerButton = nullptr;
+        QPushButton* closeButton = nullptr;
         Channel channel;
         ConnectionKey connectionKey;  // For cross-window drag/drop
         ConnectionState connectionState = ConnectionState::Disconnected;
         bool isFavorite = false;
-        QColor accountColor;
+        QList<QColor> accountColors;
+        TabActivity activity = TabActivity::None;
         QString customName;    // If set, overrides channel displayName
-        bool autoName = false; // True = name was auto-generated from split channels
+        QStringList autoNames; // Split channels the name was generated from, if it was
     };
+
+    void updateUnderline(const TabData& tab, bool isSelected);
 
     FlowLayout* m_layout;
     QHash<int, TabData> m_tabs;   // keyed by dbId

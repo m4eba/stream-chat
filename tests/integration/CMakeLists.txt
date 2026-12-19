@@ -94,6 +94,14 @@ target_compile_definitions(test_kick_protocol PRIVATE
     TEST_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
 )
 
+add_streamchat_test(test_channel_pictures
+    test_channel_pictures.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/channel_picture_updater.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/channel_store.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
+)
+target_compile_definitions(test_channel_pictures PRIVATE MOBILE_BUILD)
+
 add_streamchat_test(test_twitch_protocol
     test_twitch_protocol.cpp
     ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_chat_provider.cpp

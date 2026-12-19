@@ -141,6 +141,17 @@ QUuid SplitTree::findParent(const QUuid& childId) const
     return QUuid();
 }
 
+bool SplitTree::removeLeaf(const QUuid& id)
+{
+    const QUuid parentId = findParent(id);
+    if (parentId.isNull()) return false;
+    const auto* parent = node(parentId);
+    replaceNode(parentId, parent->childA == id ? parent->childB : parent->childA);
+    removeNode(id);
+    removeNode(parentId);
+    return true;
+}
+
 QList<QUuid> SplitTree::allLeaves() const
 {
     QList<QUuid> leaves;
