@@ -55,6 +55,30 @@ private slots:
         QVERIFY(lines[0].contains("User") && lines[0].contains("Buenas"));
         QVERIFY(lines[1].endsWith("→ Good evening"));
     }
+    void linesWrittenAfterMidnightBelongToTheirDay() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto* settings = SettingsManager::instance();
+        auto* logger = ChatLogger::instance();
+        const QDateTime time(QDate::currentDate().addDays(-1), QTime(23, 59, 58));
+        settings->setTranscriptLogPath(directory.path());
+        settings->setChatLogPath(directory.path());
+        settings->setEnableTranscriptLogging(true);
+        settings->setEnableChatLogging(true);
+        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "Hello");
+        ChatMessage message("midnight", "668", ChatUser("1", "user", "User", PlatformType::Twitch), "Buenas",
+                            PlatformType::Twitch);
+        message.setTimestamp(time.toUTC());
+        logger->logMessage(PlatformType::Twitch, "Example", message);
+        logger->logChatTranslation(PlatformType::Twitch, "Example", message, "Good evening");
+        settings->setEnableTranscriptLogging(false);
+        settings->setEnableChatLogging(false);
+
+        const QString day = time.date().toString("yyyy-MM-dd");
+        QCOMPARE(QDir(directory.path() + "/twitch/example").entryList(QDir::Files, QDir::Name),
+                 QStringList({day + "-chat.txt", day + "-stream.txt", day + ".txt"}));
+    }
     void preventsPathTraversal() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

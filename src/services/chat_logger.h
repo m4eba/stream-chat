@@ -69,8 +69,8 @@ private:
     QFile* getLogFile(const QString& basePath, PlatformType platform,
                       const QString& channelName, const QDate& date,
                       const QString& suffix = ".txt");
-    void logTranscriptLines(PlatformType platform, const QString& channelName, const QString& suffix,
-                            const QStringList& lines);
+    void logTranscriptLines(PlatformType platform, const QString& channelName, const QDate& date,
+                            const QString& suffix, const QStringList& lines);
     void closeStaleFiles();
 
     bool isDuplicateMessage(const ChannelLogKey& key, const QString& messageId);
