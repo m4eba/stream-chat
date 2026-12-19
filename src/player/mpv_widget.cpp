@@ -27,6 +27,7 @@ const std::pair<const char*, const char*> OPTIONS[] = {
     {"demuxer-lavf-analyzeduration", "0.5"},  // Starts sooner
     {"demuxer-max-back-bytes", "0"},
     {"audio-client-name", "StreamChat"},
+    {"audio-fallback-to-null", "yes"},  // Without a sound device the end is never reported otherwise
     {"osc", "no"},
     {"load-scripts", "no"},
     {"ytdl", "no"},
