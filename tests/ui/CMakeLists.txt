@@ -13,6 +13,8 @@ if(HAVE_MULTIMEDIA)
     add_desktop_test(test_captions test_captions.cpp)
     use_fake_model_server(test_captions)
     use_translation_server(test_captions)
+    add_desktop_test(test_model_status test_model_status.cpp)
+    use_fake_model_server(test_model_status)
 endif()
 
 add_desktop_test(test_flow_tab_bar_ui

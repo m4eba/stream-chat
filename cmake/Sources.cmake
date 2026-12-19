@@ -197,6 +197,8 @@ set(DESKTOP_SOURCES
     src/ui/split/chat_pane.cpp
     src/ui/split/register_views.cpp
     src/ui/split/view_drag.cpp
+    src/ui/views/history_chart.cpp
+    src/ui/views/model_status_view.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -248,4 +250,6 @@ set(DESKTOP_HEADERS
     src/ui/split/chat_pane.h
     src/ui/split/register_views.h
     src/ui/split/view_drag.h
+    src/ui/views/history_chart.h
+    src/ui/views/model_status_view.h
 )

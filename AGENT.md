@@ -58,6 +58,8 @@ Proxy runs on `http://localhost:8688`
 
 - `src/core/` - Core models (Channel, ChatMessage, Emote, etc.)
 - `src/ui/` - Qt widgets (MainWindow, ChatWidget, EmotePicker, etc.)
+- `src/ui/split/` - Panes of a tab; `register_views.cpp` lists what they can show (see "Views" in `doc/ARCHITECTURE.md`)
+- `src/ui/views/` - Pages that are neither chat nor video, e.g. the model status
 - `src/ui/chat/` - Custom painted chat rendering (ChatPaintView, MessageLayout)
 - `src/emotes/` - Third-party emote providers (7TV, BTTV, FFZ)
 - `src/providers/` - Platform providers (Twitch, Kick chat/auth/API)
