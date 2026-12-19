@@ -12,6 +12,7 @@ set(CORE_SOURCES
     src/core/models/emote.cpp
     src/core/models/chat_event.cpp
     src/core/models/connection_state.cpp
+    src/core/models/view_key.cpp
 
     # Database
     src/database/database.cpp
@@ -61,6 +62,7 @@ set(CORE_SOURCES
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/http_handler.cpp
+    src/services/view_types.cpp
 
     # Translation
     src/translation/translation_client.cpp
@@ -89,6 +91,7 @@ set(CORE_HEADERS
     src/core/models/emote.h
     src/core/models/chat_event.h
     src/core/models/connection_state.h
+    src/core/models/view_key.h
     src/core/color_utils.h
 
     # Database
@@ -127,6 +130,7 @@ set(CORE_HEADERS
     src/services/image_cache.h
     src/services/badge_cache.h
     src/services/http_handler.h
+    src/services/view_types.h
 
     # Translation
     src/translation/translator.h
@@ -190,6 +194,9 @@ set(DESKTOP_SOURCES
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
     src/ui/split/split_container_drop.cpp
+    src/ui/split/chat_pane.cpp
+    src/ui/split/register_views.cpp
+    src/ui/split/view_drag.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -237,4 +244,8 @@ set(DESKTOP_HEADERS
     src/ui/split/split_pane.h
     src/ui/split/split_node.h
     src/ui/split/split_container.h
+    src/ui/split/pane_view.h
+    src/ui/split/chat_pane.h
+    src/ui/split/register_views.h
+    src/ui/split/view_drag.h
 )

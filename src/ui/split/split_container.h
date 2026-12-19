@@ -7,9 +7,6 @@
 #include "split_tree.h"
 #include "split_pane.h"
 #include "split_node.h"
-#include "services/chat_connection_manager.h"
-
-class FlowTabBar;
 
 /**
  * SplitContainer manages the split view system.
@@ -35,8 +32,8 @@ public:
     const SplitTree& splitTree() const { return m_tree; }
     void loadSplitTree(const SplitTree& tree);
 
-    // Get channel names of all current panes
-    QStringList paneChannelNames() const;
+    // Titles of all current panes
+    QStringList paneTitles() const;
 
     // Empty state widget (shown when no tab is selected)
     void setEmptyStateWidget(QWidget* widget);
@@ -44,14 +41,10 @@ public:
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
-    // Update live status on panes matching the given connection key
-
 signals:
-    // Emitted when a pane is closed and should return to tab bar
-    void paneReturnedToTabBar(const ConnectionKey& key, const QString& channelName);
     // Emitted when split layout changes (for persistence)
     void splitLayoutChanged();
-    // Emitted when panes are added or removed (structural change)
+    // Emitted when panes are added or removed, or one shows something else
     void splitStructureChanged();
     // Emitted when the last pane in a tab is closed
     void lastPaneClosed(int dbId);
@@ -64,15 +57,11 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
-    void onPaneCloseRequested(const QUuid& nodeId);
-    void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
-                               const ConnectionKey& newKey, const QString& newChannelName,
-                               bool insertFirst, const QUuid& sourceNodeId,
-                               PaneContentType contentType = PaneContentType::Chat);
-    void onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
-                                 const QUuid& sourceNodeId, PaneContentType contentType = PaneContentType::Chat);
+    void onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction, const DraggedView& dragged,
+                              bool insertFirst);
+    void onPaneReplaceRequested(const QUuid& nodeId, const DraggedView& dragged);
+    void onPaneViewChanged(const QUuid& nodeId, const ViewKey& view);
     void onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
-    void onPaneDragStarted(const QUuid& nodeId);
     void onPaneDragCompletedWithMove(const QUuid& nodeId);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);
 
@@ -80,14 +69,13 @@ private:
     QWidget* buildWidgetForNode(const QUuid& nodeId);
     void rebuildSplitView();
     void clearSplitWidgets();
-    SplitPane* createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
-                          PaneContentType contentType = PaneContentType::Chat);
+    SplitPane* createPane(const QUuid& nodeId, const ViewKey& view);
     // Dropping along the outer edge of a tab with several panes puts the pane
     // next to all of them, over the full width or height
     void watchDrops(QWidget* pane);
     DropZone edgeZoneAt(const QPoint& pos) const;
     void setEdgeZone(DropZone zone);
-    bool dropOnEdge(const QMimeData* mimeData, DropZone zone);
+    bool dropOnEdge(const DraggedView& dragged, DropZone zone);
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
     // Layout

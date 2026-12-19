@@ -1,18 +1,18 @@
 #include "embedded_player_widget.h"
 #include "ui/player/player_cell_widget.h"
 #include "core/models/channel.h"
+#include "view_drag.h"
 #include <QVBoxLayout>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDragLeaveEvent>
 #include <QDropEvent>
-#include <QMimeData>
 #include <QPainter>
 
 EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ConnectionKey& key,
                                              const QString& channelName,
                                              QWidget* parent)
-    : QWidget(parent)
+    : PaneView(parent)
     , m_key(key)
     , m_channelName(channelName)
 {
@@ -82,14 +82,6 @@ float EmbeddedPlayerWidget::volume() const
     return m_player->volume();
 }
 
-bool EmbeddedPlayerWidget::isAcceptableDrag(const QMimeData* mimeData) const
-{
-    return mimeData->hasFormat("application/x-streamchat-channel") ||
-           mimeData->hasFormat("application/x-flowtab-dbid") ||
-           mimeData->hasFormat("application/x-streamchat-pane") ||
-           mimeData->hasFormat("application/x-streamchat-video");
-}
-
 DropZone EmbeddedPlayerWidget::detectDropZone(const QPoint& pos) const
 {
     const int w = width();
@@ -146,7 +138,7 @@ void EmbeddedPlayerWidget::updateDropZoneOverlay()
 
 void EmbeddedPlayerWidget::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (isAcceptableDrag(event->mimeData())) {
+    if (ViewDrag::accepts(event->mimeData())) {
         event->acceptProposedAction();
         m_currentDropZone = detectDropZone(event->position().toPoint());
         updateDropZoneOverlay();
@@ -155,7 +147,7 @@ void EmbeddedPlayerWidget::dragEnterEvent(QDragEnterEvent* event)
 
 void EmbeddedPlayerWidget::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (isAcceptableDrag(event->mimeData())) {
+    if (ViewDrag::accepts(event->mimeData())) {
         event->acceptProposedAction();
         DropZone newZone = detectDropZone(event->position().toPoint());
         if (newZone != m_currentDropZone) {
