@@ -82,7 +82,7 @@ ChatPane::~ChatPane()
     ChatConnectionManager::instance()->unsubscribe(m_subscriberId, m_key);
 }
 
-QList<QWidget*> ChatPane::headerWidgets()
+QList<QWidget*> ChatPane::headerActions()
 {
     auto* button = new QPushButton(this);
     button->setObjectName("paneTranslate");

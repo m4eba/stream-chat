@@ -17,7 +17,7 @@ public:
     ChatWidget* chat() const { return m_chat; }
     // The pane that shows this chat right now, in the preferred window if there are several
     static ChatPane* findVisible(const ConnectionKey& key, QWidget* preferredWindow);
-    QList<QWidget*> headerWidgets() override;
+    QList<QWidget*> headerActions() override;
 
 private:
     void showState(ConnectionState state);

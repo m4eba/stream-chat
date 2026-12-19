@@ -43,6 +43,7 @@ QWidget* SplitPane::createWidget()
 
     m_widget = type->create(m_view, m_channelName, this);
     m_header->addWidgets(m_widget->headerWidgets());
+    m_header->addActions(m_widget->headerActions());
     m_header->setConnectionState(m_widget->connectionState());
     connect(m_widget, &PaneView::connectionStateChanged, m_header, &SplitPaneHeader::setConnectionState);
     connect(m_widget, &PaneView::closeRequested, this, [this]() { emit closeRequested(m_nodeId); });

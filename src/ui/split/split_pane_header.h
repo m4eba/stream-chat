@@ -24,6 +24,8 @@ public:
     void setView(const ViewKey& view);
     // Puts them after the title
     void addWidgets(const QList<QWidget*>& widgets);
+    // Puts them before the close button
+    void addActions(const QList<QWidget*>& widgets);
     void setConnectionState(ConnectionState state);
     void setLive(bool live);
     // Whether the tab shows other panes next to this one
