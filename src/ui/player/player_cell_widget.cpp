@@ -194,6 +194,12 @@ void PlayerCellWidget::showQualities(const QList<StreamQuality>& qualities)
 
 void PlayerCellWidget::onPlaylistError(const QString& error)
 {
+    if (m_vod && m_player->state() != StreamPlayer::State::Stopped) {
+        // It continues by itself when the connection is back
+        showLoading("Buffering...");
+        m_reconnectTimer->start();
+        return;
+    }
     showError(error);
     // Maybe only the connection is down
     if (!error.endsWith("offline") && !m_vod) m_reconnectTimer->start();

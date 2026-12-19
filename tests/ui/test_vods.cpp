@@ -270,6 +270,40 @@ private slots:
         QVERIFY(chat->messages().size() >= 4);
         QCOMPARE(replay("77"), chat);
     }
+    void aFinishedVodStartsAgainWithItsChat()
+    {
+        openBrowser();
+        auto* cell = play("80", 4.5);
+        QVERIFY(cell);
+        auto* player = cell->findChild<StreamPlayer*>();
+        ChatReplay* chat = replay("80");
+        QTRY_COMPARE_WITH_TIMEOUT(player->state(), StreamPlayer::State::Stopped, 15000);
+        QVERIFY(chat->messages().size() >= 5);
+
+        cell->findChild<QPushButton*>("playPauseButton")->click();
+        QTRY_VERIFY(chat->messages().size() <= 1);
+        QTRY_VERIFY(player->recordingPosition() > 0.1 && player->recordingPosition() < 3);
+        QTRY_VERIFY(chat->messages().size() >= 2);
+    }
+    void anInterruptionIsNotShownAsAnError()
+    {
+        openBrowser();
+        auto* cell = play("81", 0);
+        QVERIFY(cell);
+        emit cell->findChild<TwitchVideoApi*>()->errorOccurred("Connection lost");
+        QVERIFY(cell->findChild<QLabel*>("playerError")->isHidden());
+        QCOMPARE(cell->findChild<StreamPlayer*>()->state(), StreamPlayer::State::Playing);
+    }
+    void removingAChannelAlsoClosesItsHiddenTabs()
+    {
+        openBrowser();
+        auto* manager = ChatTabManager::instance();
+        const auto list = ConnectionKey::vodList(PlatformType::Twitch, "alpha");
+        manager->hideTab(manager->activeTabId());
+        QVERIFY(manager->findHiddenTabForConnection(list) >= 0);
+        emit app->window()->findChild<ChannelSidebar*>()->removeChannelRequested({PlatformType::Twitch, "alpha"});
+        QCOMPARE(manager->findHiddenTabForConnection(list), -1);
+    }
     void theReplayHasSettings()
     {
         openBrowser();

@@ -174,32 +174,7 @@ void MainWindow::setupConnections()
         qCDebug(lcUI) << "[Sidebar] Remove channel requested:" << key.channelId;
         ChatTabManager* manager = ChatTabManager::instance();
 
-        // Close all visible tabs for this channel
-        QList<int> order = manager->tabOrder();
-        for (int dbId : order) {
-            const ChatTab* tab = manager->tab(dbId);
-            if (tab) {
-                ConnectionKey connKey = tab->primaryConnectionKey();
-                if (connKey.platform == key.platform && connKey.channelId == key.channelId) {
-                    manager->closeTab(dbId);
-                }
-            }
-        }
-
-        // Also close any hidden tabs for this channel
-        const SidebarChannel* sidebarChannel = ChannelStore::instance()->channel(key);
-        if (sidebarChannel) {
-            for (int accountId : sidebarChannel->hiddenAccountIds) {
-                ConnectionKey connKey;
-                connKey.platform = key.platform;
-                connKey.channelId = key.channelId;
-                connKey.accountId = accountId;
-                int restoredDbId = manager->showHiddenTab(connKey);
-                if (restoredDbId >= 0) {
-                    manager->closeTab(restoredDbId);
-                }
-            }
-        }
+        for (int dbId : manager->findTabsOfChannel(key)) manager->closeTab(dbId);
 
         // Remove from ChannelStore
         ChannelStore::instance()->removeChannel(key);

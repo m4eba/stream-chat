@@ -36,6 +36,6 @@ void VodApi::loadStoryboard(const Vod& vod, QObject* context, const StoryboardHa
     if (vod.platform == PlatformType::Twitch) return TwitchVods::loadStoryboard(vod, context, handler);
     if (vod.playlist.isValid()) return handler(KickVods::storyboard(vod));
     find(vod.platform, vod.id, context, [handler](const Vod& found, const QString&) {
-        handler(KickVods::storyboard(found));
+        handler(found.isValid() ? std::optional(KickVods::storyboard(found)) : std::nullopt);
     });
 }

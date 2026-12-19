@@ -111,11 +111,13 @@ void PlayerCellWidget::startVod(bool isPaused)
     if (!playlist.isValid()) return fetchStream();
 
     const Vod& vod = m_vod->vod();
-    const bool isAtEnd = !vod.isRunning && vod.duration > 0 && m_vod->position() > vod.duration - 2;
+    const bool isAtEnd = !vod.isRunning && vod.duration > 0 && m_vod->position() > qMax(0.0, vod.duration - 2);
+    if (isAtEnd && !isPaused && m_player->state() == StreamPlayer::State::Stopped) return m_vod->seek(0);  // Starts again
+
     stopStallTimers();
     m_errorLabel->hide();
     showLoading("Starting playback...");
-    m_player->playRecording(playlist, isAtEnd ? 0 : m_vod->position());
+    m_player->playRecording(playlist, m_vod->position());
     m_captions->restart();
     if (isPaused) m_player->pause();
     m_reconnectTimer->start();

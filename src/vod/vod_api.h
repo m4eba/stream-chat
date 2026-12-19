@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <functional>
+#include <optional>
 #include "core/models/channel_key.h"
 #include "core/models/vod.h"
 
@@ -20,7 +21,8 @@ namespace VodApi {
 
 using ListHandler = std::function<void(const VodList& list)>;
 using VodHandler = std::function<void(const Vod& vod, const QString& error)>;
-using StoryboardHandler = std::function<void(const Storyboard& storyboard)>;  // Invalid if there is none
+// Invalid if there is none, empty if it can't be loaded now
+using StoryboardHandler = std::function<void(const std::optional<Storyboard>& storyboard)>;
 
 void list(const ChannelKey& channel, const QString& channelName, const QString& next, QObject* context,
           const ListHandler& handler);

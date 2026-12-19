@@ -58,6 +58,8 @@ private:
     };
 
     static Playlist parse(const QString& text, const QUrl& url);
+    // QTimer::start(time) would also change the time of every later start()
+    void pollLater() { m_pollTimer.start(m_startAt ? RECORDING_POLL_INTERVAL : POLL_INTERVAL); }
     void loadPlaylist();
     void onPlaylist(const Playlist& playlist);
     void downloadNext();

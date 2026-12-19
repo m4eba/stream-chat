@@ -1,4 +1,5 @@
 #include "kick_replay.h"
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,12 +33,20 @@ void KickReplay::load(qint64 from, bool withEarlier, const Handler& handler)
 {
     if (!m_hasBadges) {
         m_hasBadges = true;
-        const QString url = "https://kick.com/api/v2/channels/" + m_vod.channelName;
-        HttpHandler::instance()->getImpersonated(url, this, [=](HttpHandler::Result, const QByteArray& data) {
-            m_parser.loadSubscriberBadges(QJsonDocument::fromJson(data)["subscriber_badges"].toArray());
-            load(from, withEarlier, handler);
-        });
-        return;
+        // Every seek can create a new replay, but they need to be loaded only once
+        static QHash<QString, QJsonArray> known;
+        const auto badges = known.constFind(m_vod.channelName);
+        if (badges == known.cend()) {
+            const QString url = "https://kick.com/api/v2/channels/" + m_vod.channelName;
+            HttpHandler::instance()->getImpersonated(url, this, [=](HttpHandler::Result result, const QByteArray& data) {
+                const QJsonArray loaded = QJsonDocument::fromJson(data)["subscriber_badges"].toArray();
+                if (result == HttpHandler::Result::Success) known.insert(m_vod.channelName, loaded);
+                m_parser.loadSubscriberBadges(loaded);
+                load(from, withEarlier, handler);
+            });
+            return;
+        }
+        m_parser.loadSubscriberBadges(*badges);
     }
     if (!withEarlier) return loadFrom(from, {}, handler);
     get(QString("cursor=%1").arg(from * 1000), [=](const ReplayPage& page) {
@@ -49,9 +58,10 @@ void KickReplay::load(qint64 from, bool withEarlier, const Handler& handler)
 void KickReplay::loadFrom(qint64 from, const QList<ChatMessage>& earlier, const Handler& handler)
 {
     const QDateTime time = QDateTime::fromMSecsSinceEpoch(from, Qt::UTC);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     get("start_time=" + time.toString("yyyy-MM-ddTHH:mm:ss.zzzZ"), [=](ReplayPage page) {
-        page.next = nextTime(from, page.messages);
-        page.isEnd = page.next > m_vod.start.addMSecs(qint64(1000 * m_vod.duration)).toMSecsSinceEpoch();
+        // What is written later can't be in this answer
+        setNext(page, from, m_vod.isRunning ? now : m_vod.start.addMSecs(qint64(1000 * m_vod.duration)).toMSecsSinceEpoch());
         page.messages = earlier + page.messages;
         handler(page);
     });
@@ -61,6 +71,13 @@ qint64 KickReplay::nextTime(qint64 from, const QList<ChatMessage>& messages)
 {
     if (messages.size() < CERTAINLY_ALL) return from + WINDOW;
     return qBound(from + 1000, messages.last().timestamp().toMSecsSinceEpoch() / 1000 * 1000, from + WINDOW);
+}
+
+void KickReplay::setNext(ReplayPage& page, qint64 from, qint64 end)
+{
+    page.next = nextTime(from, page.messages);
+    page.isEnd = page.next > end;
+    if (page.isEnd) page.next = qMax(from, end);
 }
 
 void KickReplay::get(const QString& query, const Handler& handler)

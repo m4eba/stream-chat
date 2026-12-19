@@ -5,23 +5,12 @@
 #include "core/logging.h"
 #include "core/shared_network.h"
 
-namespace {
-
-bool isMissing(const QNetworkReply& reply)
-{
-    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    return status >= 400 && status < 500;
-}
-
-}  // namespace
-
 HlsSource::HlsSource(QObject* parent)
     : QObject(parent)
 {
     m_pollTimer.setSingleShot(true);
-    m_pollTimer.setInterval(POLL_INTERVAL);
     connect(&m_pollTimer, &QTimer::timeout, this, [this] {
-        if (m_startAt && m_waiting.size() > FEW_WAITING) m_pollTimer.start();
+        if (m_startAt && m_waiting.size() > FEW_WAITING) pollLater();
         else loadPlaylist();
     });
 }
@@ -36,7 +25,6 @@ void HlsSource::start(const QUrl& playlist, double reserve)
     stop();
     m_playlist = playlist;
     m_reserve = reserve;
-    m_pollTimer.setInterval(POLL_INTERVAL);
     loadPlaylist();
 }
 
@@ -50,9 +38,8 @@ void HlsSource::startAt(const QUrl& playlist, double seconds)
     stop();
     m_playlist = playlist;
     m_startAt = seconds;
-    m_pollTimer.setInterval(RECORDING_POLL_INTERVAL);
     if (known.segments.isEmpty()) return loadPlaylist();
-    m_pollTimer.start();
+    pollLater();
     onPlaylist(known);
 }
 
@@ -92,13 +79,13 @@ void HlsSource::loadPlaylist()
     m_playlistReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         m_playlistReply.clear();
-        m_pollTimer.start();
+        pollLater();
         if (reply->error() == QNetworkReply::NoError)
             return onPlaylist(parse(QString::fromUtf8(reply->readAll()), reply->url()));
         qCDebug(lcPlayer) << "[HlsSource] Playlist:" << reply->errorString();
         if (!m_startAt || !m_recording.isEmpty()) return;
         // It won't appear later. Maybe only the connection is down, though
-        if (isMissing(*reply)) emit failed(reply->errorString());
+        if (isRefused(*reply)) emit failed(reply->errorString());
         else m_pollTimer.start(RETRY_DELAY);
     });
 }
@@ -215,7 +202,7 @@ void HlsSource::downloadNext()
             return downloadNext();
         }
         qCDebug(lcPlayer) << "[HlsSource] Segment:" << reply->errorString();
-        onDownloadFailed(segment, isMissing(*reply));
+        onDownloadFailed(segment, isRefused(*reply));
         QTimer::singleShot(RETRY_DELAY, this, &HlsSource::downloadNext);
     });
 }

@@ -181,6 +181,14 @@ private slots:
         QList<ChatMessage> many;
         for (int i = 0; i < 20; ++i) many.append(messageAt(i * 0.1));
         QCOMPARE(KickReplay::nextTime(from, many), from + 1000);
+
+        ReplayPage page;
+        KickReplay::setNext(page, from, from + 60000);
+        QVERIFY(!page.isEnd);
+        QCOMPARE(page.next, from + 5000);
+        KickReplay::setNext(page, from, from + 2000);  // More can be written in the rest of the time
+        QVERIFY(page.isEnd);
+        QCOMPARE(page.next, from + 2000);
     }
 
     void messagesFollowThePlayer()

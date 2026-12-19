@@ -533,6 +533,16 @@ int ChatTabManager::findHiddenTabForConnection(const ConnectionKey& key) const
     return -1;
 }
 
+QList<int> ChatTabManager::findTabsOfChannel(const ChannelKey& channel) const
+{
+    QList<int> tabs;
+    for (auto it = m_tabs.cbegin(); it != m_tabs.cend(); ++it) {
+        const ConnectionKey key = it.value().primaryConnectionKey();
+        if (ChannelKey(key.platform, key.channelId) == channel) tabs.append(it.key());
+    }
+    return tabs;
+}
+
 void ChatTabManager::addPaneToTab(int dbId, const ConnectionKey& key, const QString& channelName,
                                    const QUuid& targetNodeId, SplitDirection direction, bool insertFirst)
 {

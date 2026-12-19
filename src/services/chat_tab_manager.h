@@ -69,6 +69,7 @@ public:
 
     QList<int> findVisibleTabsForConnection(const ConnectionKey& key) const;
     int findHiddenTabForConnection(const ConnectionKey& key) const;
+    QList<int> findTabsOfChannel(const ChannelKey& channel) const;  // By their first pane, also hidden ones
 
     // Split operations on specified tab (by dbId)
     void addPaneToTab(int dbId, const ConnectionKey& key, const QString& channelName,

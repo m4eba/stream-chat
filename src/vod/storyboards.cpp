@@ -2,6 +2,7 @@
 #include <QBuffer>
 #include <QImageReader>
 #include <QNetworkReply>
+#include <QTimer>
 #include <algorithm>
 #include "core/logging.h"
 #include "core/shared_network.h"
@@ -42,10 +43,11 @@ QImage Storyboards::picture(const Vod& vod, double seconds)
     if (known == m_storyboards.cend()) {
         if (m_loading.contains(key)) return {};
         m_loading.insert(key);
-        VodApi::loadStoryboard(vod, this, [this, key, vod](const Storyboard& storyboard) {
+        VodApi::loadStoryboard(vod, this, [this, key, vod](const std::optional<Storyboard>& storyboard) {
+            if (!storyboard) return QTimer::singleShot(RETRY_DELAY, this, [this, key] { m_loading.remove(key); });
             m_loading.remove(key);
             if (m_storyboards.size() >= KEPT_STORYBOARDS) m_storyboards.clear();
-            m_storyboards.insert(key, storyboard);
+            m_storyboards.insert(key, *storyboard);
             emit loaded(vod.platform, vod.id);
         });
         return {};
@@ -70,22 +72,30 @@ void Storyboards::loadSheet(const Vod& vod, const QUrl& url)
     if (loading.contains(url) || m_missingSheets.contains(url)) return;
     loading.insert(url);
     if (vod.platform == PlatformType::Kick) {
-        HttpHandler::instance()->getImpersonated(url.toString(), this, [=](HttpHandler::Result, const QByteArray& data) {
-            onSheet(vod, url, data);
+        HttpHandler::instance()->getImpersonated(url.toString(), this, [=](HttpHandler::Result result, const QByteArray& data) {
+            onSheet(vod, url, data, result != HttpHandler::Result::Success && result != HttpHandler::Result::HttpError);
         });
         return;
     }
     QNetworkRequest request(url);
     request.setTransferTimeout(TIMEOUT);
     auto* reply = sharedNetworkManager()->get(request);
-    connect(reply, &QNetworkReply::finished, this, [=] { onSheet(vod, url, reply->readAll()); });
+    connect(reply, &QNetworkReply::finished, this, [=] {
+        onSheet(vod, url, reply->readAll(), reply->error() != QNetworkReply::NoError && !isRefused(*reply));
+    });
 }
 
-void Storyboards::onSheet(const Vod& vod, const QUrl& url, const QByteArray& data)
+void Storyboards::sheetDone(const Key& key, const QUrl& url)
 {
-    const Key key = keyOf(vod);
     m_loadingSheets[key].remove(url);
     if (m_loadingSheets.value(key).isEmpty()) m_loadingSheets.remove(key);
+}
+
+void Storyboards::onSheet(const Vod& vod, const QUrl& url, const QByteArray& data, bool canRetry)
+{
+    const Key key = keyOf(vod);
+    if (canRetry) return QTimer::singleShot(RETRY_DELAY, this, [=] { sheetDone(key, url); });
+    sheetDone(key, url);
 
     const Storyboard storyboard = m_storyboards.value(key);
     QBuffer buffer;

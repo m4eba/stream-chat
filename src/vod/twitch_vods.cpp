@@ -137,11 +137,14 @@ void TwitchVods::find(const QString& id, QObject* context, const VodApi::VodHand
 
 void TwitchVods::loadStoryboard(const Vod& vod, QObject* context, const VodApi::StoryboardHandler& handler)
 {
-    if (!vod.storyboard.isValid()) return handler({});
+    if (!vod.storyboard.isValid()) return handler(Storyboard());
     QNetworkRequest request(vod.storyboard);
     request.setTransferTimeout(TIMEOUT);
     auto* reply = sharedNetworkManager()->get(request);
-    finishWith(reply, context, [reply, handler] { handler(parseStoryboard(reply->readAll(), reply->url())); });
+    finishWith(reply, context, [reply, handler] {
+        if (reply->error() != QNetworkReply::NoError && !isRefused(*reply)) return handler(std::nullopt);
+        handler(parseStoryboard(reply->readAll(), reply->url()));
+    });
 }
 
 Vod TwitchVods::parse(const QJsonObject& video)

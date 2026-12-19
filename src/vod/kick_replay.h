@@ -14,6 +14,8 @@ public:
 
     // Where to continue after the messages from that time on
     static qint64 nextTime(qint64 from, const QList<ChatMessage>& messages);
+    // Also tells if nothing comes after it. end: until when there can be messages
+    static void setNext(ReplayPage& page, qint64 from, qint64 end);
 
 private:
     void get(const QString& query, const Handler& handler);

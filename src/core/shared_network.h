@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPointer>
 
 // Every manager keeps its own network thread, so objects that exist many times
@@ -21,6 +22,13 @@ inline QNetworkAccessManager* sharedNetworkManager()
         manager->setAutoDeleteReplies(true);  // Also when the requesting object is gone
     }
     return manager;
+}
+
+// The server doesn't have it or doesn't give it. Trying again is pointless, unlike after other errors
+inline bool isRefused(const QNetworkReply& reply)
+{
+    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    return status >= 400 && status < 500;
 }
 
 // Must run before QApplication is destroyed, because the network thread still uses it

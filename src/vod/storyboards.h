@@ -33,11 +33,13 @@ private:
 
     Storyboards();
     void loadSheet(const Vod& vod, const QUrl& url);
-    void onSheet(const Vod& vod, const QUrl& url, const QByteArray& data);
+    void onSheet(const Vod& vod, const QUrl& url, const QByteArray& data, bool canRetry);
+    void sheetDone(const Key& key, const QUrl& url);
     void onMissingSheet(const Vod& vod);
 
     static constexpr int KEPT_KILOBYTES = 120 * 1024;
     static constexpr int KEPT_STORYBOARDS = 200;
+    static constexpr int RETRY_DELAY = 10000;
     static constexpr int TIMEOUT = 20000;
 
     static Storyboards* s_instance;
