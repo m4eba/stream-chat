@@ -1,0 +1,279 @@
+#include <QtTest>
+#include <QCryptographicHash>
+#include <QMenu>
+#include <QNetworkProxy>
+#include "captions/caption_service.h"
+#include "core/shared_network.h"
+#include "helpers/desktop_test_harness.h"
+#include "helpers/fake_claude.h"
+#include "helpers/http_test_server.h"
+#include "local_models/local_model.h"
+#include "ui/player/caption_overlay.h"
+#include "ui/player/player_cell_widget.h"
+
+class TestCaptions : public QObject {
+    Q_OBJECT
+    std::unique_ptr<DesktopTestHarness> app;
+
+    static bool shows(CaptionOverlay& overlay, const QColor& color) {
+        const QImage image = overlay.grab().toImage();
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (image.pixelColor(x, y) == color) return true;
+        return false;
+    }
+    static void installModel(const LocalModel& model) {
+        QDir().mkpath(QFileInfo(model.path()).path());
+        QFile file(model.path());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    // As if the player had downloaded the stream from second 100 to 103
+    static std::unique_ptr<CaptionStream> playStream() {
+        auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        auto* sound = new QTimer(stream.get());
+        connect(sound, &QTimer::timeout, stream.get(), [stream = stream.get()] {
+            stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100});  // Until the server is ready for it
+        });
+        sound->start(20);
+        return stream;
+    }
+    QString streamLog(const QString& language = {}) const {
+        QFile file(app->root() + "/log/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd") + "-stream" + language
+                   + ".txt");
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    }
+private slots:
+    void initTestCase() {
+        qputenv("STREAMCHAT_WHISPER_SERVER", FAKE_MODEL_SERVER);
+        app = std::make_unique<DesktopTestHarness>();
+        auto* settings = SettingsManager::instance();
+        settings->setCaptionColor(Qt::green);
+        settings->setCaptionTranslationColor(Qt::blue);
+    }
+    void cleanup() {
+        CaptionService::shutdown();
+        qunsetenv("FAKE_MODEL_SERVER_GPU_FAILS");
+    }
+
+    void theModeDecidesWhichTextIsShown() {
+        SettingsManager::instance()->setSpeechModel("tiny");  // Not installed
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Original);
+        overlay.setPlaying(true);
+        overlay.addCaption("a", "Hola a todos");
+        QVERIFY(shows(overlay, Qt::green));
+        QVERIFY(!shows(overlay, Qt::blue));
+
+        overlay.setMode(CaptionMode::Translation);
+        overlay.addCaption("b", "Buenos dias");
+        overlay.setTranslation("a", "Hello everyone");
+        QVERIFY(shows(overlay, Qt::blue));
+        QVERIFY(!shows(overlay, Qt::green));  // "b" waits for its translation
+        overlay.setTranslation("b", "");
+        QVERIFY(shows(overlay, Qt::green));   // and shows the original without one
+
+        overlay.setMode(CaptionMode::Both);
+        overlay.setTranslation("b", "Good morning");
+        QVERIFY(shows(overlay, Qt::green) && shows(overlay, Qt::blue));
+        overlay.setPlaying(false);
+        QVERIFY(overlay.isHidden());
+    }
+    void whatIsStillBeingSaidIsShownFaintlyUntilItIsCertain() {
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Original);
+        overlay.previewCaption("a", "Hola a todas", 0);
+        QVERIFY(!shows(overlay, Qt::green));
+        const QImage uncertain = overlay.grab().toImage();
+        overlay.previewCaption("a", "Hola a todos", 6);
+        QVERIFY(shows(overlay, Qt::green));
+        QVERIFY(overlay.grab().toImage() != uncertain);
+
+        const QImage preview = overlay.grab().toImage();
+        overlay.addCaption("a", "Hola a todos");
+        const QImage finished = overlay.grab().toImage();
+        QVERIFY(finished != preview);
+        overlay.previewCaption("b", "Buenos", 0);
+        overlay.setMode(CaptionMode::Translation);
+        overlay.setTranslation("a", "");
+        QCOMPARE(overlay.grab().toImage(), finished);  // Only finished captions are translated
+    }
+    void theSizeFollowsTheSettings() {
+        auto textHeight = [](CaptionSize size) {
+            SettingsManager::instance()->setCaptionSize(size);
+            CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+            overlay.resize(640, 360);
+            overlay.setMode(CaptionMode::Original);
+            overlay.addCaption("a", "Hola");
+            const QImage image = overlay.grab().toImage();
+            int rows = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor(Qt::green)) { ++rows; break; }
+            return rows;
+        };
+        const int small = textHeight(CaptionSize::Small);
+        QVERIFY(small > 0);
+        QVERIFY(textHeight(CaptionSize::Large) > 5 * small / 4);
+        SettingsManager::instance()->setCaptionSize(CaptionSize::Normal);
+    }
+    void captionsStayWhileTheyAreSpokenAndAWhileLonger() {
+        auto* settings = SettingsManager::instance();
+        QCOMPARE(settings->captionLinger(), 1.0);
+        settings->setCaptionLinger(0);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Original);
+        QElapsedTimer time;
+        auto shownFor = [&] {
+            time.start();
+            [&] { QTRY_VERIFY(!shows(overlay, Qt::green)); }();
+            return time.elapsed();
+        };
+        overlay.addCaption("a", "Hola", 2000);
+        const qint64 spoken = shownFor();
+        QVERIFY2(spoken >= 1900 && spoken < 2600, qPrintable(QString::number(spoken)));
+        overlay.addCaption("b", "Hola", 0);  // Late, but long enough to read it
+        const qint64 late = shownFor();
+        QVERIFY2(late >= 900 && late < 1600, qPrintable(QString::number(late)));
+        settings->setCaptionLinger(1);
+        overlay.addCaption("c", "Hola", 0);
+        QVERIFY(shownFor() >= 1900);
+
+        // The original doesn't wait for a late translation, which is still shown
+        settings->setCaptionLinger(0);
+        overlay.setMode(CaptionMode::Both);
+        overlay.addCaption("d", "Hola", 0);
+        QVERIFY(shownFor() < 1600);
+        overlay.setTranslation("d", "Hello");
+        QVERIFY(shows(overlay, Qt::blue));
+        settings->setCaptionLinger(1);
+    }
+    void aMissingModelIsExplained() {
+        SettingsManager::instance()->setSpeechModel("tiny");
+        const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        QVERIFY(stream->status().contains("Download a speech model"));
+    }
+    void speechIsRecognizedTranslatedAndLogged() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["Hello everyone"])");
+        auto* settings = SettingsManager::instance();
+        settings->setSpeechModel("base");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
+
+        const auto stream = playStream();
+        const auto sameChannel = playStream();  // Doesn't write the same log
+        stream->setTranslated(true);
+        QSignalSpy previews(stream.get(), &CaptionStream::captionPreviewed);
+        QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
+        QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
+
+        // Everything waits until the player reaches the speech, which begins at second 101
+        QTRY_COMPARE(streamLog("-english").count('\n'), 1);
+        stream->setPosition({0, 100.9});
+        QCOMPARE(previews.count() + captions.count() + translations.count(), 0);
+        stream->setPosition({0, 101.3});
+        QCOMPARE(previews.count(), 1);
+        QCOMPARE(captions.count(), 1);
+        QCOMPARE(previews[0], QVariantList({captions[0][0], "Hola", 2}));
+        QCOMPARE(captions[0][1].toString(), QString("Hola a todos"));
+        QCOMPARE(captions[0][2].toInt(), 700);  // Said until second 102
+        QCOMPARE(translations.count(), 1);
+        QCOMPARE(translations[0], QVariantList({captions[0][0], "Hello everyone"}));
+        const QString original = streamLog();
+        QCOMPARE(original.count('\n'), 1);
+        QVERIFY(original.endsWith("] Hola a todos\n"));
+        QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
+        settings->setEnableTranscriptLogging(false);
+    }
+    void captionsOfAPartThatIsLeftOutAreDropped() {
+        installModel(LocalModel::speech("base"));
+        const auto stream = playStream();
+        QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
+        stream->setPosition({0, 99});
+        const auto late = playStream();
+        late->setPosition({0, 103});
+        QSignalSpy lateCaptions(late.get(), &CaptionStream::captionAdded);
+        QTRY_COMPARE(lateCaptions.count(), 1);  // Shown at once, the other one was sent before it
+        stream->setPosition({1, 5});
+        stream->setPosition({1, 200});
+        QCOMPARE(captions.count(), 0);
+    }
+    void speechInTheTargetLanguageIsNotTranslated() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["must not be used"])");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Spanish");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        stream->setPosition({0, 103});
+        QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
+        QTRY_COMPARE(translations.count(), 1);
+        QCOMPARE(translations[0][1].toString(), QString());
+        settings->setEnableTranscriptLogging(false);
+        QCOMPARE(streamLog("-spanish").count('\n'), 1);
+        QVERIFY(streamLog("-spanish").endsWith("] Hola a todos\n"));
+    }
+    void theTranslationServiceCanFindTheSame() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["Hola a todos"])");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Catalan");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        QTRY_COMPARE(streamLog("-catalan").count('\n'), 1);
+        settings->setEnableTranscriptLogging(false);
+        QVERIFY(streamLog("-catalan").endsWith("] Hola a todos\n"));
+    }
+    void itContinuesOnTheCpuIfTheGpuFails() {
+        qputenv("FAKE_MODEL_SERVER_GPU_FAILS", "1");
+        installModel(LocalModel::speech("base"));
+        const auto stream = playStream();
+        stream->setPosition({0, 103});
+        QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
+        QTRY_COMPARE(captions.count(), 1);
+    }
+    void modelsAreCheckedAfterTheDownload() {
+        HttpTestServer server;
+        server.responseBody = "a model";
+        const LocalModel model{"test", "", "whisper", server.url().toString() + '/', "test.bin", 7,
+                               QCryptographicHash::hash("a model", QCryptographicHash::Sha256).toHex()};
+        ModelDownload download;
+        QSignalSpy finished(&download, &ModelDownload::finished);
+        sharedNetworkManager()->setProxy(QNetworkProxy::NoProxy);
+        download.start(model);
+        QVERIFY(download.running());
+        QCOMPARE(download.running()->name, QString("test"));
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.takeFirst()[0].toString(), QString());
+        QVERIFY(model.isInstalled());
+
+        QFile::remove(model.path());
+        server.responseBody = "damaged";
+        download.start(model);
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(finished[0][0].toString().contains("damaged"));
+        QVERIFY(!model.isInstalled());
+    }
+    void thePlayersMenuChangesItsMode() {
+        PlayerCellWidget cell(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
+        cell.resize(640, 360);
+        auto* overlay = cell.findChild<CaptionOverlay*>("captionOverlay");
+        auto* button = cell.findChild<QPushButton*>("captionButton");
+        QVERIFY(overlay && button);
+        QCOMPARE(overlay->mode(), CaptionMode::Off);
+        button->menu()->actions().at(2)->trigger();
+        QCOMPARE(overlay->mode(), CaptionMode::Translation);
+        QVERIFY(button->menu()->actions().at(2)->isChecked());
+        QVERIFY(!button->menu()->actions().at(0)->isChecked());
+    }
+};
+
+QTEST_MAIN(TestCaptions)
+#include "test_captions.moc"

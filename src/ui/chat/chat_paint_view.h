@@ -44,6 +44,7 @@ public:
     // Message management
     void addMessage(const ChatMessage& message);
     void deleteMessage(const QString& messageId);
+    void setTranslation(const QString& messageId, const QString& translation);
     void clearMessages();
     // Keeps the message with keepId at its place in the view, or else the topmost one
     void refreshMessages(const QList<ChatMessage>& messages, const QString& keepId = {});

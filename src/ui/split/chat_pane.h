@@ -17,12 +17,14 @@ public:
     ChatWidget* chat() const { return m_chat; }
     // The pane that shows this chat right now, in the preferred window if there are several
     static ChatPane* findVisible(const ConnectionKey& key, QWidget* preferredWindow);
+    QList<QWidget*> headerWidgets() override;
 
 private:
     void showState(ConnectionState state);
     void openFilter(const QString& username, const QPoint& globalPos);
 
     ConnectionKey m_key;
+    QString m_channelName;
     int m_subscriberId;
     ChatWidget* m_chat;
 };

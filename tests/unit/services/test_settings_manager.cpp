@@ -35,6 +35,25 @@ private slots:
         manager->setChatFontSize(-1);
         QCOMPARE(manager->chatFontSize(), 1);
     }
+    void chatTranslationIsStoredForEachChannel() {
+        auto* manager = SettingsManager::instance();
+        QSignalSpy toggled(manager, &SettingsManager::chatTranslationToggled);
+        manager->setTranslatesChat(PlatformType::Twitch, "Example", true);
+        QVERIFY(manager->translatesChat(PlatformType::Twitch, "example"));
+        QVERIFY(!manager->translatesChat(PlatformType::Kick, "example"));
+        manager->setTranslatesChat(PlatformType::Twitch, "example", false);
+        QVERIFY(!manager->translatesChat(PlatformType::Twitch, "Example"));
+        QCOMPARE(toggled.count(), 2);
+    }
+    void everyTranslationServiceHasItsOwnModelAndKey() {
+        auto* manager = SettingsManager::instance();
+        manager->setTranslationModel(TranslationBackend::OpenAiApi, " some-model ");
+        manager->setTranslationApiKey(TranslationBackend::OpenAiApi, "key");
+        QCOMPARE(manager->translationModel(TranslationBackend::OpenAiApi), QString("some-model"));
+        QCOMPARE(manager->translationModel(TranslationBackend::ClaudeApi),
+                 SettingsManager::suggestedTranslationModels(TranslationBackend::ClaudeApi).first());
+        QVERIFY(manager->translationApiKey(TranslationBackend::ClaudeApi).isEmpty());
+    }
     void guardsInvalidPersistedValues() {
         QSettings persisted("StreamChat", "StreamChat");
         persisted.setValue("chat/messageHistoryLimit", -50);

@@ -1,9 +1,11 @@
 #include "desktop_test_harness.h"
+#include "captions/caption_service.h"
 #include "services/account_manager.h"
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/window_manager.h"
 #include "core/shared_network.h"
+#include "translation/translation_client.h"
 #include "database/database.h"
 #include "emotes/emote_cache.h"
 #include "ui/player/stream_player_window.h"
@@ -73,6 +75,8 @@ DesktopTestHarness::~DesktopTestHarness()
     m_window.reset();
     for (const auto& client : m_clients) if (client) client->abort();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    CaptionService::shutdown();
+    TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();

@@ -20,6 +20,7 @@ public:
     explicit ChatWidget(int tabDbId, QWidget* parent = nullptr);
 
     void addMessage(const ChatMessage& message);
+    void setTranslation(const QString& messageId, const QString& translation);
     void handleEvent(ChatEventPtr event);
     void setConnectionState(ConnectionState state);
     void setChannelName(const QString& channelName);

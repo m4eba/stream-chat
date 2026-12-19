@@ -1,0 +1,55 @@
+#ifndef WHISPER_CLIENT_H
+#define WHISPER_CLIENT_H
+
+#include <QHash>
+#include <QObject>
+#include "local_models/model_server.h"
+
+/**
+ * Talks to the speech recognition server (src/whisper), which runs while there
+ * are streams. The protocol is in whisper/whisper_protocol.h.
+ */
+class WhisperClient : public QObject {
+    Q_OBJECT
+
+public:
+    explicit WhisperClient(QObject* parent = nullptr);
+
+    void open(quint32 stream);
+    void close(quint32 stream);
+    // 16 kHz mono 16 bit. Returns how many samples were sent before, or -1 if the server can't take them now
+    qint64 addAudio(quint32 stream, const QByteArray& samples);
+
+    // Why there is no text at the moment, empty if everything works
+    QString status() const { return m_server.status(); }
+    ModelServer& server() { return m_server; }
+
+signals:
+    void statusChanged();
+    // start, end: its place in the sent audio, age: how long ago it was sent, in milliseconds
+    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end,
+                        int age);
+    // The phrase somebody is still saying, until textRecognized. Certain: characters that stayed the same
+    void textPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
+    void audioSkipped(quint32 stream);  // The computer is too slow
+
+private:
+    struct Stream {
+        qint64 sent = 0;  // Samples
+        // When which samples were sent: their count, ModelStats::now()
+        QList<QPair<qint64, qint64>> times;
+        qint64 shown = 0;  // Milliseconds of its audio whose words arrived
+    };
+
+    void onEvent(const QJsonObject& event);
+    void sendOpen(quint32 stream);
+    void measure(Stream& stream, const QJsonObject& event);
+
+    static constexpr qint64 MAX_UNSENT = 4 * 1024 * 1024;
+    static constexpr qint64 TIMES_KEPT = 60 * 1000;
+
+    ModelServer m_server;
+    QHash<quint32, Stream> m_streams;
+};
+
+#endif // WHISPER_CLIENT_H

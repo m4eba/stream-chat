@@ -88,12 +88,17 @@ public:
     void setDeleted(bool deleted);
     bool isDeleted() const { return m_isDeleted; }
 
+    // Shown below the message. Needs a new layout afterwards
+    void setTranslation(const QString& translation) { m_message.setTranslation(translation); }
+
 private:
     void clearElements();
     void addTimestamp();
     void addBadges();
     void addUsername();
     void addMessageContent();
+    void addText(const QString& text, const QColor& color, const QFont& font);
+    void addTranslation();
     int dividerHeight() const;  // 0 unless this is the last restored message
     void paintDivider(QPainter& painter, int y) const;
 

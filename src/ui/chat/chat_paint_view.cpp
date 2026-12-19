@@ -169,6 +169,26 @@ void ChatPaintView::deleteMessage(const QString& messageId)
     }
 }
 
+void ChatPaintView::setTranslation(const QString& messageId, const QString& translation)
+{
+    for (ChatMessage& message : m_pendingMessages)
+        if (message.id() == messageId) message.setTranslation(translation);
+
+    MessageLayout* layout = m_messageMap.value(messageId);
+    if (!layout) return;
+
+    const ScrollAnchor anchor = topAnchor();
+    m_totalHeight -= layout->height();
+    layout->setTranslation(translation);
+    layout->layout(width() - m_scrollBar->width(), m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+    m_totalHeight += layout->height();
+    restoreAnchor(anchor);
+
+    updateScrollBar();
+    updateAnimations();
+    scheduleUpdate();
+}
+
 void ChatPaintView::clearMessages()
 {
     m_batchTimer->stop();

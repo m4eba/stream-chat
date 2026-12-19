@@ -1,7 +1,8 @@
 # Stream Chat
 
 Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
-account management, saved split layouts, chat logging, and optional video playback.
+account management, saved split layouts, chat logging, and optional video playback
+with live captions and translation.
 
 With logging enabled in the settings, a chat starts with its last 100 messages from
 the log. The raw log brings back emotes, badges, and colors; the plain chat log only
@@ -13,23 +14,32 @@ times, names, and text.
 git clone --recurse-submodules git@github.com:m4eba/stream-chat.git
 cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
-  qt6-base-dev qt6-websockets-dev qt6-svg-dev qt6-multimedia-dev \
-  libqt6opengl6-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
+  qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
+  libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
   autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
-  xvfb xauth xdotool libgl1-mesa-dri
+  libvulkan-dev xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat
 ```
 
-Desktop requires C++17 and Qt 6.2 or newer; CI tests Ubuntu's Qt 6.4. Multimedia
-modules enable video playback. The first build downloads and compiles the pinned
+Desktop requires C++17 and Qt 6.2 or newer; CI tests Ubuntu's Qt 6.4. libmpv and
+the FFmpeg libraries enable video playback; Ubuntu's builds of them are under the
+GPL, which matters if you pass on packages that include them. The first build downloads and compiles the pinned
 curl-impersonate submodule and its dependencies; allow extra time and disk space.
 
 To reuse a compatible local curl-impersonate build, set both
 `CURL_IMPERSONATE_LIBRARY` (the shared library) and
 `CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
 configuring CMake. A regular system libcurl does not implement impersonation.
+
+The servers for speech recognition and local translation are built from the
+whisper.cpp, parakeet.cpp and llama.cpp submodules into `build/local-models`, for
+the CPU and, with `libvulkan-dev` installed, for every GPU with a Vulkan driver. In
+existing clones run `git submodule update --init` first. This takes about an hour
+of CPU time once. CMake options: `ENABLE_LOCAL_MODELS=OFF` leaves out speech
+recognition and Hy-MT3, `LOCAL_MODELS_JOBS` limits their parallel build, and
+`LOCAL_MODELS_CMAKE_ARGS` is passed to the libraries (e.g. `-DGGML_CUDA=ON`).
 
 ## Tests
 
@@ -155,6 +165,70 @@ or player to place the stream there. Drag another player's channel label, a chan
 **↓** drop zone to add a stream beside or below it. The original channel/player
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.
+
+**Settings → Accounts → Video Player → Buffer** is how many seconds of video the
+players keep in reserve. More prevents interruptions and gives captions and
+translations more time, less is closer to live. Streams run about 3 to 5 seconds
+more than that behind live, depending on the length of their segments.
+
+## Captions and translation
+
+The **CC** button of a player shows what is said in the stream: transcribed,
+translated, or both. **Settings → Captions & Translation** has the size, the
+colors, what new players show, and how long captions stay after they were spoken.
+
+Speech is recognized on your computer, without Python, in a process of its own:
+`StreamChatWhisper`, which StreamChat starts with the first captions and stops a
+minute after the last ones. Download a model in the settings first:
+
+- [Whisper](https://github.com/ggml-org/whisper.cpp) in several sizes. Larger ones
+  are more accurate, but need a faster computer. **Recognize** decides whether it
+  already recognizes unfinished phrases, or waits for the pause after them, which
+  needs less computing power.
+- [Nemotron Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+  recognizes every word as it is spoken and doesn't change it later.
+
+Without a usable GPU, or if it has too little memory, the CPU is used. Captions
+appear when the words are spoken, because the sound is recognized while it waits in
+the player's buffer. Until a phrase is finished its words may still be corrected,
+most of all the faint ones. Translations need a finished sentence, so long ones may
+come late. A larger buffer helps.
+
+The translate button in a chat's header translates that chat; translations appear
+below the messages. These services can translate:
+
+| Service | Needs |
+| --- | --- |
+| ChatGPT | OpenAI API key, in the settings or `OPENAI_API_KEY` |
+| Claude | Anthropic API key, in the settings or `ANTHROPIC_API_KEY` |
+| Codex | `codex` command line program, signed in |
+| Claude Code | `claude` command line program, signed in |
+| Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
+
+The process `StreamChatTranslator` does this, while there is something to translate.
+The command line programs use your subscription, but take some seconds longer.
+[Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
+less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
+slowly for captions. To the other services, what is translated is sent over the
+internet. Keys are stored unencrypted in StreamChat's settings file.
+
+The button with the pulse line next to **Settings** opens the **Model Status** tab. It
+shows how speech recognition and translation are doing, with any of the services: how
+long texts take, speed and load, whether captions were there in time, and the memory,
+CPU time, process ID and crashes of both processes. Like a chat tab it can be split and
+moved to other windows, and it is there again after a restart. CPU time and RAM are only
+shown on Linux, and Codex doesn't tell how many tokens it wrote.
+
+**Save captions and their translations** writes `<date>-stream.txt` and, for example,
+`<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of
+a stream are on. With chat logging on, translated chat messages are saved next to the
+chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
+that belong together have the same time. Speech that already is in the language you
+translate to is in both files.
+
+`STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
+for speech recognition and translation. Their protocols are described in
+`src/whisper/whisper_protocol.h` and `src/translation_server/translation_protocol.h`.
 
 ## Emotes
 

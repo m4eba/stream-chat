@@ -17,6 +17,7 @@
 #include "services/http_handler.h"
 #include "services/window_manager.h"
 #include "chat_window.h"
+#include "views/model_status_view.h"
 #include "core/models/channel_key.h"
 #include "database/database.h"
 #include <QVBoxLayout>
@@ -126,6 +127,9 @@ void MainWindow::setupConnections()
     connect(AccountManager::instance(), &AccountManager::accountsChanged,
             m_sidebar, &ChannelSidebar::refreshAccounts);
     connect(m_sidebar, &ChannelSidebar::settingsClicked, this, &MainWindow::onSettingsClicked);
+    connect(m_sidebar, &ChannelSidebar::modelStatusClicked, this, [] {
+        ChatTabManager::instance()->openView({ModelStatusView::TYPE, {}, {}});
+    });
 
     // Sidebar collapse/expand (buttons embedded in tab bar)
     connect(m_sidebar, &ChannelSidebar::stateChanged, this, [this](SidebarState state) {

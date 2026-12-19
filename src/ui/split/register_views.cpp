@@ -5,6 +5,7 @@
 #include "ui/search/filter_window.h"
 #include "ui/search/history_view.h"
 #include "ui/search/search_style.h"
+#include "ui/views/model_status_view.h"
 #ifdef HAVE_MULTIMEDIA
 #include "embedded_player_widget.h"
 #endif
@@ -60,4 +61,12 @@ void registerViews()
         return view;
     };
     ViewTypes::add(filter);
+    ViewType modelStatus;
+    modelStatus.id = ModelStatusView::TYPE;
+    modelStatus.closeText = "Close this page";
+    modelStatus.title = [](const ViewKey&, const QString&) { return QString("Model Status"); };
+    modelStatus.create = [](const ViewKey&, const QString&, QWidget* parent) -> PaneView* {
+        return new ModelStatusView(parent);
+    };
+    ViewTypes::add(modelStatus);
 }

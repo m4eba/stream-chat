@@ -126,6 +126,10 @@ public:
     const QList<NativeEmotePosition>& nativeEmotes() const { return m_nativeEmotes; }
     void setNativeEmotes(const QList<NativeEmotePosition>& emotes) { m_nativeEmotes = emotes; }
 
+    // Empty without one
+    QString translation() const { return m_translation; }
+    void setTranslation(const QString& translation) { m_translation = translation; }
+
     // Loaded from the log of an earlier run. The last one is followed by a divider.
     enum class Restored { No, Yes, Last };
     bool isRestored() const { return m_restored != Restored::No; }
@@ -151,6 +155,7 @@ private:
     QString m_replyToId;
     QString m_replyToUsername;
     QList<NativeEmotePosition> m_nativeEmotes;
+    QString m_translation;
     Restored m_restored = Restored::No;
 };
 

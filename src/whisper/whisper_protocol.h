@@ -1,0 +1,48 @@
+#ifndef WHISPER_PROTOCOL_H
+#define WHISPER_PROTOCOL_H
+
+#include "local_models/frames.h"
+
+/**
+ * Messages between StreamChat and its speech recognition server.
+ *
+ * Json frames to the server:
+ *   {"command": "open", "stream": 1, "language": "auto",   Language code, or "auto"
+ *    "streaming": true}                                    Whisper: also unfinished phrases
+ *   {"command": "close", "stream": 1}
+ * Audio frames to the server: quint32 stream, then 16 kHz mono 16-bit samples
+ *
+ * Json frames from the server, besides those in frames.h:
+ *   {"event": "text", "stream": 1, "text": "...", "language": "en", "age": 2300,
+ *    "start": 61000, "end": 62500}                         age: ms since it was said. start, end: its
+ *                                                          place in the stream's audio, in ms
+ *   {"event": "preview", "stream": 1, "text": "...", "certain": 12,
+ *    "start": 61000, "end": 62000}                         The phrase so far, until its "text".
+ *                                                          certain: characters that stayed the same
+ *   {"event": "slow", "stream": 1}                         Audio was skipped to catch up
+ */
+namespace WhisperProtocol {
+
+constexpr int SAMPLE_RATE = 16000;
+
+inline void sendAudio(QIODevice* device, quint32 stream, const QByteArray& samples)
+{
+    QByteArray payload(4, Qt::Uninitialized);
+    qToLittleEndian<quint32>(stream, payload.data());
+    Frames::send(device, Frames::Type::Audio, payload + samples);
+}
+
+// Of an audio frame
+inline quint32 streamOf(const Frames::Frame& frame)
+{
+    return frame.payload.size() < 4 ? 0 : qFromLittleEndian<quint32>(frame.payload.constData());
+}
+
+inline QByteArray samplesOf(const Frames::Frame& frame)
+{
+    return frame.payload.mid(4);
+}
+
+}  // namespace WhisperProtocol
+
+#endif // WHISPER_PROTOCOL_H

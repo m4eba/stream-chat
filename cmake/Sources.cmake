@@ -66,10 +66,16 @@ set(CORE_SOURCES
     src/services/channel_picture_updater.cpp
     src/services/channel_store.cpp
     src/services/settings_manager.cpp
+    src/services/settings_manager_language.cpp
     src/services/image_cache.cpp
     src/services/badge_cache.cpp
     src/services/http_handler.cpp
     src/services/view_types.cpp
+
+    # Translation
+    src/translation/translation_client.cpp
+    src/translation/translation_queue.cpp
+    src/translation/chat_translator.cpp
 
     # Split tree (data structure)
     src/ui/split/split_tree.cpp
@@ -143,6 +149,12 @@ set(CORE_HEADERS
     src/services/http_handler.h
     src/services/view_types.h
 
+    # Translation
+    src/translation/translator.h
+    src/translation/translation_client.h
+    src/translation/translation_queue.h
+    src/translation/chat_translator.h
+
     # Split tree (data structure)
     src/ui/split/split_tree.h
 
@@ -180,6 +192,11 @@ set(DESKTOP_SOURCES
     src/ui/stream_preview.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
+    src/ui/language_settings_page.cpp
+    src/ui/model_download_widget.cpp
+    src/local_models/local_model.cpp
+    src/local_models/model_server.cpp
+    src/local_models/model_stats.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
@@ -203,6 +220,8 @@ set(DESKTOP_SOURCES
     src/ui/split/chat_pane.cpp
     src/ui/split/register_views.cpp
     src/ui/split/view_drag.cpp
+    src/ui/views/history_chart.cpp
+    src/ui/views/model_status_view.cpp
 )
 
 set(DESKTOP_HEADERS
@@ -227,6 +246,12 @@ set(DESKTOP_HEADERS
     src/ui/channel_live_indicator.h
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
+    src/ui/language_settings_page.h
+    src/ui/model_download_widget.h
+    src/local_models/frames.h
+    src/local_models/local_model.h
+    src/local_models/model_server.h
+    src/local_models/model_stats.h
     src/ui/join_channel_dialog.h
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
@@ -255,4 +280,6 @@ set(DESKTOP_HEADERS
     src/ui/split/chat_pane.h
     src/ui/split/register_views.h
     src/ui/split/view_drag.h
+    src/ui/views/history_chart.h
+    src/ui/views/model_status_view.h
 )

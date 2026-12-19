@@ -68,17 +68,24 @@ find_package(Qt6 REQUIRED COMPONENTS
     Svg
 )
 
-find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
-if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND AND Qt6OpenGLWidgets_FOUND)
+find_package(Qt6 COMPONENTS OpenGLWidgets QUIET)
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(PLAYER_LIBRARIES IMPORTED_TARGET QUIET
+        mpv>=2.0 libavformat>=59.27 libavcodec>=59.37 libswresample>=4.7 libavutil>=57.28)
+endif()
+if(Qt6OpenGLWidgets_FOUND AND PLAYER_LIBRARIES_FOUND)
     set(HAVE_MULTIMEDIA TRUE)
-    message(STATUS "Qt6 Multimedia found - video player enabled")
+    message(STATUS "libmpv and FFmpeg libraries found - video player enabled")
 else()
     set(HAVE_MULTIMEDIA FALSE)
-    message(STATUS "Qt6 Multimedia or OpenGLWidgets not found - video player disabled")
-    message(STATUS "To enable video player, install: qt6-multimedia-dev libqt6opengl6-dev")
+    message(STATUS "Qt6 OpenGLWidgets, libmpv or FFmpeg libraries not found - video player disabled")
+    message(STATUS "To enable video player, install: libqt6opengl6-dev libmpv-dev libavformat-dev "
+                   "libavcodec-dev libswresample-dev")
 endif()
 
 include(cmake/Sources.cmake)
+include(cmake/LocalModels.cmake)
 
 # Resources
 set(RESOURCES
@@ -124,6 +131,22 @@ if(HAVE_MULTIMEDIA)
         src/providers/twitch/twitch_video_api.h
         src/providers/kick/kick_video_api.cpp
         src/providers/kick/kick_video_api.h
+        src/player/byte_pipe.h
+        src/player/hls_source.cpp
+        src/player/hls_source.h
+        src/player/mpv_widget.cpp
+        src/player/mpv_widget.h
+        src/player/play_position.h
+        src/player/sound_decoder.cpp
+        src/player/sound_decoder.h
+        src/player/stream_player.cpp
+        src/player/stream_player.h
+        src/captions/whisper_client.cpp
+        src/captions/whisper_client.h
+        src/captions/caption_service.cpp
+        src/captions/caption_service.h
+        src/ui/player/caption_overlay.cpp
+        src/ui/player/caption_overlay.h
         src/ui/player/stream_player_window.cpp
         src/ui/player/stream_player_window_grid.cpp
         src/ui/player/stream_player_window_drag.cpp
@@ -135,15 +158,12 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_widget.h
         src/ui/player/empty_cell_widget.cpp
         src/ui/player/empty_cell_widget.h
-        src/ui/player/opengl_video_widget.cpp
-        src/ui/player/opengl_video_widget.h
         src/ui/split/embedded_player_widget.cpp
         src/ui/split/embedded_player_widget.h
     )
     target_link_libraries(StreamChatDesktop PUBLIC
-        Qt6::Multimedia
-        Qt6::MultimediaWidgets
         Qt6::OpenGLWidgets
+        PkgConfig::PLAYER_LIBRARIES
     )
     target_compile_definitions(StreamChatDesktop PUBLIC HAVE_MULTIMEDIA)
 endif()

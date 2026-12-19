@@ -39,7 +39,7 @@ void ChatLogger::logMessage(PlatformType platform, const QString& channelName,
     ChannelLogKey key{platform, channelName.toLower()};
     if (isDuplicateMessage(key, message.id())) return;
 
-    QString line = formatMessageLine(message);
+    QString line = formatMessageLine(message, message.rawContent());
     line.replace('\n', ' ').replace('\r', ' ');
     if (line.isEmpty()) return;
 
@@ -109,8 +109,8 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
     ChannelLogKey key{platform, channelName.toLower()};
     if (isDuplicateRaw(key, rawData)) return;
 
-    bool isKickRaw = (platform == PlatformType::Kick);
-    QFile* file = getLogFile(rawLogPath, platform, channelName, QDate::currentDate(), isKickRaw);
+    QFile* file = getLogFile(rawLogPath, platform, channelName, QDate::currentDate(),
+                             platform == PlatformType::Kick ? ".jsonl" : ".txt");
     if (!file) return;
 
     // Ensure single line (compact JSON for Kick, IRC already single-line for Twitch)
@@ -120,6 +120,50 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
 
     file->write(line.toUtf8());
     file->write("\n");
+    file->flush();
+}
+
+// --- Captions and translations ---
+
+void ChatLogger::logCaption(PlatformType platform, const QString& channelName, const QDateTime& time,
+                            const QString& text)
+{
+    logCaptionTranslation(platform, channelName, time, {}, text);
+}
+
+void ChatLogger::logCaptionTranslation(PlatformType platform, const QString& channelName, const QDateTime& time,
+                                       const QString& language, const QString& translation)
+{
+    const auto* settings = SettingsManager::instance();
+    if (!settings->enableTranscriptLogging()) return;
+    writeLine(getLogFile(settings->transcriptLogPath(), platform, channelName, QDate::currentDate(),
+                         "-stream" + languageSuffix(language)),
+              QString("[%1] %2").arg(time.toString("HH:mm:ss"), translation));
+}
+
+void ChatLogger::logChatTranslation(PlatformType platform, const QString& channelName, const ChatMessage& message,
+                                    const QString& language, const QString& translation)
+{
+    const auto* settings = SettingsManager::instance();
+    if (!settings->enableChatLogging()) return;
+    writeLine(getLogFile(settings->chatLogPath(), platform, channelName, QDate::currentDate(),
+                         languageSuffix(language)),
+              formatMessageLine(message, translation));
+}
+
+QString ChatLogger::languageSuffix(const QString& language)
+{
+    if (language.isEmpty()) return ".txt";
+    // Users can type any name
+    static const QRegularExpression notInFileNames("[^\\p{L}\\p{N}]+");
+    return "-" + language.toLower().replace(notInFileNames, "-") + ".txt";
+}
+
+void ChatLogger::writeLine(QFile* file, QString line)
+{
+    if (!file) return;
+    line.replace('\n', ' ').replace('\r', ' ');
+    file->write(line.toUtf8() + '\n');
     file->flush();
 }
 
@@ -135,14 +179,11 @@ QString ChatLogger::channelDirectory(const QString& basePath, PlatformType platf
 
 QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
                               const QString& channelName, const QDate& date,
-                              bool isKickRaw)
+                              const QString& suffix)
 {
     const QString dirPath = channelDirectory(basePath, platform, channelName);
     if (dirPath.isEmpty()) return nullptr;
-    QString extension = isKickRaw ? ".jsonl" : ".txt";
-    QString dateStr = date.toString("yyyy-MM-dd");
-
-    QString filePath = dirPath + "/" + dateStr + extension;
+    QString filePath = dirPath + "/" + date.toString("yyyy-MM-dd") + suffix;
 
     // Return cached handle if already open
     if (m_openFiles.contains(filePath)) {
@@ -249,7 +290,7 @@ QString ChatLogger::platformString(PlatformType platform)
     }
 }
 
-QString ChatLogger::formatMessageLine(const ChatMessage& message)
+QString ChatLogger::formatMessageLine(const ChatMessage& message, const QString& text)
 {
     QString time = message.timestamp().isValid()
         ? message.timestamp().toLocalTime().toString("HH:mm:ss")
@@ -262,21 +303,21 @@ QString ChatLogger::formatMessageLine(const ChatMessage& message)
 
     switch (message.messageType()) {
     case MessageType::Chat:
-        return QString("[%1] %2: %3").arg(time, username, message.rawContent());
+        return QString("[%1] %2: %3").arg(time, username, text);
 
     case MessageType::Action:
-        return QString("[%1] * %2 %3").arg(time, username, message.rawContent());
+        return QString("[%1] * %2 %3").arg(time, username, text);
 
     case MessageType::Subscription:
     case MessageType::Raid:
-        return QString("[%1] *** %2").arg(time, message.rawContent());
+        return QString("[%1] *** %2").arg(time, text);
 
     case MessageType::System:
     case MessageType::Announcement:
-        return QString("[%1] *** %2").arg(time, message.rawContent());
+        return QString("[%1] *** %2").arg(time, text);
 
     default:
-        return QString("[%1] %2: %3").arg(time, username, message.rawContent());
+        return QString("[%1] %2: %3").arg(time, username, text);
     }
 }
 
