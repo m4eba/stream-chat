@@ -33,7 +33,9 @@ public:
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
 
+    void setChannel(const QString& channelId, const QString& channelName) override;
     QList<ChatMessage> parseRawLog(const QStringList& lines) override;
+    ChatMessage parseVodComment(const QJsonObject& comment);  // From the chat of a VOD
 
     TwitchApi* api() const { return m_api; }
 

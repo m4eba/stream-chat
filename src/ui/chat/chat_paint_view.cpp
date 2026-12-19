@@ -674,6 +674,7 @@ void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
 
         // Reply
         QAction* replyAction = menu.addAction("Reply");
+        replyAction->setVisible(m_canReply);
         connect(replyAction, &QAction::triggered, this, [this, layout]() {
             emit replyClicked(layout->messageId(), layout->message().user().username());
         });

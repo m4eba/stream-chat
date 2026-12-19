@@ -22,5 +22,9 @@
         <file>icons/translate.svg</file>
         <file>icons/settings.svg</file>
         <file>icons/chat.svg</file>
+        <file>icons/grid.svg</file>
+        <file>icons/rows.svg</file>
+        <file>icons/refresh.svg</file>
+        <file>icons/video.svg</file>
     </qresource>
 </RCC>

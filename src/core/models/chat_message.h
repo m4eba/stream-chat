@@ -101,6 +101,7 @@ public:
     QString replyToId() const { return m_replyToId; }
     QString replyToUsername() const { return m_replyToUsername; }
 
+    void setUser(const ChatUser& user) { m_user = user; }
     void setTimestamp(const QDateTime& dt) { m_timestamp = dt; }
     void setMessageType(MessageType type) { m_messageType = type; }
     void setRawContent(const QString& content) { m_rawContent = content; }

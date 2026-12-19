@@ -166,17 +166,18 @@ void CaptionService::shutdown()
     s_instance = nullptr;
 }
 
-std::unique_ptr<CaptionStream> CaptionService::createStream(PlatformType platform, const QString& channelName)
+std::unique_ptr<CaptionStream> CaptionService::createStream(PlatformType platform, const QString& channelName,
+                                                            bool isLogged)
 {
-    m_streams.removeAll(nullptr);
+    m_loggedStreams.removeAll(nullptr);
     auto stream = std::make_unique<CaptionStream>(++m_lastId, platform, channelName, &m_whisper);
-    m_streams.append(stream.get());
+    if (isLogged) m_loggedStreams.append(stream.get());
     return stream;
 }
 
 bool CaptionService::writesLog(const CaptionStream* stream) const
 {
-    for (const auto& other : m_streams)
+    for (const auto& other : m_loggedStreams)
         if (other && other->platform() == stream->platform()
             && other->channelName().compare(stream->channelName(), Qt::CaseInsensitive) == 0)
             return other == stream;

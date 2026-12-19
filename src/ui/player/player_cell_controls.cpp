@@ -24,6 +24,7 @@
 
 void PlayerCellWidget::updateStreamInfo()
 {
+    if (m_vod) return updateVodInfo();
     const auto* stream = ChannelStore::instance()->channel({m_platform, m_channel.id()});
     const bool live = stream && stream->isLive;
     m_viewersLabel->setVisible(live);
@@ -59,7 +60,7 @@ void PlayerCellWidget::setupUi()
         #topBar {
             background-color: rgba(0, 0, 0, 180);
         }
-        #bottomBar {
+        #bottomBar, #vodBar {
             background-color: rgba(0, 0, 0, 180);
         }
         QLabel {
@@ -245,7 +246,7 @@ void PlayerCellWidget::setupUi()
 
     overlayLayout->addWidget(bottomBar);
 
-    m_captions = new CaptionOverlay(m_platform, m_channel.name(), this);
+    m_captions = new CaptionOverlay(m_platform, m_channel.name(), !m_channel.view().startsWith("vod/"), this);
     m_captions->stackUnder(m_controlsOverlay);
     setCaptionMode(SettingsManager::instance()->captionMode());
 

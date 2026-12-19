@@ -14,12 +14,7 @@ namespace {
 // Enough for a few hundred messages; the files of a busy day are far bigger
 constexpr qint64 MAX_BYTES_PER_FILE = 256 * 1024;
 
-// A line of the log, and the day its file is for
-struct LogLine {
-    QDate date;
-    QString text;
-};
-
+using LogLine = ChatHistory::Line;
 using Parser = std::function<QList<ChatMessage>(const QList<LogLine>&)>;
 
 // The last whole lines of the file. wasCut tells that there are older ones.
@@ -36,8 +31,9 @@ QList<LogLine> lastLines(const QString& path, const QDate& date, bool& wasCut)
 
     QList<LogLine> lines;
     while (!file.atEnd()) {
+        const qint64 position = file.pos();
         const QByteArray line = file.readLine();
-        if (line.endsWith('\n')) lines.append({date, QString::fromUtf8(line.chopped(1))});
+        if (line.endsWith('\n')) lines.append({date, position, QString::fromUtf8(line.chopped(1))});
     }
     return lines;
 }
@@ -66,32 +62,6 @@ QList<ChatMessage> lastMessages(const QString& directory, const Parser& parse, i
     return messages;
 }
 
-QList<ChatMessage> parseChatLog(const QList<LogLine>& lines, const ChatProvider* provider)
-{
-    static const QRegularExpression pattern(
-        R"(^\[(\d\d:\d\d:\d\d)\] (?:\* (?<actor>\S+) (?<action>.+)|(?<name>[^*\s:][^:]*): (?<text>.*))$)");
-
-    QList<ChatMessage> messages;
-    for (const LogLine& line : lines) {
-        const auto match = pattern.match(line.text);
-        if (!match.hasMatch()) continue;
-
-        const bool isAction = match.hasCaptured("actor");
-        const QString name = match.captured(isAction ? "actor" : "name");
-        ChatUser user(QString(), name.toLower(), name, provider->platform());
-        if (provider->platform() == PlatformType::Twitch) {
-            user.setColor(ColorUtils::defaultTwitchColor(name));
-        }
-        const QString id = QString("log-%1-%2").arg(line.date.toString(Qt::ISODate)).arg(messages.size());
-        ChatMessage message(id, provider->currentChannelId(), user,
-                            match.captured(isAction ? "action" : "text"), provider->platform());
-        if (isAction) message.setMessageType(MessageType::Action);
-        message.setTimestamp(QDateTime(line.date, QTime::fromString(match.captured(1), "HH:mm:ss")));
-        messages.append(message);
-    }
-    return messages;
-}
-
 QList<ChatMessage> withoutRepeats(const QList<ChatMessage>& messages)
 {
     QSet<QString> seen;
@@ -105,6 +75,32 @@ QList<ChatMessage> withoutRepeats(const QList<ChatMessage>& messages)
 }
 
 } // namespace
+
+QList<ChatMessage> ChatHistory::parsePlainLog(const QList<Line>& lines, const ChatProvider* provider)
+{
+    static const QRegularExpression pattern(
+        R"(^\[(\d\d:\d\d:\d\d)\] (?:\* (?<actor>\S+) (?<action>.+)|(?<name>[^*\s:][^:]*): (?<text>.*))$)");
+
+    QList<ChatMessage> messages;
+    for (const Line& line : lines) {
+        const auto match = pattern.match(line.text);
+        if (!match.hasMatch()) continue;
+
+        const bool isAction = match.hasCaptured("actor");
+        const QString name = match.captured(isAction ? "actor" : "name");
+        ChatUser user(QString(), name.toLower(), name, provider->platform());
+        if (provider->platform() == PlatformType::Twitch) {
+            user.setColor(ColorUtils::defaultTwitchColor(name));
+        }
+        const QString id = QString("log-%1-%2").arg(line.date.toString(Qt::ISODate)).arg(line.position);
+        ChatMessage message(id, provider->currentChannelId(), user,
+                            match.captured(isAction ? "action" : "text"), provider->platform());
+        if (isAction) message.setMessageType(MessageType::Action);
+        message.setTimestamp(QDateTime(line.date, QTime::fromString(match.captured(1), "HH:mm:ss")));
+        messages.append(message);
+    }
+    return messages;
+}
 
 QList<ChatMessage> ChatHistory::load(ChatProvider* provider, const QString& channelName)
 {
@@ -124,7 +120,7 @@ QList<ChatMessage> ChatHistory::load(ChatProvider* provider, const QString& chan
     }
     if (messages.isEmpty() && settings->enableChatLogging() && !settings->chatLogPath().isEmpty()) {
         const auto parseChat = [provider](const QList<LogLine>& lines) {
-            return parseChatLog(lines, provider);
+            return parsePlainLog(lines, provider);
         };
         messages = lastMessages(ChatLogger::channelDirectory(settings->chatLogPath(),
                                                              provider->platform(), channelName),

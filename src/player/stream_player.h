@@ -3,9 +3,11 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
+#include <deque>
 #include <memory>
 #include "hls_source.h"
 #include "play_position.h"
@@ -14,7 +16,7 @@
 class MpvWidget;
 
 /**
- * Plays a live stream. Downloads it only once, for the picture and for speech
+ * Plays a live stream or a recording. Downloads it only once, for the picture and for speech
  * recognition, so both know the same time.
  */
 class StreamPlayer : public QObject {
@@ -28,6 +30,13 @@ public:
 
     // Always continues at the newest part of the stream, also after a pause
     void play(const QUrl& playlist);
+    // Recordings can be paused and continue where they were
+    void playRecording(const QUrl& playlist, double seconds);
+    void seek(double seconds);
+    void resume();
+    bool isRecording() const { return m_isRecording; }
+    double recordingPosition() const { return m_recordingPosition; }  // Seconds
+
     void pause();
     void stop();
     State state() const { return m_state; }
@@ -45,18 +54,27 @@ signals:
     void positionChanged(const PlayPosition& position);  // Several times a second
     // 16 kHz mono 16-bit samples, some seconds before they are heard
     void soundDecoded(const QByteArray& samples, const PlayPosition& position);
+    void recordingPositionChanged(double seconds);
+    void recordingStarted(const QDateTime& time);
     void ended();
     void failed(const QString& error);
 
 private:
     void setState(State state);
-    void onSegment(const QByteArray& data, double duration, bool beginsPart);
+    void startAt(double seconds);
+    void onSegment(const QByteArray& data, double duration, bool beginsPart, double start);
+    void onPosition(const PlayPosition& position);
+    void onSound(const QByteArray& samples, const PlayPosition& position);
+    void releaseSound();
+    double recordingTime(const PlayPosition& position) const;
     void onSourceEnded();
     void onPartFinished(int part, const QString& error);
-    void beginPart();
+    void beginPart(std::optional<double> start = {});
     void decodeSound(const QByteArray& data, bool beginsPart);
     void keepReserve(double duration);
 
+    static constexpr double DOWNLOADED_AHEAD = 30;
+    static constexpr double SOUND_AHEAD = 8;  // Speech recognition skips what it can't process in time
     static constexpr int MEASURED_SEGMENTS = 4;
     static constexpr double TOLERANCE = 0.75;
     static constexpr double MAX_EXCESS = 10;
@@ -72,6 +90,21 @@ private:
     int m_playingPart = -1;
     bool m_restarting = false;  // The next segment replaces what is playing
     std::shared_ptr<BytePipe> m_pipe;
+
+    struct PartStart {
+        double timestamp;
+        double time;  // In the recording
+    };
+    struct Sound {
+        QByteArray samples;
+        PlayPosition position;
+    };
+    bool m_isRecording = false;
+    double m_recordingPosition = 0;
+    double m_seekTarget = 0;
+    double m_downloadedUntil = 0;
+    QMap<int, PartStart> m_partStarts;  // Since the last seek
+    std::deque<Sound> m_sound;          // Decoded, but still too early
 
     bool m_soundWanted = false;
     std::unique_ptr<SoundDecoder> m_decoder;

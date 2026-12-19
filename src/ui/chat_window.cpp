@@ -174,6 +174,7 @@ void ChatWindow::openChannel(const ConnectionKey& key, const QString& channelNam
 
     // Add to UI
     m_tabChatWidget->addTab(tab.id, channel);
+    if (!key.isLive()) m_tabChatWidget->setAutoTabName(tab.id, {key.title(channelName)}, 25);
 
     // Set the ConnectionKey for cross-window drag/drop
     m_tabChatWidget->tabBar()->setTabConnectionKey(tab.id, key);
@@ -340,6 +341,9 @@ void ChatWindow::dropEvent(QDropEvent* event)
         int platform;
         stream >> platform >> key.channelId >> key.accountId >> channelName;
         key.platform = static_cast<PlatformType>(platform);
+        QUuid sourceNodeId;
+        int contentType;
+        stream >> sourceNodeId >> contentType >> key.view;
     }
     // Try channel format (from tab bar)
     else if (event->mimeData()->hasFormat("application/x-streamchat-channel")) {
@@ -380,11 +384,7 @@ void ChatWindow::saveState()
     QStringList tabNames;
     QStringList tabSplitTrees;
     for (const auto& tab : m_tabs) {
-        // Serialize ConnectionKey as "platform:channelId:accountId"
-        QString keyStr = QString("%1:%2:%3")
-            .arg(static_cast<int>(tab.key.platform))
-            .arg(tab.key.channelId)
-            .arg(tab.key.accountId);
+        const QString keyStr = tab.key.toString();
         tabKeys.append(keyStr);
         tabNames.append(tab.channelName);
 
@@ -426,13 +426,8 @@ void ChatWindow::restoreState()
 
     for (int i = 0; i < tabKeys.size() && i < tabNames.size(); ++i) {
         qCDebug(lcChatWindow) << "  Restoring tab:" << tabNames[i] << "key:" << tabKeys[i];
-        QStringList parts = tabKeys[i].split(':');
-        if (parts.size() == 3) {
-            ConnectionKey key;
-            key.platform = static_cast<PlatformType>(parts[0].toInt());
-            key.channelId = parts[1];
-            key.accountId = parts[2].toInt();
-
+        const ConnectionKey key = ConnectionKey::fromString(tabKeys[i]);
+        if (!key.channelId.isEmpty()) {
             openChannel(key, tabNames[i]);
 
             // Restore saved split tree if available (overrides the default single-pane tree)

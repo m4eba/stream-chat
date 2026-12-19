@@ -76,7 +76,7 @@ MpvWidget::~MpvWidget()
     mpv_terminate_destroy(m_mpv);
 }
 
-void MpvWidget::play(int part, std::shared_ptr<BytePipe> data, bool instead)
+void MpvWidget::play(int part, std::shared_ptr<BytePipe> data, bool instead, std::optional<double> start)
 {
     if (!m_renderer) grabFramebuffer();  // Calls initializeGL(), also while the widget is hidden
     {
@@ -86,8 +86,26 @@ void MpvWidget::play(int part, std::shared_ptr<BytePipe> data, bool instead)
         m_pipes.insert(part, std::move(data));
     }
     const QByteArray uri = PROTOCOL + "://" + QByteArray::number(part);
-    const char* command[] = {"loadfile", uri.constData(), instead ? "replace" : "append-play", nullptr};
-    mpv_command_async(m_mpv, 0, command);
+    // It can skip forwards in what is already downloaded, although the pipe isn't seekable
+    const QByteArray options = start ? "force-seekable=yes,start=" + QByteArray::number(*start, 'f', 3) : QByteArray();
+
+    // By name, as the order of the arguments depends on mpv's version
+    const std::pair<const char*, const char*> arguments[] = {{"name", "loadfile"},
+                                                             {"url", uri.constData()},
+                                                             {"flags", instead ? "replace" : "append-play"},
+                                                             {"options", options.constData()}};
+    char* names[std::size(arguments)];
+    mpv_node values[std::size(arguments)];
+    for (size_t i = 0; i < std::size(arguments); ++i) {
+        names[i] = const_cast<char*>(arguments[i].first);
+        values[i].format = MPV_FORMAT_STRING;
+        values[i].u.string = const_cast<char*>(arguments[i].second);
+    }
+    mpv_node_list list{int(std::size(arguments)), values, names};
+    mpv_node command;
+    command.format = MPV_FORMAT_NODE_MAP;
+    command.u.list = &list;
+    mpv_command_node_async(m_mpv, 0, &command);
 }
 
 void MpvWidget::stop()

@@ -70,6 +70,7 @@ private slots:
 
 private:
     void setupChatContent();
+    void setupVodContent();
 #ifdef HAVE_MULTIMEDIA
     void setupVideoContent();
 #endif
@@ -82,7 +83,7 @@ private:
     PaneContentType m_contentType;
 
     SplitPaneHeader* m_header;
-    QWidget* m_contentWidget;  // ChatWidget or EmbeddedPlayerWidget
+    QWidget* m_contentWidget;  // ChatWidget, EmbeddedPlayerWidget or VodBrowser
     QVBoxLayout* m_layout;
 
     DropZone m_currentDropZone = DropZone::None;

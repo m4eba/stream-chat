@@ -6,6 +6,7 @@
 #include <QList>
 #include <QColor>
 #include "core/models/channel.h"
+#include "core/models/channel_key.h"
 #include "core/models/chat_message.h"
 #include "core/models/chat_event.h"
 #include "core/models/connection_state.h"
@@ -29,6 +30,10 @@ struct ChatTab {
 
     // Check if tab contains a specific connection
     bool hasConnection(const ConnectionKey& key) const;
+    bool showsChat(const ConnectionKey& key) const;  // And not only its video
+
+    // Also with another account, or its VODs
+    bool showsChannel(const ChannelKey& channel) const;
 
     // Access messages through connection manager (for primary connection)
     const QList<ChatMessage>& messages() const;
@@ -43,6 +48,7 @@ public:
 
     // Tab management - all identifiers are dbId (stable database ID)
     int openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId = 0, const QUrl& profileImageUrl = QUrl());
+    int openTab(const ConnectionKey& key, const QString& channelName, const QUrl& profileImageUrl = QUrl());
     void closeTab(int dbId);
     void hideTab(int dbId);
     int showHiddenTab(const ConnectionKey& key);
@@ -100,6 +106,9 @@ public:
     // Tab lookup
     QList<int> findTabsByConnectionKey(const ConnectionKey& key) const;
 
+    // Splits the message into text, emotes, links and names
+    static void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
+
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
@@ -135,7 +144,6 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
     void reparseMessages(const ConnectionKey& key);  // And show them again
 
     // Subscription management (all use dbId)

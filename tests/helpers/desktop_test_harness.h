@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
+#include <functional>
 #include <memory>
 #include "ui/main_window.h"
 #include "services/chat_tab_manager.h"
@@ -35,6 +36,7 @@ public:
     QHash<QString, QJsonArray> userEmotes;
     QHash<QString, QByteArray> files;  // Answers by path, e.g. pictures
     QSet<QString> signInAgain;
+    std::function<QByteArray(const QByteArray& body)> twitchGql;
     QString root() const { return m_root; }
     QJsonObject snapshot() const;
 

@@ -3,6 +3,7 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "translation/chat_translator.h"
+#include "ui/vod/replay_settings_button.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QDrag>
@@ -37,7 +38,7 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
 
-    if (contentType == PaneContentType::Chat) {
+    if (contentType == PaneContentType::Chat && key.isLive()) {
         m_accountIcon = new AccountIcon(key.accountId, this);
         layout->addWidget(m_accountIcon);
     }
@@ -60,7 +61,8 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
 
     layout->addStretch();
 
-    if (contentType == PaneContentType::Chat) addTranslateButton();
+    if (contentType == PaneContentType::Chat && !key.isVodList()) addTranslateButton();
+    if (contentType == PaneContentType::Chat && key.isVod()) layout->addWidget(new ReplaySettingsButton(key, this));
 
     m_closeButton = new QPushButton(this);
     m_closeButton->setFixedSize(20, 20);
@@ -69,7 +71,8 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ConnectionKey& key, 
     m_closeButton->setIcon(QIcon(":/icons/close.svg"));
     m_closeButton->setIconSize(QSize(14, 14));
     m_closeButton->setCursor(Qt::PointingHandCursor);
-    m_closeButton->setToolTip(contentType == PaneContentType::Video ? "Close this stream" : "Close this chat");
+    m_closeButton->setToolTip(contentType == PaneContentType::Video ? "Close this stream"
+                              : key.isVodList() ? "Close this list" : "Close this chat");
     m_closeButton->setStyleSheet(
         "QPushButton { border: none; padding: 2px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }"
@@ -169,7 +172,7 @@ void SplitPaneHeader::setCombined(bool combined)
 void SplitPaneHeader::updateDisplay()
 {
     const auto* settings = SettingsManager::instance();
-    QString text = m_channelName;
+    QString text = m_connectionKey.title(m_channelName);
 
     // Add connection state indicator
     if (m_connectionState == ConnectionState::Connecting) {
@@ -184,11 +187,12 @@ void SplitPaneHeader::updateDisplay()
         m_accountIcon->setVisible(mode == PaneAccountIcon::Always
                                   || (mode == PaneAccountIcon::CombinedTabs && m_isCombined));
     }
-    m_liveDot->setVisible(m_isLive && settings->showPaneLiveDot());
-    m_viewersLabel->setVisible(m_isLive && m_viewerCount > 0 && settings->showPaneViewers());
+    const bool showsLive = m_isLive && m_connectionKey.isLive();
+    m_liveDot->setVisible(showsLive && settings->showPaneLiveDot());
+    m_viewersLabel->setVisible(showsLive && m_viewerCount > 0 && settings->showPaneViewers());
     m_viewersLabel->setText(formatViewerCount(m_viewerCount) + " viewers");
     // Video panes already show the stream
-    m_playButton->setVisible(m_isLive && m_contentType != PaneContentType::Video);
+    m_playButton->setVisible((showsLive || m_connectionKey.isVod()) && m_contentType != PaneContentType::Video);
 }
 
 void SplitPaneHeader::mousePressEvent(QMouseEvent* event)
@@ -224,7 +228,8 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
                    << m_connectionKey.accountId
                    << m_channelName
                    << m_nodeId  // Source pane's nodeId for removal after drop
-                   << static_cast<int>(m_contentType);  // Content type for proper widget creation
+                   << static_cast<int>(m_contentType)  // Content type for proper widget creation
+                   << m_connectionKey.view;
 
             mimeData->setData("application/x-streamchat-pane", paneData);
             mimeData->setText(m_channelName);
@@ -240,7 +245,7 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
             painter.setPen(Qt::NoPen);
             painter.drawRoundedRect(rect(), 4, 4);
             painter.setPen(Qt::white);
-            painter.drawText(rect(), Qt::AlignCenter, m_channelName);
+            painter.drawText(rect(), Qt::AlignCenter, m_connectionKey.title(m_channelName));
             painter.end();
 
             drag->setPixmap(pixmap);

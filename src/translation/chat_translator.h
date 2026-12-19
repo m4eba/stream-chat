@@ -19,6 +19,10 @@ public:
 
     // What went wrong with the last request, empty if nothing
     QString error() const { return m_error; }
+    void setError(const QString& error);
+
+    // Without emotes, links and names. Empty if there is nothing to translate
+    static QString translatableText(const ChatMessage& message);
 
 signals:
     void messageTranslated(const ConnectionKey& key, const QString& messageId, const QString& translation);
@@ -35,7 +39,6 @@ private:
     void add(const QString& channelName, const ChatMessage& message);
     void addRecent(PlatformType platform, const QString& channelName);
     void onTranslated(const QString& id, const QString& translation);
-    void setError(const QString& error);
 
     static constexpr int RECENT_MESSAGES = 20;  // Translated when it is turned on
 

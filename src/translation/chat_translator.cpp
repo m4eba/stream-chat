@@ -5,10 +5,7 @@
 #include "services/chat_logger.h"
 #include "services/chat_tab_manager.h"
 
-namespace {
-
-// Without emotes, links and names. Empty if there is nothing to translate
-QString translatableText(const ChatMessage& message)
+QString ChatTranslator::translatableText(const ChatMessage& message)
 {
     switch (message.messageType()) {
         case MessageType::System:
@@ -23,8 +20,6 @@ QString translatableText(const ChatMessage& message)
     text = text.simplified();
     return std::any_of(text.cbegin(), text.cend(), [](QChar c) { return c.isLetter(); }) ? text : QString();
 }
-
-}  // namespace
 
 ChatTranslator* ChatTranslator::instance()
 {

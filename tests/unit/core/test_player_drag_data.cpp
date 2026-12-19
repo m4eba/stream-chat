@@ -2,6 +2,8 @@
 #include <QDataStream>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QUuid>
+#include "core/models/connection_key.h"
 #include "ui/player/player_drag_data.h"
 
 class TestPlayerDragData : public QObject {
@@ -14,7 +16,7 @@ class TestPlayerDragData : public QObject {
                    << static_cast<int>(PlatformType::Kick) << QString("145224") << 5;
         } else {
             stream << static_cast<int>(PlatformType::Kick) << QString("145224") << 5 << QString("iceposeidon");
-            if (format == "application/x-streamchat-pane") stream << QString("source-node") << 0;
+            if (format == "application/x-streamchat-pane") stream << QUuid::createUuid() << 0;
         }
         mime.setData(format, bytes);
     }
@@ -38,6 +40,21 @@ private slots:
         QVERIFY(acceptPlayerCopy(&event));
         QVERIFY(event.isAccepted());
         QCOMPARE(event.dropAction(), Qt::CopyAction);
+    }
+    void keepsWhichVodItIs() {
+        const QString view = ConnectionKey::vod(PlatformType::Kick, "145224", "abc").view;
+        for (const QString format : {"application/x-streamchat-video", "application/x-streamchat-channel",
+                                     "application/x-streamchat-pane"}) {
+            QMimeData mime;
+            setPayload(mime, format);
+            QByteArray bytes = mime.data(format);
+            QDataStream stream(&bytes, QIODevice::Append);
+            stream << view;
+            mime.setData(format, bytes);
+            const auto channel = playerDragChannel(&mime);
+            QVERIFY2(channel, qPrintable(format));
+            QCOMPARE(channel->view(), view);
+        }
     }
     void acceptsLegacyChannelTabs() {
         QByteArray bytes;

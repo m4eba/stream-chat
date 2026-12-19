@@ -13,6 +13,8 @@ if(HAVE_MULTIMEDIA)
     add_executable(fake_whisper_server ${CMAKE_SOURCE_DIR}/tests/helpers/fake_whisper_server.cpp)
     target_link_libraries(fake_whisper_server PRIVATE Qt6::Core Qt6::Network)
     target_include_directories(fake_whisper_server PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    add_desktop_test(test_vods test_vods.cpp)
+    target_compile_definitions(test_vods PRIVATE STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
     add_desktop_test(test_captions test_captions.cpp)
     add_dependencies(test_captions fake_whisper_server)
     target_compile_definitions(test_captions PRIVATE
@@ -54,6 +56,10 @@ add_desktop_test(test_restored_messages
 
 add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
+)
+
+add_desktop_test(test_vod_data
+    test_vod_data.cpp
 )
 
 add_desktop_test(test_chat_scroll_pause

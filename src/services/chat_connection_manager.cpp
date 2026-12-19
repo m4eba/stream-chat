@@ -7,6 +7,7 @@
 #include "database/account_dao.h"
 #include "providers/twitch/twitch_chat_provider.h"
 #include "providers/kick/kick_chat_provider.h"
+#include "vod/chat_replay.h"
 
 ChatConnectionManager* ChatConnectionManager::s_instance = nullptr;
 
@@ -48,6 +49,9 @@ ChatConnectionManager::ChatConnectionManager(QObject* parent)
 
 void ChatConnectionManager::subscribe(int tabId, const ConnectionKey& key, const QString& channelName)
 {
+    if (key.isVod()) ChatReplays::instance()->subscribe(tabId, key, channelName);
+    if (!key.isLive()) return;
+
     if (m_connections.contains(key)) {
         // Connection exists, just add subscriber
         m_connections[key].subscribers.insert(tabId);
@@ -183,6 +187,7 @@ void ChatConnectionManager::processConnectionQueue()
 
 void ChatConnectionManager::unsubscribe(int tabId, const ConnectionKey& key)
 {
+    if (key.isVod()) ChatReplays::instance()->unsubscribe(tabId, key);
     for (qsizetype i = m_pendingConnections.size(); i-- > 0;) {
         const auto& pending = m_pendingConnections[i];
         if (pending.tabId == tabId && pending.key == key) m_pendingConnections.removeAt(i);

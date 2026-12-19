@@ -1,6 +1,7 @@
 #include "kick_video_api.h"
 #include "core/logging.h"
 #include "services/http_handler.h"
+#include "vod/vod_api.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -107,6 +108,22 @@ void KickVideoApi::onMasterPlaylistReceived(const QString& channelName, const QS
 
     qCDebug(lcPlayer) << "[KickVideoApi] Parsed" << qualities.size() << "quality options";
     emit streamPlaylistReceived(channelName, qualities);
+}
+
+void KickVideoApi::getVodPlaylist(const QString& vodId)
+{
+    VodApi::find(PlatformType::Kick, vodId, this, [this](const Vod& vod, const QString& error) {
+        if (!vod.isValid()) return emit errorOccurred(error);
+        if (!vod.playlist.isValid()) return emit errorOccurred("Kick has no recording of this stream yet");
+        HttpHandler::instance()->getImpersonated(vod.playlist.toString(), this,
+                                                 [this, vod](HttpHandler::Result result, const QByteArray& playlist) {
+            QList<StreamQuality> qualities = parseM3u8Playlist(QString::fromUtf8(playlist));
+            if (result != HttpHandler::Result::Success || qualities.isEmpty())
+                return emit errorOccurred("Failed to get the playlist of the VOD");
+            for (StreamQuality& quality : qualities) quality.url = vod.playlist.resolved(QUrl(quality.url)).toString();
+            emit vodPlaylistReceived(vod.id, qualities);
+        });
+    });
 }
 
 QList<StreamQuality> KickVideoApi::parseM3u8Playlist(const QString& content)

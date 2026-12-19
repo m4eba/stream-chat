@@ -29,6 +29,8 @@ public:
     void setPlatform(PlatformType platform);
     void refreshMessages(const QList<ChatMessage>& messages);
     void setAnonymous(bool anonymous);
+    void setReadOnly();  // For chats that nobody can write to. They have their own status
+    void showStatus(const QString& text);
     void setDropsEnabled(bool enabled);  // Disable drops on this widget and its chat view
 
     int tabDbId() const { return m_tabDbId; }

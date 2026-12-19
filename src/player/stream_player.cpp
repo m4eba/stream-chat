@@ -1,6 +1,7 @@
 #include "stream_player.h"
 #include <algorithm>
 #include "core/logging.h"
+#include "first_timestamp.h"
 #include "mpv_widget.h"
 #include "services/settings_manager.h"
 
@@ -10,21 +11,26 @@ StreamPlayer::StreamPlayer(MpvWidget* video, QObject* parent)
 {
     connect(&m_source, &HlsSource::segmentArrived, this, &StreamPlayer::onSegment);
     connect(&m_source, &HlsSource::ended, this, &StreamPlayer::onSourceEnded);
-    connect(m_video, &MpvWidget::partFinished, this, &StreamPlayer::onPartFinished);
-    connect(m_video, &MpvWidget::positionChanged, this, [this](const PlayPosition& position) {
-        m_playingPart = position.part;
-        if (m_state == State::Playing) emit positionChanged(position);
+    connect(&m_source, &HlsSource::recordingStarted, this, &StreamPlayer::recordingStarted);
+    connect(&m_source, &HlsSource::failed, this, [this](const QString& error) {
+        stop();
+        emit failed(error);
     });
+    connect(m_video, &MpvWidget::partFinished, this, &StreamPlayer::onPartFinished);
+    connect(m_video, &MpvWidget::positionChanged, this, &StreamPlayer::onPosition);
 
     m_speedTimer.setSingleShot(true);
     connect(&m_speedTimer, &QTimer::timeout, this, [this] { m_video->setSpeed(1); });
     connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
-        if (m_state == State::Playing && m_reserve != SettingsManager::instance()->videoBuffer()) play(m_playlist);
+        if (m_state == State::Playing && !m_isRecording && m_reserve != SettingsManager::instance()->videoBuffer()) play(m_playlist);
     });
 }
 
 void StreamPlayer::play(const QUrl& playlist)
 {
+    m_isRecording = false;
+    m_partStarts.clear();
+    m_sound.clear();
     m_playlist = playlist;
     m_reserve = SettingsManager::instance()->videoBuffer();
     m_reserves.clear();
@@ -36,10 +42,44 @@ void StreamPlayer::play(const QUrl& playlist)
     setState(State::Playing);
 }
 
+void StreamPlayer::playRecording(const QUrl& playlist, double seconds)
+{
+    m_isRecording = true;
+    m_playlist = playlist;
+    m_speedTimer.stop();
+    m_video->setSpeed(1);
+    startAt(seconds);
+    setState(State::Playing);
+}
+
+void StreamPlayer::seek(double seconds)
+{
+    if (m_isRecording && m_state != State::Stopped) startAt(seconds);
+}
+
+void StreamPlayer::startAt(double seconds)
+{
+    m_recordingPosition = m_seekTarget = m_downloadedUntil = qMax(0.0, seconds);
+    m_partStarts.clear();
+    m_sound.clear();
+    m_decoder.reset();
+    m_previousDecoder.reset();
+    m_restarting = true;
+    m_source.startAt(m_playlist, m_seekTarget);
+    emit recordingPositionChanged(m_recordingPosition);
+}
+
+void StreamPlayer::resume()
+{
+    if (!m_isRecording || m_state != State::Paused) return;
+    m_video->setPaused(false);
+    setState(State::Playing);
+}
+
 void StreamPlayer::pause()
 {
     if (m_state != State::Playing) return;
-    m_source.stop();
+    if (!m_isRecording) m_source.stop();
     m_video->setPaused(true);
     setState(State::Paused);
 }
@@ -51,6 +91,7 @@ void StreamPlayer::stop()
     m_pipe.reset();
     m_decoder.reset();
     m_previousDecoder.reset();
+    m_sound.clear();
     setState(State::Stopped);
 }
 
@@ -75,26 +116,75 @@ void StreamPlayer::setVolume(float volume)
 
 void StreamPlayer::setSoundWanted(bool wanted)
 {
-    m_soundWanted = wanted;
-    if (wanted) return;
+    if (std::exchange(m_soundWanted, wanted) == wanted) return;
+    // What is downloaded already would have no sound for a long time
+    if (wanted && !m_partStarts.isEmpty()) return seek(m_recordingPosition);
     m_decoder.reset();
     m_previousDecoder.reset();
+    m_sound.clear();
 }
 
-void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart)
+void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart, double start)
 {
-    if (beginsPart) beginPart();
+    if (beginsPart && m_isRecording) {
+        const double timestamp = firstTimestamp(data).value_or(0);
+        const bool skips = m_restarting && m_seekTarget > start;
+        m_partStarts.insert(m_part + 1, {timestamp, start});
+        beginPart(skips ? std::optional(timestamp + m_seekTarget - start) : std::nullopt);
+    } else if (beginsPart) {
+        beginPart();
+    }
     m_pipe->write(data);
     if (m_soundWanted) decodeSound(data, beginsPart);
-    keepReserve(duration);
+    if (!m_isRecording) return keepReserve(duration);
+    m_downloadedUntil = start + duration;
+    m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD);
 }
 
-void StreamPlayer::beginPart()
+double StreamPlayer::recordingTime(const PlayPosition& position) const
+{
+    const PartStart start = m_partStarts.value(position.part);
+    return start.time + position.seconds - start.timestamp;
+}
+
+void StreamPlayer::onPosition(const PlayPosition& position)
+{
+    m_playingPart = position.part;
+    if (!m_isRecording) {
+        if (m_state == State::Playing) emit positionChanged(position);
+        return;
+    }
+    if (m_state == State::Stopped || !m_partStarts.contains(position.part)) return;  // From before a seek
+    m_recordingPosition = recordingTime(position);
+    m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD);
+    releaseSound();
+    emit positionChanged(position);
+    emit recordingPositionChanged(m_recordingPosition);
+}
+
+void StreamPlayer::onSound(const QByteArray& samples, const PlayPosition& position)
+{
+    if (!m_isRecording) return emit soundDecoded(samples, position);
+    if (!m_partStarts.contains(position.part) || recordingTime(position) < m_seekTarget - 0.5) return;
+    m_sound.push_back({samples, position});
+    releaseSound();
+}
+
+void StreamPlayer::releaseSound()
+{
+    while (!m_sound.empty() && recordingTime(m_sound.front().position) < m_recordingPosition + SOUND_AHEAD) {
+        const Sound sound = std::move(m_sound.front());
+        m_sound.pop_front();
+        emit soundDecoded(sound.samples, sound.position);
+    }
+}
+
+void StreamPlayer::beginPart(std::optional<double> start)
 {
     if (m_pipe) m_pipe->finish();
     m_pipe = std::make_shared<BytePipe>();
-    m_video->play(++m_part, m_pipe, m_restarting);
-    if (m_restarting) m_video->setPaused(false);
+    m_video->play(++m_part, m_pipe, m_restarting, start);
+    if (m_restarting) m_video->setPaused(m_state == State::Paused);
     m_restarting = false;
 }
 
@@ -106,7 +196,7 @@ void StreamPlayer::decodeSound(const QByteArray& data, bool beginsPart)
     }
     if (!m_decoder) {
         m_decoder = std::make_unique<SoundDecoder>([this, part = m_part](const QByteArray& samples, double seconds) {
-            QMetaObject::invokeMethod(this, [=] { emit soundDecoded(samples, {part, seconds}); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, [=] { onSound(samples, {part, seconds}); }, Qt::QueuedConnection);
         });
         if (!beginsPart) m_decoder->write(m_source.header());
     }

@@ -119,7 +119,7 @@ void TabChatWidget::setTabSplitTree(int tabId, const SplitTree& tree)
     QList<ChannelKey> channels;
     for (const auto& leafId : tree.allLeaves()) {
         const auto& key = tree.node(leafId)->connectionKey;
-        channels.append(ChannelKey(key.platform, key.channelId));
+        if (key.isLive()) channels.append(ChannelKey(key.platform, key.channelId));
     }
     m_tabBar->setTabChannels(tabId, channels);
 

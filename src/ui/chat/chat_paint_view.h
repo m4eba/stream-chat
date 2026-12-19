@@ -62,6 +62,7 @@ public:
     // Scroll control
     void scrollToBottom();
     bool isAtBottom() const;
+    void setCanReply(bool canReply) { m_canReply = canReply; }
 
 signals:
     void usernameClicked(const QString& username);
@@ -174,6 +175,8 @@ private:
 
     // Drop indicator for split view
     DropZone m_currentDropZone = DropZone::None;
+
+    bool m_canReply = true;
 };
 
 #endif // CHAT_PAINT_VIEW_H

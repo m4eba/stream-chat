@@ -44,7 +44,8 @@ void PlayButton::mouseMoveEvent(QMouseEvent* event)
 
     QByteArray data;
     QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << static_cast<int>(m_key.platform) << m_key.channelId << m_key.accountId << m_channelName;
+    stream << static_cast<int>(m_key.platform) << m_key.channelId << m_key.accountId << m_channelName
+           << m_key.view;
     auto* mimeData = new QMimeData;
     mimeData->setData("application/x-streamchat-video", data);
 

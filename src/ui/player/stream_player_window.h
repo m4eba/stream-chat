@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include "core/models/channel.h"
 #include "core/models/platform_type.h"
+#include "core/models/vod.h"
 
 class PlayerCellWidget;
 class EmptyCellWidget;
@@ -25,6 +26,9 @@ public:
     // Open a new player window with the given stream
     void openPlayer(const Channel& channel, PlatformType platform);
 
+    // Play a VOD from this time, in its player if there is one already
+    void openVod(const Vod& vod, double seconds);
+
     // Get all open player windows
     QList<class StreamPlayerWindow*> windows() const { return m_windows; }
 
@@ -39,6 +43,7 @@ public:
     void unregisterAutoMuteCell(PlayerCellWidget* cell);
 
 signals:
+    void vodOpened(const Vod& vod);
     void windowOpened(StreamPlayerWindow* window);
     void windowClosed(StreamPlayerWindow* window);
 

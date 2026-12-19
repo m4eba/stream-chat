@@ -21,7 +21,9 @@ ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
     setStyleSheet("background-color: #18181b;");
 
     // Connection status banner - modern styling
+    m_connectionLabel->setObjectName("chatStatus");
     m_connectionLabel->setAlignment(Qt::AlignCenter);
+    m_connectionLabel->setWordWrap(true);
     m_connectionLabel->setStyleSheet(
         "background-color: #26262c; "
         "color: #efeff1; "
@@ -168,6 +170,18 @@ void ChatWidget::updateConnectionStatus()
             m_chatInput->setEnabled(false);
             break;
     }
+}
+
+void ChatWidget::setReadOnly()
+{
+    m_inputContainer->hide();
+    m_chatView->setCanReply(false);
+}
+
+void ChatWidget::showStatus(const QString& text)
+{
+    m_connectionLabel->setText(text);
+    m_connectionLabel->setVisible(!text.isEmpty());
 }
 
 void ChatWidget::onMessageSubmitted(const QString& message)

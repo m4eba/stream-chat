@@ -72,7 +72,7 @@ void DraggableTabWidget::mouseMoveEvent(QMouseEvent* event)
         QDataStream stream(&channelData, QIODevice::WriteOnly);
         // Include full ConnectionKey for cross-window drops
         stream << m_dbId << ch.name() << ch.displayName() << static_cast<int>(ch.platform())
-               << connKey.channelId << connKey.accountId;
+               << connKey.channelId << connKey.accountId << connKey.view;
         mimeData->setData("application/x-streamchat-channel", channelData);
     } else {
         qDebug() << "[DraggableTabWidget] Channel name empty, not adding channel MIME data";
@@ -206,7 +206,8 @@ void FlowTabBar::dropEvent(QDropEvent* event)
 
         // Try to read source nodeId (may not be present for sidebar drags)
         if (!stream.atEnd()) {
-            stream >> sourceNodeId;
+            int contentType;
+            stream >> sourceNodeId >> contentType >> paneKey.view;
         }
 
         qDebug() << "[FlowTabBar] Emitting tabCreatedFromPane:" << paneChannelName << "platform:" << platform
@@ -234,10 +235,11 @@ void FlowTabBar::dropEvent(QDropEvent* event)
         int platform;
         QString channelId;
         int accountId = 0;
+        QString view;
         stream >> dbId >> name >> displayName >> platform;
         // Read the ConnectionKey fields if available (new format)
         if (!stream.atEnd()) {
-            stream >> channelId >> accountId;
+            stream >> channelId >> accountId >> view;
         } else {
             channelId = name;  // Fallback for old format
         }
@@ -246,6 +248,7 @@ void FlowTabBar::dropEvent(QDropEvent* event)
         connectionKey.platform = static_cast<PlatformType>(platform);
         connectionKey.channelId = channelId;
         connectionKey.accountId = accountId;
+        connectionKey.view = view;
     }
 
     if (fromDbId < 0) {

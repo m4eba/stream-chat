@@ -49,6 +49,11 @@ enum class TranslationBackend {
     ClaudeCodeCli
 };
 
+enum class ReplaySource {
+    Platform,
+    LocalLogs
+};
+
 class SettingsManager : public QObject {
     Q_OBJECT
 
@@ -166,6 +171,14 @@ public:
     void setEnableTranscriptLogging(bool enable);
     QString transcriptLogPath() const;
     void setTranscriptLogPath(const QString& path);
+
+    // Chat of VODs
+    ReplaySource replaySource() const;
+    void setReplaySource(ReplaySource source);
+    double replayOffset(PlatformType platform, const QString& channelName) const;  // Seconds that it is shown later
+    void setReplayOffset(PlatformType platform, const QString& channelName, double seconds);
+    bool showsVodGrid() const;  // Or a list
+    void setShowsVodGrid(bool grid);
 
     // Window state
     QByteArray windowGeometry() const;

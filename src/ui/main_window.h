@@ -21,6 +21,7 @@ protected:
 
 private slots:
     void onTabOpened(int dbId);
+    bool showOpenView(const ConnectionKey& key);  // If there is a tab for it
     void onTabClosed(int dbId);
     void onTabMoved(int dbId);
     void onTabUpdated(int dbId);

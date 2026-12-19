@@ -79,6 +79,12 @@ void KickChatProvider::connectToChannel(const QString& channelId, const QString&
     fetchChannelInfo();
 }
 
+void KickChatProvider::setChannel(const QString& channelId, const QString& channelName)
+{
+    m_channelId = channelId;
+    m_channelName = channelName.toLower();
+}
+
 void KickChatProvider::fetchChannelInfo()
 {
     // Check cache first

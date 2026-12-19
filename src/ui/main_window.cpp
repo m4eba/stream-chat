@@ -7,6 +7,7 @@
 #include "settings_dialog.h"
 #ifdef HAVE_MULTIMEDIA
 #include "player/stream_player_window.h"
+#include "vod/chat_replay.h"
 #endif
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
@@ -154,6 +155,18 @@ void MainWindow::setupConnections()
         }
     });
     qCDebug(lcUI) << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
+    connect(m_sidebar, &ChannelSidebar::openVodsRequested, this, [this](const ChannelKey& key) {
+        const auto* channel = ChannelStore::instance()->channel(key);
+        const auto list = ConnectionKey::vodList(key.platform, key.channelId);
+        if (channel && !showOpenView(list)) ChatTabManager::instance()->openTab(list, channel->name);
+    });
+    connect(StreamPlayerManager::instance(), &StreamPlayerManager::vodOpened, this, [this](const Vod& vod) {
+        const auto key = ConnectionKey::vod(vod.platform, vod.channelId, vod.id);
+        if (showOpenView(key)) return;
+        const ChatReplay* replay = ChatReplays::instance()->replay(key);
+        const bool isInAnotherWindow = replay && replay->isStarted();
+        if (!isInAnotherWindow) ChatTabManager::instance()->openTab(key, vod.channelName);
+    });
 #endif
 
     // Handle channel removal from sidebar
@@ -282,7 +295,7 @@ void MainWindow::setupConnections()
         }
 
         // Create new tab
-        int newDbId = manager->openTab(key.platform, key.channelId, channelName, key.accountId);
+        int newDbId = manager->openTab(key, channelName);
         qCDebug(lcUI) << "[TabBar] openTab returned dbId=" << newDbId;
 
         // Move to desired position
@@ -307,7 +320,7 @@ void MainWindow::setupConnections()
         ChatTabManager* manager = ChatTabManager::instance();
 
         // Create new tab in this window
-        int newDbId = manager->openTab(key.platform, key.channelId, channelName, key.accountId);
+        int newDbId = manager->openTab(key, channelName);
 
         // Move to desired position
         if (newDbId >= 0 && position >= 0) {
@@ -813,6 +826,17 @@ void MainWindow::applyTheme()
         )");
 }
 
+bool MainWindow::showOpenView(const ConnectionKey& key)
+{
+    auto* manager = ChatTabManager::instance();
+    for (int dbId : manager->findTabsByConnectionKey(key)) {
+        if (!manager->tab(dbId)->showsChat(key)) continue;
+        manager->setActiveTab(dbId);
+        return true;
+    }
+    return manager->showHiddenTab(key) >= 0;
+}
+
 void MainWindow::onTabOpened(int dbId)
 {
     ChatTabManager* manager = ChatTabManager::instance();
@@ -822,14 +846,14 @@ void MainWindow::onTabOpened(int dbId)
     Channel channel = manager->getChannelForConnection(tab->primaryConnectionKey());
     m_tabChatWidget->addTab(dbId, channel);
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
-    m_sidebar->addChannel(dbId, channel);
+    if (tab->primaryConnectionKey().isLive()) m_sidebar->addChannel(dbId, channel);
 
     // Restore custom name if set, otherwise use auto-generated name from all channels
     if (!tab->customName.isEmpty()) {
         m_tabChatWidget->setTabName(dbId, tab->customName);
     } else {
         QStringList names = manager->getTabChannelNames(dbId);
-        if (names.size() > 1) {
+        if (names.size() > 1 || !tab->primaryConnectionKey().isLive()) {
             m_tabChatWidget->setAutoTabName(dbId, names, 25);
         }
     }

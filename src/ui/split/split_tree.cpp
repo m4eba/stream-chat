@@ -14,6 +14,7 @@ QJsonObject SplitNodeData::toJson() const
         obj["platform"] = static_cast<int>(connectionKey.platform);
         obj["channelId"] = connectionKey.channelId;
         obj["accountId"] = connectionKey.accountId;
+        if (!connectionKey.isLive()) obj["view"] = connectionKey.view;
         obj["contentType"] = (contentType == PaneContentType::Video) ? "video" : "chat";
     } else {
         obj["type"] = "branch";
@@ -37,6 +38,7 @@ SplitNodeData SplitNodeData::fromJson(const QJsonObject& json)
         node.connectionKey.platform = static_cast<PlatformType>(json["platform"].toInt());
         node.connectionKey.channelId = json["channelId"].toString();
         node.connectionKey.accountId = json["accountId"].toInt();
+        node.connectionKey.view = json["view"].toString();
         QString contentTypeStr = json["contentType"].toString("chat");
         node.contentType = (contentTypeStr == "video") ? PaneContentType::Video : PaneContentType::Chat;
     } else {

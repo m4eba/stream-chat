@@ -192,6 +192,36 @@ void SettingsManager::setTranslatesChat(PlatformType platform, const QString& ch
     emit chatTranslationToggled(platform, channelName);
 }
 
+ReplaySource SettingsManager::replaySource() const
+{
+    return readEnum(m_settings, "vods/chatSource", ReplaySource::Platform, ReplaySource::LocalLogs);
+}
+
+void SettingsManager::setReplaySource(ReplaySource source)
+{
+    m_settings.setValue("vods/chatSource", static_cast<int>(source));
+}
+
+double SettingsManager::replayOffset(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("vods/chatOffset/" + channelEntry(platform, channelName)).toDouble();
+}
+
+void SettingsManager::setReplayOffset(PlatformType platform, const QString& channelName, double seconds)
+{
+    m_settings.setValue("vods/chatOffset/" + channelEntry(platform, channelName), seconds);
+}
+
+bool SettingsManager::showsVodGrid() const
+{
+    return m_settings.value("vods/grid", true).toBool();
+}
+
+void SettingsManager::setShowsVodGrid(bool grid)
+{
+    m_settings.setValue("vods/grid", grid);
+}
+
 bool SettingsManager::enableTranscriptLogging() const
 {
     return m_settings.value("captions/enableLogging", false).toBool();

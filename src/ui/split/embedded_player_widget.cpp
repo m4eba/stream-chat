@@ -21,6 +21,7 @@ EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ConnectionKey& key,
 
     // Create channel from connection key
     Channel channel(key.channelId, channelName, channelName, key.platform);
+    channel.setView(key.view);
 
     // Create player without a parent window (embedded mode)
     m_player = new PlayerCellWidget(channel, key.platform, nullptr, this);

@@ -36,13 +36,14 @@ bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
                     QDrag* drag = new QDrag(this);
                     QMimeData* mimeData = new QMimeData;
 
-                    // Serialize video data: platform, channelId, accountId, channelName
+                    // Serialize video data: platform, channelId, accountId, channelName, view
                     QByteArray data;
                     QDataStream stream(&data, QIODevice::WriteOnly);
                     stream << static_cast<int>(m_platform)
                            << m_channel.id()
                            << 0  // accountId (not used for video playback)
-                           << m_channel.displayName();
+                           << m_channel.displayName()
+                           << m_channel.view();
 
                     mimeData->setData("application/x-streamchat-video", data);
                     drag->setMimeData(mimeData);

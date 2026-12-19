@@ -11,6 +11,17 @@
 
 static const QString SENT_MESSAGE_PREFIX = QStringLiteral("sent_");
 
+// The sidebar shows which accounts have a live chat open. VODs have none
+static void markOpen(const ConnectionKey& key, bool open)
+{
+    if (key.isLive()) ChannelStore::instance()->markAccountOpen({key.platform, key.channelId}, key.accountId, open);
+}
+
+static void markHidden(const ConnectionKey& key, bool hidden)
+{
+    if (key.isLive()) ChannelStore::instance()->markAccountHidden({key.platform, key.channelId}, key.accountId, hidden);
+}
+
 // ChatTab helper method implementations
 QList<ConnectionKey> ChatTab::connectionKeys() const
 {
@@ -54,6 +65,23 @@ bool ChatTab::hasConnection(const ConnectionKey& key) const
         }
     }
     return false;
+}
+
+bool ChatTab::showsChat(const ConnectionKey& key) const
+{
+    const auto leaves = splitTree.allLeaves();
+    return std::any_of(leaves.begin(), leaves.end(), [&](const QUuid& leaf) {
+        const SplitNodeData* node = splitTree.node(leaf);
+        return node->connectionKey == key && node->contentType == PaneContentType::Chat;
+    });
+}
+
+bool ChatTab::showsChannel(const ChannelKey& channel) const
+{
+    const auto keys = connectionKeys();
+    return std::any_of(keys.begin(), keys.end(), [&](const ConnectionKey& key) {
+        return ChannelKey(key.platform, key.channelId) == channel;
+    });
 }
 
 const QList<ChatMessage>& ChatTab::messages() const
@@ -167,9 +195,7 @@ void ChatTabManager::loadOpenTabs()
                     QString emoteChannelId = (key.platform == PlatformType::Kick) ?
                         m_channelCache[key].name() : key.channelId;
                     EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
-
-                    ChannelKey channelKey(key.platform, key.channelId);
-                    ChannelStore::instance()->markAccountHidden(channelKey, key.accountId, true);
+                    markHidden(key, true);
                 }
             }
             // Hidden tabs are NOT added to m_tabOrder
@@ -184,10 +210,8 @@ void ChatTabManager::loadOpenTabs()
                     QString emoteChannelId = (key.platform == PlatformType::Kick) ?
                         m_channelCache[key].name() : key.channelId;
                     EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
-
-                    ChannelKey channelKey(key.platform, key.channelId);
                     if (node->contentType == PaneContentType::Chat)
-                        ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+                        markOpen(key, true);
                 }
             }
 
@@ -203,21 +227,20 @@ void ChatTabManager::loadOpenTabs()
 
 int ChatTabManager::openTab(PlatformType platform, const QString& channelId, const QString& channelName, int accountId, const QUrl& profileImageUrl)
 {
-    // Create connection key
-    ConnectionKey key;
-    key.platform = platform;
-    key.channelId = channelId;
-    key.accountId = accountId;
+    return openTab({platform, channelId, accountId}, channelName, profileImageUrl);
+}
 
+int ChatTabManager::openTab(const ConnectionKey& key, const QString& channelName, const QUrl& profileImageUrl)
+{
     // Look up channel info from channels table (sidebar entries)
-    ChannelRecord channelRecord = m_channelDao->getChannelByChannelId(platform, channelId);
+    ChannelRecord channelRecord = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
     Channel channel;
     if (channelRecord.id > 0) {
         channel = m_channelDao->toChannel(channelRecord);
         if (!profileImageUrl.isEmpty()) channel.setProfileImageUrl(profileImageUrl);
     } else {
         // Channel not in sidebar yet, create minimal channel object
-        channel = Channel(channelId, channelName, channelName, platform);
+        channel = Channel(key.channelId, channelName, channelName, key.platform);
         channel.setProfileImageUrl(profileImageUrl);
     }
     m_channelCache[key] = channel;
@@ -242,18 +265,20 @@ int ChatTabManager::openTab(PlatformType platform, const QString& channelId, con
     subscribeTab(tab.dbId);
 
     // Load channel emotes
-    QString emoteChannelId = (platform == PlatformType::Kick) ? channelName : channelId;
-    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, platform);
+    QString emoteChannelId = (key.platform == PlatformType::Kick) ? channelName : key.channelId;
+    EmoteCache::instance()->loadChannelEmotes(emoteChannelId, key.platform);
 
     // Notify ChannelStore that this account is now viewing this channel
-    ChannelKey channelKey(platform, channelId);
-    if (!ChannelStore::instance()->hasChannel(channelKey)) {
+    ChannelKey channelKey(key.platform, key.channelId);
+    if (!key.isLive()) {
+        // VODs can also be watched without adding the channel
+    } else if (!ChannelStore::instance()->hasChannel(channelKey)) {
         // Add to sidebar if not already there
         ChannelStore::instance()->addChannel(channelKey, channelName, channelName, profileImageUrl);
     } else {
         ChannelStore::instance()->setProfileImageUrl(channelKey, profileImageUrl);
     }
-    ChannelStore::instance()->markAccountOpen(channelKey, accountId, true);
+    markOpen(key, true);
 
     emit tabOpened(tab.dbId);
     setActiveTab(tab.dbId);
@@ -282,8 +307,7 @@ void ChatTabManager::closeTab(int dbId)
             }
         }
         if (!otherVisibleTabExists) {
-            ChannelKey channelKey(connKey.platform, connKey.channelId);
-            ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, false);
+            markOpen(connKey, false);
         }
     }
 
@@ -297,7 +321,7 @@ void ChatTabManager::closeTab(int dbId)
     for (const ConnectionKey& key : tabKeys) {
         bool otherTabsUseChannel = false;
         for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
-            if (it.key() != dbId && it.value().hasConnection(key)) {
+            if (it.key() != dbId && it.value().showsChannel({key.platform, key.channelId})) {
                 otherTabsUseChannel = true;
                 break;
             }
@@ -348,9 +372,8 @@ void ChatTabManager::hideTab(int dbId)
             }
         }
         if (!otherVisibleTabExists) {
-            ChannelKey channelKey(connKey.platform, connKey.channelId);
-            ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, false);
-            ChannelStore::instance()->markAccountHidden(channelKey, connKey.accountId, true);
+            markOpen(connKey, false);
+            markHidden(connKey, true);
         }
     }
 
@@ -402,7 +425,6 @@ int ChatTabManager::showHiddenTab(const ConnectionKey& key)
     QList<ConnectionKey> tabKeys = tab.connectionKeys();
     for (const ConnectionKey& connKey : tabKeys) {
         if (connKey.channelId.isEmpty()) continue;
-        ChannelKey channelKey(connKey.platform, connKey.channelId);
         // Only remove hidden state if no other hidden tabs have this connection
         bool otherHiddenTabExists = false;
         for (auto it = m_tabs.begin(); it != m_tabs.end(); ++it) {
@@ -412,9 +434,9 @@ int ChatTabManager::showHiddenTab(const ConnectionKey& key)
             }
         }
         if (!otherHiddenTabExists) {
-            ChannelStore::instance()->markAccountHidden(channelKey, connKey.accountId, false);
+            markHidden(connKey, false);
         }
-        ChannelStore::instance()->markAccountOpen(channelKey, connKey.accountId, true);
+        markOpen(connKey, true);
     }
 
     emit tabOpened(foundDbId);
@@ -536,8 +558,7 @@ void ChatTabManager::addPaneToTab(int dbId, const ConnectionKey& key, const QStr
 
     // Mark account as open in ChannelStore
     if (!key.channelId.isEmpty()) {
-        ChannelKey channelKey(key.platform, key.channelId);
-        ChannelStore::instance()->markAccountOpen(channelKey, key.accountId, true);
+        markOpen(key, true);
     }
 
     // Cache channel info
@@ -593,8 +614,7 @@ void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const Conne
             if (otherVisibleExists) break;
         }
         if (!otherVisibleExists) {
-            ChannelKey channelKey(oldKey.platform, oldKey.channelId);
-            ChannelStore::instance()->markAccountOpen(channelKey, oldKey.accountId, false);
+            markOpen(oldKey, false);
         }
     }
 
@@ -606,8 +626,7 @@ void ChatTabManager::replacePaneInTab(int dbId, const QUuid& nodeId, const Conne
 
     // Mark new account as open
     if (!newKey.channelId.isEmpty()) {
-        ChannelKey channelKey(newKey.platform, newKey.channelId);
-        ChannelStore::instance()->markAccountOpen(channelKey, newKey.accountId, true);
+        markOpen(newKey, true);
     }
 
     // Cache channel info
@@ -663,8 +682,7 @@ void ChatTabManager::removePaneFromTab(int dbId, const QUuid& nodeId)
             if (otherVisibleExists) break;
         }
         if (!otherVisibleExists) {
-            ChannelKey channelKey(removedKey.platform, removedKey.channelId);
-            ChannelStore::instance()->markAccountOpen(channelKey, removedKey.accountId, false);
+            markOpen(removedKey, false);
         }
     }
 
@@ -739,12 +757,14 @@ void ChatTabManager::updateOpenAccounts(const QSet<ConnectionKey>& keys)
         }
     }
     for (const ConnectionKey& key : keys)
-        ChannelStore::instance()->markAccountOpen({key.platform, key.channelId}, key.accountId, open.contains(key));
+        markOpen(key, open.contains(key));
 }
 
 Channel ChatTabManager::getChannelForConnection(const ConnectionKey& key) const
 {
-    return m_channelCache.value(key, Channel());
+    Channel channel = m_channelCache.value(key, Channel());
+    channel.setView(key.view);
+    return channel;
 }
 
 bool ChatTabManager::isChannelLive(const ConnectionKey& key) const
@@ -788,7 +808,7 @@ QStringList ChatTabManager::getTabChannelNames(int dbId) const
                 name = leaf->connectionKey.channelId;
             }
             if (!name.isEmpty()) {
-                names.append(name);
+                names.append(leaf->connectionKey.title(name));
             }
         }
     }

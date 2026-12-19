@@ -131,7 +131,7 @@ QStringList SplitContainer::paneChannelNames() const
         if (!data) continue;
         if (data->isLeaf()) {
             SplitPane* pane = m_panes.value(id);
-            if (pane) names.append(pane->channelName());
+            if (pane) names.append(data->connectionKey.title(pane->channelName()));
         } else {
             // Push childB first so childA is processed first (stack is LIFO)
             stack.append(data->childB);

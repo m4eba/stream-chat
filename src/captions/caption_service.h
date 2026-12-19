@@ -89,7 +89,7 @@ public:
     // Stops the speech recognition server. Must run before QApplication is destroyed
     static void shutdown();
 
-    std::unique_ptr<CaptionStream> createStream(PlatformType platform, const QString& channelName);
+    std::unique_ptr<CaptionStream> createStream(PlatformType platform, const QString& channelName, bool isLogged = true);
 
     // Several players can show the same channel, but only one of them writes the log
     bool writesLog(const CaptionStream* stream) const;
@@ -100,7 +100,7 @@ private:
     static CaptionService* s_instance;
 
     WhisperClient m_whisper;
-    QList<QPointer<CaptionStream>> m_streams;
+    QList<QPointer<CaptionStream>> m_loggedStreams;
     quint32 m_lastId = 0;
 };
 

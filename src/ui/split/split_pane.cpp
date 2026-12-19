@@ -3,6 +3,8 @@
 #include "services/chat_tab_manager.h"
 #include "translation/chat_translator.h"
 #include "services/channel_store.h"
+#include "ui/vod/replay_chat_widget.h"
+#include "ui/vod/vod_browser.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -48,7 +50,9 @@ SplitPane::SplitPane(const QUuid& nodeId, const ConnectionKey& key,
     m_layout->addWidget(m_header);
 
     // Create content widget based on type
-    if (contentType == PaneContentType::Chat) {
+    if (contentType == PaneContentType::Chat && !key.isLive()) {
+        setupVodContent();
+    } else if (contentType == PaneContentType::Chat) {
         setupChatContent();
     }
 #ifdef HAVE_MULTIMEDIA
@@ -130,6 +134,20 @@ void SplitPane::setupChatContent()
         chatWidget->setConnectionState(conn->state);
         m_header->setConnectionState(conn->state);
     }
+}
+
+void SplitPane::setupVodContent()
+{
+    if (m_connectionKey.isVodList()) {
+        auto* browser = new VodBrowser(ChannelKey(m_connectionKey.platform, m_connectionKey.channelId), m_channelName, this);
+        m_contentWidget = browser;  // Drops end up here by themselves
+    } else {
+        ChatConnectionManager::instance()->subscribe(subscriberId(), m_connectionKey, m_channelName);
+        auto* chat = new ReplayChatWidget(subscriberId(), m_connectionKey, m_channelName, this);
+        connect(chat, &ChatWidget::dropReceived, this, &SplitPane::handleDropWithZone);
+        m_contentWidget = chat;
+    }
+    m_layout->addWidget(m_contentWidget);
 }
 
 #ifdef HAVE_MULTIMEDIA
@@ -263,11 +281,7 @@ bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, Q
         stream >> platform >> key.channelId >> key.accountId >> channelName;
         key.platform = static_cast<PlatformType>(platform);
 
-        // Read source window ID (for removal on drop)
-        QString sourceWindowId;
-        if (!stream.atEnd()) {
-            stream >> sourceWindowId;
-        }
+        stream >> key.view;
 
         contentType = PaneContentType::Video;
         sourceTabDbId = -1;
@@ -291,7 +305,7 @@ bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, Q
         // Try to read content type (may not be present in older format)
         if (!stream.atEnd()) {
             int contentTypeInt;
-            stream >> contentTypeInt;
+            stream >> contentTypeInt >> key.view;
             contentType = static_cast<PaneContentType>(contentTypeInt);
         }
 
@@ -310,11 +324,12 @@ bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, Q
         int platform;
         QString streamChannelId;
         int streamAccountId = 0;
+        QString streamView;
         stream >> dbId >> name >> displayName >> platform;
 
         // Read connection key fields if available (new format)
         if (!stream.atEnd()) {
-            stream >> streamChannelId >> streamAccountId;
+            stream >> streamChannelId >> streamAccountId >> streamView;
         }
 
         // Try to get full connection info from tab manager first
@@ -340,6 +355,7 @@ bool SplitPane::extractDragData(const QMimeData* mimeData, ConnectionKey& key, Q
             key.platform = static_cast<PlatformType>(platform);
             key.channelId = streamChannelId.isEmpty() ? name : streamChannelId;
             key.accountId = streamAccountId;
+            key.view = streamView;
             channelName = displayName.isEmpty() ? name : displayName;
         }
 
