@@ -136,6 +136,14 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 6
 
+        // Platform, as the same name is often used on both
+        Rectangle {
+            width: 3
+            height: 14
+            radius: 1.5
+            color: root.platform === "kick" ? "#53fc18" : "#9147ff"
+        }
+
         // Live indicator
         Rectangle {
             visible: isLive

@@ -209,6 +209,9 @@ Page {
     // Delete confirmation dialog
     Dialog {
         id: deleteConfirmDialog
+        modal: true
+        focus: true
+        Overlay.modal: DimBackground {}
         title: "Remove Account"
         standardButtons: Dialog.Yes | Dialog.No
         anchors.centerIn: parent
@@ -253,6 +256,9 @@ Page {
     // OAuth waiting dialog
     Dialog {
         id: oauthWaitingDialog
+        modal: true
+        focus: true
+        Overlay.modal: DimBackground {}
 
         property string error: ""
 

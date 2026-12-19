@@ -131,6 +131,17 @@ private slots:
         receiveBadge();
         QCOMPARE(http.requestCount, 0);
     }
+    void messageTimesAreLocal() {
+        start();
+        QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
+        send("App\\Events\\ChatMessageEvent", {{"id", "timed-message"}, {"content", "hello"},
+            {"created_at", "2026-09-24T07:49:19+00:00"}, {"sender", QJsonObject{{"id", 7}, {"username", "viewer"}}}},
+            "chatrooms.5000000003.v2");
+        QTRY_COMPARE(messages.size(), 1);
+        const QDateTime time = qvariant_cast<ChatMessage>(messages[0][0]).timestamp();
+        QCOMPARE(time.toSecsSinceEpoch(), 1790236159);
+        QCOMPARE(time.timeSpec(), Qt::LocalTime);
+    }
     void rejectsMalformedChannelResponse() {
         http.responseBody = R"({"id":123,"chatroom":{}})";
         QSignalSpy errors(provider.get(), &ChatProvider::errorOccurred);

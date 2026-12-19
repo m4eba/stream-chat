@@ -19,6 +19,19 @@ ApplicationWindow {
     property bool splitContainerReady: false  // Prevents early switchToTab calls
     property bool anyDrawerOpen: channelDrawer.opened || settingsDrawer.opened || emotePickerDrawer.opened || videoDrawer.opened
 
+    // Height of the window that is under the keyboard. Since Android 15 the window
+    // keeps its size, before that Android made it smaller. Qt has device pixels here.
+    readonly property real keyboardHeight: Qt.inputMethod.visible
+        ? Math.max(0, height - Qt.inputMethod.keyboardRectangle.y / Screen.devicePixelRatio) : 0
+
+    // The content ends above the navigation bar, which the keyboard covers as well
+    readonly property real coveredContentHeight: Math.max(0, keyboardHeight
+        - (height - contentItem.y - contentItem.height))
+
+    // Without tabs there is nothing to swipe
+    readonly property bool showHeaders: !(fullscreenMode && Bridge.tabCount > 0)
+    property bool roomForBars: showHeaders && !splitContainer.tight
+
     // Global drag state
     property bool isTabDragging: false
     property int draggingTabId: -1
@@ -53,100 +66,115 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        // Top bar (hideable in fullscreen)
-        TopBar {
-            id: topBar
+        // Top bar and tabs, which slide up and out of the way
+        Item {
+            property real shown: roomForBars ? 1 : 0
+
             Layout.fillWidth: true
-            visible: !fullscreenMode
-            Layout.preferredHeight: visible ? 48 : 0
+            Layout.preferredHeight: barColumn.height * shown
+            visible: shown > 0
+            clip: true
 
-            onMenuClicked: channelDrawer.open()
-            onSettingsClicked: settingsDrawer.open()
-        }
-
-        // Tab strip (hideable in fullscreen) - expands to grid on swipe down
-        TabStrip {
-            id: tabStrip
-            Layout.fillWidth: true
-            Layout.preferredHeight: expanded ? expandedHeight : collapsedHeight
-            visible: !fullscreenMode && Bridge.tabCount > 0
-
-            tabs: Bridge.tabs
-            currentTabId: Bridge.currentTabId
-
-            onTabSelected: function(tabId) {
-                Bridge.switchToTab(tabId)
-                // Split container update is handled by onCurrentTabChanged
+            Behavior on shown {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
             }
-            onTabClosed: function(tabId) {
-                splitContainer.removeTabTree(tabId)
-                Bridge.closeTab(tabId)
-            }
-            onTabMoved: function(tabId, newIndex) {
-                Bridge.moveTab(tabId, newIndex)
-            }
-            onTabDroppedForSplit: function(tabId, direction) {
-                console.log("Tab dropped for split: " + tabId + " direction: " + direction)
-            }
-            onDragStarted: function(tabId, tabText, globalX, globalY) {
-                // Set all data BEFORE isTabDragging
-                root.draggingTabId = tabId
-                root.draggingTabText = tabText
-                root.draggingTabData = root.findTabById(tabId)
-                var localPos = dragOverlay.mapFromGlobal(globalX, globalY)
-                dragOverlay.ghostX = localPos.x
-                dragOverlay.ghostY = localPos.y
 
-                // Pass tab data AND its split tree to splitContainer
-                var tabData = root.draggingTabData
-                if (tabData) {
-                    // Get the split tree for this tab (if it has one)
-                    var tabTree = splitContainer.getTabTree(tabId)
-                    splitContainer.setTabDragData({
-                        tabId: tabId,
-                        displayName: tabData.displayName || tabText,
-                        platform: tabData.platform || "twitch",
-                        channelId: tabData.channelId || "",
-                        channelName: tabData.channelName || tabData.channelId || "",
-                        isLive: tabData.isLive || false,
-                        accountId: tabData.accountId || 0,
-                        splitTree: tabTree  // Include the tab's split tree
-                    })
+            Column {
+                id: barColumn
+                width: parent.width
+                anchors.bottom: parent.bottom
+
+                TopBar {
+                    width: parent.width
+
+                    onMenuClicked: channelDrawer.open()
+                    onSettingsClicked: settingsDrawer.open()
                 }
 
-                // Now activate dragging
-                root.isTabDragging = true
-            }
-            onDragPositionChanged: function(globalX, globalY) {
-                if (root.isTabDragging) {
-                    var localPos = dragOverlay.mapFromGlobal(globalX, globalY)
-                    dragOverlay.ghostX = localPos.x
-                    dragOverlay.ghostY = localPos.y
-                }
-            }
-            onDragEnded: {
-                if (root.isTabDragging) {
-                    var tabId = root.draggingTabId
-                    // Complete the Qt Quick drag operation - this triggers DropArea.onDropped
-                    dragGhost.Drag.drop()
+                // Expands to a grid on swipe down
+                TabStrip {
+                    id: tabStrip
+                    width: parent.width
+                    visible: Bridge.tabCount > 0
 
-                    // Only handle tab bar reordering here - content area drops are
-                    // handled by Qt Quick DropArea in SplitNodeView.qml
-                    if (!dragOverlay.inContentArea) {
-                        var dropIndex = tabStrip.findDropIndex(dragOverlay.ghostX, dragOverlay.ghostY - tabStrip.y)
-                        console.log("Tab reorder: " + tabId + " to index " + dropIndex)
-                        Qt.callLater(function() {
-                            Bridge.moveTab(tabId, dropIndex)
-                        })
+                    tabs: Bridge.tabs
+                    currentTabId: Bridge.currentTabId
+
+                    onTabSelected: function(tabId) {
+                        Bridge.switchToTab(tabId)
+                        // Split container update is handled by onCurrentTabChanged
                     }
+                    onTabClosed: function(tabId) {
+                        splitContainer.removeTabTree(tabId)
+                        Bridge.closeTab(tabId)
+                    }
+                    onTabMoved: function(tabId, newIndex) {
+                        Bridge.moveTab(tabId, newIndex)
+                    }
+                    onTabDroppedForSplit: function(tabId, direction) {
+                        console.log("Tab dropped for split: " + tabId + " direction: " + direction)
+                    }
+                    onDragStarted: function(tabId, tabText, globalX, globalY) {
+                        // Set all data BEFORE isTabDragging
+                        root.draggingTabId = tabId
+                        root.draggingTabText = tabText
+                        root.draggingTabData = root.findTabById(tabId)
+                        var localPos = dragOverlay.mapFromGlobal(globalX, globalY)
+                        dragOverlay.ghostX = localPos.x
+                        dragOverlay.ghostY = localPos.y
+
+                        // Pass tab data AND its split tree to splitContainer
+                        var tabData = root.draggingTabData
+                        if (tabData) {
+                            // Get the split tree for this tab (if it has one)
+                            var tabTree = splitContainer.getTabTree(tabId)
+                            splitContainer.setTabDragData({
+                                tabId: tabId,
+                                displayName: tabData.displayName || tabText,
+                                platform: tabData.platform || "twitch",
+                                channelId: tabData.channelId || "",
+                                channelName: tabData.channelName || tabData.channelId || "",
+                                isLive: tabData.isLive || false,
+                                accountId: tabData.accountId || 0,
+                                splitTree: tabTree  // Include the tab's split tree
+                            })
+                        }
+
+                        // Now activate dragging
+                        root.isTabDragging = true
+                    }
+                    onDragPositionChanged: function(globalX, globalY) {
+                        if (root.isTabDragging) {
+                            var localPos = dragOverlay.mapFromGlobal(globalX, globalY)
+                            dragOverlay.ghostX = localPos.x
+                            dragOverlay.ghostY = localPos.y
+                        }
+                    }
+                    onDragEnded: {
+                        if (root.isTabDragging) {
+                            var tabId = root.draggingTabId
+                            // Complete the Qt Quick drag operation - this triggers DropArea.onDropped
+                            dragGhost.Drag.drop()
+
+                            // Only handle tab bar reordering here - content area drops are
+                            // handled by Qt Quick DropArea in SplitNodeView.qml
+                            if (!dragOverlay.inContentArea) {
+                                var dropIndex = tabStrip.findDropIndex(dragOverlay.ghostX, dragOverlay.ghostY - tabStrip.y)
+                                console.log("Tab reorder: " + tabId + " to index " + dropIndex)
+                                Qt.callLater(function() {
+                                    Bridge.moveTab(tabId, dropIndex)
+                                })
+                            }
+                        }
+                        root.isTabDragging = false
+                        root.draggingTabId = -1
+                        root.draggingTabText = ""
+                        root.draggingTabData = null
+                        splitContainer.clearTabDragData()
+                    }
+                    onSwipeUp: Bridge.fullscreenMode = true
                 }
-                root.isTabDragging = false
-                root.draggingTabId = -1
-                root.draggingTabText = ""
-                root.draggingTabData = null
-                splitContainer.clearTabDragData()
             }
-            onSwipeUp: Bridge.fullscreenMode = true
         }
 
         // Main content area - Split container for multiple chat panes
@@ -157,8 +185,26 @@ ApplicationWindow {
             SplitContainer {
                 id: splitContainer
                 anchors.fill: parent
+                anchors.bottomMargin: messageBoxColumn ? 0 : coveredHeight
                 visible: Bridge.tabCount > 0
                 hideVideoTextures: root.anyDrawerOpen
+                showHeaders: root.showHeaders
+                messageBoxHeight: inputBar.visible ? inputBar.height : 0
+                keyboardHeight: root.coveredContentHeight
+                typing: inputBar.writing && Qt.inputMethod.visible
+
+                onSwiped: (up) => Bridge.fullscreenMode = up
+
+                onReplyRequested: (messageId, author) => inputBar.startReply(messageId, author)
+
+                onWriteRequested: function(connectionKey) {
+                    if (inputBar.writing && inputBar.connectionKey === connectionKey) {
+                        inputBar.stopWriting()
+                    } else {
+                        selectedChatKey = connectionKey
+                        inputBar.write()
+                    }
+                }
 
                 onPlayVideo: function(platform, channelLogin, displayName) {
                     videoDrawer.videoPlatform = platform
@@ -195,21 +241,32 @@ ApplicationWindow {
                     onClicked: channelDrawer.open()
                 }
             }
-        }
 
-        // Chat input bar (only show when tab is open)
-        ChatInputBar {
-            id: inputBar
-            Layout.fillWidth: true
-            visible: Bridge.tabCount > 0
+            // Message box for the selected chat, in landscape only while writing
+            ChatInputBar {
+                id: inputBar
 
-            tabId: Bridge.currentTabId
+                readonly property var chat: splitContainer.selectedChat
 
-            onSendMessage: function(message) {
-                Bridge.sendMessage(Bridge.currentTabId, message)
+                // Null if the box goes below everything
+                readonly property var column: splitContainer.messageBoxColumn
+
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: root.coveredContentHeight
+                x: column ? column.x : 0
+                width: column ? column.width : parent.width
+                visible: Bridge.tabCount > 0 && chat !== null && (!splitContainer.isLandscape || writing)
+
+                connectionKey: chat ? chat.connectionKey : ""
+                chatName: chat ? chat.displayName + " (" + chat.platform.charAt(0).toUpperCase() + chat.platform.slice(1) + ")" : ""
+                canSend: chat !== null && Bridge.loggedInPlatforms.includes(chat.platform)
+                pickingEmote: emotePickerDrawer.visible
+
+                onSendMessage: (message) => Bridge.sendMessage(connectionKey, message)
+                onSendReply: (messageId, message) => Bridge.sendReply(connectionKey, messageId, message)
+
+                onEmotePickerRequested: emotePickerDrawer.open()
             }
-
-            onEmotePickerRequested: emotePickerDrawer.open()
         }
     }
 
@@ -279,6 +336,7 @@ ApplicationWindow {
     // Channel list drawer (left side)
     Drawer {
         id: channelDrawer
+        Overlay.modal: DimBackground {}
         width: Math.min(root.width * 0.85, 320)
         height: root.height
         edge: Qt.LeftEdge
@@ -291,16 +349,18 @@ ApplicationWindow {
             anchors.fill: parent
             model: channelModel
 
-            onChannelSelected: function(platform, channelId, displayName) {
-                Bridge.openChannel(platform, channelId, displayName)
+            onChannelSelected: function(platform, channelId) {
+                Bridge.openChannel(platform, channelId)
                 channelDrawer.close()
             }
+            onCloseRequested: channelDrawer.close()
         }
     }
 
     // Settings drawer (right side)
     Drawer {
         id: settingsDrawer
+        Overlay.modal: DimBackground {}
         width: Math.min(root.width * 0.85, 320)
         height: root.height
         edge: Qt.RightEdge
@@ -318,9 +378,15 @@ ApplicationWindow {
     // Emote picker drawer (bottom)
     Drawer {
         id: emotePickerDrawer
+        Overlay.modal: DimBackground {}
         width: root.width
-        height: root.height * 0.5
+        height: Math.min(root.height, root.height * 0.5 + root.keyboardHeight)
         edge: Qt.BottomEdge
+        onAboutToShow: {
+            emotePicker.channelId = Bridge.emoteChannel(inputBar.connectionKey)
+            emotePicker.loadEmotes()
+        }
+        onClosed: if (inputBar.writing) inputBar.write()
 
         background: Rectangle {
             color: "#18181b"
@@ -335,8 +401,9 @@ ApplicationWindow {
         }
 
         EmotePicker {
+            id: emotePicker
             anchors.fill: parent
-            channelId: currentTab ? currentTab.channelId : ""
+            anchors.bottomMargin: root.keyboardHeight
 
             onEmoteSelected: function(emoteName) {
                 inputBar.insertEmote(emoteName)
@@ -348,6 +415,7 @@ ApplicationWindow {
     // Video player drawer (bottom, covers most of screen)
     Drawer {
         id: videoDrawer
+        Overlay.modal: DimBackground {}
         width: root.width
         height: root.height * 0.7
         edge: Qt.BottomEdge
@@ -382,28 +450,6 @@ ApplicationWindow {
         }
     }
 
-    // Fullscreen swipe down handler
-    MouseArea {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: 30
-        visible: fullscreenMode
-        propagateComposedEvents: true
-
-        property real startY: 0
-
-        onPressed: function(mouse) {
-            startY = mouse.y
-            mouse.accepted = false
-        }
-        onPositionChanged: function(mouse) {
-            if (mouse.y - startY > 50) {
-                Bridge.fullscreenMode = false
-            }
-        }
-    }
-
     // Handle back button on Android
     onClosing: function(close) {
         if (videoDrawer.opened) {
@@ -417,6 +463,9 @@ ApplicationWindow {
             close.accepted = false
         } else if (settingsDrawer.opened) {
             settingsDrawer.close()
+            close.accepted = false
+        } else if (splitContainer.isLandscape && inputBar.writing) {
+            inputBar.stopWriting()
             close.accepted = false
         } else if (fullscreenMode) {
             Bridge.fullscreenMode = false

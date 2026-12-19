@@ -121,7 +121,7 @@ built-in endpoint.
 
 ## Android APK
 
-CI builds an arm64 debug APK using Qt 6.10.2, JDK 17, Android SDK 36, build tools
+CI builds an arm64 debug APK using Qt 6.11.3, JDK 17, Android SDK 36, build tools
 36.0.0, and NDK r27c (`27.2.12479018`). Qt's matching desktop host kit is also
 required. Qt Android modules: Multimedia, WebSockets, ShaderTools, and ImageFormats, plus the
 standard Qt Quick modules. Android 9 (API 28) is the minimum for this kit.
@@ -130,8 +130,8 @@ Provide matching OpenSSL 3 binaries, for example from
 [KDAB/android_openssl](https://github.com/KDAB/android_openssl), pinned in CI.
 
 ```bash
-export QT_ANDROID=/path/to/Qt/6.10.2/android_arm64_v8a
-export QT_HOST_PATH=/path/to/Qt/6.10.2/gcc_64
+export QT_ANDROID=/path/to/Qt/6.11.3/android_arm64_v8a
+export QT_HOST_PATH=/path/to/Qt/6.11.3/gcc_64
 export ANDROID_SDK_ROOT=/path/to/android/sdk
 export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
 export ANDROID_OPENSSL_ROOT=/path/to/android_openssl/ssl_3/arm64-v8a

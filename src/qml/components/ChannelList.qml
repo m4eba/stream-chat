@@ -9,7 +9,7 @@ Item {
 
     property var model: null
 
-    signal channelSelected(string platform, string channelId, string displayName)
+    signal channelSelected(string platform, string channelId)
     signal closeRequested()
 
     ColumnLayout {
@@ -69,7 +69,9 @@ Item {
                 TextField {
                     id: searchField
                     Layout.fillWidth: true
-                    placeholderText: "Search channels..."
+                    // The Material label would move out of this low field when it has focus
+                    placeholderText: activeFocus || displayText !== "" ? "" : "Search channels..."
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                     placeholderTextColor: "#71717a"
                     color: "#efeff1"
                     background: null
@@ -87,7 +89,12 @@ Item {
             model: root.model
 
             delegate: ChannelListItem {
+                readonly property bool matches: model.displayName.toLowerCase().includes(
+                    searchField.displayText.trim().toLowerCase())
+
                 width: channelListView.width
+                height: matches ? implicitHeight : 0
+                visible: matches
                 displayName: model.displayName
                 platformName: model.platform
                 isLive: model.isLive
@@ -96,8 +103,9 @@ Item {
                 profileImageUrl: model.profileImageUrl
                 isFavorite: model.isFavorite
 
-                onClicked: root.channelSelected(model.platform, model.channelId, model.displayName)
+                onClicked: root.channelSelected(model.platform, model.channelId)
                 onFavoriteClicked: root.model.setFavorite(index, !model.isFavorite)
+                onRemoveClicked: root.model.removeChannel(index)
             }
 
             // Pull to refresh
@@ -141,34 +149,104 @@ Item {
     // Add channel dialog
     Dialog {
         id: addChannelDialog
-        title: "Add Channel"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        anchors.centerIn: parent
-        width: parent.width - 48
+        Overlay.modal: DimBackground {}
 
-        ColumnLayout {
+        property bool joining: false
+        property string error: ""
+
+        // displayText has the word the keyboard is still composing, text does not
+        readonly property string channelName: channelNameField.displayText.trim()
+
+        function join() {
+            channelNameField.text = channelName  // Read-only would drop the composed word
+            error = ""
+            joining = true
+            Bridge.joinChannel(platformCombo.currentText.toLowerCase(), channelName)
+        }
+
+        // Wide and low in landscape, where the keyboard leaves little height
+        property bool isLandscape: Screen.width > Screen.height
+
+        title: isLandscape ? "" : "Add Channel"
+        modal: true
+        focus: true
+        // Leaves room for the keyboard
+        x: 24
+        y: isLandscape ? 0 : 24
+        width: isLandscape ? 560 : parent.width - 48
+        topPadding: isLandscape ? 16 : undefined
+        bottomPadding: isLandscape ? 0 : undefined
+
+        onOpened: channelNameField.forceActiveFocus()
+        onClosed: {
+            Bridge.cancelJoin()
+            joining = false
+            error = ""
+            channelNameField.clear()
+        }
+
+        Connections {
+            target: Bridge
+            function onChannelJoined() {
+                addChannelDialog.close()
+                root.closeRequested()
+            }
+            function onChannelJoinFailed(error) {
+                addChannelDialog.joining = false
+                addChannelDialog.error = error
+            }
+        }
+
+        GridLayout {
             anchors.fill: parent
-            spacing: 16
+            columns: addChannelDialog.isLandscape ? 2 : 1
+            rowSpacing: 16
+            columnSpacing: 16
 
             ComboBox {
                 id: platformCombo
-                Layout.fillWidth: true
-                model: ["Twitch", "Kick", "YouTube"]
+                Layout.fillWidth: !addChannelDialog.isLandscape
+                model: ["Twitch", "Kick"]
+                enabled: !addChannelDialog.joining
             }
 
             TextField {
                 id: channelNameField
                 Layout.fillWidth: true
                 placeholderText: "Channel name or URL"
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
+                readOnly: addChannelDialog.joining
+                EnterKey.type: Qt.EnterKeyGo
+                onAccepted: if (addChannelDialog.channelName !== "" && !addChannelDialog.joining) addChannelDialog.join()
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.columnSpan: parent.columns
+                visible: addChannelDialog.error !== ""
+                text: addChannelDialog.error
+                textFormat: Text.PlainText
+                color: "#f87171"
+                font.pixelSize: 13
+                wrapMode: Text.WordWrap
             }
         }
 
-        onAccepted: {
-            if (channelNameField.text.trim() !== "") {
-                let platform = platformCombo.currentText.toLowerCase()
-                let channelName = channelNameField.text.trim()
-                Bridge.addChannel(platform, channelName, channelName)
-                channelNameField.text = ""
+        footer: Row {
+            layoutDirection: Qt.RightToLeft
+            padding: 12
+            spacing: 8
+
+            Button {
+                text: addChannelDialog.joining ? "Joining..." : "Join"
+                flat: true
+                enabled: !addChannelDialog.joining && addChannelDialog.channelName !== ""
+                onClicked: addChannelDialog.join()
+            }
+            Button {
+                text: "Cancel"
+                flat: true
+                onClicked: addChannelDialog.close()
             }
         }
     }

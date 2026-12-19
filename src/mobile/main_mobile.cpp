@@ -2,9 +2,11 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QFontDatabase>
 #include <QIcon>
 #include <QDir>
 #include <QStandardPaths>
+#include <QStringEncoder>
 #include <QLibraryInfo>
 #include <QResource>
 #include <QTimer>
@@ -16,6 +18,7 @@
 #include "services/image_cache.h"
 #include "services/sync_manager.h"
 #include "services/live_status_service.h"
+#include "services/message_history.h"
 #include "qml_bridge.h"
 #include "chat_message_model.h"
 #include "channel_list_model.h"
@@ -25,6 +28,30 @@
 #include "video_texture_item.h"
 #include "http_client.h"
 #include "exo_player_bridge.h"
+
+#ifdef Q_OS_ANDROID
+// Braille (common in chat art) and many symbols are only in this system font.
+// Android has a second, smaller font with the same name, and Qt only keeps one
+// of them, so load it under a name of its own.
+static void addSymbolFont()
+{
+    QFile file("/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf");
+    if (!file.open(QIODevice::ReadOnly)) return;
+    QByteArray font = file.readAll();
+
+    // Font names are UTF-16BE; the new one has to have the same length
+    QStringEncoder utf16(QStringEncoder::Utf16BE);
+    const QByteArray systemName = utf16(u"Noto Sans Symbols");
+    const QByteArray ownName = utf16(u"Chat Symbols Font");
+    font.replace(systemName, ownName);
+
+    const int id = QFontDatabase::addApplicationFontFromData(font);
+    for (const QString& family : QFontDatabase::applicationFontFamilies(id)) {
+        QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Braille, family);
+        QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Common, family);
+    }
+}
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -55,7 +82,17 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("StreamChat");
     QCoreApplication::setApplicationVersion("1.0.0");
 
-    // Don't set style - testing minimal QML without Controls
+    // The app is always dark; Material is the default style on Android
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9147ff");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_BACKGROUND", "#1f1f23");
+
+#ifdef Q_OS_ANDROID
+    // In landscape the keyboard would cover the app with a text view of its own
+    qputenv("QT_ANDROID_NO_FULLSCREEN_KEYBOARD", "1");
+
+    addSymbolFont();
+#endif
 
     // Initialize database
     if (!Database::instance()->initialize()) {
@@ -68,6 +105,7 @@ int main(int argc, char *argv[])
     AccountManager::instance();
     ChannelStore::instance()->initialize();
     ChatTabManager::instance();
+    MessageHistory::instance()->start();
     ImageCache::instance();
     SyncManager::instance();
     HttpClient::instance();
@@ -163,6 +201,7 @@ int main(int argc, char *argv[])
     int result = app.exec();
 
     // Cleanup
+    MessageHistory::instance()->flush();
     Database::instance()->close();
 
     return result;

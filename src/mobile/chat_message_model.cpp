@@ -1,5 +1,8 @@
 #include "chat_message_model.h"
+#include "services/badge_cache.h"
 #include "services/chat_tab_manager.h"
+#include "services/message_history.h"
+#include "services/settings_manager.h"
 #include "core/models/chat_message.h"
 
 ChatMessageModel::ChatMessageModel(QObject* parent)
@@ -9,17 +12,15 @@ ChatMessageModel::ChatMessageModel(QObject* parent)
     connect(tabManager, &ChatTabManager::messageReceived, this, &ChatMessageModel::onMessageReceived);
     connect(tabManager, &ChatTabManager::connectionStateChanged, this, &ChatMessageModel::onConnectionStateChanged);
     connect(tabManager, &ChatTabManager::messagesUpdated, this, &ChatMessageModel::onMessagesUpdated);
+    connect(tabManager, &ChatTabManager::eventReceived, this, &ChatMessageModel::onEventReceived);
+    connect(BadgeCache::instance(), &BadgeCache::globalBadgesLoaded, this, &ChatMessageModel::onBadgesLoaded);
+    connect(BadgeCache::instance(), &BadgeCache::channelBadgesLoaded, this, &ChatMessageModel::onBadgesLoaded);
 }
 
 ChatMessageModel::ChatMessageModel(const ConnectionKey& key, QObject* parent)
-    : QAbstractListModel(parent)
-    , m_connectionKey(key)
+    : ChatMessageModel(parent)
 {
-    auto* tabManager = ChatTabManager::instance();
-
-    connect(tabManager, &ChatTabManager::messageReceived, this, &ChatMessageModel::onMessageReceived);
-    connect(tabManager, &ChatTabManager::connectionStateChanged, this, &ChatMessageModel::onConnectionStateChanged);
-    connect(tabManager, &ChatTabManager::messagesUpdated, this, &ChatMessageModel::onMessagesUpdated);
+    m_connectionKey = key;
 
     // Get initial state
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
@@ -96,8 +97,10 @@ QVariant ChatMessageModel::data(const QModelIndex& index, int role) const
     }
     case ElementsRole:
         return parseMessageElements(msg);
+    case TimeHeaderRole:
+        return timeHeader(index.row());
     case ChatMessageRole:
-        return QVariant::fromValue(msg);
+        return QVariant::fromValue(withBadgeImages(msg));
     default:
         return QVariant();
     }
@@ -120,6 +123,7 @@ QHash<int, QByteArray> ChatMessageModel::roleNames() const
     roles[BadgesRole] = "badges";
     roles[EmotesRole] = "emotes";
     roles[ElementsRole] = "elements";
+    roles[TimeHeaderRole] = "timeHeader";
     roles[ChatMessageRole] = "chatMessage";
     return roles;
 }
@@ -148,6 +152,7 @@ void ChatMessageModel::setConnectionKey(const QString& key)
 
     beginResetModel();
     m_connectionKey = newKey;
+    m_historyCount = 0;
 
     // Get initial state and count
     auto* conn = ChatConnectionManager::instance()->getConnection(m_connectionKey);
@@ -162,19 +167,44 @@ void ChatMessageModel::setConnectionKey(const QString& key)
     endResetModel();
 
     setNewWhilePaused(0);
+    // After a restart, go on where the chat ended
+    if (m_messages.size() < HISTORY_PAGE) loadMoreHistory();
     emit connectionKeyChanged();
     emit countChanged();
     emit connectionStateChanged();
 }
 
-void ChatMessageModel::scrollToBottom()
+int ChatMessageModel::loadMoreHistory()
 {
-    // This is handled by QML ListView
+    const qsizetype room = MAX_PAUSED_BACKLOG - (m_messages.size() - connectionMessages().size());
+    const QString oldest = m_messages.isEmpty() ? QString() : m_messages.first().id();
+    QList<ChatMessage> older = MessageHistory::instance()->messagesBefore(
+        m_connectionKey, oldest, int(qMin<qsizetype>(room, HISTORY_PAGE)));
+    if (older.isEmpty()) return 0;
+    for (auto& message : older)
+        ChatTabManager::instance()->parseMessageEmotes(message, m_connectionKey.channelId);
+
+    beginInsertRows({}, 0, older.size() - 1);
+    m_messages = older + m_messages;
+    m_historyCount += older.size();
+    endInsertRows();
+    if (older.size() < m_messages.size()) {
+        const auto next = index(older.size());
+        emit dataChanged(next, next, {TimeHeaderRole});
+    }
+    emit countChanged();
+    return older.size();
 }
 
-void ChatMessageModel::loadMoreHistory()
+QString ChatMessageModel::timeHeader(int row) const
 {
-    // TODO: Implement history loading from database
+    if (row == 0 && m_historyCount == 0) return {};
+    const QDateTime time = m_messages.at(row).timestamp();
+    if (row > 0 && m_messages.at(row - 1).timestamp().secsTo(time) < TIME_HEADER_GAP_SECS) return {};
+    const QLocale locale;
+    const QString clock = locale.toString(time.time(), QLocale::ShortFormat);
+    return time.date() == QDate::currentDate() ? clock
+        : locale.toString(time.date(), QLocale::ShortFormat) + " " + clock;
 }
 
 void ChatMessageModel::setPaused(bool paused)
@@ -208,16 +238,17 @@ void ChatMessageModel::syncMessages()
     const QList<ChatMessage>& messages = connectionMessages();
 
     qsizetype known = -1;
-    if (!m_messages.isEmpty()) {
+    if (m_messages.size() > m_historyCount) {
         const QString lastId = m_messages.last().id();
         known = messages.size() - 1;
         while (known >= 0 && messages[known].id() != lastId) known--;
     }
 
-    if (known < 0) {
+    if (known < 0 && m_messages.size() > m_historyCount) {
         // Nothing in common, e.g. the chat was cleared
         beginResetModel();
         m_messages = messages;
+        m_historyCount = 0;
         endResetModel();
     } else if (known + 1 < messages.size()) {
         const QList<ChatMessage> added = messages.mid(known + 1);
@@ -229,15 +260,16 @@ void ChatMessageModel::syncMessages()
     trimHistory();
 }
 
-// The connection enforces the history limit, so follow its size
 void ChatMessageModel::trimHistory()
 {
-    const qsizetype limit = connectionMessages().size() + (m_paused ? MAX_PAUSED_BACKLOG : 0);
+    const qsizetype limit = qMax(1, SettingsManager::instance()->messageHistoryLimit())
+                          + (m_paused ? MAX_PAUSED_BACKLOG : 0);
     const qsizetype excess = m_messages.size() - limit;
     if (excess <= 0) return;
 
     beginRemoveRows({}, 0, excess - 1);
     m_messages.remove(0, excess);
+    m_historyCount = qMax<qsizetype>(0, m_historyCount - excess);
     endRemoveRows();
     emit countChanged();
 }
@@ -255,6 +287,26 @@ void ChatMessageModel::onMessageReceived(const ConnectionKey& key, const ChatMes
     emit newMessageReceived();
 }
 
+// Messages can arrive, and be stored, before the badge list is there
+ChatMessage ChatMessageModel::withBadgeImages(ChatMessage message) const
+{
+    ChatUser user = message.user();
+    QList<UserBadge> badges = user.badges();
+    const auto* connection = ChatConnectionManager::instance()->getConnection(m_connectionKey);
+    const QString channel = connection ? connection->channelName.toLower() : QString();
+    for (auto& badge : badges) {
+        if (badge.imageUrl.isEmpty()) badge.imageUrl = BadgeCache::instance()->getBadgeUrl(badge.id, channel);
+    }
+    user.setBadges(badges);
+    message.setUser(user);
+    return message;
+}
+
+void ChatMessageModel::onBadgesLoaded()
+{
+    if (!m_messages.isEmpty()) emit dataChanged(index(0), index(m_messages.size() - 1), {ChatMessageRole});
+}
+
 void ChatMessageModel::onConnectionStateChanged(const ConnectionKey& key, ConnectionState state)
 {
     if (key != m_connectionKey) return;
@@ -269,15 +321,46 @@ void ChatMessageModel::onMessagesUpdated(const ConnectionKey& key)
 
     syncMessages();
 
+    for (qsizetype row = 0; row < m_historyCount; ++row)
+        ChatTabManager::instance()->parseMessageEmotes(m_messages[row], m_connectionKey.channelId);
+
     // Same messages with new content (emotes). The connection holds the newest
     // part of our rows, older ones were kept while paused.
     const QList<ChatMessage>& messages = connectionMessages();
     const qsizetype first = m_messages.size() - messages.size();
     if (!messages.isEmpty() && first >= 0) {
         std::copy(messages.begin(), messages.end(), m_messages.begin() + first);
-        emit dataChanged(index(first), index(m_messages.size() - 1));
     }
+    if (!m_messages.isEmpty()) emit dataChanged(index(0), index(m_messages.size() - 1));
     emit countChanged();
+}
+
+template <typename Predicate>
+void ChatMessageModel::markDeleted(Predicate matches)
+{
+    for (qsizetype row = 0; row < m_messages.size(); ++row) {
+        if (m_messages.at(row).isDeleted() || !matches(m_messages.at(row))) continue;
+        m_messages[row].setDeleted(true);
+        emit dataChanged(index(row), index(row), {IsDeletedRole, ChatMessageRole});
+    }
+}
+
+void ChatMessageModel::onEventReceived(const ConnectionKey& key, const ChatEventPtr& event)
+{
+    if (key != m_connectionKey) return;
+
+    QString userId;
+    if (auto* deleted = dynamic_cast<MessageDeletedEvent*>(event.data())) {
+        markDeleted([id = deleted->messageId()](const ChatMessage& msg) { return msg.id() == id; });
+    } else if (auto* timeout = dynamic_cast<TimeoutEvent*>(event.data())) {
+        userId = timeout->userId();
+    } else if (auto* ban = dynamic_cast<BanEvent*>(event.data())) {
+        userId = ban->userId();
+    }
+    if (userId.isEmpty()) return;
+    // A timeout or ban removes everything the user wrote
+    ChatConnectionManager::instance()->markUserMessagesDeleted(key, userId);
+    markDeleted([&userId](const ChatMessage& msg) { return msg.user().id() == userId; });
 }
 
 QVariantList ChatMessageModel::parseMessageElements(const ChatMessage& msg) const

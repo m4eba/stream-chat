@@ -6,9 +6,9 @@ import StreamChat
 Item {
     id: root
 
-    signal swipeLeft()
-    signal swipeRight()
-    signal swipeDownFromTop()
+    signal swiped(bool up)
+    signal replyRequested(string messageId, string author)  // In the selected chat
+    signal writeRequested(string connectionKey)
     signal playVideo(string platform, string channelLogin, string displayName)
 
     // ========== Per-Tab Split Trees ==========
@@ -19,37 +19,17 @@ Item {
     // Hide video textures when drawers are open (OpenGL z-order fix)
     property bool hideVideoTextures: false
 
-    // Update tree nodes when tab live status changes
-    Connections {
-        target: Bridge
-        function onTabsChanged() {
-            if (!splitTree) return
-            let tabs = Bridge.tabs
-            let updated = false
-            // Update isLive for all leaf nodes based on current tab data
-            function updateLiveStatus(node) {
-                if (!node) return
-                if (node.type === "leaf" && node.channelId) {
-                    for (let i = 0; i < tabs.length; i++) {
-                        if (tabs[i].channelId === node.channelId) {
-                            if (node.isLive !== tabs[i].isLive) {
-                                node.isLive = tabs[i].isLive
-                                updated = true
-                            }
-                            break
-                        }
-                    }
-                } else if (node.type === "branch") {
-                    updateLiveStatus(node.childA)
-                    updateLiveStatus(node.childB)
-                }
-            }
-            updateLiveStatus(splitTree)
-            if (updated) {
-                // Force QML re-render
-                splitTree = JSON.parse(JSON.stringify(splitTree))
-            }
-        }
+    property bool showHeaders: true
+
+    // Per channel, so it stays when a pane is created again, like after switching tabs
+    property var videoVolumes: ({})
+
+    function videoVolume(platform, channelId) {
+        return videoVolumes[platform + ":" + channelId] ?? 1
+    }
+
+    function setVideoVolume(platform, channelId, volume) {
+        videoVolumes = Object.assign({}, videoVolumes, { [platform + ":" + channelId]: volume })
     }
 
     // Load split layouts from persistent storage
@@ -155,8 +135,60 @@ Item {
     // Can panes be closed? (Only if more than one pane exists)
     property bool canClosePanes: countLeaves(splitTree) > 1
 
-    // Auto-detect orientation for new splits
-    property bool isLandscape: width > height
+    // In landscape there is no room to stack panes, so they are side by side. Only
+    // chats next to a video share a column.
+    // Not the size of this item, which the keyboard changes as well.
+    property bool isLandscape: Screen.width > Screen.height
+
+    // The tree holds the portrait layout. Splits made in landscape stack in portrait.
+    function splitDirection(sideBySide) {
+        return sideBySide && !isLandscape ? "horizontal" : "vertical"
+    }
+
+    readonly property bool stackChats: isLandscape && treeModel.hasVideo(splitTree)
+
+    function isChatColumn(node) {
+        return stackChats && !treeModel.hasVideo(node)
+    }
+
+    // ========== Selected Chat ==========
+    // The message box writes to this chat, which is the first one until another is selected
+    property string selectedChatKey: ""
+    readonly property var chats: treeModel.chats(splitTree)
+    readonly property var selectedChat:
+        chats.find(chat => chat.connectionKey === selectedChatKey) || chats[0] || null
+
+    property real messageBoxHeight: 0
+    property real keyboardHeight: 0
+    readonly property real coveredHeight: messageBoxHeight + keyboardHeight
+
+    // Next to a video only the chat's own column makes room for the message box and
+    // the keyboard. Null if everything does.
+    readonly property var messageBoxColumn: stackChats && selectedChat
+        ? treeModel.chatColumn(splitTree, selectedChat.connectionKey, 0, width) : null
+
+    // With the keyboard open there is only room for the video and one chat
+    property bool typing: false
+    readonly property bool tight: typing && (isLandscape || treeModel.hasVideo(splitTree))
+
+    // Share of the height for the upper one of two stacked panes
+    function stackRatio(node, width, height) {
+        if (!tight || !selectedChat) return node.splitRatio
+        if (node.childA.contentType === "video") {
+            // The picture keeps its size, below a header of 40 pixels
+            const video = Math.min(width * 9 / 16 + (showHeaders ? 43 : 3), (height + coveredHeight) * node.splitRatio)
+            return Math.min(0.8, video / height)
+        }
+        if (treeModel.hasVideo(node)) return node.splitRatio
+        const isSelected = chat => chat.connectionKey === selectedChat.connectionKey
+        if (treeModel.chats(node.childA).some(isSelected)) return 1
+        return treeModel.chats(node.childB).some(isSelected) ? 0 : node.splitRatio
+    }
+
+    // Only where it could be another chat
+    function isMarked(connectionKey) {
+        return messageBoxHeight > 0 && chats.length > 1 && selectedChat.connectionKey === connectionKey
+    }
 
     // ========== Drag State ==========
     property bool dragging: false
@@ -218,6 +250,7 @@ Item {
     function replaceNodeInTree(tree, oldId, newNode) { return treeModel.replaceNodeInTree(tree, oldId, newNode) }
     function updateRatio(nodeId, newRatio) { return treeModel.updateRatio(nodeId, newRatio) }
     function splitPane(nodeId, direction, newPaneData, insertFirst) { return treeModel.splitPane(nodeId, direction, newPaneData, insertFirst) }
+    function addPaneOnTop(paneData) { return treeModel.addPaneOnTop(paneData) }
     function splitPaneWithTree(nodeId, direction, newTree, insertFirst) { return treeModel.splitPaneWithTree(nodeId, direction, newTree, insertFirst) }
     function removePane(nodeId) { return treeModel.removePane(nodeId) }
     function replaceNodeWithTree(nodeId, newTree) { return treeModel.replaceNodeWithTree(nodeId, newTree) }
@@ -250,51 +283,6 @@ Item {
             accountId: tabData.accountId || 0
         })
 
-        splitTreeChanged()
-    }
-
-    // Add a pane (splits the last pane)
-    function addPane(tabData) {
-        if (!tabData) return
-
-        let platform = tabData.platform || "twitch"
-        let platformNum = platform === "twitch" ? 0 : platform === "kick" ? 1 : 2
-        let connectionKey = platformNum + ":" + (tabData.channelId || "") + ":" + (tabData.accountId || 0)
-
-        // Check if already exists
-        let leaves = getAllLeaves(splitTree, [])
-        for (let i = 0; i < leaves.length; i++) {
-            if (leaves[i].connectionKey === connectionKey) {
-                console.log("Pane already exists for: " + connectionKey)
-                return
-            }
-        }
-
-        if (!splitTree) {
-            // First pane
-            setFromTab(tabData)
-            return
-        }
-
-        // Find last leaf and split it
-        let lastLeaf = leaves[leaves.length - 1]
-        let direction = isLandscape ? "horizontal" : "vertical"
-
-        splitPane(lastLeaf.id, direction, {
-            contentType: "chat",
-            connectionKey: connectionKey,
-            displayName: tabData.displayName || "Chat",
-            platform: platform,
-            channelId: tabData.channelId || "",
-            channelName: tabData.channelName || tabData.channelId || "",
-            isLive: tabData.isLive || false,
-            accountId: tabData.accountId || 0
-        }, false)
-    }
-
-    // Clear all panes
-    function clearPanes() {
-        splitTree = null
         splitTreeChanged()
     }
 
@@ -332,44 +320,6 @@ Item {
             color: "#71717a"
             font.pixelSize: 16
             Layout.alignment: Qt.AlignHCenter
-        }
-    }
-
-    // ========== Gesture Handling ==========
-
-    property real startX: 0
-    property real startY: 0
-
-    MouseArea {
-        anchors.fill: parent
-        propagateComposedEvents: true
-        enabled: Bridge.fullscreenMode
-
-        onPressed: function(mouse) {
-            startX = mouse.x
-            startY = mouse.y
-            mouse.accepted = false
-        }
-
-        onReleased: function(mouse) {
-            var dx = mouse.x - startX
-            var dy = mouse.y - startY
-
-            // Horizontal swipe - change tabs
-            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 80) {
-                if (dx > 0) {
-                    root.swipeRight()
-                } else {
-                    root.swipeLeft()
-                }
-            }
-
-            // Swipe down from top edge - exit fullscreen
-            if (startY < 50 && dy > 60) {
-                root.swipeDownFromTop()
-            }
-
-            mouse.accepted = false
         }
     }
 

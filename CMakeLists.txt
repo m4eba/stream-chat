@@ -105,6 +105,10 @@ if(MOBILE_BUILD)
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
         qt_policy(SET QTP0004 NEW)
     endif()
+
+    if(ANDROID AND NOT TARGET Qt6::QWebpPlugin)
+        message(FATAL_ERROR "Qt Image Formats is missing from the Android kit. Emotes are WebP images.")
+    endif()
 else()
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     find_package(Qt6 COMPONENTS Multimedia MultimediaWidgets OpenGLWidgets QUIET)
@@ -175,15 +179,14 @@ if(MOBILE_BUILD)
             src/qml/components/SplitTreeModel.qml
             src/qml/components/ChatPane.qml
             src/qml/components/VideoPane.qml
-            src/qml/components/VideoPlayerPooled.qml
-            src/qml/components/PaneHeader.qml
-            src/qml/components/MessageDelegate.qml
+            src/qml/components/MessageMenu.qml
+            src/qml/components/DimBackground.qml
             src/qml/components/ChatInputBar.qml
             src/qml/components/EmotePicker.qml
             src/qml/components/DropZoneOverlay.qml
             src/qml/components/DragHandle.qml
             src/qml/components/SplitNodeView.qml
-            src/qml/pages/ChatPage.qml
+            src/qml/components/SwipeArea.qml
             src/qml/pages/SettingsPage.qml
             src/qml/pages/SyncPage.qml
             src/qml/pages/AccountsPage.qml
@@ -193,6 +196,7 @@ if(MOBILE_BUILD)
             resources/icons/send.svg
             resources/icons/emoji.svg
             resources/icons/close.svg
+            resources/icons/pencil.svg
             resources/icons/play.svg
             resources/icons/pip.svg
     )
@@ -374,6 +378,7 @@ if(MOBILE_BUILD AND NOT ANDROID)
             src/mobile/message_painted_item.cpp
             ${CORE_SOURCES}
             ${CORE_HEADERS}
+            ${RESOURCES}
         )
         target_include_directories(test_chat_pane_pause PRIVATE ${CMAKE_SOURCE_DIR}/src)
         target_compile_definitions(test_chat_pane_pause PRIVATE
@@ -383,7 +388,31 @@ if(MOBILE_BUILD AND NOT ANDROID)
             Qt6::Quick Qt6::QuickControls2 Qt6::Test)
         add_test(NAME test_chat_pane_pause COMMAND test_chat_pane_pause)
 
-        set_tests_properties(test_qml_startup test_qml_split_tree test_chat_pane_pause PROPERTIES
+        add_executable(test_channel_lookup
+            tests/mobile/test_channel_lookup.cpp
+            src/mobile/channel_lookup.cpp
+            src/mobile/channel_lookup.h
+        )
+        target_include_directories(test_channel_lookup PRIVATE
+            ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
+        target_link_libraries(test_channel_lookup PRIVATE Qt6::Network Qt6::Test)
+        add_test(NAME test_channel_lookup COMMAND test_channel_lookup)
+
+        foreach(test_name test_text_composition test_split_rotation)
+            add_executable(${test_name} tests/mobile/${test_name}.cpp)
+            target_compile_definitions(${test_name} PRIVATE
+                QML_COMPONENTS="${CMAKE_SOURCE_DIR}/src/qml/components")
+            target_link_libraries(${test_name} PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+            add_test(NAME ${test_name} COMMAND ${test_name})
+        endforeach()
+
+        # Away from the StreamChat module in the build directory, which would be
+        # loaded instead of the QML files under test
+        set_target_properties(test_chat_pane_pause test_channel_lookup test_text_composition test_split_rotation PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+
+        set_tests_properties(test_qml_startup test_qml_split_tree test_chat_pane_pause
+            test_channel_lookup test_text_composition test_split_rotation PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/qml-test-config;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/qml-test-data"
             TIMEOUT 30)
     endif()

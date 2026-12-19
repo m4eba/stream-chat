@@ -37,6 +37,7 @@ public:
         BadgesRole,
         EmotesRole,
         ElementsRole,  // Pre-parsed message elements (text + emotes)
+        TimeHeaderRole,  // Shown above a message that follows a long break
         ChatMessageRole  // The ChatMessage itself, for MessagePaintedItem
     };
     Q_ENUM(Roles)
@@ -58,8 +59,8 @@ public:
     void setPaused(bool paused);
     int newWhilePaused() const { return m_newWhilePaused; }
 
-    Q_INVOKABLE void scrollToBottom();
-    Q_INVOKABLE void loadMoreHistory();
+    // Puts older stored messages in front. Returns how many there were.
+    Q_INVOKABLE int loadMoreHistory();
 
 signals:
     void countChanged();
@@ -73,19 +74,27 @@ private slots:
     void onMessageReceived(const ConnectionKey& key, const ChatMessage& message);
     void onConnectionStateChanged(const ConnectionKey& key, ConnectionState state);
     void onMessagesUpdated(const ConnectionKey& key);
+    void onBadgesLoaded();
+    void onEventReceived(const ConnectionKey& key, const ChatEventPtr& event);
 
 private:
     QVariantList parseMessageElements(const ChatMessage& msg) const;
     const QList<ChatMessage>& connectionMessages() const;
+    ChatMessage withBadgeImages(ChatMessage message) const;
     void syncMessages();
+    QString timeHeader(int row) const;
+    template <typename Predicate> void markDeleted(Predicate matches);
     void trimHistory();
     void setNewWhilePaused(int count);
 
-    static const int MAX_PAUSED_BACKLOG = 5000;  // Messages kept beyond the history limit
+    static constexpr int MAX_PAUSED_BACKLOG = 5000;  // Messages kept beyond the history limit
+    static constexpr int HISTORY_PAGE = 100;
+    static constexpr int TIME_HEADER_GAP_SECS = 30 * 60;
 
     ConnectionKey m_connectionKey;
     ConnectionState m_state = ConnectionState::Disconnected;
     QList<ChatMessage> m_messages;
+    qsizetype m_historyCount = 0;  // Leading rows that came from the database
     bool m_paused = false;
     int m_newWhilePaused = 0;
 };

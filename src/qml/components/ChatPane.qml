@@ -14,12 +14,26 @@ Item {
     property string platform: "twitch"
     property string channelId: ""
     property string channelName: ""  // Login name for video API
+    readonly property string platformName: platform.charAt(0).toUpperCase() + platform.slice(1)
+
+    property int fontSize: 14
+    property int emoteSize: 28
+    property bool showBadges: true
+    property bool showDeletedMessages: true
+    property bool canReply: true
+    property bool showWriteButton: false
+    property bool marked: false  // The message box writes to this chat
+    property bool showHeader: true
 
     // Reference to parent split container for drag coordination
     property var splitContainer: null
 
+    signal selected()
+    signal writeRequested()
     signal closeRequested()
     signal videoRequested(string platform, string channelName)
+    signal replyRequested(string messageId, string author)
+    signal copyRequested(string text)
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
     signal paneDragEnded()
@@ -79,8 +93,14 @@ Item {
         Rectangle {
             id: headerRect
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            // The marker stays without the header
+            Layout.preferredHeight: root.showHeader ? 32 : root.marked ? 2 : 0
+            clip: true
             color: root.isBeingDragged ? "#2f2f33" : "#18181b"
+
+            Behavior on Layout.preferredHeight {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
 
             // Long-press timer for drag (1 second, like tabs)
             Timer {
@@ -103,9 +123,12 @@ Item {
             }
 
             RowLayout {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.leftMargin: 8
                 anchors.rightMargin: 4
+                height: 32
                 spacing: 8
 
                 // Live indicator
@@ -124,7 +147,35 @@ Item {
                     font.pixelSize: 13
                     font.bold: true
                     elide: Text.ElideRight
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     Layout.fillWidth: true
+                }
+
+                Label {
+                    text: root.platformName
+                    color: "#71717a"
+                    font.pixelSize: 12
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // Write button
+                Rectangle {
+                    id: writeBtn
+                    visible: root.showWriteButton
+                    width: 28
+                    height: 24
+                    radius: 4
+                    color: "transparent"
+
+                    ToolButton {
+                        anchors.fill: parent
+                        padding: 0
+                        icon.source: "qrc:/icons/pencil.svg"
+                        icon.color: root.marked ? "#9147ff" : "#adadb8"
+                        icon.width: 16
+                        icon.height: 16
+                    }
                 }
 
                 // Video button (only visible when channel is live)
@@ -136,11 +187,13 @@ Item {
                     radius: 4
                     color: "transparent"
 
-                    Label {
-                        anchors.centerIn: parent
-                        text: "\u25B6"
-                        color: "#9147ff"
-                        font.pixelSize: 12
+                    ToolButton {
+                        anchors.fill: parent
+                        padding: 0
+                        icon.source: "qrc:/icons/play.svg"
+                        icon.color: "#9147ff"
+                        icon.width: 18
+                        icon.height: 18
                     }
                 }
 
@@ -202,28 +255,22 @@ Item {
                     }
                 }
 
+                function isOver(button, mouse) {
+                    return button.visible && button.contains(mapToItem(button, mouse.x, mouse.y))
+                }
+
                 onClicked: function(mouse) {
                     // Don't handle click if we were dragging
                     if (root.isBeingDragged) return
 
-                    // Check if click is in close button area
-                    if (closeBtn.visible) {
-                        var btnPos = closeBtn.mapToItem(headerRect, 0, 0)
-                        if (mouse.x >= btnPos.x && mouse.x <= btnPos.x + closeBtn.width &&
-                            mouse.y >= btnPos.y && mouse.y <= btnPos.y + closeBtn.height) {
-                            root.closeRequested()
-                            return
-                        }
-                    }
-
-                    // Check if click is in video button area
-                    if (videoBtn.visible) {
-                        var vidPos = videoBtn.mapToItem(headerRect, 0, 0)
-                        if (mouse.x >= vidPos.x && mouse.x <= vidPos.x + videoBtn.width &&
-                            mouse.y >= vidPos.y && mouse.y <= vidPos.y + videoBtn.height) {
-                            root.videoRequested(root.platform, root.channelName || root.channelId)
-                            return
-                        }
+                    if (isOver(closeBtn, mouse)) {
+                        root.closeRequested()
+                    } else if (isOver(videoBtn, mouse)) {
+                        root.videoRequested(root.platform, root.channelName || root.channelId)
+                    } else if (isOver(writeBtn, mouse)) {
+                        root.writeRequested()
+                    } else {
+                        root.selected()
                     }
                 }
             }
@@ -232,8 +279,8 @@ Item {
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
-                height: 1
-                color: "#2f2f33"
+                height: root.marked ? 2 : 1
+                color: root.marked ? "#9147ff" : "#2f2f33"
             }
         }
 
@@ -272,6 +319,9 @@ Item {
 
             model: messageModel
 
+            // Empty space, messages have their own area
+            TapHandler { onTapped: root.selected() }
+
             onDraggingChanged: {
                 if (dragging) {
                     root.followingMessages = false
@@ -283,6 +333,14 @@ Item {
             }
 
             onMovementEnded: {
+                if (atYBeginning) {
+                    const added = messageModel.loadMoreHistory()
+                    if (added > 0) {
+                        // Stay at the message that was on top
+                        positionViewAtIndex(added, ListView.Beginning)
+                        return
+                    }
+                }
                 if (atYEnd) {
                     root.followingMessages = true
                 }
@@ -294,13 +352,40 @@ Item {
                 }
             }
 
-            delegate: MessagePaintedItem {
+            // Rotating the phone, the keyboard or dragging the split handle
+            onWidthChanged: scrollToBottomTimer.restart()
+            onHeightChanged: scrollToBottomTimer.restart()
+
+            delegate: Column {
                 width: messageList.width
-                height: calculatedHeight > 0 ? calculatedHeight : 30
-                message: chatMessage
-                emoteSize: 28
-                fontSize: 14
-                showBadges: true
+
+                Label {
+                    width: parent.width
+                    visible: timeHeader !== ""
+                    padding: 8
+                    text: timeHeader
+                    color: "#71717a"
+                    font.pixelSize: 11
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                MessagePaintedItem {
+                    width: parent.width
+                    height: calculatedHeight > 0 ? calculatedHeight : 30
+                    message: chatMessage
+                    emoteSize: root.emoteSize
+                    fontSize: root.fontSize
+                    showBadges: root.showBadges
+                    showDeleted: root.showDeletedMessages
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.selected()
+                        onPressAndHold: messageMenu.show(
+                            messageId, displayName, username,
+                            isDeleted && !root.showDeletedMessages ? "" : messageText)
+                    }
+                }
             }
 
             ScrollBar.vertical: ScrollBar {
@@ -317,6 +402,13 @@ Item {
                 font.pixelSize: 13
             }
         }
+    }
+
+    MessageMenu {
+        id: messageMenu
+        canReply: root.canReply
+        onReplyRequested: (messageId, author) => root.replyRequested(messageId, author)
+        onCopyRequested: (text) => root.copyRequested(text)
     }
 
     // Scroll to bottom button

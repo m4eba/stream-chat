@@ -97,8 +97,8 @@ QtObject {
 
     // Get all leaf nodes
     function getAllLeaves(tree, leaves) {
-        if (!tree) return
         if (!leaves) leaves = []
+        if (!tree) return leaves
         if (tree.type === "leaf") {
             leaves.push(tree)
         } else {
@@ -106,6 +106,28 @@ QtObject {
             getAllLeaves(tree.childB, leaves)
         }
         return leaves
+    }
+
+    function hasVideo(tree) {
+        return getAllLeaves(tree, []).some(leaf => leaf.contentType === "video")
+    }
+
+    function chats(tree) {
+        return getAllLeaves(tree, []).filter(leaf => leaf.contentType !== "video")
+    }
+
+    // Column of chats that has the given chat, in a tree whose videos split the
+    // width. Null if it has no video.
+    function chatColumn(tree, connectionKey, x, width) {
+        if (!hasVideo(tree)) {
+            return chats(tree).some(chat => chat.connectionKey === connectionKey)
+                ? { id: tree.id, x: x, width: width } : null
+        }
+        if (tree.type === "leaf") return null
+        // The handle takes 3 pixels on both sides of the split
+        const split = width * tree.splitRatio
+        return chatColumn(tree.childA, connectionKey, x, split - 3)
+            || chatColumn(tree.childB, connectionKey, x + split + 3, width - split - 3)
     }
 
     // Replace a node in the tree (mutates in place, returns new root if root changed)
@@ -166,6 +188,11 @@ QtObject {
         }
 
         console.log("Split pane " + nodeId + " " + direction + ", new leaf: " + newLeaf.id)
+    }
+
+    // Add a pane above all others
+    function addPaneOnTop(paneData) {
+        splitTree = createBranchNode("vertical", createLeafNode(paneData), splitTree)
     }
 
     // Split a pane with an entire tree (for tab drag with existing split layout)

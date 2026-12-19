@@ -71,6 +71,7 @@ public:
     void appendMessage(const ConnectionKey& key, const ChatMessage& message);
     void clearMessages(const ConnectionKey& key);
     void markMessageDeleted(const ConnectionKey& key, const QString& messageId);
+    void markUserMessagesDeleted(const ConnectionKey& key, const QString& userId);
 
     // Timed out users
     bool isUserTimedOut(const ConnectionKey& key, const QString& userId) const;

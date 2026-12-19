@@ -16,6 +16,7 @@
 class ChatMessageModel;
 class ChannelListModel;
 class AccountListModel;
+class ChannelLookup;
 class OAuthLogin;
 
 /**
@@ -36,6 +37,18 @@ class QmlBridge : public QObject {
     Q_PROPERTY(bool fullscreenMode READ fullscreenMode WRITE setFullscreenMode NOTIFY fullscreenModeChanged)
     Q_PROPERTY(bool sidebarOpen READ sidebarOpen WRITE setSidebarOpen NOTIFY sidebarOpenChanged)
 
+    // Channels that are live, as "platform:channelId"
+    Q_PROPERTY(QStringList liveChannels READ liveChannels NOTIFY liveChannelsChanged)
+
+    // Platforms with an active account. Chats on others are read-only.
+    Q_PROPERTY(QStringList loggedInPlatforms READ loggedInPlatforms NOTIFY accountsChanged)
+
+    // Chat appearance, changed with setSetting()
+    Q_PROPERTY(int chatFontSize READ chatFontSize NOTIFY settingsChanged)
+    Q_PROPERTY(int emoteSizePixels READ emoteSizePixels NOTIFY settingsChanged)
+    Q_PROPERTY(bool showBadges READ showBadges NOTIFY settingsChanged)
+    Q_PROPERTY(bool showDeletedMessages READ showDeletedMessages NOTIFY settingsChanged)
+
 public:
     static QmlBridge* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
     static QmlBridge* instance();
@@ -52,9 +65,17 @@ public:
     bool sidebarOpen() const { return m_sidebarOpen; }
     void setSidebarOpen(bool open);
 
+    QStringList liveChannels() const;
+    QStringList loggedInPlatforms() const;
+
+    int chatFontSize() const { return SettingsManager::instance()->chatFontSize(); }
+    int emoteSizePixels() const { return SettingsManager::instance()->emoteSizePixels(); }
+    bool showBadges() const { return SettingsManager::instance()->showBadges(); }
+    bool showDeletedMessages() const { return SettingsManager::instance()->showDeletedMessages(); }
+
     // Tab operations
-    Q_INVOKABLE void openChannel(const QString& platform, const QString& channelId,
-                                  const QString& channelName, int accountId = 0);
+    // Opens a channel from the list, or goes to the tab that already shows it
+    Q_INVOKABLE void openChannel(const QString& platform, const QString& channelId);
     Q_INVOKABLE void closeTab(int tabId);
     Q_INVOKABLE void switchToTab(int tabId);
     Q_INVOKABLE void nextTab();
@@ -69,9 +90,9 @@ public:
     Q_INVOKABLE void addVideoToPane(int tabId, const QString& nodeId);
 
     // Message operations
-    Q_INVOKABLE void sendMessage(int tabId, const QString& message);
-    Q_INVOKABLE void sendMessageToConnection(const QString& platform, const QString& channelId,
-                                              int accountId, const QString& message);
+    Q_INVOKABLE void sendMessage(const QString& connectionKey, const QString& message);
+    Q_INVOKABLE void sendReply(const QString& connectionKey, const QString& messageId, const QString& message);
+    Q_INVOKABLE void copyText(const QString& text);
 
     // Account operations
     Q_INVOKABLE QVariantList getAccounts() const;
@@ -80,11 +101,11 @@ public:
     Q_INVOKABLE void removeAccount(int accountId);
 
     // Channel operations
-    Q_INVOKABLE QVariantList getChannels() const;
-    Q_INVOKABLE void addChannel(const QString& platform, const QString& channelId,
-                                 const QString& channelName);
+    // Looks up a channel by name or address, adds it to the list and opens it.
+    // Ends with channelJoined() or channelJoinFailed().
+    Q_INVOKABLE void joinChannel(const QString& platform, const QString& nameOrUrl);
+    Q_INVOKABLE void cancelJoin();
     Q_INVOKABLE void removeChannel(const QString& platform, const QString& channelId);
-    Q_INVOKABLE void setChannelFavorite(const QString& platform, const QString& channelId, bool favorite);
 
     // Sync operations
     Q_INVOKABLE bool importSyncPayload(const QString& qrData);
@@ -96,10 +117,11 @@ public:
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
 
     // Emote operations
+    // Channel that the emote functions below need for a chat
+    Q_INVOKABLE QString emoteChannel(const QString& connectionKey) const;
     Q_INVOKABLE QVariantList getEmotes(const QString& channelId, const QString& category) const;
     Q_INVOKABLE QVariantList searchEmotes(const QString& query, const QString& channelId, int limit = 50) const;
-    Q_INVOKABLE QVariantList getRecentEmotes(int limit = 20) const;
-    Q_INVOKABLE void recordEmoteUsage(const QString& emoteCode);
+    Q_INVOKABLE QVariantList getRecentEmotes(const QString& channelId, int limit = 50) const;
 
     // Model access
     ChatMessageModel* messagesForTab(int tabId);
@@ -111,10 +133,13 @@ signals:
     void tabsChanged();
     void fullscreenModeChanged();
     void sidebarOpenChanged();
+    void settingsChanged();
     void messageReceived(int tabId, const QVariantMap& message);
     void connectionStateChanged(int tabId, const QString& state);
     void accountsChanged();
-    void channelsChanged();
+    void liveChannelsChanged();
+    void channelJoined();
+    void channelJoinFailed(const QString& error);
     void syncCompleted(int accounts, int channels);
     void syncFailed(const QString& error);
     void oauthFinished();
@@ -123,6 +148,7 @@ signals:
 private:
     explicit QmlBridge(QObject* parent = nullptr);
     void setupConnections();
+    void recordEmoteUsage(const ConnectionKey& key, const QString& message);
     void saveLogin(const AccountRecord& account);
     ConnectionKey parseConnectionKey(const QString& platform, const QString& channelId, int accountId) const;
     QVariantMap tabToVariant(const ChatTab& tab) const;
@@ -138,6 +164,7 @@ private:
     ChannelListModel* m_channelListModel;
     AccountListModel* m_accountListModel;
     OAuthLogin* m_oauthLogin;
+    ChannelLookup* m_channelLookup;
 };
 
 #endif // QML_BRIDGE_H

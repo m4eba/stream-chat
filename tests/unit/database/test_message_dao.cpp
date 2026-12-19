@@ -44,6 +44,57 @@ private slots:
             QVERIFY(restored.isDeleted());
         }
     }
+    void restoresAppearance() {
+        ChatUser user("1", "user", "User", PlatformType::Kick);
+        user.setColor(QColor("#12ab34"));
+        UserBadge badge;
+        badge.id = "subscriber";
+        badge.name = "Subscriber";
+        badge.imageUrl = QUrl("https://example.test/badge.png");
+        user.addBadge(badge);
+        ChatMessage message("message", "5000000000", user, "hello Kappa", PlatformType::Kick);
+        message.setNativeEmotes({{"25", 6, 10}});
+        MessageDao dao;
+        QVERIFY(dao.insertMessage(channelId, message));
+
+        const auto restored = dao.getMessagesForChannel(channelId).value(0);
+        QCOMPARE(restored.user().color(), user.color());
+        QCOMPARE(restored.user().badges().size(), 1);
+        QCOMPARE(restored.user().badges().first().id, badge.id);
+        QCOMPARE(restored.user().badges().first().imageUrl, badge.imageUrl);
+        QCOMPARE(restored.nativeEmotes().size(), 1);
+        QCOMPARE(restored.nativeEmotes().first().emoteId, QString("25"));
+        QCOMPARE(restored.nativeEmotes().first().startPos, 6);
+        QCOMPARE(restored.nativeEmotes().first().endPos, 10);
+    }
+    void pagesPrunesAndMarks() {
+        QList<ChatMessage> messages;
+        for (int i = 0; i < 6; ++i)
+            messages.append(ChatMessage(QString::number(i), "5000000000",
+                ChatUser(i % 2 ? "odd" : "even", "user", "User", PlatformType::Kick), "text", PlatformType::Kick));
+        MessageDao dao;
+        QVERIFY(dao.insertMessages(channelId, messages.mid(0, 4)));
+        QVERIFY(dao.insertMessages(channelId, messages));  // The first four are known
+        QCOMPARE(dao.getMessageCount(channelId), 6);
+
+        const auto ids = [](const QList<ChatMessage>& list) {
+            QStringList result;
+            for (const auto& message : list) result.append(message.id());
+            return result.join(",");
+        };
+        QCOMPARE(ids(dao.getMessagesBefore(channelId, {}, 2)), QString("4,5"));
+        QCOMPARE(ids(dao.getMessagesBefore(channelId, "4", 3)), QString("1,2,3"));
+        QCOMPARE(ids(dao.getMessagesBefore(channelId, "0", 3)), QString());
+
+        QVERIFY(dao.markUserMessagesDeleted(channelId, "odd"));
+        for (const auto& message : dao.getMessagesForChannel(channelId))
+            QCOMPARE(message.isDeleted(), message.user().id() == "odd");
+
+        QVERIFY(dao.pruneMessages(channelId, 6));
+        QCOMPARE(dao.getMessageCount(channelId), 6);
+        QVERIFY(dao.pruneMessages(channelId, 2));
+        QCOMPARE(ids(dao.getMessagesForChannel(channelId)), QString("4,5"));
+    }
     void stablePaginationAndLiteralSearch() {
         MessageDao dao;
         for (int i = 0; i < 4; ++i) {

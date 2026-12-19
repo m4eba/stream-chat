@@ -105,6 +105,9 @@ public:
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
+    // Splits a message into text, emotes, links and mentions
+    void parseMessageEmotes(ChatMessage& message, const QString& channelId);
+
 signals:
     void tabOpened(int dbId);
     void tabClosed(int dbId);
@@ -136,7 +139,6 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    void parseMessageEmotes(ChatMessage& message, const QString& channelId);
 
     // Subscription management (all use dbId)
     void subscribeTab(int dbId);

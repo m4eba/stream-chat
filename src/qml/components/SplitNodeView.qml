@@ -21,6 +21,9 @@ Item {
     // Hide video textures when drawers are open (OpenGL z-order fix)
     property bool hideVideoTextures: false
 
+    readonly property bool makesRoom: node !== null && splitContainer !== null
+        && splitContainer.messageBoxColumn !== null && splitContainer.messageBoxColumn.id === node.id
+
     // Signals for tree modifications
     signal splitRequested(string nodeId, string direction, var newPaneData, bool insertFirst)
     signal removeRequested(string nodeId)
@@ -30,6 +33,7 @@ Item {
     Loader {
         id: contentLoader
         anchors.fill: parent
+        anchors.bottomMargin: root.makesRoom ? root.splitContainer.coveredHeight : 0
         sourceComponent: {
             if (!root.node) return emptyComponent
             if (root.node.type === "leaf") return leafComponent
@@ -66,26 +70,49 @@ Item {
                 }
             }
 
+            SwipeArea {
+                anchors.fill: parent
+                // Not where the header and the resize handles are dragged
+                anchors.topMargin: root.splitContainer.showHeaders ? 32 : 12
+                anchors.bottomMargin: 12
+                onSwiped: (up) => root.splitContainer.swiped(up)
+            }
+
             Component {
                 id: chatPaneComponent
                 ChatPane {
                     paneId: root.node ? root.node.id : ""
                     connectionKey: root.node ? root.node.connectionKey : ""
                     displayName: root.node ? root.node.displayName : ""
-                    isLive: root.node ? root.node.isLive : false
+                    isLive: root.node !== null && Bridge.liveChannels.includes(platform + ":" + channelId)
                     canClose: root.splitContainer ? root.splitContainer.canClosePanes : false
                     platform: root.node ? root.node.platform : "twitch"
                     channelId: root.node ? root.node.channelId : ""
                     channelName: root.node ? root.node.channelName : ""
 
+                    fontSize: Bridge.chatFontSize
+                    emoteSize: Bridge.emoteSizePixels
+                    showBadges: Bridge.showBadges
+                    showDeletedMessages: Bridge.showDeletedMessages
+                    canReply: Bridge.loggedInPlatforms.includes(platform)
+                    marked: root.splitContainer !== null && root.splitContainer.isMarked(connectionKey)
+                    showHeader: root.splitContainer === null || root.splitContainer.showHeaders
+                    // Elsewhere the message box is always there
+                    showWriteButton: root.splitContainer !== null && root.splitContainer.isLandscape
+
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
 
+                    onCopyRequested: (text) => Bridge.copyText(text)
+                    onSelected: root.splitContainer.selectedChatKey = connectionKey
+                    onWriteRequested: root.splitContainer.writeRequested(connectionKey)
+                    onReplyRequested: function(messageId, author) {
+                        root.splitContainer.selectedChatKey = connectionKey
+                        root.splitContainer.replyRequested(messageId, author)
+                    }
                     onCloseRequested: root.removeRequested(root.node.id)
                     onVideoRequested: function(platform, channelName) {
-                        // Split and add video pane
-                        let direction = root.width > root.height ? "horizontal" : "vertical"
-                        root.splitRequested(root.node.id, direction, {
+                        root.splitContainer.addPaneOnTop({
                             contentType: "video",
                             platform: platform,
                             channelId: root.node.channelId,
@@ -93,7 +120,7 @@ Item {
                             displayName: root.node.displayName,
                             connectionKey: root.node.connectionKey,
                             isLive: true
-                        }, true)  // insertFirst = video on top/left
+                        })
                     }
 
                     // Pane drag handling - update ghost position
@@ -123,6 +150,13 @@ Item {
 
                     // Pass splitContainer for drag coordination
                     splitContainer: root.splitContainer
+
+                    partlyCovered: root.splitContainer !== null && root.splitContainer.tight
+                        && root.splitContainer.isLandscape
+
+                    showHeader: root.splitContainer === null || root.splitContainer.showHeaders
+                    volume: root.splitContainer ? root.splitContainer.videoVolume(platform, channelId) : 1
+                    onVolumeRequested: (volume) => root.splitContainer.setVideoVolume(platform, channelId, volume)
 
                     // Hide video texture when drawers are open (OpenGL z-order fix)
                     hideVideoTexture: root.hideVideoTextures
@@ -206,7 +240,7 @@ Item {
                             }
                         } else if (zone !== "none" && sourcePaneId) {
                             // Split in the indicated direction
-                            let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                            let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                             let insertFirst = (zone === "left" || zone === "top")
 
                             if (root.splitContainer) {
@@ -237,7 +271,7 @@ Item {
                             }
                         } else if (tabTree && zone !== "center") {
                             // Tab has a split layout - merge entire tree as sibling
-                            let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                            let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                             let insertFirst = (zone === "left" || zone === "top")
                             console.log("Merging tab tree into pane " + root.node.id)
                             if (root.splitContainer) {
@@ -290,7 +324,7 @@ Item {
                                     root.splitContainer.replaceNodeContent(root.node.id, newPaneData)
                                 }
                             } else {
-                                let direction = (zone === "left" || zone === "right") ? "horizontal" : "vertical"
+                                let direction = root.splitContainer.splitDirection(zone === "left" || zone === "right")
                                 let insertFirst = (zone === "left" || zone === "top")
                                 root.splitRequested(root.node.id, direction, newPaneData, insertFirst)
                             }
@@ -306,8 +340,12 @@ Item {
             // Drop zone overlay for visual feedback (on top of DropArea)
             DropZoneOverlay {
                 id: dropOverlay
+                readonly property bool inChatColumn: root.splitContainer !== null
+                    && root.splitContainer.isChatColumn(root.node)
                 anchors.fill: parent
                 active: dropArea.containsDrag
+                canStack: root.splitContainer === null || !root.splitContainer.isLandscape || inChatColumn
+                canSplitSideways: !inChatColumn
                 zone: "none"
             }
         }
@@ -319,12 +357,22 @@ Item {
         Item {
             id: branchItem
 
-            property bool isHorizontal: root.node && root.node.direction === "horizontal"
-            property real ratio: root.node ? root.node.splitRatio : 0.5
+            property bool isHorizontal: {
+                if (root.splitContainer && root.splitContainer.isLandscape) {
+                    return !root.splitContainer.isChatColumn(root.node)
+                }
+                return root.node !== null && root.node.direction === "horizontal"
+            }
+            property real ratio: {
+                if (!root.node) return 0.5
+                return isHorizontal || !root.splitContainer ? root.node.splitRatio
+                    : root.splitContainer.stackRatio(root.node, width, height)
+            }
 
             // First child (left or top) - use Loader to break recursion
             Loader {
                 id: childALoader
+                visible: branchItem.ratio > 0
                 source: "SplitNodeView.qml"
 
                 x: 0
@@ -355,6 +403,7 @@ Item {
             // Second child (right or bottom) - use Loader to break recursion
             Loader {
                 id: childBLoader
+                visible: branchItem.ratio < 1
                 source: "SplitNodeView.qml"
 
                 x: branchItem.isHorizontal ? (parent.width * branchItem.ratio + 3) : 0
@@ -385,6 +434,7 @@ Item {
             // Resize handle - declared LAST so it renders on top and receives touch events
             DragHandle {
                 id: handle
+                visible: branchItem.ratio > 0 && branchItem.ratio < 1
                 z: 1000  // Ensure handle is above everything
                 isHorizontal: branchItem.isHorizontal
                 currentRatio: branchItem.ratio

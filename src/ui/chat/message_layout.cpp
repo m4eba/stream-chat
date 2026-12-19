@@ -341,6 +341,11 @@ void MessageLayout::addMessageContent()
 
                 // Try to load emote image from cache
                 QPixmap pixmap = ImageCache::instance()->getImage(emoteUrl);
+                if (pixmap.isNull() && ImageCache::instance()->hasAnimation(emoteUrl)) {
+                    // Reserve the space of the animation
+                    if (const QMovie* movie = ImageCache::instance()->getAnimation(emoteUrl))
+                        pixmap = movie->currentPixmap();
+                }
                 if (!pixmap.isNull()) {
                     element->setPixmap(pixmap);
                 }

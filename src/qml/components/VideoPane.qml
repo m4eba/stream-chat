@@ -17,7 +17,14 @@ Rectangle {
     // Hide video texture when drawers are open (OpenGL z-order fix)
     property bool hideVideoTexture: false
 
+    // The keyboard lies over the lower part, so the picture moves to the top
+    property bool partlyCovered: false
+
+    property bool showHeader: true
+    property real volume: 1
+
     signal closeRequested()
+    signal volumeRequested(real volume)
     signal paneDragStarted(string paneId, real globalX, real globalY)
     signal paneDragPositionChanged(real globalX, real globalY)
     signal paneDragEnded()
@@ -33,6 +40,7 @@ Rectangle {
     // Direct video player
     VideoPlayer {
         id: player
+        volume: root.volume
     }
 
     // Autoplay when component is ready and has valid channel
@@ -57,8 +65,14 @@ Rectangle {
         Rectangle {
             id: headerRect
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.showHeader ? 40 : 0
+            visible: !root.partlyCovered
+            clip: true
             color: root.isBeingDragged ? "#2f2f33" : "#18181b"
+
+            Behavior on Layout.preferredHeight {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
 
             // Long-press timer for drag
             Timer {
@@ -77,9 +91,12 @@ Rectangle {
             }
 
             RowLayout {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.leftMargin: 12
                 anchors.rightMargin: 8
+                height: 40
 
                 Label {
                     text: root.platform + "/" + root.channelId
@@ -149,6 +166,7 @@ Rectangle {
                     visible: player.playing
 
                     Canvas {
+                        id: muteIcon
                         anchors.centerIn: parent
                         width: 18
                         height: 14
@@ -180,7 +198,7 @@ Rectangle {
                         // Redraw when muted changes
                         Connections {
                             target: player
-                            function onMutedChanged() { parent.requestPaint() }
+                            function onMutedChanged() { muteIcon.requestPaint() }
                         }
                     }
                     // X overlay when muted
@@ -339,9 +357,8 @@ Rectangle {
                 width: parentAspect > aspectRatio ? areaHeight * aspectRatio : areaWidth
                 height: parentAspect > aspectRatio ? areaHeight : areaWidth / aspectRatio
 
-                // Center in parent
                 x: (areaWidth - width) / 2
-                y: (areaHeight - height) / 2
+                y: root.partlyCovered ? 0 : (areaHeight - height) / 2
 
                 playerId: player.playing ? player.exoPlayerId : -1
                 visible: player.playing && !root.hideVideoTexture  // Hide when drawers open
@@ -481,7 +498,9 @@ Rectangle {
                 visible: false
 
                 Row {
+                    id: playerButtons
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -volumeSlider.height / 2
                     spacing: 24
 
                     // Mute/unmute button
@@ -492,6 +511,7 @@ Rectangle {
                         color: muteOverlayArea.pressed ? "#4f4f53" : (player.muted ? "#ef4444" : "#3f3f46")
 
                         Canvas {
+                            id: overlayMuteIcon
                             anchors.centerIn: parent
                             width: 32
                             height: 24
@@ -522,7 +542,7 @@ Rectangle {
                             }
                             Connections {
                                 target: player
-                                function onMutedChanged() { parent.requestPaint() }
+                                function onMutedChanged() { overlayMuteIcon.requestPaint() }
                             }
                         }
                         // X overlay when muted
@@ -579,14 +599,23 @@ Rectangle {
                     }
                 }
 
-                Timer {
-                    id: hideTimer
-                    interval: 3000
-                    onTriggered: controlsOverlay.visible = false
+                Slider {
+                    id: volumeSlider
+                    anchors.top: playerButtons.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width - 48, 280)
+                    value: player.muted ? 0 : root.volume
+                    onMoved: {
+                        // First, because unmuting sets the slider back to the last volume
+                        root.volumeRequested(value)
+                        player.muted = false
+                    }
                 }
 
-                onVisibleChanged: {
-                    if (visible) hideTimer.restart()
+                Timer {
+                    interval: 3000
+                    running: controlsOverlay.visible && !volumeSlider.pressed
+                    onTriggered: controlsOverlay.visible = false
                 }
             }
         }

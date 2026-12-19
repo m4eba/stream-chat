@@ -25,6 +25,9 @@ MessagePaintedItem::MessagePaintedItem(QQuickItem* parent)
     ensureAnimationTimer();
     connect(s_animationTimer, &QTimer::timeout, this, &MessagePaintedItem::onAnimationTick);
 
+    connect(ImageCache::instance(), &ImageCache::imageLoaded, this, &MessagePaintedItem::onImageLoaded);
+    connect(ImageCache::instance(), &ImageCache::animationLoaded, this, &MessagePaintedItem::onAnimationLoaded);
+
     // Re-layout when width changes
     connect(this, &QQuickItem::widthChanged, this, [this]() {
         if (width() > 0 && m_message) {
@@ -76,6 +79,15 @@ void MessagePaintedItem::setShowBadges(bool show)
     emit showBadgesChanged();
 }
 
+void MessagePaintedItem::setShowDeleted(bool show)
+{
+    if (show == m_showDeleted) return;
+
+    m_showDeleted = show;
+    if (m_message && m_message->isDeleted()) invalidateLayout();
+    emit showDeletedChanged();
+}
+
 void MessagePaintedItem::componentComplete()
 {
     QQuickPaintedItem::componentComplete();
@@ -111,7 +123,13 @@ void MessagePaintedItem::doLayout()
     }
 
     // Create or update layout
-    m_layout = std::make_unique<MessageLayout>(*m_message);
+    ChatMessage shown = *m_message;
+    if (shown.isDeleted() && !m_showDeleted) {
+        shown.setMessageType(MessageType::Chat);
+        shown.setFragments({MessageFragment::createText("<message deleted>")});
+        shown.setDeleted(false);
+    }
+    m_layout = std::make_unique<MessageLayout>(shown);
     m_layout->layout(static_cast<int>(width()), m_emoteSize, m_fontSize, false, m_showBadges);
 
     // Update item height to match layout
@@ -128,6 +146,37 @@ void MessagePaintedItem::doLayout()
     update();
 }
 
+QList<EmoteLayoutElement*> MessagePaintedItem::emotes() const
+{
+    QList<EmoteLayoutElement*> result;
+    if (!m_layout) return result;
+    for (MessageLayoutElement* element : m_layout->emoteElements()) {
+        if (auto* emote = dynamic_cast<EmoteLayoutElement*>(element)) result.append(emote);
+    }
+    return result;
+}
+
+void MessagePaintedItem::onImageLoaded(const QUrl& url)
+{
+    if (!m_layout) return;
+    bool used = false;
+    for (const auto* emote : emotes()) used |= emote->url() == url;
+    for (const auto* element : m_layout->badgeElements()) {
+        const auto* badge = dynamic_cast<const BadgeLayoutElement*>(element);
+        used |= badge && badge->url() == url;
+    }
+    if (used) invalidateLayout();  // The image may be wider than the space kept for it
+}
+
+void MessagePaintedItem::onAnimationLoaded(const QUrl& url)
+{
+    for (const auto* emote : emotes()) {
+        if (emote->url() == url && !emote->movie()) {
+            invalidateLayout();
+            return;
+        }
+    }
+}
 
 void MessagePaintedItem::setupAnimations()
 {
@@ -135,18 +184,13 @@ void MessagePaintedItem::setupAnimations()
 
     m_hasAnimatedEmotes = false;
 
-    // Find all emote elements and set up their QMovie if animated
-    for (MessageLayoutElement* element : m_layout->emoteElements()) {
-        EmoteLayoutElement* emote = dynamic_cast<EmoteLayoutElement*>(element);
-        if (emote && emote->isAnimated()) {
-            QMovie* movie = ImageCache::instance()->getAnimation(emote->url());
-            if (movie) {
-                emote->setMovie(movie);
-                if (movie->state() != QMovie::Running) {
-                    movie->start();
-                }
-                m_hasAnimatedEmotes = true;
-            }
+    for (EmoteLayoutElement* emote : emotes()) {
+        // Providers don't always tell which emotes are animated, the image data does
+        if (!emote->isAnimated() && !ImageCache::instance()->hasAnimation(emote->url())) continue;
+        emote->setAnimated(true);
+        if (QMovie* movie = ImageCache::instance()->getAnimation(emote->url())) {
+            emote->setMovie(movie);
+            m_hasAnimatedEmotes = true;
         }
     }
 
@@ -162,6 +206,10 @@ void MessagePaintedItem::onAnimationTick()
 {
     // Only repaint if this item has animated emotes and is visible
     if (m_hasAnimatedEmotes && isVisible()) {
+        // The cache deletes animations nobody asked for in a while
+        for (EmoteLayoutElement* emote : emotes()) {
+            if (emote->isAnimated()) emote->setMovie(ImageCache::instance()->getAnimation(emote->url()));
+        }
         update();
     }
 }
