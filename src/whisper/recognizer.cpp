@@ -130,6 +130,7 @@ bool Recognizer::hear(Stream& stream, const std::vector<float>& audio, qint64 sk
             m_onEvent({{"event", "error"}, {"message", "Can't load " + m_options.vadModel}});
             return false;
         }
+        whisper_vad_reset_state(stream.vad.get());  // It starts with what was in the memory before
     }
     if (skipped > 0) {
         skipped += stream.incomplete.size();
@@ -267,8 +268,9 @@ QString Recognizer::recognize(std::vector<float> samples, const QByteArray& lang
     params.audio_ctx = AUDIO_CONTEXT;
     params.suppress_nst = true;  // No descriptions of sounds and music
     params.temperature_inc = thorough ? 0.4f : 0.0f;
+    params.greedy.best_of = 2;
     // Nobody speaks faster, but Whisper sometimes repeats a word endlessly
-    if (!thorough) params.max_tokens = 5 + 8 * int(samples.size()) / SAMPLE_RATE;
+    params.max_tokens = 5 + 8 * int(samples.size()) / SAMPLE_RATE;
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
