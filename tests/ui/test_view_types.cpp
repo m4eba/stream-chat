@@ -30,6 +30,15 @@ public:
         icon->setObjectName("notesIcon");
         return {icon};
     }
+    QList<QWidget*> headerActions() override
+    {
+        QList<QWidget*> buttons;
+        for (const char* name : {"notesPrint", "notesShare"}) {
+            buttons.append(new QPushButton(name));
+            buttons.last()->setObjectName(name);
+        }
+        return buttons;
+    }
     void edit(const QString& topic)
     {
         m_key.argument = topic;
@@ -121,6 +130,19 @@ private slots:
         for (const auto* name : {"paneLiveDot", "paneViewers"}) QVERIFY(!container()->findChild<QWidget*>(name)->isVisible());
         QVERIFY(connections().isEmpty());
         QCOMPARE(ChannelStore::instance()->channels().size(), channels);
+    }
+    void aViewAddsToBothSidesOfTheHeader()
+    {
+        manager()->openView(notes("plans"));
+        QVERIFY(shownNotes());
+        auto* close = container()->findChild<QPushButton*>("paneClose");
+        auto* header = close->parentWidget();
+        header->layout()->activate();
+        QList<int> positions;
+        for (const char* name : {"notesIcon", "notesPrint", "notesShare", "paneClose"})
+            positions.append(header->findChild<QWidget*>(name)->x());
+        QVERIFY(std::is_sorted(positions.begin(), positions.end()));
+        QVERIFY(positions[0] < header->width() / 2 && positions[1] > header->width() / 2);
     }
     void openingAViewAgainGoesToItsTab()
     {
