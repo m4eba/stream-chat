@@ -146,6 +146,9 @@ public:
     void setCaptionTranslationColor(const QColor& color);
     QColor captionBackground() const;
     void setCaptionBackground(const QColor& color);
+    // Of the background, in percent
+    int captionOpacity() const;
+    void setCaptionOpacity(int percent);
 
     QString speechModel() const;  // Name in LocalModel::speechModels()
     void setSpeechModel(const QString& name);
