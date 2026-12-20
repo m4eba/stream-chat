@@ -85,8 +85,13 @@ public:
     // Scrolls to the message unless it is already visible below the given height
     void bringIntoView(const QString& messageId, int top);
 
+    // Where widgets over the messages begin. In full screen the header of the pane is above that
+    int controlsTop() const { return m_controlsTop; }
+    void setControlsTop(int top);
+
 signals:
     void messagesChanged();
+    void controlsTopChanged();
     // Sender of a message or a mentioned user
     void usernameClicked(const QString& username, const QPoint& globalPos);
     void messageClicked(const QString& messageId);  // Only with setMessagesClickable()
@@ -218,6 +223,7 @@ private:
     DropZone m_currentDropZone = DropZone::None;
 
     bool m_canReply = true;
+    int m_controlsTop = 0;
 };
 
 #endif // CHAT_PAINT_VIEW_H

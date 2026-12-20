@@ -1,7 +1,11 @@
 #include <QtTest>
+#include <QLineEdit>
 #include "helpers/desktop_test_harness.h"
+#include "core/models/message_query.h"
 #include "services/window_manager.h"
 #include "ui/channel_sidebar.h"
+#include "ui/chat/chat_paint_view.h"
+#include "ui/chat/find_bar.h"
 #include "ui/chat_window.h"
 #include "ui/full_screen.h"
 #include "ui/split/split_pane.h"
@@ -103,6 +107,32 @@ private slots:
         QTRY_VERIFY(header(panes[1])->isVisible());
         QTest::qWait(2500);
         QVERIFY(header(panes[1])->isVisible());
+    }
+    void controlsAtTheTopAreNotCovered()
+    {
+        const auto panes = showPanes(MessageQuery("hello").view(), ViewKey::chat(channel("alpha")));
+        pressF11(app->window());
+        QTRY_COMPARE(panes[1]->widget()->geometry(), panes[1]->rect());
+        auto* search = panes[0]->findChild<QWidget*>("searchBar");
+        QVERIFY(header(panes[0])->isVisible());
+        QVERIFY(search->mapTo(panes[0], QPoint()).y() >= header(panes[0])->height());
+
+        auto* chat = panes[1]->findChild<ChatPaintView*>();
+        chat->setFocus();
+        FindBar::open(app->window());
+        auto* find = chat->findChild<FindBar*>();
+        QVERIFY(find && find->isVisible());
+        moveMouse(panes[1]->widget(), panes[1]->rect().center());
+        QTRY_VERIFY(header(panes[1])->isVisible());
+        QVERIFY(find->mapTo(panes[1], QPoint()).y() >= header(panes[1])->height());
+
+        // Escape closes only the find bar at first
+        QTest::keyClick(find->findChild<QLineEdit*>(), Qt::Key_Escape);
+        QVERIFY(!find->isVisible() && app->window()->isFullScreen());
+        FindBar::open(app->window());
+        FullScreen::leave(app->window());
+        QTRY_VERIFY(!app->window()->isFullScreen());
+        QTRY_VERIFY(find->y() < header(panes[1])->height());
     }
     void panesBuiltLaterHaveNoHeaderEither()
     {

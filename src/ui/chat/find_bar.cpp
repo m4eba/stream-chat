@@ -107,6 +107,7 @@ FindBar::FindBar(ChatPaintView* view)
     connect(view, &ChatPaintView::messagesChanged, this, [this]() {
         if (isVisible() && !m_updateTimer.isActive()) m_updateTimer.start();
     });
+    connect(view, &ChatPaintView::controlsTopChanged, this, &FindBar::place);
     view->installEventFilter(this);
 }
 
@@ -127,7 +128,7 @@ void FindBar::place()
 {
     const int right = m_view->width() - SCROLL_BAR_WIDTH - MARGIN;
     const int width = qMin(MAX_WIDTH, right - MARGIN);
-    setGeometry(right - width, MARGIN, width, sizeHint().height());
+    setGeometry(right - width, m_view->controlsTop() + MARGIN, width, sizeHint().height());
 }
 
 void FindBar::search(bool jump)

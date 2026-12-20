@@ -76,6 +76,7 @@ QString SplitPane::title() const
 
 void SplitPane::setHeaderFloats(bool floats)
 {
+    if (m_widget && m_widget->hasControlsAtTop()) return;
     if (floats == m_headerFloats) return;
     m_headerFloats = floats;
     auto* column = static_cast<QVBoxLayout*>(layout());

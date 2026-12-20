@@ -86,6 +86,11 @@ QList<QWidget*> ChatPane::headerActions()
     return {new TranslateButton(m_key.platform, ChatTabManager::instance()->getChannelForConnection(m_key).name())};
 }
 
+void ChatPane::showControls(bool, int top)
+{
+    m_chat->setControlsTop(top);
+}
+
 void ChatPane::showState(ConnectionState state)
 {
     m_chat->setConnectionState(state);

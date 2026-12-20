@@ -19,6 +19,7 @@ public:
 
     QList<QWidget*> headerWidgets() override;
     QList<QWidget*> headerActions() override;
+    void showControls(bool isShown, int top) override;
 
 private:
     void updateStatus();

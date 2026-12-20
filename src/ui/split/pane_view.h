@@ -33,6 +33,9 @@ public:
         Q_UNUSED(top)
     }
 
+    // Such a view keeps its header above it in full screen, which would cover the controls
+    virtual bool hasControlsAtTop() const { return false; }
+
 signals:
     // The view now shows something else, e.g. another search. The pane stays as it is and is saved
     void keyChanged(const ViewKey& key);
