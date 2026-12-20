@@ -1,13 +1,13 @@
 #include "twitch_replay.h"
 #include <QJsonArray>
 #include <QJsonObject>
+#include "providers/twitch/twitch_message.h"
 #include "services/badge_cache.h"
 #include "twitch_vods.h"
 
 TwitchReplay::TwitchReplay(const Vod& vod)
     : m_vod(vod)
 {
-    m_parser.setChannel(vod.channelId, vod.channelName);
     BadgeCache::instance()->loadGlobalBadges();
     BadgeCache::instance()->loadChannelBadges(vod.channelName);
 }
@@ -33,7 +33,8 @@ void TwitchReplay::load(qint64 from, bool, const Handler& handler)
         const QJsonArray edges = comments["edges"].toArray();
         qsizetype readable = 0;
         for (const QJsonValue& edge : edges) {
-            const ChatMessage message = m_parser.parseVodComment(edge["node"].toObject());
+            const ChatMessage message = TwitchMessage::parseVodComment(edge["node"].toObject(), m_vod.channelId,
+                                                                              m_vod.channelName.toLower());
             if (!message.isValid()) continue;
             page.messages.append(message);
             const bool hasTime = QDateTime::fromString(edge["node"]["createdAt"].toString(), Qt::ISODate).isValid();

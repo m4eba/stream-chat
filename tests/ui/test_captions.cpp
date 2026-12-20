@@ -3,16 +3,17 @@
 #include <QMenu>
 #include <QNetworkProxy>
 #include "captions/caption_service.h"
-#include "captions/whisper_models.h"
 #include "core/shared_network.h"
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
 #include "helpers/http_test_server.h"
+#include "local_models/local_model.h"
 #include "ui/player/caption_overlay.h"
 #include "ui/player/player_cell_widget.h"
 
 class TestCaptions : public QObject {
     Q_OBJECT
+    static inline const QDateTime BROADCAST{QDate(2026, 5, 4), QTime(12, 30, 5, 320), Qt::UTC};
     std::unique_ptr<DesktopTestHarness> app;
 
     static bool shows(CaptionOverlay& overlay, const QColor& color) {
@@ -22,7 +23,7 @@ class TestCaptions : public QObject {
                 if (image.pixelColor(x, y) == color) return true;
         return false;
     }
-    static void installModel(const WhisperModel& model) {
+    static void installModel(const LocalModel& model) {
         QDir().mkpath(QFileInfo(model.path()).path());
         QFile file(model.path());
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -32,18 +33,19 @@ class TestCaptions : public QObject {
         auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
         auto* sound = new QTimer(stream.get());
         connect(sound, &QTimer::timeout, stream.get(), [stream = stream.get()] {
-            stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100});  // Until the server is ready for it
+            stream->addSound(QByteArray(3 * 2 * 16000, 0), {0, 100}, BROADCAST);  // Until the server is ready for it
         });
         sound->start(20);
         return stream;
     }
-    QString streamLog() const {
-        QFile file(app->root() + "/log/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd") + "-stream.txt");
+    QString streamLog(const QString& language = {}) const {
+        QFile file(app->root() + "/log/twitch/alpha/" + BROADCAST.toLocalTime().toString("yyyy-MM-dd") + "-stream" + language
+                   + ".txt");
         return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
     }
 private slots:
     void initTestCase() {
-        qputenv("STREAMCHAT_WHISPER_SERVER", FAKE_WHISPER_SERVER);
+        qputenv("STREAMCHAT_WHISPER_SERVER", FAKE_MODEL_SERVER);
         app = std::make_unique<DesktopTestHarness>();
         auto* settings = SettingsManager::instance();
         settings->setCaptionColor(Qt::green);
@@ -51,7 +53,7 @@ private slots:
     }
     void cleanup() {
         CaptionService::shutdown();
-        qunsetenv("FAKE_WHISPER_GPU_FAILS");
+        qunsetenv("FAKE_MODEL_SERVER_GPU_FAILS");
     }
 
     void theModeDecidesWhichTextIsShown() {
@@ -82,10 +84,10 @@ private slots:
         CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
         overlay.resize(640, 360);
         overlay.setMode(CaptionMode::Original);
-        overlay.previewCaption("a", "Hola a todas");
+        overlay.previewCaption("a", "Hola a todas", 0);
         QVERIFY(!shows(overlay, Qt::green));
         const QImage uncertain = overlay.grab().toImage();
-        overlay.previewCaption("a", "Hola a todos");  // "Hola a" didn't change
+        overlay.previewCaption("a", "Hola a todos", 6);
         QVERIFY(shows(overlay, Qt::green));
         QVERIFY(overlay.grab().toImage() != uncertain);
 
@@ -93,7 +95,7 @@ private slots:
         overlay.addCaption("a", "Hola a todos");
         const QImage finished = overlay.grab().toImage();
         QVERIFY(finished != preview);
-        overlay.previewCaption("b", "Buenos");
+        overlay.previewCaption("b", "Buenos", 0);
         overlay.setMode(CaptionMode::Translation);
         overlay.setTranslation("a", "");
         QCOMPARE(overlay.grab().toImage(), finished);  // Only finished captions are translated
@@ -114,8 +116,40 @@ private slots:
         };
         const int small = textHeight(CaptionSize::Small);
         QVERIFY(small > 0);
-        QVERIFY(textHeight(CaptionSize::ExtraLarge) > 3 * small / 2);
-        SettingsManager::instance()->setCaptionSize(CaptionSize::Medium);
+        QVERIFY(textHeight(CaptionSize::Large) > 5 * small / 4);
+        SettingsManager::instance()->setCaptionSize(CaptionSize::Normal);
+    }
+    void captionsStayWhileTheyAreSpokenAndAWhileLonger() {
+        auto* settings = SettingsManager::instance();
+        QCOMPARE(settings->captionLinger(), 1.0);
+        settings->setCaptionLinger(0);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Original);
+        QElapsedTimer time;
+        auto shownFor = [&] {
+            time.start();
+            [&] { QTRY_VERIFY(!shows(overlay, Qt::green)); }();
+            return time.elapsed();
+        };
+        overlay.addCaption("a", "Hola", 2000);
+        const qint64 spoken = shownFor();
+        QVERIFY2(spoken >= 1900 && spoken < 2600, qPrintable(QString::number(spoken)));
+        overlay.addCaption("b", "Hola", 0);  // Late, but long enough to read it
+        const qint64 late = shownFor();
+        QVERIFY2(late >= 900 && late < 1600, qPrintable(QString::number(late)));
+        settings->setCaptionLinger(1);
+        overlay.addCaption("c", "Hola", 0);
+        QVERIFY(shownFor() >= 1900);
+
+        // The original doesn't wait for a late translation, which is still shown
+        settings->setCaptionLinger(0);
+        overlay.setMode(CaptionMode::Both);
+        overlay.addCaption("d", "Hola", 0);
+        QVERIFY(shownFor() < 1600);
+        overlay.setTranslation("d", "Hello");
+        QVERIFY(shows(overlay, Qt::blue));
+        settings->setCaptionLinger(1);
     }
     void aMissingModelIsExplained() {
         SettingsManager::instance()->setSpeechModel("tiny");
@@ -123,7 +157,7 @@ private slots:
         QVERIFY(stream->status().contains("Download a speech model"));
     }
     void speechIsRecognizedTranslatedAndLogged() {
-        installModel(WhisperModel::find("base"));
+        installModel(LocalModel::speech("base"));
         useFakeClaude(app->root(), R"(["Hello everyone"])");
         auto* settings = SettingsManager::instance();
         settings->setSpeechModel("base");
@@ -138,23 +172,26 @@ private slots:
         QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
 
         // Everything waits until the player reaches the speech, which begins at second 101
-        QTRY_COMPARE(streamLog().count('\n'), 2);
+        QTRY_COMPARE(streamLog("-english").count('\n'), 1);
         stream->setPosition({0, 100.9});
         QCOMPARE(previews.count() + captions.count() + translations.count(), 0);
         stream->setPosition({0, 101.3});
         QCOMPARE(previews.count(), 1);
         QCOMPARE(captions.count(), 1);
-        QCOMPARE(previews[0], QVariantList({captions[0][0], "Hola"}));
+        QCOMPARE(previews[0], QVariantList({captions[0][0], "Hola", 2}));
         QCOMPARE(captions[0][1].toString(), QString("Hola a todos"));
+        QCOMPARE(captions[0][2].toInt(), 700);  // Said until second 102
         QCOMPARE(translations.count(), 1);
         QCOMPARE(translations[0], QVariantList({captions[0][0], "Hello everyone"}));
-        const QStringList lines = streamLog().split('\n');
-        QCOMPARE(lines.size(), 3);
-        QVERIFY(lines[0].endsWith("] Hola a todos") && lines[1].endsWith("] → Hello everyone"));
+        const QString original = streamLog();
+        QCOMPARE(original.count('\n'), 1);
+        // It was said 1 s after the sound began
+        QCOMPARE(original, BROADCAST.addSecs(1).toLocalTime().toString("[HH:mm:ss.zzz]") + " Hola a todos\n");
+        QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
         settings->setEnableTranscriptLogging(false);
     }
     void captionsOfAPartThatIsLeftOutAreDropped() {
-        installModel(WhisperModel::find("base"));
+        installModel(LocalModel::speech("base"));
         const auto stream = playStream();
         QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
         stream->setPosition({0, 99});
@@ -167,19 +204,38 @@ private slots:
         QCOMPARE(captions.count(), 0);
     }
     void speechInTheTargetLanguageIsNotTranslated() {
-        installModel(WhisperModel::find("base"));
+        installModel(LocalModel::speech("base"));
         useFakeClaude(app->root(), R"(["must not be used"])");
-        SettingsManager::instance()->setTranslationLanguage("Spanish");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Spanish");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
         const auto stream = playStream();
         stream->setTranslated(true);
         stream->setPosition({0, 103});
         QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
         QTRY_COMPARE(translations.count(), 1);
         QCOMPARE(translations[0][1].toString(), QString());
+        settings->setEnableTranscriptLogging(false);
+        QCOMPARE(streamLog("-spanish").count('\n'), 1);
+        QVERIFY(streamLog("-spanish").endsWith("] Hola a todos\n"));
+    }
+    void theTranslationServiceCanFindTheSame() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["Hola a todos"])");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("Catalan");
+        settings->setTranscriptLogPath(app->root() + "/log");
+        settings->setEnableTranscriptLogging(true);
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        QTRY_COMPARE(streamLog("-catalan").count('\n'), 1);
+        settings->setEnableTranscriptLogging(false);
+        QVERIFY(streamLog("-catalan").endsWith("] Hola a todos\n"));
     }
     void itContinuesOnTheCpuIfTheGpuFails() {
-        qputenv("FAKE_WHISPER_GPU_FAILS", "1");
-        installModel(WhisperModel::find("base"));
+        qputenv("FAKE_MODEL_SERVER_GPU_FAILS", "1");
+        installModel(LocalModel::speech("base"));
         const auto stream = playStream();
         stream->setPosition({0, 103});
         QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
@@ -188,20 +244,21 @@ private slots:
     void modelsAreCheckedAfterTheDownload() {
         HttpTestServer server;
         server.responseBody = "a model";
-        WhisperModel model{"test", "", "test.bin", 7,
-                           QCryptographicHash::hash("a model", QCryptographicHash::Sha256).toHex()};
-        WhisperModelDownload download;
-        QSignalSpy finished(&download, &WhisperModelDownload::finished);
+        const LocalModel model{"test", "", "whisper", server.url().toString() + '/', "test.bin", 7,
+                               QCryptographicHash::hash("a model", QCryptographicHash::Sha256).toHex()};
+        ModelDownload download;
+        QSignalSpy finished(&download, &ModelDownload::finished);
         sharedNetworkManager()->setProxy(QNetworkProxy::NoProxy);
-        download.start(model, server.url().toString());
-        QCOMPARE(download.runningModel(), QString("test"));
+        download.start(model);
+        QVERIFY(download.running());
+        QCOMPARE(download.running()->name, QString("test"));
         QTRY_COMPARE(finished.count(), 1);
         QCOMPARE(finished.takeFirst()[0].toString(), QString());
         QVERIFY(model.isInstalled());
 
         QFile::remove(model.path());
         server.responseBody = "damaged";
-        download.start(model, server.url().toString());
+        download.start(model);
         QTRY_COMPARE(finished.count(), 1);
         QVERIFY(finished[0][0].toString().contains("damaged"));
         QVERIFY(!model.isInstalled());

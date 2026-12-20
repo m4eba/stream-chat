@@ -29,7 +29,7 @@ std::optional<SpeechSegmenter::Phrase> SpeechSegmenter::add(const float* window,
 
     const int length = int(m_probabilities.size());
     if (m_silence >= (length > LONG_PHRASE ? SHORT_PAUSE : PAUSE)) return finish();
-    if (length >= MAX_PHRASE) return split();
+    if (length >= MAX_PHRASE) return split(length - SPLIT_SEARCH, length);
     return std::nullopt;
 }
 
@@ -60,9 +60,18 @@ std::optional<SpeechSegmenter::Phrase> SpeechSegmenter::finish()
     return phrase;
 }
 
-SpeechSegmenter::Phrase SpeechSegmenter::split()
+SpeechSegmenter::Phrase SpeechSegmenter::cut(qint64 samples)
 {
-    const auto quietest = std::min_element(m_probabilities.end() - SPLIT_SEARCH, m_probabilities.end());
+    const int window = int(samples / WINDOW_SIZE);
+    const int count = int(m_probabilities.size());
+    const int first = std::clamp(window - CUT_SEARCH, 0, count - 1);
+    return split(first, std::clamp(window + CUT_SEARCH, first + 1, count));
+}
+
+// At the quietest spot between these windows
+SpeechSegmenter::Phrase SpeechSegmenter::split(int firstWindow, int lastWindow)
+{
+    const auto quietest = std::min_element(m_probabilities.begin() + firstWindow, m_probabilities.begin() + lastWindow);
     const auto windows = std::distance(m_probabilities.begin(), quietest) + 1;
     const auto end = m_samples.begin() + windows * WINDOW_SIZE;
 

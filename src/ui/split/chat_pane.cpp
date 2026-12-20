@@ -1,9 +1,13 @@
 #include "chat_pane.h"
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/live_filters.h"
+#include "services/log_file.h"
 #include "translation/chat_translator.h"
 #include "ui/chat_widget.h"
+#include "ui/search/filter_window.h"
 #include "ui/translate_button.h"
+#include <QApplication>
 #include <QVBoxLayout>
 
 // Negative, because tabs subscribe with their database ID. Never used twice: the new pane of a
@@ -17,6 +21,7 @@ static int nextSubscriberId()
 ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget* parent)
     : PaneView(parent)
     , m_key(key)
+    , m_channelName(channelName)
     , m_subscriberId(nextSubscriberId())
     , m_chat(new ChatWidget(m_subscriberId, this))
 {
@@ -65,6 +70,7 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
         ChatTabManager::instance()->sendReply(m_key, message, replyToId);
     });
     connect(m_chat, &ChatWidget::dropReceived, this, &PaneView::dropReceived);
+    connect(m_chat, &ChatWidget::userClicked, this, &ChatPane::openFilter);
 
     m_chat->refreshMessages(connections->messages(key));
     if (const auto* connection = connections->getConnection(key)) showState(connection->state);
@@ -84,4 +90,25 @@ void ChatPane::showState(ConnectionState state)
 {
     m_chat->setConnectionState(state);
     setConnectionState(state);
+}
+
+void ChatPane::openFilter(const QString& username, const QPoint& globalPos)
+{
+    // The same query can go on to search the logs, so it has to be clear there as well
+    const auto channel = channelModifierValue(LiveFilters::channel(m_key),
+                                              LiveFilters::openChannels() + loggedChannels(LogPaths::fromSettings()));
+    FilterWindow::open(this, MessageQuery(MessageQuery::modifier("from", username) + " " +
+                                          MessageQuery::modifier("in", channel), MessageQuery::Kind::Filter),
+                       globalPos, m_key);
+}
+
+ChatPane* ChatPane::findVisible(const ConnectionKey& key, QWidget* preferredWindow)
+{
+    auto windows = QApplication::topLevelWidgets();
+    windows.prepend(preferredWindow);
+    for (auto* window : windows) {
+        for (auto* pane : window->findChildren<ChatPane*>())
+            if (pane->isVisible() && pane->m_key == key) return pane;
+    }
+    return nullptr;
 }

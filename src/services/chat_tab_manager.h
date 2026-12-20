@@ -102,9 +102,6 @@ public:
     // Switches the panes that use the account to anonymous
     void setAccountToAnonymous(int dbId, int accountId);
 
-    // Splits the message into text, emotes, links and names
-    static void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
-
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
 
@@ -140,6 +137,7 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
+    void echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId = {});
     void reparseMessages(const ConnectionKey& key);  // And show them again
 
     int findHiddenTab(const ViewKey& view) const;

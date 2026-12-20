@@ -124,7 +124,7 @@ void StreamPlayer::setSoundWanted(bool wanted)
     m_sound.clear();
 }
 
-void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart, double start)
+void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart, const QDateTime& time, double start)
 {
     if (beginsPart && m_isRecording) {
         const double timestamp = firstTimestamp(data).value_or(0);
@@ -135,7 +135,7 @@ void StreamPlayer::onSegment(const QByteArray& data, double duration, bool begin
         beginPart();
     }
     m_pipe->write(data);
-    if (m_soundWanted) decodeSound(data, beginsPart);
+    if (m_soundWanted) decodeSound(data, beginsPart, time);
     if (!m_isRecording) return keepReserve(duration);
     m_downloadedUntil = start + duration;
     m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD);
@@ -162,11 +162,11 @@ void StreamPlayer::onPosition(const PlayPosition& position)
     emit recordingPositionChanged(m_recordingPosition);
 }
 
-void StreamPlayer::onSound(const QByteArray& samples, const PlayPosition& position)
+void StreamPlayer::onSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time)
 {
-    if (!m_isRecording) return emit soundDecoded(samples, position);
+    if (!m_isRecording) return emit soundDecoded(samples, position, time);
     if (!m_partStarts.contains(position.part) || recordingTime(position) < m_seekTarget - 0.5) return;
-    m_sound.push_back({samples, position});
+    m_sound.push_back({samples, position, time});
     releaseSound();
 }
 
@@ -175,7 +175,7 @@ void StreamPlayer::releaseSound()
     while (!m_sound.empty() && recordingTime(m_sound.front().position) < m_recordingPosition + SOUND_AHEAD) {
         const Sound sound = std::move(m_sound.front());
         m_sound.pop_front();
-        emit soundDecoded(sound.samples, sound.position);
+        emit soundDecoded(sound.samples, sound.position, sound.time);
     }
 }
 
@@ -188,15 +188,21 @@ void StreamPlayer::beginPart(std::optional<double> start)
     m_restarting = false;
 }
 
-void StreamPlayer::decodeSound(const QByteArray& data, bool beginsPart)
+void StreamPlayer::decodeSound(const QByteArray& data, bool beginsPart, const QDateTime& time)
 {
     if (beginsPart && m_decoder) {
         m_decoder->finish();
         m_previousDecoder = std::move(m_decoder);
     }
     if (!m_decoder) {
-        m_decoder = std::make_unique<SoundDecoder>([this, part = m_part](const QByteArray& samples, double seconds) {
-            QMetaObject::invokeMethod(this, [=] { onSound(samples, {part, seconds}); }, Qt::QueuedConnection);
+        // What it decodes first belongs to this segment
+        const QDateTime begin = time.isValid() ? time : QDateTime::currentDateTimeUtc();
+        m_decoder = std::make_unique<SoundDecoder>(
+            [this, part = m_part, begin, first = PlayPosition()](const QByteArray& samples, double seconds) mutable {
+            const PlayPosition position{part, seconds};
+            if (!first.isValid()) first = position;
+            const QDateTime time = begin.addMSecs(qRound64(1000 * first.until(position)));
+            QMetaObject::invokeMethod(this, [=] { onSound(samples, position, time); }, Qt::QueuedConnection);
         });
         if (!beginsPart) m_decoder->write(m_source.header());
     }

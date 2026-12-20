@@ -17,7 +17,7 @@ sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
   libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
   autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
-  glslc libvulkan-dev spirv-headers xvfb xauth xdotool libgl1-mesa-dri
+  libvulkan-dev xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
 ./build/StreamChat
@@ -33,12 +33,13 @@ To reuse a compatible local curl-impersonate build, set both
 `CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
 configuring CMake. A regular system libcurl does not implement impersonation.
 
-The speech recognition server is built from the whisper.cpp submodule into
-`build/whisper`, for the CPU and, with `glslc libvulkan-dev spirv-headers`
-installed, for every GPU with a Vulkan driver. In existing clones run
-`git submodule update --init` first. CMake options: `ENABLE_WHISPER=OFF` leaves it
-out, `WHISPER_JOBS` limits its parallel build, and `WHISPER_CMAKE_ARGS` is passed
-to whisper.cpp (e.g. `-DGGML_CUDA=ON`).
+The servers for speech recognition and local translation are built from the
+whisper.cpp, parakeet.cpp and llama.cpp submodules into `build/local-models`, for
+the CPU and, with `libvulkan-dev` installed, for every GPU with a Vulkan driver. In
+existing clones run `git submodule update --init` first. This takes about an hour
+of CPU time once. CMake options: `ENABLE_LOCAL_MODELS=OFF` leaves out speech
+recognition and Hy-MT3, `LOCAL_MODELS_JOBS` limits their parallel build, and
+`LOCAL_MODELS_CMAKE_ARGS` is passed to the libraries (e.g. `-DGGML_CUDA=ON`).
 
 ## Tests
 
@@ -105,6 +106,63 @@ another account, or with **Anonymous (read-only)**, which needs no sign-in.
 Chats in a tab with several chats show the picture of their account behind the
 channel name. **Settings → Appearance → Chat Header** can show it always or never.
 
+## Filter open chats
+
+Click a name in front of a message, or a highlighted `@mention`, to open a floating filter
+with that user's messages. It starts with the messages still in memory and adds new ones as
+they come in. Change the filter in its text field, for example remove `in:` to cover all open
+chats. Click a message to jump to it in its chat.
+
+**Open as tab** or **Open as window** keeps the filter; the next name you click then opens a
+new one. **Ctrl+Shift+F** or the funnel above the channel list opens a filter tab for all open
+chats. A filter tab works like a chat tab: drag it into a split or to another window, and it is
+still there after a restart. It then starts with the messages its chats restored from the log.
+
+It takes words and `from:`, `mentions:` and `in:` like the search below, and suggests the
+names of users who wrote recently. **Search logs** searches the saved chat for the same.
+
+## Find in a view
+
+**Ctrl+F** opens a small find bar over the chat, search or filter you are in. It finds text and
+names in the messages loaded there; older chat needs the search below. **Enter** or **Up** goes
+to the next older match, **Shift+Enter** or **Down** to the next newer one, **Esc** closes it.
+
+## Search saved chat
+
+With chat logging on (**Settings**), press **Ctrl+Shift+S** or the magnifier above the
+channel list to search the log files. A search is a tab like a chat: drag it into a split
+or to another window, and it is still there after a restart.
+
+Messages need every word you type, in any order; put a phrase in `"quotes"`. Click the
+search bar to pick a modifier, or type it:
+
+| Modifier | Finds |
+| --- | --- |
+| `from:anna` | messages anna wrote; `from:*ann*` for every name containing "ann" |
+| `mentions:anna` | messages with @anna |
+| `in:alpha` | messages in this channel; `in:kick/alpha` if both platforms have one |
+| `type:speech` | only what was said in the stream; `type:chat` for only the chat |
+| `during:2026-03` | messages of a day, month or year, `today`, `yesterday`, or the last `24h` or `7d` |
+| `after:2026-03-01` | messages from this day on |
+| `before:2026-03-01` | messages from earlier days |
+
+Use `from:`, `mentions:` or `in:` several times to search for any of them.
+
+Messages from the raw log look like they did in chat. The plain text log has no colors,
+badges or emotes, so its messages get a fixed color per name and plain text. Twitch
+messages you send from this app are only in the plain text log.
+
+The search also covers saved captions (**Save captions and their translations** in the settings)
+and translated chat. Speech has a microphone instead of a name, so `from:` and `mentions:` leave it
+out. A translation is shown below its original, and either of them can have the words you type.
+
+### Messages around a result
+
+Point at a message in a search or filter and click the arrows on its right to show the 10
+messages before and after it, dimmed and in place, and what was said in the stream at that time. Click the arrows on one of those to load more
+from there, or on the message itself to hide them again. They come from the saved logs, so this
+needs chat logging, also in a filter.
+
 ## Multiple video players
 
 Click **▶** beside a channel name to open its player, or drag **▶** onto a chat
@@ -137,16 +195,24 @@ VODs older than the newest 100 need `api_proxy` with the route `/twitch/videos`.
 
 The **CC** button of a player shows what is said in the stream: transcribed,
 translated, or both. **Settings → Captions & Translation** has the size, the
-colors, and what new players show.
+colors, what new players show, and how long captions stay after they were spoken.
 
-Speech is recognized on your computer by [Whisper](https://github.com/ggml-org/whisper.cpp),
-without Python. It runs in its own process, `StreamChatWhisper`, which StreamChat
-starts with the first captions and stops a minute after the last ones. Download a
-model in the settings first; larger ones are more accurate, but need a faster
-computer. Without a usable GPU, or if it has too little memory, the CPU is used.
-Captions appear when the words are spoken, because the sound is recognized while it
-waits in the player's buffer; faint words may still be corrected. Translations need
-the finished phrase, so long ones may come late. A larger buffer helps.
+Speech is recognized on your computer, without Python, in a process of its own:
+`StreamChatWhisper`, which StreamChat starts with the first captions and stops a
+minute after the last ones. Download a model in the settings first:
+
+- [Whisper](https://github.com/ggml-org/whisper.cpp) in several sizes. Larger ones
+  are more accurate, but need a faster computer. **Recognize** decides whether it
+  already recognizes unfinished phrases, or waits for the pause after them, which
+  needs less computing power.
+- [Nemotron Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+  recognizes every word as it is spoken and doesn't change it later.
+
+Without a usable GPU, or if it has too little memory, the CPU is used. Captions
+appear when the words are spoken, because the sound is recognized while it waits in
+the player's buffer. Until a phrase is finished its words may still be corrected,
+most of all the faint ones. Translations need a finished sentence, so long ones may
+come late. A larger buffer helps.
 
 The translate button in a chat's header translates that chat; translations appear
 below the messages. These services can translate:
@@ -157,17 +223,33 @@ below the messages. These services can translate:
 | Claude | Anthropic API key, in the settings or `ANTHROPIC_API_KEY` |
 | Codex | `codex` command line program, signed in |
 | Claude Code | `claude` command line program, signed in |
+| Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
 
-The command line programs use your subscription, but take some seconds longer. What
-is translated is sent to the chosen service. Keys are stored unencrypted in
-StreamChat's settings file.
+The process `StreamChatTranslator` does this, while there is something to translate.
+The command line programs use your subscription, but take some seconds longer.
+[Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
+less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
+slowly for captions. To the other services, what is translated is sent over the
+internet. Keys are stored unencrypted in StreamChat's settings file.
 
-**Save captions and translations** writes logs to
-`<directory>/<platform>/<channel>/<date>-stream.txt` and `<date>-chat.txt`, for
-streams while their captions are on and for chats that are being translated.
+**Model Status** at the end of the same settings opens a tab that shows how speech
+recognition and translation are doing, with any of the services: how long texts take,
+speed and load, whether captions were there in time, and the memory, CPU time, process
+ID and crashes of both processes. Like a chat tab it can be split and moved to other
+windows, and it is there again after a restart. CPU time and RAM are only shown on
+Linux, and Codex doesn't tell how many tokens it wrote.
 
-`STREAMCHAT_WHISPER_SERVER` selects another speech recognition server; the
-protocol is described in `src/whisper/whisper_protocol.h`.
+**Save captions and their translations** writes `<date>-stream.txt` and, for example,
+`<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of
+a stream are on. With chat logging on, translated chat messages are saved next to the
+chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
+that belong together have the same time. In the files of streams that is the local time
+when it was broadcast, in milliseconds, or when it arrived if the stream doesn't tell. Speech that already is in the language you
+translate to is in both files.
+
+`STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
+for speech recognition and translation. Their protocols are described in
+`src/whisper/whisper_protocol.h` and `src/translation_server/translation_protocol.h`.
 
 ## Emotes
 

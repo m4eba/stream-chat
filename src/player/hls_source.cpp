@@ -106,8 +106,8 @@ HlsSource::Playlist HlsSource::parse(const QString& text, const QUrl& url)
         } else if (line == "#EXT-X-DISCONTINUITY") {
             next.beginsPart = true;
         } else if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) {
-            if (!playlist.startTime.isValid())
-                playlist.startTime = QDateTime::fromString(value, Qt::ISODateWithMs).addMSecs(-qRound64(1000 * next.start));
+            next.time = QDateTime::fromString(value, Qt::ISODateWithMs);
+            if (!playlist.startTime.isValid()) playlist.startTime = next.time.addMSecs(-qRound64(1000 * next.start));
         } else if (line.startsWith("#EXTINF:")) {
             next.duration = value.section(',', 0, 0).toDouble();
         } else if (line.startsWith("#EXT-X-MAP:")) {
@@ -126,6 +126,8 @@ HlsSource::Playlist HlsSource::parse(const QString& text, const QUrl& url)
             playlist.segments.append(next);
             ++next.sequence;
             next.start += next.duration;
+            // Not every segment has to have one
+            if (next.time.isValid()) next.time = next.time.addMSecs(qRound64(1000 * next.duration));
             next.beginsPart = false;
         }
     }
@@ -241,5 +243,5 @@ void HlsSource::onDownloaded(const Segment& segment, bool isHeader, const QByteA
     m_missing = 0;
     m_waiting.pop_front();
     const bool beginsPart = std::exchange(m_beginsPart, false) || segment.beginsPart;
-    emit segmentArrived(beginsPart ? m_header + data : data, segment.duration, beginsPart, segment.start);
+    emit segmentArrived(beginsPart ? m_header + data : data, segment.duration, beginsPart, segment.time, segment.start);
 }

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include "emotes/emote_cache.h"
 #include "services/badge_cache.h"
-#include "services/chat_tab_manager.h"
+#include "services/message_fragments.h"
 #include "translation/chat_translator.h"
 
 namespace {
@@ -201,7 +201,7 @@ void ChatReplay::onPage(const ReplayPage& page)
         while (!m_upcoming.empty() && timeOf(m_upcoming.front()) <= chatTime()) {
             ChatMessage message = m_upcoming.front();
             m_upcoming.pop_front();
-            ChatTabManager::parseMessageEmotes(message, m_channel);
+            message.setFragments(parseLiveFragments(message, m_channel));
             message.setTranslation(m_translated.value(message.id()));
             m_messages.append(message);
         }
@@ -226,7 +226,7 @@ void ChatReplay::update()
 
 void ChatReplay::show(ChatMessage message)
 {
-    ChatTabManager::parseMessageEmotes(message, m_channel);
+    message.setFragments(parseLiveFragments(message, m_channel));
     message.setTranslation(m_translated.value(message.id()));
     m_messages.append(message);
     limitMessages();
@@ -277,7 +277,7 @@ void ChatReplay::refreshParsed()
     for (ChatMessage& message : m_upcoming) refreshBadges(message);
     for (ChatMessage& message : m_messages) {
         refreshBadges(message);
-        ChatTabManager::parseMessageEmotes(message, m_channel);
+        message.setFragments(parseLiveFragments(message, m_channel));
     }
     emit messagesReset();
 }

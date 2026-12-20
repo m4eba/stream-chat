@@ -12,17 +12,6 @@ Enum readEnum(const QSettings& settings, const QString& key, Enum fallback, Enum
     return value >= 0 && value <= static_cast<int>(last) ? static_cast<Enum>(value) : fallback;
 }
 
-QString backendKey(TranslationBackend backend)
-{
-    switch (backend) {
-        case TranslationBackend::OpenAiApi: return "openai";
-        case TranslationBackend::ClaudeApi: return "claude";
-        case TranslationBackend::CodexCli: return "codex";
-        case TranslationBackend::ClaudeCodeCli: return "claude-code";
-    }
-    return {};
-}
-
 QString channelEntry(PlatformType platform, const QString& channelName)
 {
     return QString("%1:%2").arg(static_cast<int>(platform)).arg(channelName.toLower());
@@ -43,12 +32,23 @@ void SettingsManager::setCaptionMode(CaptionMode mode)
 
 CaptionSize SettingsManager::captionSize() const
 {
-    return readEnum(m_settings, "captions/size", CaptionSize::Medium, CaptionSize::ExtraLarge);
+    return readEnum(m_settings, "captions/size", CaptionSize::Normal, CaptionSize::Large);
 }
 
 void SettingsManager::setCaptionSize(CaptionSize size)
 {
     m_settings.setValue("captions/size", static_cast<int>(size));
+    emit settingsChanged();
+}
+
+double SettingsManager::captionLinger() const
+{
+    return qBound(0.0, m_settings.value("captions/linger", 1.0).toDouble(), 10.0);
+}
+
+void SettingsManager::setCaptionLinger(double seconds)
+{
+    m_settings.setValue("captions/linger", seconds);
     emit settingsChanged();
 }
 
@@ -118,10 +118,21 @@ void SettingsManager::setSpeechUsesGpu(bool gpu)
     emit settingsChanged();
 }
 
+bool SettingsManager::speechStreaming() const
+{
+    return m_settings.value("captions/streaming", true).toBool();
+}
+
+void SettingsManager::setSpeechStreaming(bool streaming)
+{
+    m_settings.setValue("captions/streaming", streaming);
+    emit settingsChanged();
+}
+
 TranslationBackend SettingsManager::translationBackend() const
 {
     return readEnum(m_settings, "translation/backend", TranslationBackend::OpenAiApi,
-                    TranslationBackend::ClaudeCodeCli);
+                    TranslationBackend::Local);
 }
 
 void SettingsManager::setTranslationBackend(TranslationBackend backend)
@@ -142,6 +153,18 @@ void SettingsManager::setTranslationLanguage(const QString& language)
     emit settingsChanged();
 }
 
+QString SettingsManager::translationBackendName(TranslationBackend backend)
+{
+    switch (backend) {
+        case TranslationBackend::OpenAiApi: return "openai";
+        case TranslationBackend::ClaudeApi: return "claude";
+        case TranslationBackend::CodexCli: return "codex";
+        case TranslationBackend::ClaudeCodeCli: return "claude-code";
+        case TranslationBackend::Local: return "local";
+    }
+    return {};
+}
+
 QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backend)
 {
     switch (backend) {
@@ -151,30 +174,43 @@ QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backe
         case TranslationBackend::ClaudeApi:
         case TranslationBackend::ClaudeCodeCli:
             return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
+        case TranslationBackend::Local:
+            return {"hy-mt3"};
     }
     return {};
 }
 
 QString SettingsManager::translationModel(TranslationBackend backend) const
 {
-    const QString model = m_settings.value("translation/model-" + backendKey(backend)).toString();
+    const QString model = m_settings.value("translation/model-" + translationBackendName(backend)).toString();
     return model.isEmpty() ? suggestedTranslationModels(backend).first() : model;
 }
 
 void SettingsManager::setTranslationModel(TranslationBackend backend, const QString& model)
 {
-    m_settings.setValue("translation/model-" + backendKey(backend), model.trimmed());
+    m_settings.setValue("translation/model-" + translationBackendName(backend), model.trimmed());
     emit settingsChanged();
 }
 
 QString SettingsManager::translationApiKey(TranslationBackend backend) const
 {
-    return m_settings.value("translation/key-" + backendKey(backend)).toString();
+    return m_settings.value("translation/key-" + translationBackendName(backend)).toString();
 }
 
 void SettingsManager::setTranslationApiKey(TranslationBackend backend, const QString& key)
 {
-    m_settings.setValue("translation/key-" + backendKey(backend), key.trimmed());
+    m_settings.setValue("translation/key-" + translationBackendName(backend), key.trimmed());
+    emit settingsChanged();
+}
+
+bool SettingsManager::translationUsesGpu() const
+{
+    return m_settings.value("translation/useGpu", true).toBool();
+}
+
+void SettingsManager::setTranslationUsesGpu(bool gpu)
+{
+    m_settings.setValue("translation/useGpu", gpu);
     emit settingsChanged();
 }
 

@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
-#include "translator.h"
+#include "translation_client.h"
 
 /**
  * Collects texts and translates them together, one request at a time, so that
@@ -25,14 +25,14 @@ public:
     };
 
     explicit TranslationQueue(const Limits& limits, QObject* parent = nullptr,
-                              TranslatorFactory factory = &Translator::create);
+                              TranslatorFactory factory = &ServerTranslator::create);
 
     void add(const QString& id, const QString& text);
     void clear();
 
 signals:
     // An empty translation means that the text already is in the language
-    void translated(const QString& id, const QString& translation);
+    void translated(const QString& id, const QString& translation, const QString& language);
     void failed(const QStringList& ids, const QString& error);
 
 private:
@@ -42,7 +42,7 @@ private:
     };
 
     void sendNext();
-    void finish(const QList<Item>& batch, const TranslationResult& result);
+    void finish(const QList<Item>& batch, const QString& language, const TranslationResult& result);
 
     static constexpr int FIRST_RETRY_DELAY = 5 * 1000;
     static constexpr int MAX_RETRY_DELAY = 60 * 1000;

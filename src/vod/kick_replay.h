@@ -1,7 +1,7 @@
 #ifndef KICK_REPLAY_H
 #define KICK_REPLAY_H
 
-#include "providers/kick/kick_chat_provider.h"
+#include "providers/kick/kick_message.h"
 #include "replay_source.h"
 
 /**
@@ -22,7 +22,7 @@ private:
     void loadFrom(qint64 from, const QList<ChatMessage>& earlier, const Handler& handler);
 
     const Vod m_vod;
-    KickChatProvider m_parser;
+    KickMessage::SubscriberBadges m_subscriberBadges;
     bool m_hasBadges = false;
 };
 

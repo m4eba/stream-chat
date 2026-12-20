@@ -1,7 +1,6 @@
 #ifndef TWITCH_REPLAY_H
 #define TWITCH_REPLAY_H
 
-#include "providers/twitch/twitch_chat_provider.h"
 #include "replay_source.h"
 
 /**
@@ -14,7 +13,6 @@ public:
 
 private:
     const Vod m_vod;
-    TwitchChatProvider m_parser;
     int m_step = 1;  // Seconds to go on while there are no messages
 };
 

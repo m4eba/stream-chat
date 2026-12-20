@@ -45,6 +45,9 @@ public:
     // Calculate estimated height based on message content (static helper)
     static int estimateHeight(const ChatMessage& message, int emoteSize, int fontSize);
 
+    // Time of day in the user's format, with the date in front if wanted
+    static QString timeLabel(const QDateTime& time, bool withDate);
+
     // Get layout width (for detecting resize)
     int layoutWidth() const { return m_layoutWidth; }
 
@@ -57,6 +60,11 @@ public:
     // Selection support
     int totalSelectionCount() const { return m_totalSelectionCount; }
     QString getSelectedText(int startIndex, int endIndex) const;
+
+    // Whether the name or the text contains this, in any case
+    bool contains(const QString& text) const;
+    // Where it is, relative to the message. Needs the layout.
+    QList<QRect> findText(const QString& text) const;
 
     // Hit testing
     MessageLayoutElement* elementAt(int x, int y) const;
@@ -88,6 +96,7 @@ private:
     void addTimestamp();
     void addBadges();
     void addUsername();
+    void addSpeechIcon();  // Instead of a name
     void addMessageContent();
     void addText(const QString& text, const QColor& color, const QFont& font);
     void addTranslation();
@@ -134,6 +143,7 @@ private:
     static constexpr int ELEMENT_SPACING = 0;  // Text already has spaces built in
     static constexpr int LINE_SPACING = 2;
     static constexpr int DIVIDER_MARGIN = 6;
+    static constexpr int SPEECH_ICON_SIZE = 14;
     static constexpr qreal RESTORED_OPACITY = 0.75;
 };
 

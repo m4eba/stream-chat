@@ -151,16 +151,34 @@ void ChannelSidebar::setupUi()
     m_channelsLabel->setStyleSheet("color: #71717a; font-size: 11px; font-weight: bold; letter-spacing: 1px; background: transparent; border: none;");
     channelsHeaderLayout->addWidget(m_channelsLabel, 1);
 
+    const QString headerButtonStyle =
+        "QPushButton { background: transparent; border: none; border-radius: 4px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }";
+
+    const auto addHeaderButton = [&](const QString& name, const QString& icon, const QString& tip) {
+        auto* button = new QPushButton(channelsHeader);
+        button->setObjectName(name);
+        button->setIcon(QIcon(icon));
+        button->setIconSize(QSize(16, 16));
+        button->setFixedSize(24, 24);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setToolTip(tip);
+        button->setStyleSheet(headerButtonStyle);
+        channelsHeaderLayout->addWidget(button);
+        return button;
+    };
+    m_filterChatsButton = addHeaderButton("filterChatsButton", ":/icons/filter.svg", "Filter open chats (Ctrl+Shift+F)");
+    connect(m_filterChatsButton, &QPushButton::clicked, this, &ChannelSidebar::filterChatsClicked);
+    m_searchLogsButton = addHeaderButton("searchLogsButton", ":/icons/search.svg", "Search saved chat (Ctrl+Shift+S)");
+    connect(m_searchLogsButton, &QPushButton::clicked, this, &ChannelSidebar::searchLogsClicked);
+
     m_collapseButton = new QPushButton(channelsHeader);
     m_collapseButton->setIcon(QIcon(":/icons/chevron-right.svg"));
     m_collapseButton->setIconSize(QSize(16, 16));
     m_collapseButton->setFixedSize(24, 24);
     m_collapseButton->setCursor(Qt::PointingHandCursor);
     m_collapseButton->setToolTip("Collapse sidebar");
-    m_collapseButton->setStyleSheet(
-        "QPushButton { background: transparent; border: none; border-radius: 4px; }"
-        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
-    );
+    m_collapseButton->setStyleSheet(headerButtonStyle);
     channelsHeaderLayout->addWidget(m_collapseButton);
     connect(m_collapseButton, &QPushButton::clicked, this, [this]() {
         setState(m_state == SidebarState::Full ? SidebarState::IconsOnly : SidebarState::Collapsed);
@@ -778,6 +796,8 @@ void ChannelSidebar::enterFullState()
 
     m_channelsHeaderLayout->setContentsMargins(16, 0, 12, 0);
     m_collapseButton->setToolTip("Collapse sidebar");
+    m_searchLogsButton->show();
+    m_filterChatsButton->show();
     show();
 
     // Force splitter to restore saved width and re-enable handle
@@ -834,6 +854,8 @@ void ChannelSidebar::enterIconsOnlyState()
     }
 
     m_collapseButton->setToolTip("Hide sidebar");
+    m_searchLogsButton->hide();
+    m_filterChatsButton->hide();
     show();
 }
 
