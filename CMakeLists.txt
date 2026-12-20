@@ -41,15 +41,9 @@ else()
             -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
             -DCMAKE_INSTALL_LIBDIR=lib
             -DSUBJOBS=2
+            -DUSE_LIBIDN2=OFF
         BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
         BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
-    )
-    # Its configure step expects libidn2 to be built already
-    ExternalProject_Add_Step(curl-impersonate libidn2
-        COMMAND ${CMAKE_COMMAND} -E env BUILD_DIR=<BINARY_DIR> JOBS=2
-            <SOURCE_DIR>/scripts/build-libidn2.sh
-        DEPENDEES patch
-        DEPENDERS configure
     )
 
     set(CURL_INCLUDE_DIR ${CURL_IMPERSONATE_INSTALL_DIR}/include)
