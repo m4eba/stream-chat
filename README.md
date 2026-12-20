@@ -30,7 +30,8 @@ curl-impersonate submodule and its dependencies; allow extra time and disk space
 To reuse a compatible local curl-impersonate build, set both
 `CURL_IMPERSONATE_LIBRARY` (the shared library) and
 `CURL_IMPERSONATE_INCLUDE_DIR` (the directory containing `curl/curl.h`) when
-configuring CMake. A regular system libcurl does not implement impersonation.
+configuring CMake (on Windows also `CURL_IMPERSONATE_IMPLIB`, its import library).
+A regular system libcurl does not implement impersonation.
 
 The servers for speech recognition and local translation are built from the
 whisper.cpp, parakeet.cpp and llama.cpp submodules into `build/local-models`, for
@@ -39,6 +40,23 @@ existing clones run `git submodule update --init` first. This takes about an hou
 of CPU time once. CMake options: `ENABLE_LOCAL_MODELS=OFF` leaves out speech
 recognition and Hy-MT3, `LOCAL_MODELS_JOBS` limits their parallel build, and
 `LOCAL_MODELS_CMAKE_ARGS` is passed to the libraries (e.g. `-DGGML_CUDA=ON`).
+
+## Desktop build (Windows)
+
+With [MSYS2](https://www.msys2.org/), in its UCRT64 shell:
+
+```bash
+pacman -S --needed git patch mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,qt6-base,qt6-websockets,qt6-svg,qt6-imageformats,mpv,ffmpeg,vulkan-headers,vulkan-loader,shaderc}
+git clone --recurse-submodules https://github.com/m4eba/stream-chat.git
+cd stream-chat
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+cmake --build build --parallel 2
+./build/StreamChat.exe
+```
+
+Outside that shell, put `C:\msys64\ucrt64\bin` in `PATH` first: the Qt, mpv and
+FFmpeg libraries are there. The desktop UI and workflow suites need Xvfb and run
+only on Linux; the other tests run on Windows too.
 
 ## Tests
 

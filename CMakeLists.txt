@@ -22,30 +22,6 @@ endif()
 set(CURL_IMPERSONATE_LIBRARY "" CACHE FILEPATH "Prebuilt curl-impersonate shared library")
 set(CURL_IMPERSONATE_INCLUDE_DIR "" CACHE PATH "Directory containing curl/curl.h")
 set(CURL_IMPERSONATE_IMPLIB "" CACHE FILEPATH "Import library of CURL_IMPERSONATE_LIBRARY (Windows)")
-if(WIN32 AND NOT (CURL_IMPERSONATE_LIBRARY AND CURL_IMPERSONATE_INCLUDE_DIR))
-    # The submodule's autotools build doesn't run on Windows: use the release build of
-    # the version it is based on. Its libcurl.dll needs only system libraries
-    set(CURL_IMPERSONATE_WIN_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-win)
-    if(NOT EXISTS ${CURL_IMPERSONATE_WIN_DIR}/bin/libcurl.dll)
-        set(CURL_IMPERSONATE_ARCHIVE ${CMAKE_BINARY_DIR}/libcurl-impersonate-win.tar.gz)
-        file(DOWNLOAD
-            https://github.com/lexiforest/curl-impersonate/releases/download/v1.2.5/libcurl-impersonate-v1.2.5.x86_64-win32.tar.gz
-            ${CURL_IMPERSONATE_ARCHIVE}
-            EXPECTED_HASH SHA256=a26e6244f5a2d94c248f22a6cfcce9ef557ca66a5d43d8c27b082c7443350bb5
-            SHOW_PROGRESS
-        )
-        file(MAKE_DIRECTORY ${CURL_IMPERSONATE_WIN_DIR})
-        execute_process(COMMAND ${CMAKE_COMMAND} -E tar xzf ${CURL_IMPERSONATE_ARCHIVE}
-            WORKING_DIRECTORY ${CURL_IMPERSONATE_WIN_DIR} RESULT_VARIABLE EXTRACT_RESULT)
-        if(NOT EXTRACT_RESULT EQUAL 0)
-            message(FATAL_ERROR "Could not extract ${CURL_IMPERSONATE_ARCHIVE}")
-        endif()
-        file(REMOVE ${CURL_IMPERSONATE_ARCHIVE})
-    endif()
-    set(CURL_IMPERSONATE_LIBRARY ${CURL_IMPERSONATE_WIN_DIR}/bin/libcurl.dll)
-    set(CURL_IMPERSONATE_IMPLIB ${CURL_IMPERSONATE_WIN_DIR}/lib/libcurl_imp.lib)
-    set(CURL_IMPERSONATE_INCLUDE_DIR ${CURL_IMPERSONATE_WIN_DIR}/include)
-endif()
 if(CURL_IMPERSONATE_LIBRARY AND CURL_IMPERSONATE_INCLUDE_DIR)
     add_library(curl-impersonate-lib SHARED IMPORTED)
     set_target_properties(curl-impersonate-lib PROPERTIES
@@ -62,6 +38,14 @@ else()
     include(ExternalProject)
 
     set(CURL_IMPERSONATE_INSTALL_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-install)
+    if(WIN32)
+        # MinGW, like the rest of the Windows build. Both files are installed to lib/
+        set(CURL_IMPERSONATE_BUILT_LIBRARY ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.dll)
+        set(CURL_IMPERSONATE_BUILT_IMPLIB ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.dll.a)
+    else()
+        set(CURL_IMPERSONATE_BUILT_LIBRARY ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so)
+        set(CURL_IMPERSONATE_BUILT_IMPLIB "")
+    endif()
 
     ExternalProject_Add(curl-impersonate
         SOURCE_DIR ${CMAKE_SOURCE_DIR}/deps/curl-impersonate
@@ -73,8 +57,15 @@ else()
             -DSUBJOBS=2
             -DUSE_LIBIDN2=OFF
         BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
-        BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+        BUILD_BYPRODUCTS ${CURL_IMPERSONATE_BUILT_LIBRARY} ${CURL_IMPERSONATE_BUILT_IMPLIB}
     )
+    if(WIN32)
+        # Next to the programs, where Windows looks for it
+        ExternalProject_Add_Step(curl-impersonate copy-dll
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CURL_IMPERSONATE_BUILT_LIBRARY} ${CMAKE_BINARY_DIR}
+            DEPENDEES install
+        )
+    endif()
 
     set(CURL_INCLUDE_DIR ${CURL_IMPERSONATE_INSTALL_DIR}/include)
     file(MAKE_DIRECTORY ${CURL_INCLUDE_DIR})
@@ -82,7 +73,8 @@ else()
     # Create imported target for curl-impersonate
     add_library(curl-impersonate-lib SHARED IMPORTED)
     set_target_properties(curl-impersonate-lib PROPERTIES
-        IMPORTED_LOCATION ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+        IMPORTED_LOCATION ${CURL_IMPERSONATE_BUILT_LIBRARY}
+        IMPORTED_IMPLIB "${CURL_IMPERSONATE_BUILT_IMPLIB}"
         INTERFACE_INCLUDE_DIRECTORIES ${CURL_INCLUDE_DIR}
     )
     add_dependencies(curl-impersonate-lib curl-impersonate)
