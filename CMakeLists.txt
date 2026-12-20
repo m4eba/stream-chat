@@ -8,6 +8,17 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 include(GNUInstallDirs)
 
+# Reuses compiled files of other build directories. The libraries are built by a
+# CMake of their own, which only gets it from the environment or its arguments
+find_program(CCACHE_PROGRAM ccache)
+if(CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+endif()
+set(LIBRARIES_ENVIRONMENT ${CMAKE_COMMAND} -E env
+    CMAKE_C_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
+    CMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
+)
+
 option(ENABLE_COVERAGE "Instrument host C++ code for coverage with GCC" OFF)
 if(ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -42,7 +53,7 @@ else()
             -DCMAKE_INSTALL_LIBDIR=lib
             -DSUBJOBS=2
             -DUSE_LIBIDN2=OFF
-        BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
+        BUILD_COMMAND ${LIBRARIES_ENVIRONMENT} ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
         BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
     )
 
