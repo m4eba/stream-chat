@@ -24,6 +24,20 @@ QSize layOut(QTextLayout& layout, int width)
     return {qCeil(size.width()), qCeil(size.height())};
 }
 
+// The first speaker has the color from the settings, the others one that differs from it
+QColor speakerColor(int speaker, const QColor& first)
+{
+    if (speaker <= 0) return first;
+    static const QList<QColor> COLORS = {"#5ac8fa", "#ff9f43", "#7ce38b", "#f783ac",
+                                         "#d0a2ff", "#ff6b6b", "#4dd9c0", "#ffd60a"};
+    QList<QColor> colors = COLORS;
+    colors.removeIf([&first](const QColor& color) {
+        return qAbs(color.red() - first.red()) + qAbs(color.green() - first.green())
+            + qAbs(color.blue() - first.blue()) < 120;
+    });
+    return colors[(speaker - 1) % colors.size()];
+}
+
 }  // namespace
 
 CaptionOverlay::CaptionOverlay(PlatformType platform, const QString& channelName, QWidget* parent)
@@ -111,19 +125,21 @@ void CaptionOverlay::show(Caption& caption, const QString& text)
     caption.hideAt = qMax(read, caption.spokenAt).addMSecs(linger);
 }
 
-void CaptionOverlay::previewCaption(const QString& id, const QString& text, int certain)
+void CaptionOverlay::previewCaption(const QString& id, const QString& text, int certain, int speaker)
 {
     Caption& caption = captionFor(id);
+    caption.speaker = speaker;
     caption.certain = qBound(0, certain, int(text.size()));
     caption.text = text;
     show(caption, text);
     update();
 }
 
-void CaptionOverlay::addCaption(const QString& id, const QString& text, int speaking)
+void CaptionOverlay::addCaption(const QString& id, const QString& text, int speaking, int speaker)
 {
     Caption& caption = captionFor(id);
     caption.text = text;
+    caption.speaker = speaker;
     caption.finished = true;
     caption.spokenAt = QDateTime::currentDateTime().addMSecs(speaking);
     caption.translating = translates();
@@ -169,8 +185,10 @@ void CaptionOverlay::removeOld()
 QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& caption) const
 {
     const auto* settings = SettingsManager::instance();
-    const Paragraph original{caption.text, settings->captionColor(), caption.finished ? -1 : caption.certain};
-    const Paragraph translation{caption.translation, settings->captionTranslationColor()};
+    const Paragraph original{caption.text, speakerColor(caption.speaker, settings->captionColor()),
+                             caption.finished ? -1 : caption.certain};
+    const Paragraph translation{caption.translation,
+                                speakerColor(caption.speaker, settings->captionTranslationColor())};
 
     if (m_mode == CaptionMode::Translation && (caption.translating || !caption.finished)) return {};
     if (caption.hideAt <= QDateTime::currentDateTime()) return {};  // Its translation may still come

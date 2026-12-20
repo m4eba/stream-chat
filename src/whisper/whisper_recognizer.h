@@ -32,16 +32,20 @@ private:
         qint64 end = 0;  // Samples
     };
 
-    bool load() override;
+    bool load(ggml_backend_dev_t& device) override;
     std::shared_ptr<Stream> createStream() const override;
     void hear(Stream& stream, const std::vector<float>& audio, qint64 skipped) override;
     void idle() override;
 
-    void transcribe(WhisperStream& stream, SpeechSegmenter::Phrase phrase);
+    void transcribe(WhisperStream& stream, const SpeechSegmenter::Phrase& phrase);
     void preview(WhisperStream& stream, const std::vector<float>& phrase);
     bool finishSentences(WhisperStream& stream, const QList<Part>& parts, int certain);
-    QList<Part> recognize(std::vector<float> samples, const QByteArray& language, Effort effort);
-    QByteArray languageOf(WhisperStream& stream, const std::vector<float>& samples);
+    // Start: of the audio with the parts
+    Text textOf(const QList<Part>& parts, const QByteArray& language, qint64 start, qint64 end) const;
+    static QByteArray languageOf(const WhisperStream& stream);
+    QList<Part> recognize(WhisperStream& stream, const std::vector<float>& samples, Effort effort);
+    QList<Part> recognizeIn(const QByteArray& language, std::vector<float> samples, Effort effort);
+    QByteArray heardLanguage(float minimum);
 
     // Whisper looks at 1500 frames (30 seconds) by default, which takes twice as long.
     // This is still twice as much as the longest phrase
@@ -50,6 +54,8 @@ private:
     static constexpr int PREVIEW_STEP = WhisperProtocol::SAMPLE_RATE * 4 / 10;
     static constexpr int MIN_PREVIEW = WhisperProtocol::SAMPLE_RATE;
     static constexpr int MIN_SENTENCE = WhisperProtocol::SAMPLE_RATE * 3 / 2;
+    // Other languages are often heard in less than this
+    static constexpr size_t SHORT_PHRASE = WhisperProtocol::SAMPLE_RATE * 2;
 
     std::unique_ptr<whisper_context, WhisperDeleter> m_whisper;
     QElapsedTimer m_sincePreview;

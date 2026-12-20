@@ -5,6 +5,7 @@
 #include <QUuid>
 #include "core/logging.h"
 #include "frames.h"
+#include "local_model.h"
 #include "services/settings_manager.h"
 
 ModelServer::ModelServer(const Kind& kind, QObject* parent)
@@ -18,12 +19,16 @@ ModelServer::ModelServer(const Kind& kind, QObject* parent)
     m_retryTimer.setInterval(RETRY_DELAY);
     connect(&m_retryTimer, &QTimer::timeout, this, &ModelServer::start);
 
-    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
-        if (m_kind.config() == m_config) return;
-        stop();
-        m_gpuFailed = false;
-        QTimer::singleShot(0, this, &ModelServer::start);  // Several settings may change at once
-    });
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, &ModelServer::applySettings);
+    connect(ModelDownload::shared(), &ModelDownload::finished, this, &ModelServer::applySettings);
+}
+
+void ModelServer::applySettings()
+{
+    if (m_kind.config() == m_config) return;
+    stop();
+    m_gpuFailed = false;
+    QTimer::singleShot(0, this, &ModelServer::start);  // Several settings may change at once
 }
 
 ModelServer::~ModelServer()
@@ -74,6 +79,7 @@ void ModelServer::start()
     QStringList arguments = {"--socket", m_socketName, "--model", m_config.model};
     if (!m_config.gpu || m_gpuFailed) arguments.append("--cpu");
     if (!local) arguments << "--service" << m_config.service;
+    if (!m_config.speakerModel.isEmpty()) arguments << "--speakers" << m_config.speakerModel;
 
     m_process = new QProcess(this);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &ModelServer::onOutput);

@@ -14,10 +14,14 @@
  *
  * Json frames from the server, besides those in frames.h:
  *   {"event": "text", "stream": 1, "text": "...", "language": "en",
- *    "start": 61000, "end": 62500}                         Its place in the stream's audio, in ms
+ *    "start": 61000, "end": 62500,                         Its place in the stream's audio, in ms
+ *    "sentences": [{"length": 12, "end": 61700}, ...]}     Characters and end of each one in the text
  *   {"event": "preview", "stream": 1, "text": "...", "certain": 12,
  *    "start": 61000, "end": 62000}                         The phrase so far, until its "text".
  *                                                          certain: characters that stayed the same
+ *   {"event": "speakers", "stream": 1, "until": 63000,     Who spoke until then, if it was started with a
+ *    "turns": [{"speaker": 0, "start": 61000,              model for that. The last turns are sent again
+ *               "end": 62000}, ...]}                       with another end while somebody still speaks
  *   {"event": "slow", "stream": 1}                         Audio was skipped to catch up
  */
 namespace WhisperProtocol {

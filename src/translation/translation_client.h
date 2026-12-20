@@ -3,12 +3,13 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include "local_models/model_server.h"
 #include "translator.h"
 
 /**
  * Talks to the translation server (src/translation_server), which runs while there
- * is something to translate and uses the model or service chosen in the settings.
+ * is something to translate, or may be soon, and uses the model or service chosen in the settings.
  * The protocol is in translation_server/translation_protocol.h.
  */
 class TranslationClient : public QObject {
@@ -22,6 +23,8 @@ public:
     // Returns the request's id. The callback isn't called before this returns
     qint64 translate(const TranslationRequest& request, Translator::Callback callback);
     void cancel(qint64 id);
+    // Doesn't stop the server while somebody wants this, because loading a model takes seconds
+    void keepLoaded(const QObject* user, bool keep);
 
     ModelServer& server() { return m_server; }
 
@@ -36,11 +39,13 @@ private:
     void send(qint64 id);
     void onEvent(const QJsonObject& event);
     void onFailed(const QString& error);
+    void updateNeeded();
 
     static TranslationClient* s_instance;
 
     ModelServer m_server;
     QHash<qint64, Pending> m_requests;
+    QSet<const QObject*> m_users;  // That want it to stay loaded
     qint64 m_lastId = 0;
 };
 

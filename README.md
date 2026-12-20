@@ -199,6 +199,12 @@ the player's buffer. Until a phrase is finished its words may still be corrected
 most of all the faint ones. Translations need a finished sentence, so long ones may
 come late. A larger buffer helps.
 
+**Give each speaker a color** tells up to eight voices apart with
+[Nemotron Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization), a 109 MB
+download that needs a GPU. The first speaker keeps the color from the settings. It
+works best with few people who take turns; those who shout or talk at the same time
+get mixed up. Captions that are turned on again start again with the first speaker.
+
 The translate button in a chat's header translates that chat; translations appear
 below the messages. These services can translate:
 
@@ -210,7 +216,8 @@ below the messages. These services can translate:
 | Claude Code | `claude` command line program, signed in |
 | Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
 
-The process `StreamChatTranslator` does this, while there is something to translate.
+The process `StreamChatTranslator` does this, while there is something to translate or
+players show translated captions.
 The command line programs use your subscription, but take some seconds longer.
 [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
 less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
@@ -230,7 +237,8 @@ a stream are on. With chat logging on, translated chat messages are saved next t
 chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
 that belong together have the same time. In the files of streams that is the local time
 when it was broadcast, in milliseconds, or when it arrived if the stream doesn't tell. Speech that already is in the language you
-translate to is in both files.
+translate to is in both files. If speakers are told apart, the lines of streams begin with
+`Speaker 1:`, `Speaker 2:` and so on.
 
 `STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
 for speech recognition and translation. Their protocols are described in

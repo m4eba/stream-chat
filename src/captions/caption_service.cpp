@@ -16,8 +16,21 @@ CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& c
     connect(&m_slowTimer, &QTimer::timeout, this, &CaptionStream::statusChanged);
 
     connect(m_whisper, &WhisperClient::statusChanged, this, &CaptionStream::statusChanged);
-    connect(m_whisper, &WhisperClient::textRecognized, this, &CaptionStream::onTextRecognized);
-    connect(m_whisper, &WhisperClient::textPreviewed, this, &CaptionStream::onTextPreviewed);
+    connect(&m_whisper->server(), &ModelServer::ready, this, &CaptionStream::loadTranslation);
+    connect(m_whisper, &WhisperClient::textRecognized, this, [this](quint32 stream, const RecognizedText& text) {
+        if (stream != m_id) return;
+        m_texts.append(text);
+        addTexts();
+    });
+    connect(m_whisper, &WhisperClient::speakersHeard, this,
+            [this](quint32 stream, const QList<SpeakerTurns::Turn>& turns, qint64 until) {
+        if (stream != m_id) return;
+        m_speakers.add(turns, until);
+        addTexts();
+    });
+    m_speakerTimer.setSingleShot(true);
+    m_speakerTimer.setInterval(MAX_SPEAKER_DELAY);
+    connect(&m_speakerTimer, &QTimer::timeout, this, [this] { addTexts(true); });
     connect(m_whisper, &WhisperClient::audioSkipped, this, [this](quint32 stream) {
         if (stream == m_id) showSlow();
     });
@@ -35,13 +48,18 @@ CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& c
 CaptionStream::~CaptionStream()
 {
     if (m_whisper) m_whisper->close(m_id);
+    if (m_translator) m_translator->keepLoaded(this, false);
 }
 
 void CaptionStream::addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time)
 {
     const qint64 sample = m_whisper ? m_whisper->addAudio(m_id, samples) : -1;
     if (sample < 0) return;
-    if (sample == 0) m_marks.clear();  // The server was started again
+    if (sample == 0) {  // The server was started again
+        addTexts(true);
+        m_marks.clear();
+        m_speakers.clear();
+    }
     if (!m_marks.isEmpty()) {
         const PlayPosition expected = positionOf(sample * 1000 / WhisperProtocol::SAMPLE_RATE);
         if (position.part == expected.part && qAbs(expected.until(position)) < 0.05) return;
@@ -121,10 +139,19 @@ void CaptionStream::showTranslation(const PlayPosition& position, const QString&
 void CaptionStream::setTranslated(bool translated)
 {
     m_translated = translated;
-    if (translated) return;
+    if (translated) return loadTranslation();
+    if (m_translator) m_translator->keepLoaded(this, false);
     m_translations.clear();
     m_translating.clear();
     m_translationError.clear();
+}
+
+// After the speech model, which needs the GPU's memory more
+void CaptionStream::loadTranslation()
+{
+    if (!m_translated || !m_whisper || !m_whisper->server().isReady()) return;
+    m_translator = TranslationClient::instance();
+    m_translator->keepLoaded(this, true);
 }
 
 QString CaptionStream::status() const
@@ -141,46 +168,61 @@ void CaptionStream::showSlow()
     emit statusChanged();
 }
 
-void CaptionStream::onTextPreviewed(quint32 stream, const QString& text, int certain, qint64 start)
+void CaptionStream::addTexts(bool all)
 {
-    if (stream != m_id) return;
-    const QString id = QString::number(m_captionCount + 1);
-    showAt(positionOf(start), [=] { emit captionPreviewed(id, text, certain); });
+    m_speakerTimer.stop();
+    while (!m_texts.isEmpty()) {
+        const RecognizedText& text = m_texts.first();
+        if (text.finished && !all && !m_speakers.knowsUntil(text.end)) {
+            m_speakerTimer.start();
+            return;
+        }
+        if (!text.finished) addPreview(text);
+        else for (const RecognizedText& part : m_speakers.split(text)) addCaption(part);
+        m_texts.removeFirst();
+    }
 }
 
-void CaptionStream::onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start,
-                                     qint64 end)
+void CaptionStream::addPreview(const RecognizedText& text)
 {
-    if (stream != m_id) return;
+    const QString id = QString::number(m_captionCount + 1);
+    const int speaker = m_speakers.speakerBetween(text.start, text.end);
+    showAt(positionOf(text.start), [=] { emit captionPreviewed(id, text.text, text.certain, speaker); });
+}
 
+void CaptionStream::addCaption(const RecognizedText& text)
+{
     const QString id = QString::number(++m_captionCount);
-    const QDateTime time = timeOf(start);
-    const PlayPosition position = positionOf(start), spoken = positionOf(end);
-    if (CaptionService::instance()->writesLog(this))
-        ChatLogger::instance()->logCaption(m_platform, m_channelName, time, text);
-    measureDelay(CaptionService::instance()->captionDelays, position);
-    showAt(position, [=] { emit captionAdded(id, text, millisecondsUntil(spoken)); });
+    const Phrase phrase{positionOf(text.start), timeOf(text.start), text.text, text.speaker};
+    const PlayPosition spoken = positionOf(text.end);
+    log(phrase.time, {}, phrase.speaker, phrase.text);
+    measureDelay(CaptionService::instance()->captionDelays, phrase.position);
+    showAt(phrase.position, [=] { emit captionAdded(id, phrase.text, millisecondsUntil(spoken), phrase.speaker); });
 
     if (!m_translated) return;
     const QString wanted = SettingsManager::instance()->translationLanguage();
-    if (QLocale::languageToString(QLocale(language).language()) == wanted) {
-        // So that the log of the translation has no gaps
-        if (CaptionService::instance()->writesLog(this))
-            ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, time, wanted, text);
-        showTranslation(position, id, {});
+    if (QLocale::languageToString(QLocale(text.language).language()) == wanted) {
+        log(phrase.time, wanted, phrase.speaker, phrase.text);  // So that the translation has no gaps
+        showTranslation(phrase.position, id, {});
         return;
     }
-    m_translating.insert(id, {position, time, text});
-    m_translations.add(id, text);
+    m_translating.insert(id, phrase);
+    m_translations.add(id, phrase.text);
+}
+
+// An empty language means the original
+void CaptionStream::log(const QDateTime& time, const QString& language, int speaker, const QString& text) const
+{
+    if (!CaptionService::instance()->writesLog(this)) return;
+    const QString line = speaker < 0 ? text : QString("Speaker %1: %2").arg(speaker + 1).arg(text);
+    ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, time, language, line);
 }
 
 void CaptionStream::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     const Phrase phrase = m_translating.take(id);
     if (!translation.isEmpty()) measureDelay(CaptionService::instance()->translationDelays, phrase.position);
-    if (CaptionService::instance()->writesLog(this))
-        ChatLogger::instance()->logCaptionTranslation(m_platform, m_channelName, phrase.time, language,
-                                                      translation.isEmpty() ? phrase.text : translation);
+    log(phrase.time, language, phrase.speaker, translation.isEmpty() ? phrase.text : translation);
     showTranslation(phrase.position, id, translation);
 
     if (m_translationError.isEmpty()) return;

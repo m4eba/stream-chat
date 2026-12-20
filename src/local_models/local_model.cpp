@@ -48,6 +48,16 @@ const LocalModel& LocalModel::translation()
     return model;
 }
 
+const LocalModel& LocalModel::speakers()
+{
+    static const LocalModel model = {
+        "speakers", "Nemotron Diarization", "whisper",
+        "https://huggingface.co/mudler/parakeet-cpp-gguf/resolve/07a08a3a405d20c5434b9a1442f6e6cf571f57ad/",
+        "nemotron-3-diarization-q8_0.gguf", 108674624,
+        "76c5bb1fb20d82706142ad32769b7ab496d2458489473a000fd7074c52ceec22"};
+    return model;
+}
+
 QString LocalModel::path() const
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + '/' + folder + '/' + file;

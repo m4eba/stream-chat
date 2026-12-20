@@ -1,4 +1,5 @@
 #include "whisper_client.h"
+#include <QJsonArray>
 #include "local_models/local_model.h"
 #include "services/settings_manager.h"
 #include "whisper/whisper_protocol.h"
@@ -9,7 +10,31 @@ ModelServer::Config currentConfig()
 {
     const auto* settings = SettingsManager::instance();
     const QString options = settings->speechLanguage() + (settings->speechStreaming() ? " streaming" : "");
-    return {LocalModel::speech(settings->speechModel()).path(), options, settings->speechUsesGpu()};
+    ModelServer::Config config{LocalModel::speech(settings->speechModel()).path(), options, settings->speechUsesGpu()};
+    const LocalModel& speakers = LocalModel::speakers();
+    if (settings->speakerColors() && config.gpu && speakers.isInstalled()) config.speakerModel = speakers.path();
+    return config;
+}
+
+RecognizedText textOf(const QJsonObject& event)
+{
+    RecognizedText text{event["text"].toString(), event["language"].toString(), event["start"].toInteger(),
+                        event["end"].toInteger()};
+    const QJsonArray sentences = event["sentences"].toArray();
+    for (const QJsonValue& sentence : sentences)
+        text.sentences.append({sentence["length"].toInt(), sentence["end"].toInteger()});
+    text.finished = event["event"] == "text";
+    text.certain = event["certain"].toInt();
+    return text;
+}
+
+QList<SpeakerTurns::Turn> turnsOf(const QJsonObject& event)
+{
+    QList<SpeakerTurns::Turn> result;
+    const QJsonArray turns = event["turns"].toArray();
+    for (const QJsonValue& turn : turns)
+        result.append({turn["speaker"].toInt(), turn["start"].toInteger(), turn["end"].toInteger()});
+    return result;
 }
 
 }  // namespace
@@ -87,15 +112,13 @@ void WhisperClient::onEvent(const QJsonObject& event)
 {
     const auto stream = quint32(event["stream"].toInteger());
     if (!m_streams.contains(stream)) return;
-    if (event["event"] == "slow") ++m_server.stats().skips;
-    else measure(m_streams[stream], event);
-
-    if (event["event"] == "text") {
-        emit textRecognized(stream, event["text"].toString(), event["language"].toString(),
-                            event["start"].toInteger(), event["end"].toInteger());
-    } else if (event["event"] == "preview") {
-        emit textPreviewed(stream, event["text"].toString(), event["certain"].toInt(), event["start"].toInteger());
+    if (event["event"] == "text" || event["event"] == "preview") {
+        measure(m_streams[stream], event);
+        emit textRecognized(stream, textOf(event));
+    } else if (event["event"] == "speakers") {
+        emit speakersHeard(stream, turnsOf(event), event["until"].toInteger());
     } else if (event["event"] == "slow") {
+        ++m_server.stats().skips;
         emit audioSkipped(stream);
     }
 }

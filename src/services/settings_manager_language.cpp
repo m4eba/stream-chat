@@ -129,6 +129,17 @@ void SettingsManager::setSpeechStreaming(bool streaming)
     emit settingsChanged();
 }
 
+bool SettingsManager::speakerColors() const
+{
+    return m_settings.value("captions/speakerColors", false).toBool();
+}
+
+void SettingsManager::setSpeakerColors(bool enable)
+{
+    m_settings.setValue("captions/speakerColors", enable);
+    emit settingsChanged();
+}
+
 TranslationBackend SettingsManager::translationBackend() const
 {
     return readEnum(m_settings, "translation/backend", TranslationBackend::OpenAiApi,

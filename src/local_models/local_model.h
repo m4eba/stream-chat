@@ -22,6 +22,7 @@ struct LocalModel {
     static const QList<LocalModel>& speechModels();
     static LocalModel speech(const QString& name);  // The default one if there is no such model
     static const LocalModel& translation();
+    static const LocalModel& speakers();  // Tells them apart
 
     QString title() const { return description.section(" - ", 0, 0); }
     bool isStreaming() const { return name == "nemotron"; }  // Recognizes speech word by word in any case

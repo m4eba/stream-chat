@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 #include "local_models/model_server_main.h"
+#include "speaker_tracker.h"
 #include "whisper_protocol.h"
 
 /**
@@ -34,12 +35,18 @@ protected:
 
         std::vector<float> waiting;  // Guarded by the recognizer's mutex
         std::atomic<bool> closed{false};
+        SpeakerTracker::Session speakers;
+    };
+    struct Sentence {
+        int length = 0;  // Characters in the text
+        qint64 end = 0;  // Samples since the beginning of the stream
     };
     struct Text {
         QString text;
         QByteArray language;  // Code
         qint64 start = 0;     // Samples since the beginning of the stream
         qint64 end = 0;
+        QList<Sentence> sentences;  // Empty if their times aren't known
     };
 
     Recognizer(const Options& options, EventHandler onEvent);
@@ -49,7 +56,8 @@ protected:
     void stopThread();
 
     // The rest runs in the recognizer's thread
-    virtual bool load() = 0;
+    // Device: the GPU to use, or null. Sets it to null if only the CPU works
+    virtual bool load(ggml_backend_dev_t& device) = 0;
     virtual std::shared_ptr<Stream> createStream() const = 0;
     // Skipped: how many samples were left out before the audio
     virtual void hear(Stream& stream, const std::vector<float>& audio, qint64 skipped) = 0;
@@ -57,6 +65,7 @@ protected:
 
     QList<std::shared_ptr<Stream>> streams();
     bool isStopping() const { return m_stopping; }
+    bool tellsSpeakers() const { return m_speakers != nullptr; }  // Needs the times of the sentences
     void fail(const QString& error);
     void sendText(const Stream& stream, const Text& text);
     void sendPreview(const Stream& stream, const Text& text, int certain);
@@ -71,12 +80,14 @@ private:
     void open(quint32 id, const QString& language, bool streaming);
     void close(quint32 id);
     void addAudio(quint32 id, const QByteArray& samples);
+    void trackSpeakers(Stream& stream, const std::vector<float>& audio, qint64 skipped);
 
     // Recognizing can't keep up with more than this waiting, so older audio is skipped
     static constexpr int MAX_WAITING_SECONDS = 15;
     static constexpr int KEPT_SECONDS = 3;
     static constexpr int MIN_AUDIO = 512;
 
+    std::unique_ptr<SpeakerTracker> m_speakers;  // Null if it isn't wanted or possible
     std::mutex m_mutex;  // For m_streams and the streams' waiting audio
     std::condition_variable m_audioArrived;
     QHash<quint32, std::shared_ptr<Stream>> m_streams;

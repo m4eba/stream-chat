@@ -65,7 +65,20 @@ void TranslationClient::cancel(qint64 id)
 {
     if (!m_requests.remove(id)) return;
     if (m_server.isReady()) Frames::sendJson(m_server.socket(), {{"command", "cancel"}, {"id", id}});
-    if (m_requests.isEmpty()) m_server.setNeeded(false);
+    updateNeeded();
+}
+
+void TranslationClient::keepLoaded(const QObject* user, bool keep)
+{
+    if (keep == m_users.contains(user)) return;
+    if (keep) m_users.insert(user);
+    else m_users.remove(user);
+    updateNeeded();
+}
+
+void TranslationClient::updateNeeded()
+{
+    m_server.setNeeded(!m_requests.isEmpty() || !m_users.isEmpty());
 }
 
 void TranslationClient::send(qint64 id)
@@ -80,7 +93,7 @@ void TranslationClient::send(qint64 id)
 void TranslationClient::onEvent(const QJsonObject& event)
 {
     const Pending pending = m_requests.take(event["id"].toInteger());
-    if (m_requests.isEmpty()) m_server.setNeeded(false);
+    updateNeeded();
     if (!pending.callback) return;  // Cancelled
     ModelStats& stats = m_server.stats();
     stats.problem = event["error"].toString();
@@ -98,7 +111,7 @@ void TranslationClient::onEvent(const QJsonObject& event)
 void TranslationClient::onFailed(const QString& error)
 {
     const auto requests = std::exchange(m_requests, {});
-    m_server.setNeeded(false);
+    updateNeeded();
     for (const Pending& pending : requests) pending.callback({{}, error});
 }
 

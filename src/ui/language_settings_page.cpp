@@ -142,6 +142,18 @@ QWidget* LanguageSettingsPage::createSpeechGroup()
     m_gpuCheck->setObjectName("speechUsesGpu");
     layout->addRow("", m_gpuCheck);
 
+    m_speakersCheck = new QCheckBox("Give each speaker a color (needs the GPU)");
+    m_speakersCheck->setObjectName("speakerColors");
+    m_speakersCheck->setToolTip("The first one has the color from above. Saved captions get \"Speaker 1:\" and so on.\n"
+                                "Works best with few people who don't talk at the same time.");
+    layout->addRow("", m_speakersCheck);
+    m_speakersDownload = new ModelDownloadWidget();
+    m_speakersDownload->setObjectName("speakersDownload");
+    m_speakersDownload->setModel(LocalModel::speakers());
+    layout->addRow("", m_speakersDownload);
+
+    connect(m_gpuCheck, &QCheckBox::toggled, this, &LanguageSettingsPage::showSpeakers);
+    connect(m_speakersCheck, &QCheckBox::toggled, this, &LanguageSettingsPage::showSpeakers);
     connect(m_speechModelCombo, &QComboBox::currentIndexChanged, this, &LanguageSettingsPage::showSpeechModel);
     return group;
 }
@@ -273,6 +285,12 @@ void LanguageSettingsPage::showSpeechModel()
     m_streamingCombo->setToolTip(model.isStreaming() ? "This model always recognizes word by word" : "");
 }
 
+void LanguageSettingsPage::showSpeakers()
+{
+    m_speakersCheck->setEnabled(m_gpuCheck->isChecked());
+    m_speakersDownload->setVisible(m_gpuCheck->isChecked() && m_speakersCheck->isChecked());
+}
+
 void LanguageSettingsPage::rememberBackend()
 {
     m_models[m_shownBackend] = m_modelCombo->currentText();
@@ -315,6 +333,8 @@ void LanguageSettingsPage::load()
     select(m_speechLanguageCombo, settings->speechLanguage());
     m_gpuCheck->setChecked(settings->speechUsesGpu());
     select(m_streamingCombo, settings->speechStreaming());
+    m_speakersCheck->setChecked(settings->speakerColors());
+    showSpeakers();
     showSpeechModel();
 
     m_languageCombo->setCurrentText(settings->translationLanguage());
@@ -347,6 +367,7 @@ void LanguageSettingsPage::save()
     settings->setSpeechLanguage(m_speechLanguageCombo->currentData().toString());
     settings->setSpeechUsesGpu(m_gpuCheck->isChecked());
     settings->setSpeechStreaming(m_streamingCombo->currentData().toBool());
+    settings->setSpeakerColors(m_speakersCheck->isChecked());
 
     rememberBackend();
     for (TranslationBackend backend : BACKENDS) {

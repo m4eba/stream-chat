@@ -22,6 +22,11 @@ private slots:
         const auto finished = phrase.add(" Das stimmt. <de-DE>", {{1.5, 2.0}, {2.1, 3.0}}, 3.2);
         QCOMPARE(finished.size(), 1);
         QCOMPARE(finished[0].text, QString("Ja. Das stimmt."));
+        QCOMPARE(finished[0].sentences.size(), 2);
+        QCOMPARE(finished[0].sentences[0].length, 3);
+        QCOMPARE(finished[0].sentences[0].end, 1.3);
+        QCOMPARE(finished[0].sentences[1].length, 12);
+        QCOMPARE(finished[0].sentences[1].end, 3.0);
     }
     void aPauseEndsAPhraseWithoutPunctuation() {
         StreamedPhrase phrase;

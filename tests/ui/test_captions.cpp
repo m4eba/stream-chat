@@ -178,7 +178,7 @@ private slots:
         stream->setPosition({0, 101.3});
         QCOMPARE(previews.count(), 1);
         QCOMPARE(captions.count(), 1);
-        QCOMPARE(previews[0], QVariantList({captions[0][0], "Hola", 2}));
+        QCOMPARE(previews[0], QVariantList({captions[0][0], "Hola", 2, -1}));
         QCOMPARE(captions[0][1].toString(), QString("Hola a todos"));
         QCOMPARE(captions[0][2].toInt(), 700);  // Said until second 102
         QCOMPARE(translations.count(), 1);
@@ -189,6 +189,55 @@ private slots:
         QCOMPARE(original, BROADCAST.addSecs(1).toLocalTime().toString("[HH:mm:ss.zzz]") + " Hola a todos\n");
         QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
         settings->setEnableTranscriptLogging(false);
+    }
+    void eachSpeakerHasACaptionAndALineInTheLog() {
+        installModel(LocalModel::speech("base"));
+        installModel(LocalModel::speakers());
+        useFakeClaude(app->root(), R"(["Hello everyone.", "Thanks."])");
+        auto* settings = SettingsManager::instance();
+        settings->setSpeakerColors(true);
+        settings->setTranslationLanguage("French");
+        settings->setTranscriptLogPath(app->root() + "/speakers");
+        settings->setEnableTranscriptLogging(true);
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        QSignalSpy captions(stream.get(), &CaptionStream::captionAdded);
+        stream->setPosition({0, 101.3});
+        QTRY_COMPARE(captions.count(), 1);
+        QCOMPARE(captions[0].mid(1), QVariantList({"Hola a todos.", 700, 0}));
+        stream->setPosition({0, 102.3});
+        QCOMPARE(captions.count(), 2);
+        QCOMPARE(captions[1].mid(1), QVariantList({"Gracias.", 700, 1}));
+
+        auto lines = [&](const QString& language) {
+            QFile file(app->root() + "/speakers/twitch/alpha/" + BROADCAST.toLocalTime().toString("yyyy-MM-dd")
+                       + "-stream" + language + ".txt");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        auto line = [](int seconds, const QString& text) {
+            return BROADCAST.addSecs(seconds).toLocalTime().toString("[HH:mm:ss.zzz] ") + text + '\n';
+        };
+        QCOMPARE(lines(""), line(1, "Speaker 1: Hola a todos.") + line(2, "Speaker 2: Gracias."));
+        QTRY_COMPARE(lines("-french"), line(1, "Speaker 1: Hello everyone.") + line(2, "Speaker 2: Thanks."));
+        settings->setEnableTranscriptLogging(false);
+        settings->setSpeakerColors(false);
+        QFile::remove(LocalModel::speakers().path());
+    }
+    void eachSpeakerHasAColor() {
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Both);
+        const QColor second("#5ac8fa");
+        overlay.addCaption("a", "Hola", 0, 0);
+        overlay.setTranslation("a", "Hello");
+        QVERIFY(shows(overlay, Qt::green) && shows(overlay, Qt::blue) && !shows(overlay, second));
+        overlay.addCaption("b", "Gracias", 0, 1);
+        QVERIFY(shows(overlay, second));
+
+        auto* settings = SettingsManager::instance();
+        settings->setCaptionColor(second);  // Then the others get another one
+        QVERIFY(shows(overlay, second) && shows(overlay, QColor("#ff9f43")));
+        settings->setCaptionColor(Qt::green);
     }
     void captionsOfAPartThatIsLeftOutAreDropped() {
         installModel(LocalModel::speech("base"));

@@ -150,6 +150,8 @@ public:
     void setSpeechUsesGpu(bool gpu);
     bool speechStreaming() const;  // Show words while somebody speaks, not only finished phrases
     void setSpeechStreaming(bool streaming);
+    bool speakerColors() const;  // Tell the speakers apart, which needs a GPU and LocalModel::speakers()
+    void setSpeakerColors(bool enable);
 
     // Translation, in settings_manager_language.cpp
     TranslationBackend translationBackend() const;

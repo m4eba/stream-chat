@@ -32,10 +32,10 @@ public:
     // Space for the player's controls
     void setBottomMargin(int margin);
 
-    // Shows what is still being said, until addCaption with the same id
-    void previewCaption(const QString& id, const QString& text, int certain);
+    // Shows what is still being said, until addCaption with the same id. Speaker: from 0, -1 if unknown
+    void previewCaption(const QString& id, const QString& text, int certain, int speaker = -1);
     // Speaking: ms until it was said completely
-    void addCaption(const QString& id, const QString& text, int speaking = 0);
+    void addCaption(const QString& id, const QString& text, int speaking = 0, int speaker = -1);
     void setTranslation(const QString& id, const QString& translation);
     void setStatus(const QString& status);
 
@@ -50,6 +50,7 @@ private:
         QString id;
         QString text;
         QString translation;
+        int speaker = -1;
         int certain = 0;  // Characters of the text that will hardly change any more
         bool finished = false;
         QDateTime spokenAt;       // When it was said completely

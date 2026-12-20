@@ -10,14 +10,17 @@
 
 // Talks like StreamChatWhisper and StreamChatTranslator, but "hears" the same sentence after one second of
 // every stream, and "translates" by putting the language before the text.
+// With --speakers another one says "Gracias" in the next second.
 // With FAKE_MODEL_SERVER_GPU_FAILS it only works without a GPU
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     QCommandLineParser parser;
-    parser.addOptions({{"socket", "", "name"}, {"model", "", "file"}, {"cpu", ""}});
+    parser.addOptions({{"socket", "", "name"}, {"model", "", "file"}, {"speakers", "", "file"}, {"cpu", ""}});
     parser.process(app);
     const bool fails = qEnvironmentVariableIsSet("FAKE_MODEL_SERVER_GPU_FAILS") && !parser.isSet("cpu");
+
+    const bool speakers = parser.isSet("speakers");
 
     QLocalServer server;
     if (!server.listen(parser.value("socket"))) return 1;
@@ -28,13 +31,24 @@ int main(int argc, char* argv[])
             app.exit(1);
             return;
         }
-        auto hear = [client, heard = QSet<qint64>()](qint64 stream) mutable {
+        auto hear = [client, speakers, heard = QSet<qint64>()](qint64 stream) mutable {
             if (heard.contains(stream)) return;
             heard.insert(stream);
             Frames::sendJson(client, {{"event", "preview"}, {"stream", stream}, {"text", "Hola"}, {"certain", 2},
                                       {"start", 1000}, {"end", 1500}});
-            Frames::sendJson(client, {{"event", "text"}, {"stream", stream}, {"text", "Hola a todos"},
-                                      {"language", "es"}, {"start", 1000}, {"end", 2000}});
+            if (!speakers) {
+                Frames::sendJson(client, {{"event", "text"}, {"stream", stream}, {"text", "Hola a todos"},
+                                          {"language", "es"}, {"start", 1000}, {"end", 2000}});
+                return;
+            }
+            Frames::sendJson(client, {{"event", "speakers"}, {"stream", stream}, {"turns", QJsonArray()}, {"until", 0}});
+            const QJsonArray sentences = {QJsonObject{{"length", 13}, {"end", 2000}},
+                                          QJsonObject{{"length", 9}, {"end", 2900}}};
+            Frames::sendJson(client, {{"event", "text"}, {"stream", stream}, {"text", "Hola a todos. Gracias."},
+                                      {"language", "es"}, {"start", 1000}, {"end", 3000}, {"sentences", sentences}});
+            const QJsonArray turns = {QJsonObject{{"speaker", 0}, {"start", 900}, {"end", 2000}},
+                                      QJsonObject{{"speaker", 1}, {"start", 2100}, {"end", 2900}}};
+            Frames::sendJson(client, {{"event", "speakers"}, {"stream", stream}, {"turns", turns}, {"until", 3000}});
         };
         auto translate = [client](const QJsonObject& request) {
             QJsonArray translations;

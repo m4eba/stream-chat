@@ -41,6 +41,7 @@ private:
                         bool transparent);
     void setColor(ColorChoice& choice, const QColor& color);
     void showSpeechModel();
+    void showSpeakers();
     void showBackend(TranslationBackend backend);
     void rememberBackend();
 
@@ -56,6 +57,8 @@ private:
     QComboBox* m_streamingCombo;
     QComboBox* m_speechLanguageCombo;
     QCheckBox* m_gpuCheck;
+    QCheckBox* m_speakersCheck;
+    ModelDownloadWidget* m_speakersDownload;
 
     QComboBox* m_backendCombo;
     QFormLayout* m_translationLayout;

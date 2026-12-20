@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QObject>
 #include "local_models/model_server.h"
+#include "speaker_turns.h"
 
 /**
  * Talks to the speech recognition server (src/whisper), which runs while there
@@ -26,10 +27,9 @@ public:
 
 signals:
     void statusChanged();
-    // start, end: its place in the sent audio, in milliseconds
-    void textRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end);
-    // The phrase somebody is still saying, until textRecognized. Certain: characters that stayed the same
-    void textPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
+    // Unfinished ones come again until they are finished. Their speakers aren't known yet
+    void textRecognized(quint32 stream, const RecognizedText& text);
+    void speakersHeard(quint32 stream, const QList<SpeakerTurns::Turn>& turns, qint64 until);
     void audioSkipped(quint32 stream);  // The computer is too slow
 
 private:
