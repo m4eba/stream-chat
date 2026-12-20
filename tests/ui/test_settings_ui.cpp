@@ -1,6 +1,8 @@
 #include <QtTest>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFormLayout>
+#include <QLabel>
 #include <QListWidget>
 #include <QSpinBox>
 #include "helpers/desktop_test_harness.h"
@@ -12,6 +14,27 @@ class TestSettingsUI : public QObject {
     std::unique_ptr<DesktopTestHarness> app;
 private slots:
     void initTestCase() { app = std::make_unique<DesktopTestHarness>(); }
+    void labelsAreAlignedWithTheirFields() {
+        SettingsDialog dialog(app->window());
+        dialog.show();
+        auto* tabs = dialog.findChild<QTabWidget*>();
+        int compared = 0;
+        for (int tab = 0; tab < tabs->count(); ++tab) {
+            tabs->setCurrentIndex(tab);
+            QCoreApplication::processEvents();
+            for (auto* form : tabs->widget(tab)->findChildren<QFormLayout*>()) {
+                for (int row = 0; row < form->rowCount(); ++row) {
+                    const auto* label = form->itemAt(row, QFormLayout::LabelRole);
+                    auto* field = form->itemAt(row, QFormLayout::FieldRole)->widget();
+                    if (!label || !(qobject_cast<QComboBox*>(field) || qobject_cast<QAbstractSpinBox*>(field))) continue;
+                    QVERIFY2(qAbs(label->geometry().center().y() - field->geometry().center().y()) <= 1,
+                             qPrintable(qobject_cast<QLabel*>(label->widget())->text()));
+                    ++compared;
+                }
+            }
+        }
+        QVERIFY(compared > 10);
+    }
     void controlsReflectStoredApplicationSettings() {
         auto* settings = SettingsManager::instance();
         settings->setChatFontSize(14);
@@ -54,6 +77,17 @@ private slots:
         settings->setPaneAccountIcon(PaneAccountIcon::CombinedTabs);
         settings->setShowPaneLiveDot(true);
         settings->setShowPaneViewers(true);
+    }
+    void theVideoBufferIsStored() {
+        QCOMPARE(SettingsManager::instance()->videoBuffer(), 3);
+        {
+            SettingsDialog dialog;
+            dialog.findChild<QSpinBox*>("videoBuffer")->setValue(8);
+            DesktopTestHarness::button(&dialog, "Apply")->click();
+        }
+        QCOMPARE(SettingsManager::instance()->videoBuffer(), 8);
+        QCOMPARE(SettingsDialog().findChild<QSpinBox*>("videoBuffer")->value(), 8);
+        SettingsManager::instance()->setVideoBuffer(3);
     }
     void theAccountListIsOnlyAsTallAsItsRows() {
         auto listHeight = [] {

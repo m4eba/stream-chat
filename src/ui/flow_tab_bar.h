@@ -102,6 +102,7 @@ private:
         DraggableTabWidget* container = nullptr;
         TabUnderline* underline = nullptr;
         ChannelLiveIndicator* liveIndicator = nullptr;
+        QLabel* viewIcon = nullptr;  // ViewType::icon, if it has one
         QPushButton* button = nullptr;
         QPushButton* playerButton = nullptr;
         QPushButton* closeButton = nullptr;

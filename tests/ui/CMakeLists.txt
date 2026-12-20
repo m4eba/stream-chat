@@ -6,6 +6,15 @@ set(CMAKE_AUTOMOC ON)
 
 if(HAVE_MULTIMEDIA)
     add_desktop_test(test_drag_drop_panes test_drag_drop_panes.cpp)
+    add_desktop_test(test_stream_player test_stream_player.cpp)
+    target_compile_definitions(test_stream_player PRIVATE
+        STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
+
+    add_desktop_test(test_captions test_captions.cpp)
+    use_fake_model_server(test_captions)
+    use_translation_server(test_captions)
+    add_desktop_test(test_model_status test_model_status.cpp)
+    use_fake_model_server(test_model_status)
 endif()
 
 add_desktop_test(test_flow_tab_bar_ui
@@ -33,6 +42,11 @@ add_desktop_test(test_chat_features
     test_chat_features.cpp
 )
 
+add_desktop_test(test_chat_translation
+    test_chat_translation.cpp
+)
+use_translation_server(test_chat_translation)
+
 add_desktop_test(test_subscriber_emotes
     test_subscriber_emotes.cpp
 )
@@ -47,6 +61,22 @@ add_desktop_test(test_split_pane_advanced
 
 add_desktop_test(test_chat_scroll_pause
     test_chat_scroll_pause.cpp
+)
+
+add_desktop_test(test_history_search
+    test_history_search.cpp
+)
+
+add_desktop_test(test_message_parsing
+    test_message_parsing.cpp
+)
+
+add_desktop_test(test_find_bar
+    test_find_bar.cpp
+)
+
+add_desktop_test(test_filter
+    test_filter.cpp
 )
 
 add_streamchat_test(test_flow_layout test_flow_layout.cpp

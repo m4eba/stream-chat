@@ -240,6 +240,18 @@ void ChatConnectionManager::sendReply(const ConnectionKey& key, const QString& m
     }
 }
 
+void ChatConnectionManager::logOwnMessage(const ConnectionKey& key, const ChatMessage& message)
+{
+    const ChatConnection* conn = getConnection(key);
+    if (!conn || conn->state != ConnectionState::Connected) return;
+    for (const ChatConnection& other : std::as_const(m_connections)) {
+        if (other.key != key && other.key.platform == key.platform &&
+            other.state == ConnectionState::Connected &&
+            other.channelName.compare(conn->channelName, Qt::CaseInsensitive) == 0) return;
+    }
+    ChatLogger::instance()->logMessage(key.platform, conn->channelName, message);
+}
+
 void ChatConnectionManager::reconnect(const ConnectionKey& key)
 {
     ChatConnection* conn = getConnection(key);

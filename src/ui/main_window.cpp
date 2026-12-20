@@ -1,7 +1,9 @@
 #include "core/network_urls.h"
 #include "main_window.h"
 #include "app_font.h"
+#include "chat/find_bar.h"
 #include "core/logging.h"
+#include "core/models/message_query.h"
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
 #include "settings_dialog.h"
@@ -331,7 +333,7 @@ void MainWindow::setupConnections()
             [](int sourceDbId, const ViewKey& view, const QString& channelName, const QPoint& globalPos) {
         qCDebug(lcUI) << "[TabBar] Tab dropped outside, creating new ChatWindow at" << globalPos;
         auto* window = WindowManager::instance()->createWindow(globalPos);
-        window->openView(view, channelName);
+        window->openDropped(sourceDbId, view, channelName);
         window->show();
 
         // Close the source tab (move, not copy)
@@ -392,7 +394,7 @@ void MainWindow::setupConnections()
 
         ChatTabManager* manager = ChatTabManager::instance();
         const ChatTab* tab = manager->tab(currentDbId);
-        if (!tab) return;
+        if (!tab || !tab->mainView().hasChannel()) return;
 
         Channel channel = manager->getChannelForConnection(tab->mainView().channel);
         if (channel.platform() != PlatformType::Twitch && channel.platform() != PlatformType::Kick) {
@@ -412,6 +414,18 @@ void MainWindow::setupConnections()
         auto* window = WindowManager::instance()->createWindow();
         window->show();
     });
+
+    FindBar::addShortcut(this);
+
+    // Shortcuts or the sidebar buttons to search the saved chat logs and to filter the open chats
+    const auto openSearch = []() { ChatTabManager::instance()->openView(MessageQuery().view()); };
+    const auto openFilter = []() { ChatTabManager::instance()->openView(MessageQuery({}, MessageQuery::Kind::Filter).view()); };
+    auto* searchShortcut = new QShortcut(QKeySequence("Ctrl+Shift+S"), this);
+    connect(searchShortcut, &QShortcut::activated, this, openSearch);
+    connect(m_sidebar, &ChannelSidebar::searchLogsClicked, this, openSearch);
+    auto* filterShortcut = new QShortcut(QKeySequence("Ctrl+Shift+F"), this);
+    connect(filterShortcut, &QShortcut::activated, this, openFilter);
+    connect(m_sidebar, &ChannelSidebar::filterChatsClicked, this, openFilter);
 
     // Initialize sidebar with channels from store (after all connections are set up)
     m_sidebar->initialize();
@@ -635,44 +649,44 @@ void MainWindow::applyTheme()
             }
 
             /* Spin box */
-            QSpinBox {
+            QAbstractSpinBox {
                 background-color: #18181b;
                 border: 2px solid #3d3d3d;
                 border-radius: 6px;
                 padding: 8px 28px 8px 12px;
                 color: #efeff1;
             }
-            QSpinBox::up-button, QSpinBox::down-button {
+            QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
                 subcontrol-origin: border;
                 width: 24px;
                 border: none;
                 background-color: transparent;
             }
-            QSpinBox::up-button {
+            QAbstractSpinBox::up-button {
                 subcontrol-position: top right;
                 margin-top: 4px;
             }
-            QSpinBox::down-button {
+            QAbstractSpinBox::down-button {
                 subcontrol-position: bottom right;
                 margin-bottom: 4px;
             }
-            QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+            QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {
                 background-color: #3d3d3d;
             }
-            QSpinBox::up-arrow {
+            QAbstractSpinBox::up-arrow {
                 image: url(:/icons/chevron-up.svg);
                 width: 12px;
                 height: 12px;
             }
-            QSpinBox::down-arrow {
+            QAbstractSpinBox::down-arrow {
                 image: url(:/icons/chevron-down.svg);
                 width: 12px;
                 height: 12px;
             }
-            QSpinBox:hover {
+            QAbstractSpinBox:hover {
                 border-color: #53535f;
             }
-            QSpinBox:focus {
+            QAbstractSpinBox:focus {
                 border-color: #9147ff;
             }
 
@@ -727,6 +741,17 @@ void MainWindow::applyTheme()
             /* Dialogs */
             QDialog {
                 background-color: #18181b;
+            }
+
+            /* Pages of a dialog, on the dialog's background */
+            QTabWidget, QTabWidget > QTabBar,
+            QTabWidget > QStackedWidget, QTabWidget > QStackedWidget > QWidget,
+            QTabWidget QGroupBox, QTabWidget QCheckBox, QTabWidget QRadioButton {
+                background-color: #18181b;
+            }
+            QTabWidget::pane {
+                border: none;
+                border-top: 1px solid #3d3d3d;
             }
 
             /* Labels */
@@ -826,6 +851,9 @@ void MainWindow::onTabUpdated(int dbId)
     const ChatTab* tab = manager->tab(dbId);
     if (!tab) return;
 
+    const Channel channel = manager->getChannelForConnection(tab->mainView().channel);
+    if (channel.id() != m_tabChatWidget->tabBar()->channelForTab(dbId).id())
+        m_tabChatWidget->updateTab(dbId, channel);  // Another main view
     m_tabChatWidget->setTabSplitTree(dbId, tab->splitTree);
     m_tabChatWidget->setTabName(dbId, tab->customName);
     if (tab->customName.isEmpty()) {

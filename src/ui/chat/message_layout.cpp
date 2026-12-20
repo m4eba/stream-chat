@@ -5,6 +5,7 @@
 #include "services/settings_manager.h"
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QIcon>
 
 MessageLayout::MessageLayout(const ChatMessage& message)
     : m_message(message)
@@ -57,7 +58,7 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
     m_lineHeight = fm.height();  // Lines grow only if they contain an emote or badge
 
     // Build layout
-    if (showTimestamp) {
+    if (showTimestamp || !m_message.contextLabel().isEmpty()) {
         addTimestamp();
     }
 
@@ -65,8 +66,10 @@ void MessageLayout::layout(int width, int emoteSize, int fontSize, bool showTime
         addBadges();
     }
 
-    addUsername();
+    if (m_message.messageType() == MessageType::Speech) addSpeechIcon();
+    else addUsername();
     addMessageContent();
+    addTranslation();
 
     // Finalize the last line
     finalizeLine();
@@ -96,7 +99,7 @@ int MessageLayout::estimateHeight(const ChatMessage& message, int emoteSize, int
     // Estimate number of lines based on message length
     // Average ~60 chars per line for typical chat width
     int messageLength = message.rawContent().length();
-    int estimatedLines = qMax(1, (messageLength + 59) / 60);
+    int estimatedLines = qMax(1, (messageLength + 59) / 60) + (message.translation().length() + 59) / 60;
 
     // Add margins and line spacing
     int height = MARGIN_TOP + MARGIN_BOTTOM + (lineHeight * estimatedLines) + (LINE_SPACING * (estimatedLines - 1));
@@ -156,13 +159,22 @@ void MessageLayout::newLine()
     m_lineStartIndex = m_elements.size();
 }
 
+QString MessageLayout::timeLabel(const QDateTime& time, bool withDate)
+{
+    const bool is12h = SettingsManager::instance()->timestampFormat() == TimestampFormat::Time12h;
+    const QString text = time.toString(is12h ? "h:mm AP" : "HH:mm");
+    if (!withDate) return text;
+    const bool thisYear = time.date().year() == QDate::currentDate().year();
+    return time.toString(thisYear ? "d MMM" : "d MMM yyyy") + " " + text;
+}
+
 void MessageLayout::addTimestamp()
 {
     SettingsManager* settings = SettingsManager::instance();
     QDateTime timestamp = m_message.timestamp().toLocalTime();  // Kick sends UTC
-    QString text;
+    QString text = m_message.contextLabel();
 
-    switch (settings->timestampFormat()) {
+    if (text.isEmpty()) switch (settings->timestampFormat()) {
         case TimestampFormat::Time12h:
             text = timestamp.toString("h:mm AP");
             break;
@@ -244,6 +256,15 @@ void MessageLayout::addUsername()
     addElement(element);
 }
 
+void MessageLayout::addSpeechIcon()
+{
+    static const QPixmap icon = QIcon(":/icons/microphone.svg").pixmap(2 * SPEECH_ICON_SIZE);
+    auto* element = new BadgeLayoutElement("speech", "Said in the stream", {}, SPEECH_ICON_SIZE);
+    element->setPixmap(icon);
+    addElement(element);
+    m_currentX += 4;
+}
+
 void MessageLayout::addMessageContent()
 {
     const ChatUser& user = m_message.user();
@@ -259,74 +280,12 @@ void MessageLayout::addMessageContent()
     QFontMetrics fm(font);
     int maxX = m_layoutWidth - MARGIN_RIGHT;
 
-    for (const MessageFragment& fragment : m_message.fragments()) {
+    const auto& fragments = m_message.fragments();
+    for (auto it = fragments.begin(); it != fragments.end(); ++it) {
+        const MessageFragment& fragment = *it;
         switch (fragment.type) {
             case FragmentType::Text: {
-                // Split text into words for wrapping
-                QStringList words = fragment.text.split(' ', Qt::SkipEmptyParts);
-                bool endsWithSpace = fragment.text.endsWith(' ');
-                for (int i = 0; i < words.size(); i++) {
-                    QString word = words[i];
-                    if (i < words.size() - 1 || endsWithSpace) {
-                        word += " ";  // Add space back, including for last word if original had trailing space
-                    }
-
-                    int wordWidth = fm.horizontalAdvance(word);
-
-                    // Check if word fits on current line
-                    if (m_currentX + wordWidth > maxX && m_currentX > MARGIN_LEFT) {
-                        // Word doesn't fit, check if it's too long for any line
-                        if (wordWidth > maxX - MARGIN_LEFT) {
-                            // Break the word
-                            QString remaining = word;
-                            int safetyCounter = 0;
-                            while (!remaining.isEmpty() && safetyCounter < 1000) {
-                                safetyCounter++;
-                                int fitChars = 0;
-                                int availableWidth = maxX - m_currentX;
-
-                                // Ensure at least 1 character fits
-                                if (availableWidth < fm.horizontalAdvance(remaining.left(1))) {
-                                    newLine();
-                                    availableWidth = maxX - m_currentX;
-                                }
-
-                                for (int j = 1; j <= remaining.length(); j++) {
-                                    if (fm.horizontalAdvance(remaining.left(j)) <= availableWidth) {
-                                        fitChars = j;
-                                    } else {
-                                        break;
-                                    }
-                                }
-
-                                // Always fit at least 1 character to make progress
-                                if (fitChars == 0) {
-                                    fitChars = 1;
-                                }
-
-                                QString part = remaining.left(fitChars);
-                                remaining = remaining.mid(fitChars);
-
-                                auto* element = new TextLayoutElement(part, textColor, font, m_isDeleted);
-                                element->setRect(QRect(0, 0, fm.horizontalAdvance(part), fm.height()));
-                                addElement(element);
-
-                                if (!remaining.isEmpty()) {
-                                    newLine();
-                                }
-                            }
-                        } else {
-                            newLine();
-                            auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
-                            element->setRect(QRect(0, 0, wordWidth, fm.height()));
-                            addElement(element);
-                        }
-                    } else {
-                        auto* element = new TextLayoutElement(word, textColor, font, m_isDeleted);
-                        element->setRect(QRect(0, 0, wordWidth, fm.height()));
-                        addElement(element);
-                    }
-                }
+                addText(fragment.text, textColor, font);
                 break;
             }
 
@@ -366,7 +325,10 @@ void MessageLayout::addMessageContent()
                 element->setRect(QRect(0, 0, width, fm.height()));
                 addElement(element);
 
-                // Add space after mention
+                // Add space after mention, unless punctuation follows as in "@user,"
+                const auto next = std::next(it);
+                if (next != fragments.end() && next->type == FragmentType::Text &&
+                    !next->text.startsWith(' ')) break;
                 auto* space = new TextLayoutElement(" ", textColor, font, false);
                 space->setRect(QRect(0, 0, fm.horizontalAdvance(" "), fm.height()));
                 addElement(space);
@@ -393,6 +355,86 @@ void MessageLayout::addMessageContent()
             }
         }
     }
+}
+
+void MessageLayout::addText(const QString& text, const QColor& color, const QFont& font)
+{
+    QFontMetrics fm(font);
+    int maxX = m_layoutWidth - MARGIN_RIGHT;
+
+    // Split text into words for wrapping
+    QStringList words = text.split(' ', Qt::SkipEmptyParts);
+    bool endsWithSpace = text.endsWith(' ');
+    for (int i = 0; i < words.size(); i++) {
+        QString word = words[i];
+        if (i < words.size() - 1 || endsWithSpace) {
+            word += " ";  // Add space back, including for last word if original had trailing space
+        }
+
+        int wordWidth = fm.horizontalAdvance(word);
+
+        // Check if word fits on current line
+        if (m_currentX + wordWidth > maxX && m_currentX > MARGIN_LEFT) {
+            // Word doesn't fit, check if it's too long for any line
+            if (wordWidth > maxX - MARGIN_LEFT) {
+                // Break the word
+                QString remaining = word;
+                int safetyCounter = 0;
+                while (!remaining.isEmpty() && safetyCounter < 1000) {
+                    safetyCounter++;
+                    int fitChars = 0;
+                    int availableWidth = maxX - m_currentX;
+
+                    // Ensure at least 1 character fits
+                    if (availableWidth < fm.horizontalAdvance(remaining.left(1))) {
+                        newLine();
+                        availableWidth = maxX - m_currentX;
+                    }
+
+                    for (int j = 1; j <= remaining.length(); j++) {
+                        if (fm.horizontalAdvance(remaining.left(j)) <= availableWidth) {
+                            fitChars = j;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    // Always fit at least 1 character to make progress
+                    if (fitChars == 0) {
+                        fitChars = 1;
+                    }
+
+                    QString part = remaining.left(fitChars);
+                    remaining = remaining.mid(fitChars);
+
+                    auto* element = new TextLayoutElement(part, color, font, m_isDeleted);
+                    element->setRect(QRect(0, 0, fm.horizontalAdvance(part), fm.height()));
+                    addElement(element);
+
+                    if (!remaining.isEmpty()) {
+                        newLine();
+                    }
+                }
+            } else {
+                newLine();
+                auto* element = new TextLayoutElement(word, color, font, m_isDeleted);
+                element->setRect(QRect(0, 0, wordWidth, fm.height()));
+                addElement(element);
+            }
+        } else {
+            auto* element = new TextLayoutElement(word, color, font, m_isDeleted);
+            element->setRect(QRect(0, 0, wordWidth, fm.height()));
+            addElement(element);
+        }
+    }
+}
+
+void MessageLayout::addTranslation()
+{
+    if (m_message.translation().isEmpty()) return;
+
+    newLine();
+    addText("→ " + m_message.translation(), QColor(m_isDeleted ? "#53535f" : "#a9a3c9"), getFont());
 }
 
 void MessageLayout::paint(QPainter& painter, int y, int selectionStart, int selectionEnd)
@@ -466,6 +508,52 @@ QString MessageLayout::getSelectedText(int startIndex, int endIndex) const
     }
 
     return result;
+}
+
+bool MessageLayout::contains(const QString& text) const
+{
+    const ChatUser user = m_message.user();
+    return m_message.rawContent().contains(text, Qt::CaseInsensitive) ||
+           m_message.translation().contains(text, Qt::CaseInsensitive) ||
+           user.displayName().contains(text, Qt::CaseInsensitive) ||
+           user.username().contains(text, Qt::CaseInsensitive);
+}
+
+QList<QRect> MessageLayout::findText(const QString& text) const
+{
+    if (text.isEmpty()) return {};
+    struct Part {
+        const MessageLayoutElement* element;
+        int start;
+        int end;
+    };
+    QString shown;
+    QList<Part> parts;
+    for (const auto* element : m_elements) {
+        if (dynamic_cast<const TimestampLayoutElement*>(element)) continue;
+        const int start = shown.size();
+        shown += element->getCopyText();
+        parts.append({element, start, int(shown.size())});
+    }
+
+    QList<QRect> rects;
+    for (int at = shown.indexOf(text, 0, Qt::CaseInsensitive); at >= 0;
+         at = shown.indexOf(text, at + text.size(), Qt::CaseInsensitive)) {
+        for (const Part& part : parts) {
+            const int from = qMax(at, part.start), to = qMin(at + int(text.size()), part.end);
+            if (from >= to) continue;
+            QRect rect = part.element->rect();
+            rect.translate(0, (part.element->lineHeight() - rect.height()) / 2);
+            // An emote is one character, so it is marked as a whole
+            if (part.element->selectionCount() == part.end - part.start) {
+                const int first = part.element->selectionStart() - part.start;
+                rect.setLeft(part.element->getXFromIndex(first + from));
+                rect.setRight(part.element->getXFromIndex(first + to) - 1);
+            }
+            rects.append(rect);
+        }
+    }
+    return rects;
 }
 
 MessageLayoutElement* MessageLayout::elementAt(int x, int y) const

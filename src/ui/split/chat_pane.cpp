@@ -1,7 +1,14 @@
 #include "chat_pane.h"
 #include "services/chat_connection_manager.h"
 #include "services/chat_tab_manager.h"
+#include "services/live_filters.h"
+#include "services/log_file.h"
+#include "services/settings_manager.h"
+#include "translation/chat_translator.h"
 #include "ui/chat_widget.h"
+#include "ui/search/filter_window.h"
+#include <QApplication>
+#include <QPushButton>
 #include <QVBoxLayout>
 
 // Negative, because tabs subscribe with their database ID. Never used twice: the new pane of a
@@ -15,6 +22,7 @@ static int nextSubscriberId()
 ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget* parent)
     : PaneView(parent)
     , m_key(key)
+    , m_channelName(channelName)
     , m_subscriberId(nextSubscriberId())
     , m_chat(new ChatWidget(m_subscriberId, this))
 {
@@ -45,6 +53,10 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
             [this](const ConnectionKey& from, ConnectionState state) {
         if (from == m_key) showState(state);
     });
+    connect(ChatTranslator::instance(), &ChatTranslator::messageTranslated, this,
+            [this](const ConnectionKey& from, const QString& messageId, const QString& translation) {
+        if (from == m_key) m_chat->setTranslation(messageId, translation);
+    });
     // A new pane takes over. This one still has to unsubscribe from the connection it was using
     connect(connections, &ChatConnectionManager::channelIdResolved, this,
             [this](const ConnectionKey& oldKey, const QString& newChannelId) {
@@ -59,6 +71,7 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
         ChatTabManager::instance()->sendReply(m_key, message, replyToId);
     });
     connect(m_chat, &ChatWidget::dropReceived, this, &PaneView::dropReceived);
+    connect(m_chat, &ChatWidget::userClicked, this, &ChatPane::openFilter);
 
     m_chat->refreshMessages(connections->messages(key));
     if (const auto* connection = connections->getConnection(key)) showState(connection->state);
@@ -69,8 +82,64 @@ ChatPane::~ChatPane()
     ChatConnectionManager::instance()->unsubscribe(m_subscriberId, m_key);
 }
 
+QList<QWidget*> ChatPane::headerActions()
+{
+    auto* button = new QPushButton(this);
+    button->setObjectName("paneTranslate");
+    button->setCheckable(true);
+    button->setFixedSize(20, 20);
+    button->setFlat(true);
+    button->setIcon(QIcon(":/icons/translate.svg"));
+    button->setIconSize(QSize(14, 14));
+    button->setCursor(Qt::PointingHandCursor);
+
+    const auto update = [button, platform = m_key.platform, channelName = m_channelName] {
+        const auto* settings = SettingsManager::instance();
+        const bool active = settings->translatesChat(platform, channelName);
+        const QString error = active ? ChatTranslator::instance()->error() : QString();
+        button->setChecked(active);
+        button->setToolTip(!error.isEmpty() ? "Can't translate: " + error
+                           : active ? QString("Translating to %1").arg(settings->translationLanguage())
+                                    : QString("Translate this chat to %1").arg(settings->translationLanguage()));
+        button->setStyleSheet(QString(
+            "QPushButton { border: none; padding: 2px; border-radius: 3px; }"
+            "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
+            "QPushButton:checked { background-color: %1; }").arg(error.isEmpty() ? "#9147ff" : "#b91c1c"));
+    };
+    connect(button, &QPushButton::clicked, button,
+            [platform = m_key.platform, channelName = m_channelName](bool checked) {
+        SettingsManager::instance()->setTranslatesChat(platform, channelName, checked);
+    });
+    connect(SettingsManager::instance(), &SettingsManager::chatTranslationToggled, button, update);
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, button, update);
+    connect(ChatTranslator::instance(), &ChatTranslator::errorChanged, button, update);
+    update();
+    return {button};
+}
+
 void ChatPane::showState(ConnectionState state)
 {
     m_chat->setConnectionState(state);
     setConnectionState(state);
+}
+
+void ChatPane::openFilter(const QString& username, const QPoint& globalPos)
+{
+    // The same query can go on to search the logs, so it has to be clear there as well
+    const auto channel = channelModifierValue(LiveFilters::channel(m_key),
+                                              LiveFilters::openChannels() + loggedChannels(LogPaths::fromSettings()));
+    FilterWindow::open(this, MessageQuery(MessageQuery::modifier("from", username) + " " +
+                                          MessageQuery::modifier("in", channel), MessageQuery::Kind::Filter),
+                       globalPos, m_key);
+}
+
+ChatPane* ChatPane::findVisible(const ConnectionKey& key, QWidget* preferredWindow)
+{
+    auto windows = QApplication::topLevelWidgets();
+    windows.prepend(preferredWindow);
+    for (auto* window : windows) {
+        for (auto* pane : window->findChildren<ChatPane*>())
+            if (pane->isVisible() && pane->m_key == key) return pane;
+    }
+    return nullptr;
 }

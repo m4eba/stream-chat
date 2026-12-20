@@ -535,6 +535,7 @@ Adding a view:
 ViewType notes;
 notes.id = "notes";  // Saved in layouts, so it can't change later
 notes.closeText = "Close these notes";
+notes.icon = ":/icons/notes.svg";  // Optional, in the header and on the tab
 notes.title = [](const ViewKey& key, const QString& channelName) { return "Notes: " + key.argument; };
 notes.session = [](const ViewKey& key) { return NotesSession::get(key); };
 notes.create = [](const ViewKey& key, const QString& channelName, QWidget* parent) { return new NotesView(key, parent); };
@@ -545,6 +546,8 @@ ViewTypes::add(notes);
 
 Saving, restoring, splitting, dragging, chat windows and the tab menu then work without further changes.
 
+- `toolTip` is optional, for the tab, e.g. the whole text if `title` shortens it.
+- Chat windows show a view without a channel only once. `ChatWindow::openView()` goes to the tab that has it.
 - `session` is optional. Panes are deleted and built anew on every tab switch, so messages, scroll position or a
   player's position belong into an object that the tab keeps. Return the same object while it's in use.
 - `followsChannel` is for views of the live channel: the header shows its live status, and the sidebar lists it and
@@ -552,6 +555,36 @@ Saving, restoring, splitting, dragging, chat windows and the tab menu then work 
 - Views that don't accept drops need nothing for dragging. Others check `ViewDrag::accepts()` and emit `dropReceived`.
   `ViewDrag` (`ui/split/view_drag.h`) is the only code that reads or writes the drag formats, except for the players,
   which only read the channel.
+
+### QueryView: HistoryView and FilterView
+
+The views `search` and `filter`: a `SearchBar` with a list of messages. `HistoryView` searches the
+saved logs, `FilterView` follows the open chats. Neither has a channel, the argument of their
+`ViewKey` is the query as typed. `MessageQuery` parses it, and `MessageQuery::view()` gives the key.
+
+```
+type in the SearchBar → MessageQuery parses the words and modifiers (from:, in:, ...)
+    → PaneView::keyChanged → split tree saved, tab renamed
+search → searchChatLogs() on a worker thread (newest day first, stops at the limit)
+    → raw log lines go through the same TwitchMessage/KickMessage parsers as live chat
+    → lines of the transcripts become messages of the type Speech, without a user
+    → a match in a translation is replaced by its original, see log_translations.cpp
+    → the result goes into the SearchSession
+filter → LiveFilters::get() starts a LiveFilter with the messages in memory
+    → ChatTabManager::messageReceived → LiveFilter::matched → FilterView
+    → ChatTranslator::messageTranslated → checked again, as the translation can match too
+```
+
+A row's context button (`ChatPaintView::contextClicked`) adds the messages around it.
+`findLogContext()` finds the place in the log files by time, with a binary search (`LogWindow`),
+for chat and speech on their own so that neither crowds out the other, and
+`insertLogContext()` merges the messages into the list. `QueryView` keeps them per entry until
+the query changes or the pane is rebuilt.
+
+Tabs keep a `SearchSession` or `LiveFilter` as `ViewType::session`. So a search that is shown again
+doesn't run again, and a filter also collects while its tab isn't shown. `LiveFilter` has its own
+copies of the matches, up to the message history limit, so they stay when the chat drops them.
+`FilterWindow` is the floating window around a `FilterView` that a clicked name opens.
 
 ### SplitNode
 QSplitter wrapper for recursive layout.
@@ -621,9 +654,22 @@ MainWindow
 | `src/ui/channel_sidebar.cpp` | Sidebar UI |
 | `src/ui/chat_widget.cpp` | Chat container |
 | `src/ui/chat/chat_paint_view.cpp` | Message rendering |
+| `src/ui/chat/find_bar.cpp` | Find bar (Ctrl+F) over the loaded messages of a view |
 | `src/ui/split/split_container.cpp` | Split view container |
 | `src/ui/split/split_pane.cpp` | Individual pane |
 | `src/ui/split/split_tree.h` | Tree data structure |
+| `src/ui/search/history_view.cpp` | Search over the saved chat logs |
+| `src/ui/search/filter_view.cpp` | Live filter over the open chats |
+| `src/ui/search/filter_window.cpp` | Floating filter that a clicked name opens |
+| `src/ui/search/search_bar.cpp` | Input with suggestions, for search and filter |
+| `src/core/models/message_query.cpp` | Parses the search and filter input |
+| `src/services/chat_log_search.cpp` | Finds messages and speech in the log files |
+| `src/services/log_translations.cpp` | Joins saved translations with their originals, by time and name |
+| `src/services/log_window.cpp` | Reads the part of a log file around a time |
+| `src/services/log_file.cpp` | Finds log files and parses their lines |
+| `src/services/log_context.cpp` | Reads the messages around another one |
+| `src/services/live_filters.cpp` | Collects matching messages of the open chats |
+| `src/services/message_fragments.cpp` | Splits messages into text, emotes, mentions, links |
 | `src/core/models/view_key.h` | What a pane shows |
 | `src/services/view_types.h` | Types of views |
 | `src/ui/split/register_views.cpp` | List of all view types |

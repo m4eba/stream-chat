@@ -1,0 +1,253 @@
+// Settings for captions and translation
+#include "settings_manager.h"
+#include <QLocale>
+#include <QStandardPaths>
+
+namespace {
+
+template <typename Enum>
+Enum readEnum(const QSettings& settings, const QString& key, Enum fallback, Enum last)
+{
+    const int value = settings.value(key, static_cast<int>(fallback)).toInt();
+    return value >= 0 && value <= static_cast<int>(last) ? static_cast<Enum>(value) : fallback;
+}
+
+QString channelEntry(PlatformType platform, const QString& channelName)
+{
+    return QString("%1:%2").arg(static_cast<int>(platform)).arg(channelName.toLower());
+}
+
+}  // namespace
+
+CaptionMode SettingsManager::captionMode() const
+{
+    return readEnum(m_settings, "captions/mode", CaptionMode::Off, CaptionMode::Both);
+}
+
+void SettingsManager::setCaptionMode(CaptionMode mode)
+{
+    m_settings.setValue("captions/mode", static_cast<int>(mode));
+    emit settingsChanged();
+}
+
+CaptionSize SettingsManager::captionSize() const
+{
+    return readEnum(m_settings, "captions/size", CaptionSize::Normal, CaptionSize::Large);
+}
+
+void SettingsManager::setCaptionSize(CaptionSize size)
+{
+    m_settings.setValue("captions/size", static_cast<int>(size));
+    emit settingsChanged();
+}
+
+double SettingsManager::captionLinger() const
+{
+    return qBound(0.0, m_settings.value("captions/linger", 1.0).toDouble(), 10.0);
+}
+
+void SettingsManager::setCaptionLinger(double seconds)
+{
+    m_settings.setValue("captions/linger", seconds);
+    emit settingsChanged();
+}
+
+QColor SettingsManager::captionColor() const
+{
+    return m_settings.value("captions/color", QColor(Qt::white)).value<QColor>();
+}
+
+void SettingsManager::setCaptionColor(const QColor& color)
+{
+    m_settings.setValue("captions/color", color);
+    emit settingsChanged();
+}
+
+QColor SettingsManager::captionTranslationColor() const
+{
+    return m_settings.value("captions/translationColor", QColor("#ffe066")).value<QColor>();
+}
+
+void SettingsManager::setCaptionTranslationColor(const QColor& color)
+{
+    m_settings.setValue("captions/translationColor", color);
+    emit settingsChanged();
+}
+
+QColor SettingsManager::captionBackground() const
+{
+    return m_settings.value("captions/background", QColor(0, 0, 0, 170)).value<QColor>();
+}
+
+void SettingsManager::setCaptionBackground(const QColor& color)
+{
+    m_settings.setValue("captions/background", color);
+    emit settingsChanged();
+}
+
+QString SettingsManager::speechModel() const
+{
+    return m_settings.value("captions/speechModel", "base").toString();
+}
+
+void SettingsManager::setSpeechModel(const QString& name)
+{
+    m_settings.setValue("captions/speechModel", name);
+    emit settingsChanged();
+}
+
+QString SettingsManager::speechLanguage() const
+{
+    return m_settings.value("captions/speechLanguage", "auto").toString();
+}
+
+void SettingsManager::setSpeechLanguage(const QString& code)
+{
+    m_settings.setValue("captions/speechLanguage", code);
+    emit settingsChanged();
+}
+
+bool SettingsManager::speechUsesGpu() const
+{
+    return m_settings.value("captions/useGpu", true).toBool();
+}
+
+void SettingsManager::setSpeechUsesGpu(bool gpu)
+{
+    m_settings.setValue("captions/useGpu", gpu);
+    emit settingsChanged();
+}
+
+bool SettingsManager::speechStreaming() const
+{
+    return m_settings.value("captions/streaming", true).toBool();
+}
+
+void SettingsManager::setSpeechStreaming(bool streaming)
+{
+    m_settings.setValue("captions/streaming", streaming);
+    emit settingsChanged();
+}
+
+TranslationBackend SettingsManager::translationBackend() const
+{
+    return readEnum(m_settings, "translation/backend", TranslationBackend::OpenAiApi,
+                    TranslationBackend::Local);
+}
+
+void SettingsManager::setTranslationBackend(TranslationBackend backend)
+{
+    m_settings.setValue("translation/backend", static_cast<int>(backend));
+    emit settingsChanged();
+}
+
+QString SettingsManager::translationLanguage() const
+{
+    const QString language = m_settings.value("translation/language").toString();
+    return language.isEmpty() ? QLocale::languageToString(QLocale::system().language()) : language;
+}
+
+void SettingsManager::setTranslationLanguage(const QString& language)
+{
+    m_settings.setValue("translation/language", language);
+    emit settingsChanged();
+}
+
+QString SettingsManager::translationBackendName(TranslationBackend backend)
+{
+    switch (backend) {
+        case TranslationBackend::OpenAiApi: return "openai";
+        case TranslationBackend::ClaudeApi: return "claude";
+        case TranslationBackend::CodexCli: return "codex";
+        case TranslationBackend::ClaudeCodeCli: return "claude-code";
+        case TranslationBackend::Local: return "local";
+    }
+    return {};
+}
+
+QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backend)
+{
+    switch (backend) {
+        case TranslationBackend::OpenAiApi:
+        case TranslationBackend::CodexCli:
+            return {"gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"};
+        case TranslationBackend::ClaudeApi:
+        case TranslationBackend::ClaudeCodeCli:
+            return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
+        case TranslationBackend::Local:
+            return {"hy-mt3"};
+    }
+    return {};
+}
+
+QString SettingsManager::translationModel(TranslationBackend backend) const
+{
+    const QString model = m_settings.value("translation/model-" + translationBackendName(backend)).toString();
+    return model.isEmpty() ? suggestedTranslationModels(backend).first() : model;
+}
+
+void SettingsManager::setTranslationModel(TranslationBackend backend, const QString& model)
+{
+    m_settings.setValue("translation/model-" + translationBackendName(backend), model.trimmed());
+    emit settingsChanged();
+}
+
+QString SettingsManager::translationApiKey(TranslationBackend backend) const
+{
+    return m_settings.value("translation/key-" + translationBackendName(backend)).toString();
+}
+
+void SettingsManager::setTranslationApiKey(TranslationBackend backend, const QString& key)
+{
+    m_settings.setValue("translation/key-" + translationBackendName(backend), key.trimmed());
+    emit settingsChanged();
+}
+
+bool SettingsManager::translationUsesGpu() const
+{
+    return m_settings.value("translation/useGpu", true).toBool();
+}
+
+void SettingsManager::setTranslationUsesGpu(bool gpu)
+{
+    m_settings.setValue("translation/useGpu", gpu);
+    emit settingsChanged();
+}
+
+bool SettingsManager::translatesChat(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("translation/chats").toStringList().contains(channelEntry(platform, channelName));
+}
+
+void SettingsManager::setTranslatesChat(PlatformType platform, const QString& channelName, bool translate)
+{
+    QStringList chats = m_settings.value("translation/chats").toStringList();
+    chats.removeAll(channelEntry(platform, channelName));
+    if (translate) chats.append(channelEntry(platform, channelName));
+    m_settings.setValue("translation/chats", chats);
+    emit chatTranslationToggled(platform, channelName);
+}
+
+bool SettingsManager::enableTranscriptLogging() const
+{
+    return m_settings.value("captions/enableLogging", false).toBool();
+}
+
+void SettingsManager::setEnableTranscriptLogging(bool enable)
+{
+    m_settings.setValue("captions/enableLogging", enable);
+    emit settingsChanged();
+}
+
+QString SettingsManager::transcriptLogPath() const
+{
+    const QString path = m_settings.value("captions/logPath").toString();
+    if (!path.isEmpty()) return path;
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/transcripts";
+}
+
+void SettingsManager::setTranscriptLogPath(const QString& path)
+{
+    m_settings.setValue("captions/logPath", path);
+    emit settingsChanged();
+}

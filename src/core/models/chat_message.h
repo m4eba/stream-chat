@@ -25,7 +25,8 @@ enum class MessageType {
     Subscription,
     Raid,
     Announcement,
-    Highlighted
+    Highlighted,
+    Speech       // Said in the stream, without a user
 };
 
 enum class FragmentType {
@@ -83,12 +84,17 @@ public:
                 const QString& rawContent,
                 PlatformType platform);
 
+    // A message sent from here, shown before Twitch gave it an ID
+    static constexpr const char* SENT_PREFIX = "sent_";
+    bool isSentFromHere() const { return m_id.startsWith(QLatin1String(SENT_PREFIX)); }
+
     QString id() const { return m_id; }
     QString channelId() const { return m_channelId; }
     ChatUser user() const { return m_user; }
     QString rawContent() const { return m_rawContent; }
     PlatformType platform() const { return m_platform; }
     QDateTime timestamp() const { return m_timestamp; }
+    QString contextLabel() const { return m_contextLabel; }
     MessageType messageType() const { return m_messageType; }
 
     std::vector<MessageFragment>& fragments() { return m_fragments; }
@@ -101,7 +107,10 @@ public:
     QString replyToId() const { return m_replyToId; }
     QString replyToUsername() const { return m_replyToUsername; }
 
+    void setUser(const ChatUser& user) { m_user = user; }
     void setTimestamp(const QDateTime& dt) { m_timestamp = dt; }
+    // Shown in place of the time, for lists that mix days or channels
+    void setContextLabel(const QString& label) { m_contextLabel = label; }
     void setMessageType(MessageType type) { m_messageType = type; }
     void setRawContent(const QString& content) { m_rawContent = content; }
     void setFragments(const std::vector<MessageFragment>& fragments) { m_fragments = fragments; }
@@ -118,6 +127,10 @@ public:
     const QList<NativeEmotePosition>& nativeEmotes() const { return m_nativeEmotes; }
     void setNativeEmotes(const QList<NativeEmotePosition>& emotes) { m_nativeEmotes = emotes; }
 
+    // Empty without one
+    QString translation() const { return m_translation; }
+    void setTranslation(const QString& translation) { m_translation = translation; }
+
     // Loaded from the log of an earlier run. The last one is followed by a divider.
     enum class Restored { No, Yes, Last };
     bool isRestored() const { return m_restored != Restored::No; }
@@ -133,6 +146,7 @@ private:
     QString m_rawContent;
     PlatformType m_platform = PlatformType::Twitch;
     QDateTime m_timestamp;
+    QString m_contextLabel;
     MessageType m_messageType = MessageType::Chat;
     std::vector<MessageFragment> m_fragments;
 
@@ -142,6 +156,7 @@ private:
     QString m_replyToId;
     QString m_replyToUsername;
     QList<NativeEmotePosition> m_nativeEmotes;
+    QString m_translation;
     Restored m_restored = Restored::No;
 };
 

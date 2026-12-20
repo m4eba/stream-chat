@@ -3,7 +3,9 @@
 
 #include <QObject>
 #include <QSettings>
+#include <QColor>
 #include <QFont>
+#include "core/models/channel_key.h"
 
 enum class TimestampFormat {
     None,
@@ -23,6 +25,28 @@ enum class PaneAccountIcon {
     CombinedTabs,  // Only in tabs with several chats or players
     Always,
     Never
+};
+
+// What a player shows of a stream's speech
+enum class CaptionMode {
+    Off,
+    Original,
+    Translation,
+    Both
+};
+
+enum class CaptionSize {
+    Normal,
+    Small,
+    Large
+};
+
+enum class TranslationBackend {
+    OpenAiApi,
+    ClaudeApi,
+    CodexCli,
+    ClaudeCodeCli,
+    Local
 };
 
 class SettingsManager : public QObject {
@@ -101,6 +125,54 @@ public:
     // To obtain: Open browser DevTools -> Application -> Cookies -> twitch.tv -> auth-token
     QString twitchVideoToken() const;
     void setTwitchVideoToken(const QString& token);
+    int videoBuffer() const;  // Seconds of video that players keep in reserve
+    void setVideoBuffer(int seconds);
+
+    // Captions, in settings_manager_language.cpp
+    CaptionMode captionMode() const;  // Of new players
+    void setCaptionMode(CaptionMode mode);
+    CaptionSize captionSize() const;
+    void setCaptionSize(CaptionSize size);
+    double captionLinger() const;  // Seconds that captions stay after they were said
+    void setCaptionLinger(double seconds);
+    QColor captionColor() const;
+    void setCaptionColor(const QColor& color);
+    QColor captionTranslationColor() const;
+    void setCaptionTranslationColor(const QColor& color);
+    QColor captionBackground() const;
+    void setCaptionBackground(const QColor& color);
+
+    QString speechModel() const;  // Name in LocalModel::speechModels()
+    void setSpeechModel(const QString& name);
+    QString speechLanguage() const;  // Language code, or "auto"
+    void setSpeechLanguage(const QString& code);
+    bool speechUsesGpu() const;
+    void setSpeechUsesGpu(bool gpu);
+    bool speechStreaming() const;  // Show words while somebody speaks, not only finished phrases
+    void setSpeechStreaming(bool streaming);
+
+    // Translation, in settings_manager_language.cpp
+    TranslationBackend translationBackend() const;
+    void setTranslationBackend(TranslationBackend backend);
+    QString translationLanguage() const;  // English name of the language
+    void setTranslationLanguage(const QString& language);
+    static QString translationBackendName(TranslationBackend backend);  // Also for the translation server
+    QString translationModel(TranslationBackend backend) const;
+    void setTranslationModel(TranslationBackend backend, const QString& model);
+    static QStringList suggestedTranslationModels(TranslationBackend backend);  // The default is first
+    QString translationApiKey(TranslationBackend backend) const;
+    void setTranslationApiKey(TranslationBackend backend, const QString& key);
+    bool translationUsesGpu() const;  // For the local one
+    void setTranslationUsesGpu(bool gpu);
+
+    // By name, because a channel's id can change when the chat connects
+    bool translatesChat(PlatformType platform, const QString& channelName) const;
+    void setTranslatesChat(PlatformType platform, const QString& channelName, bool translate);
+
+    bool enableTranscriptLogging() const;
+    void setEnableTranscriptLogging(bool enable);
+    QString transcriptLogPath() const;
+    void setTranscriptLogPath(const QString& path);
 
     // Window state
     QByteArray windowGeometry() const;
@@ -131,6 +203,7 @@ signals:
     void timestampFormatChanged(TimestampFormat format);
     void emoteSizeChanged(EmoteSize size);
     void fontSizeChanged(int size);
+    void chatTranslationToggled(PlatformType platform, const QString& channelName);
 
 private:
     explicit SettingsManager(QObject* parent = nullptr);

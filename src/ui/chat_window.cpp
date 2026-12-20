@@ -1,4 +1,6 @@
 #include "chat_window.h"
+#include "chat/find_bar.h"
+#include "core/models/message_query.h"
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
 #include "services/settings_manager.h"
@@ -14,6 +16,7 @@
 #include <QMimeData>
 #include <QSettings>
 #include <QLoggingCategory>
+#include <QShortcut>
 
 Q_LOGGING_CATEGORY(lcChatWindow, "ui.chatwindow")
 
@@ -100,6 +103,14 @@ void ChatWindow::setupConnections()
     // Comes with every change of the panes
     connect(m_tabChatWidget, &TabChatWidget::splitLayoutChanged, this, &ChatWindow::onSplitTreeChanged);
 
+    FindBar::addShortcut(this);
+    auto* searchShortcut = new QShortcut(QKeySequence("Ctrl+Shift+S"), this);
+    connect(searchShortcut, &QShortcut::activated, this, [this]() { openView(MessageQuery().view(), {}); });
+    auto* filterShortcut = new QShortcut(QKeySequence("Ctrl+Shift+F"), this);
+    connect(filterShortcut, &QShortcut::activated, this, [this]() {
+        openView(MessageQuery({}, MessageQuery::Kind::Filter).view(), {});
+    });
+
     // Connection state changes
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::connectionStateChanged,
             this, &ChatWindow::onConnectionStateChanged);
@@ -133,10 +144,27 @@ void ChatWindow::onSplitTreeChanged()
     m_splitTrees[m_activeTabId] = tree;
     refreshTab(m_activeTabId);
 
-    // Also sync to ChatTabManager database if we have a database tab ID
-    for (const auto& tab : m_tabs) {
-        if (tab.id == m_activeTabId && tab.dbTabId >= 0) ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
+    for (int i = 0; i < m_tabs.size(); ++i) {
+        LocalTab& tab = m_tabs[i];
+        if (tab.id != m_activeTabId) continue;
+        // Also sync to ChatTabManager database if we have a database tab ID
+        if (tab.dbTabId >= 0) ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
+        // The view was edited, replaced or closed
+        if (tree.hasRoot() && !tree.views().contains(tab.view)) setMainView(i, tree.mainView());
+        break;
     }
+}
+
+void ChatWindow::setMainView(int tabIndex, const ViewKey& view)
+{
+    LocalTab& tab = m_tabs[tabIndex];
+    auto* connections = ChatConnectionManager::instance();
+    const Channel channel = ChatTabManager::instance()->getChannelForConnection(view.channel);
+    if (view.isChat()) connections->subscribe(subscriberIdForTab(tabIndex), view.channel, channel.name());
+    if (tab.view.isChat()) connections->unsubscribe(subscriberIdForTab(tabIndex), tab.view.channel);
+    tab.view = view;
+    tab.channelName = channel.displayName();
+    m_tabChatWidget->updateTab(tab.id, channel);
 }
 
 void ChatWindow::refreshTab(int tabId)
@@ -160,10 +188,11 @@ void ChatWindow::loadTree(int tabId)
 
 void ChatWindow::openView(const ViewKey& view, const QString& channelName)
 {
-    // A tab of the main window with this view keeps its other panes here
     const auto* manager = ChatTabManager::instance();
-    const QList<int> existing = manager->findVisibleTabs(view);
-    if (!existing.isEmpty()) {
+    if (!view.hasChannel()) {
+        if (activateTabWith(view)) return;
+    } else if (const QList<int> existing = manager->findVisibleTabs(view); !existing.isEmpty()) {
+        // A tab of the main window with this channel keeps its other panes here
         addTab(view, channelName, existing.first(), manager->tab(existing.first())->splitTree);
         return;
     }
@@ -172,13 +201,34 @@ void ChatWindow::openView(const ViewKey& view, const QString& channelName)
     addTab(view, channelName, -1, tree);
 }
 
+void ChatWindow::openDropped(int sourceDbId, const ViewKey& view, const QString& channelName)
+{
+    const ChatTab* source = ChatTabManager::instance()->tab(sourceDbId);
+    if (source && source->splitTree.hasRoot()) addTab(view, channelName, sourceDbId, source->splitTree);
+    else openView(view, channelName);
+}
+
+bool ChatWindow::activateTabWith(const ViewKey& view)
+{
+    for (const auto& tab : std::as_const(m_tabs)) {
+        const int id = tab.id;
+        if (!m_splitTrees.value(id).views().contains(view)) continue;
+        if (id == m_activeTabId) return true;
+        m_tabChatWidget->setCurrentTab(id);
+        loadTree(id);  // Also clears the panes, because only the main window's tabs are in ChatTabManager
+        return true;
+    }
+    return false;
+}
+
 void ChatWindow::addTab(const ViewKey& view, const QString& channelName, int dbTabId, const SplitTree& tree)
 {
     LocalTab tab;
     tab.id = m_nextTabId++;
     tab.view = view;
     tab.channelName = channelName;
-    tab.dbTabId = dbTabId;
+    // Two tabs with the same search are still separate. Editing this one must not change the other
+    tab.dbTabId = view.hasChannel() ? dbTabId : -1;
     m_tabs.append(tab);
 
     const ConnectionKey& key = view.channel;
@@ -244,7 +294,7 @@ void ChatWindow::onTabDroppedFromOtherWindow(int sourceDbId, const ViewKey& view
 {
     Q_UNUSED(position)
 
-    openView(view, channelName);
+    openDropped(sourceDbId, view, channelName);
 
     // Query current live status from the cache and update the tab
     if (!m_tabs.isEmpty()) {
@@ -327,7 +377,7 @@ void ChatWindow::dropEvent(QDropEvent* event)
     if (!dragged) return;
     // Tabs of chat windows only come with their main view. Their other panes would be lost
     if (dragged->tabId >= 0 && !ChatTabManager::instance()->tab(dragged->tabId)) return;
-    openView(dragged->view, dragged->channelName);
+    openDropped(dragged->tabId, dragged->view, dragged->channelName);
     event->acceptProposedAction();
 }
 

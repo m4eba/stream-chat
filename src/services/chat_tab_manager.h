@@ -137,7 +137,7 @@ private:
     explicit ChatTabManager(QObject* parent = nullptr);
     void loadOpenTabs();
     void saveTabOrder();
-    void parseMessageEmotes(ChatMessage& message, const ConnectionKey& key);
+    void echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId = {});
     void reparseMessages(const ConnectionKey& key);  // And show them again
 
     int findHiddenTab(const ViewKey& view) const;

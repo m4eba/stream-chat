@@ -9,7 +9,11 @@
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/window_manager.h"
+#ifdef HAVE_MULTIMEDIA
+#include "captions/caption_service.h"
+#endif
 #include "core/shared_network.h"
+#include "translation/translation_client.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
 #include "ui/split/register_views.h"
@@ -21,6 +25,7 @@
 int main(int argc, char *argv[])
 {
     Q_INIT_RESOURCE(resources);
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);  // Videos can move to other windows
     QApplication app(argc, argv);
 
     // Set application metadata
@@ -81,6 +86,10 @@ int main(int argc, char *argv[])
     // Note: ChatWindows are saved and closed in MainWindow::closeEvent
 
     // Cleanup
+#ifdef HAVE_MULTIMEDIA
+    CaptionService::shutdown();
+#endif
+    TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();

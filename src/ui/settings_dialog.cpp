@@ -1,5 +1,7 @@
 #include "settings_dialog.h"
 #include "add_account_dialog.h"
+#include "form_labels.h"
+#include "language_settings_page.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
@@ -17,6 +19,7 @@
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent)
     , m_tabWidget(new QTabWidget(this))
+    , m_languagePage(new LanguageSettingsPage())
     , m_applyButton(new QPushButton("Apply", this))
     , m_cancelButton(new QPushButton("Cancel", this))
 {
@@ -29,6 +32,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     // Tabs
     m_tabWidget->addTab(createAppearanceTab(), "Appearance");
     m_tabWidget->addTab(createChatTab(), "Chat");
+    m_tabWidget->addTab(m_languagePage, "Captions && Translation");
     m_tabWidget->addTab(createAccountsTab(), "Accounts");
     layout->addWidget(m_tabWidget);
 
@@ -40,6 +44,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     layout->addLayout(buttonLayout);
 
     setLayout(layout);
+    alignFormLabels(this);
 
     connect(m_applyButton, &QPushButton::clicked, this, &SettingsDialog::onApply);
     connect(m_cancelButton, &QPushButton::clicked, this, &SettingsDialog::onCancel);
@@ -258,6 +263,14 @@ QWidget* SettingsDialog::createAccountsTab()
     // Video Player Settings
     QGroupBox* videoGroup = new QGroupBox("Video Player", widget);
     QFormLayout* videoLayout = new QFormLayout(videoGroup);
+
+    m_videoBufferSpin = new QSpinBox(videoGroup);
+    m_videoBufferSpin->setObjectName("videoBuffer");
+    m_videoBufferSpin->setRange(1, 20);
+    m_videoBufferSpin->setSuffix(" seconds");
+    m_videoBufferSpin->setToolTip("More prevents interruptions on slow connections, and gives captions and "
+                                  "translations more time.\nLess is closer to live.");
+    videoLayout->addRow("Buffer:", m_videoBufferSpin);
 
     m_videoTokenEdit = new QLineEdit(videoGroup);
     m_videoTokenEdit->setPlaceholderText("Optional: auth-token from browser cookies");
@@ -502,7 +515,10 @@ void SettingsDialog::loadSettings()
     m_twitchDelaySpinBox->setValue(settings->twitchConnectionDelayMs());
     m_maxConcurrentSpinBox->setValue(settings->maxConcurrentConnections());
 
+    m_languagePage->load();
+
     // Accounts
+    m_videoBufferSpin->setValue(settings->videoBuffer());
     m_videoTokenEdit->setText(settings->twitchVideoToken());
 }
 
@@ -537,7 +553,10 @@ void SettingsDialog::saveSettings()
     settings->setTwitchConnectionDelayMs(m_twitchDelaySpinBox->value());
     settings->setMaxConcurrentConnections(m_maxConcurrentSpinBox->value());
 
+    m_languagePage->save();
+
     // Accounts
+    settings->setVideoBuffer(m_videoBufferSpin->value());
     settings->setTwitchVideoToken(m_videoTokenEdit->text());
 }
 
