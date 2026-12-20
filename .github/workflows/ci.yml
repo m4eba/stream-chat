@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y build-essential cmake ninja-build pkg-config \
             qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
             libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-            autoconf automake libtool curl unzip golang-go libc++-dev libc++abi-dev gcovr \
+            curl gcovr \
             libvulkan-dev xvfb xauth xdotool libgl1-mesa-dri
       - name: Identify curl source
         id: curl
@@ -39,8 +39,7 @@ jobs:
         with:
           path: |
             build/curl-impersonate-install
-            build/curl-impersonate-build/curl-8_17_0/include
-          key: curl-artifacts-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.curl.outputs.commit }}-${{ hashFiles('.gitmodules', 'deps/curl-impersonate/Makefile.in', 'deps/curl-impersonate/configure', 'deps/curl-impersonate/patches/**') }}
+          key: curl-artifacts-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.curl.outputs.commit }}
       - name: Configure
         env:
           CURL_CACHE_HIT: ${{ steps.curl-cache.outputs.cache-hit }}
@@ -49,7 +48,7 @@ jobs:
           if [[ "$CURL_CACHE_HIT" == 'true' ]]; then
             curl_args+=(
               "-DCURL_IMPERSONATE_LIBRARY=$PWD/build/curl-impersonate-install/lib/libcurl-impersonate.so"
-              "-DCURL_IMPERSONATE_INCLUDE_DIR=$PWD/build/curl-impersonate-build/curl-8_17_0/include"
+              "-DCURL_IMPERSONATE_INCLUDE_DIR=$PWD/build/curl-impersonate-install/include"
             )
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DENABLE_COVERAGE=ON "${curl_args[@]}"
@@ -73,6 +72,7 @@ jobs:
             build/test-results.xml
             build/Testing/Temporary/LastTest.log
             build/curl-impersonate-build/**/config.log
+            build/curl-impersonate-build/**/CMakeConfigureLog.yaml
             build/coverage
       - name: Upload Linux build
         uses: actions/upload-artifact@v7.0.2

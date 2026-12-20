@@ -16,7 +16,7 @@ branch cancels its running build.
 
 The desktop job caches the built curl-impersonate library; without a cache hit it
 builds it from source, which takes up most of its time. It uploads
-`cpp-test-results` (JUnit XML, CTest log, curl `config.log` files, coverage) even
+`cpp-test-results` (JUnit XML, CTest log, curl configure logs, coverage) even
 when it fails. The other artifacts are the Linux build and the proxy build with
 coverage.
 
