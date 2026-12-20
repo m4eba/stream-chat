@@ -185,6 +185,13 @@ lists of VODs always show theirs. **Esc** goes back.
 
 To watch a VOD or a stream with its chat this way, drag the player onto the chat first.
 
+## Player settings
+
+The gear at the bottom right of a player selects the quality, and for VODs the speed, from
+0.5× to 4×. The speed stays with the VOD until its player and its chat are closed. Small
+players show the volume slider only while the mouse is at the speaker, and the smallest
+ones have the captions in the gear's menu.
+
 ## VODs
 
 Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams

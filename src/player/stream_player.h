@@ -34,6 +34,7 @@ public:
     void playRecording(const QUrl& playlist, double seconds);
     void seek(double seconds);
     void resume();
+    void setRecordingSpeed(double speed);  // Live streams always have the normal one
     bool isRecording() const { return m_isRecording; }
     double recordingPosition() const { return m_recordingPosition; }  // Seconds
 
@@ -68,14 +69,17 @@ private:
     void onSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void releaseSound();
     double recordingTime(const PlayPosition& position) const;
+    void holdDownload();
     void onSourceEnded();
     void onPartFinished(int part, const QString& error);
     void beginPart(std::optional<double> start = {});
     void decodeSound(const QByteArray& data, bool beginsPart, const QDateTime& time);
     void keepReserve(double duration);
 
+    // At normal speed. Faster playback needs more
     static constexpr double DOWNLOADED_AHEAD = 30;
-    static constexpr double SOUND_AHEAD = 8;  // Speech recognition skips what it can't process in time
+    static constexpr double SOUND_AHEAD = 8;
+    static constexpr double MAX_SOUND_AHEAD = 12;  // Speech recognition skips if too much is waiting
     static constexpr int MEASURED_SEGMENTS = 4;
     static constexpr double TOLERANCE = 0.75;
     static constexpr double MAX_EXCESS = 10;
@@ -103,6 +107,7 @@ private:
     };
     bool m_isRecording = false;
     double m_recordingPosition = 0;
+    double m_recordingSpeed = 1;
     double m_seekTarget = 0;
     double m_downloadedUntil = 0;
     QMap<int, PartStart> m_partStarts;  // Since the last seek

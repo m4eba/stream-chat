@@ -20,6 +20,11 @@
 
 bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
 {
+    if (obj == m_volumeBox && (event->type() == QEvent::Enter || event->type() == QEvent::Leave)) {
+        m_isAtVolume = event->type() == QEvent::Enter;
+        fitControls();
+    }
+
     // Handle drag from channel label
     if (obj == m_channelLabel) {
         if (event->type() == QEvent::MouseButtonPress) {

@@ -68,19 +68,8 @@ void PlayerCellWidget::setupUi()
             color: white;
             font-weight: bold;
         }
-        QComboBox {
-            background: rgba(0,0,0,200);
-            color: white;
-            border: 1px solid rgba(255,255,255,100);
-            border-radius: 4px;
-            padding: 2px 6px;
-            min-width: 60px;
-        }
-        QComboBox::drop-down {
-            border: none;
-        }
-        QComboBox::down-arrow {
-            image: none;
+        #volumeBox, #rightControls, QSlider {
+            background: transparent;
         }
         QSlider::groove:horizontal {
             background: rgba(255,255,255,100);
@@ -208,42 +197,36 @@ void PlayerCellWidget::setupUi()
         "QPushButton { background-color: transparent; border: none; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
-    bottomLayout->addWidget(m_volumeMuteButton);
-
-    // Auto-mute toggle (small) - removes this cell from auto-mute group
-    m_autoMuteButton = new QPushButton();
-    m_autoMuteButton->setObjectName("autoMuteButton");
-    m_autoMuteButton->setToolTip("Toggle auto-mute participation (Linked)");
-    m_autoMuteButton->setFixedSize(28, 28);
-    m_autoMuteButton->setCheckable(true);
-    m_autoMuteButton->setChecked(true);
-    m_autoMuteButton->setIcon(QIcon(":/icons/link.svg"));
-    m_autoMuteButton->setIconSize(QSize(16, 16));
-    m_autoMuteButton->setAutoFillBackground(true);
-    m_autoMuteButton->setStyleSheet(
-        "QPushButton { background-color: transparent; border: none; }"
-        "QPushButton:checked { background-color: rgba(145, 71, 255, 0.3); border-radius: 4px; }"
-        "QPushButton:!checked { background-color: transparent; border-radius: 4px; opacity: 0.5; }"
-        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
-    );
-    bottomLayout->addWidget(m_autoMuteButton);
-
     // Volume slider
     m_volumeSlider = new QSlider(Qt::Horizontal);
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setValue(50);
-    m_volumeSlider->setFixedWidth(80);
-    bottomLayout->addWidget(m_volumeSlider);
+    m_volumeSlider->setMinimumWidth(40);
+    m_volumeSlider->setMaximumWidth(80);
+
+    // In small players the slider only shows while the mouse is here
+    m_volumeBox = new QWidget();
+    m_volumeBox->setObjectName("volumeBox");
+    m_volumeBox->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    m_volumeBox->installEventFilter(this);
+    QHBoxLayout* volumeLayout = new QHBoxLayout(m_volumeBox);
+    volumeLayout->setContentsMargins(0, 0, 0, 0);
+    volumeLayout->setSpacing(8);
+    volumeLayout->addWidget(m_volumeMuteButton);
+    volumeLayout->addWidget(m_volumeSlider);
+    bottomLayout->addWidget(m_volumeBox);
 
     bottomLayout->addStretch();
 
-    addCaptionButton(bottomLayout);
+    m_rightControls = new QWidget();
+    m_rightControls->setObjectName("rightControls");
+    QHBoxLayout* rightLayout = new QHBoxLayout(m_rightControls);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(8);
+    bottomLayout->addWidget(m_rightControls);
 
-    // Quality selector
-    m_qualityCombo = new QComboBox();
-    m_qualityCombo->setToolTip("Stream quality");
-    bottomLayout->addWidget(m_qualityCombo);
-    m_qualityCombo->hide();
+    addCaptionButton(rightLayout);
+    addSettingsButton(rightLayout);
 
     m_fullScreenButton = new QPushButton();
     m_fullScreenButton->setObjectName("fullScreenButton");
@@ -256,7 +239,7 @@ void PlayerCellWidget::setupUi()
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }"
     );
     connect(m_fullScreenButton, &QPushButton::clicked, this, [this] { FullScreen::toggle(window()); });
-    bottomLayout->addWidget(m_fullScreenButton);
+    rightLayout->addWidget(m_fullScreenButton);
 
     overlayLayout->addWidget(bottomBar);
 
@@ -341,6 +324,7 @@ void PlayerCellWidget::addCaptionButton(QHBoxLayout* layout)
         action->setCheckable(true);
         action->setData(static_cast<int>(mode));
     }
+    menu->setTitle("Captions");
     m_captionButton->setMenu(menu);
     layout->addWidget(m_captionButton);
 }

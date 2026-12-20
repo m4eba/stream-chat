@@ -27,6 +27,8 @@ public:
     void setMode(CaptionMode mode);
     // Speech is only recognized while the stream plays
     void setPlaying(bool playing);
+    // Of the playback. Captions stay until they were said
+    void setSpeed(double speed) { m_speed = speed; }
     // After a seek, when everything that was said before is out of date
     void restart();
     // From the player: what will be heard soon, and what is heard now
@@ -37,7 +39,7 @@ public:
 
     // Shows what is still being said, until addCaption with the same id
     void previewCaption(const QString& id, const QString& text, int certain);
-    // Speaking: ms until it was said completely
+    // Speaking: ms until it was said completely, at normal speed
     void addCaption(const QString& id, const QString& text, int speaking = 0);
     void setTranslation(const QString& id, const QString& translation);
     void setStatus(const QString& status);
@@ -89,6 +91,7 @@ private:
     std::unique_ptr<CaptionStream> m_stream;  // Only while it plays and captions are on
     CaptionMode m_mode = CaptionMode::Off;
     bool m_playing = false;
+    double m_speed = 1;
     int m_bottomMargin = 0;
     QList<Caption> m_captions;
     QString m_status;

@@ -1,5 +1,4 @@
 #include <QtTest>
-#include <QComboBox>
 #include <QLineEdit>
 #include <QSlider>
 #include "helpers/desktop_test_harness.h"
@@ -196,23 +195,46 @@ private slots:
         cell->showControls();
         QTRY_COMPARE(topBar->mapTo(cell, QPoint()).y(), 0);
     }
-    void theButtonFitsIntoSmallPlayers()
+    void theControlsFitIntoSmallPlayers()
     {
-        StreamPlayerWindow* window = new StreamPlayerWindow;
+        auto* window = new StreamPlayerWindow;
         window->addStream({Channel("alpha", "alpha", "alpha", PlatformType::Twitch), "1"}, PlatformType::Twitch);
         window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* cell = window->cellAt(0, 0);
-        auto* quality = cell->findChild<QComboBox*>();
-        quality->addItem("1080p60 (source) (1920x1080)");
-        quality->show();
-        cell->showControls();
-        auto* button = cell->findChild<QPushButton*>("fullScreenButton");
-        for (const int width : {640, 360}) {
-            window->resize(width, 220);
+        auto* bar = cell->findChild<QWidget*>("bottomBar");
+        auto* slider = bar->findChild<QSlider*>();
+        auto* mute = bar->findChild<QPushButton*>("volumeMuteButton");
+        auto* captions = bar->findChild<QPushButton*>("captionButton");
+        const auto areaOf = [bar](QWidget* widget) { return QRect(widget->mapTo(bar, QPoint()), widget->size()); };
+        const auto fits = [&] {
+            QRect previous;
+            for (const char* name : {"playPauseButton", "volumeMuteButton", "", "captionButton", "playerSettings",
+                                     "fullScreenButton"}) {
+                QWidget* control = *name ? bar->findChild<QWidget*>(name) : slider;
+                if (!control->isVisible()) continue;
+                const QRect area = areaOf(control);
+                if (area.left() <= previous.right() || !bar->rect().contains(area)) return false;
+                previous = area;
+            }
+            // The speaker stays next to the play button
+            return areaOf(mute).left() - areaOf(bar->findChild<QWidget*>("playPauseButton")).right() < 12;
+        };
+        for (const int width : {640, 420, 330, 260, 172}) {
+            moveMouse(cell, {20, 20});
+            window->resize(width, 180);
             QTRY_COMPARE(window->width(), width);
-            QTRY_VERIFY(cell->rect().contains(QRect(button->mapTo(cell, QPoint()), button->size())));
-            QVERIFY(button->x() > quality->geometry().right());
-            QVERIFY(quality->x() > cell->findChild<QSlider*>()->geometry().right());
+            cell->showControls();
+            QTRY_VERIFY(fits());
+            QCOMPARE(slider->isVisible(), width > 410);
+            QCOMPARE(captions->isVisible(), width > 230);
+            for (const char* name : {"playerSettings", "fullScreenButton"})
+                QVERIFY(bar->findChild<QWidget*>(name)->isVisible());
+
+            moveMouse(mute, mute->rect().center());
+            QTRY_VERIFY(slider->isVisible());
+            QTRY_VERIFY(fits());
+            QTRY_VERIFY(slider->width() >= 40);
         }
         window->close();
     }

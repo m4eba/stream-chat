@@ -6,7 +6,6 @@
 #include <QLabel>
 #include <QSlider>
 #include <QTimer>
-#include <QComboBox>
 #include <QHBoxLayout>
 #include <memory>
 #include "core/models/platform_type.h"
@@ -93,10 +92,8 @@ private slots:
     void onMuteClicked();
     void onPlayPauseClicked();
     void onVolumeMuteClicked();
-    void onAutoMuteClicked();
     void onCloseClicked();
     void onVolumeChanged(int value);
-    void onQualityChanged(int index);
 
 private:
     void setupUi();
@@ -112,7 +109,14 @@ private:
     void placeMuteIndicator();
     void updatePlayPauseButton();
     void addCaptionButton(QHBoxLayout* layout);
+    void fitControls();
     void setCaptionMode(CaptionMode mode);
+
+    // player_cell_settings.cpp
+    void addSettingsButton(QHBoxLayout* layout);
+    void showSettings();
+    void selectQuality(const QString& name);
+    void setSpeed(double speed);
 
     // player_cell_vod.cpp
     void setupVod();
@@ -153,13 +157,14 @@ private:
     QPushButton* m_closeButton;
     QPushButton* m_playPauseButton;
     QPushButton* m_volumeMuteButton; // Small mute in bottom bar (individual mute only)
-    QPushButton* m_autoMuteButton;   // Toggle auto-mute participation
 
     // Always-visible mute indicator (shown when muted, even without hover)
     QPushButton* m_persistentMuteIndicator;
+    QWidget* m_volumeBox = nullptr;
     QSlider* m_volumeSlider;
+    QWidget* m_rightControls;
     QPushButton* m_captionButton;
-    QComboBox* m_qualityCombo;
+    QPushButton* m_settingsButton;
     QPushButton* m_fullScreenButton;
     QLabel* m_errorLabel;
     QLabel* m_loadingLabel;
@@ -169,6 +174,7 @@ private:
     QTimer* m_stallTimer;  // Runs while pictures arrive
     QTimer* m_reconnectTimer;  // Runs while they don't
     bool m_controlsVisible = false;
+    bool m_isAtVolume = false;  // The mouse
     int m_controlsTop = 0;
     bool m_inAutoMuteGroup = true;
     bool m_embedded = false;
@@ -187,6 +193,10 @@ private:
     static const int BOTTOM_BAR_HEIGHT = 50;
     static const int VOD_BAR_HEIGHT = 28;
     static const int DROP_ZONE_SIZE = 60;
+    // Widths of the player that are needed for these controls
+    static const int VOLUME_SLIDER_FITS = 400;
+    static const int OPEN_SLIDER_FITS = 300;  // Next to the buttons on the right
+    static const int CAPTION_BUTTON_FITS = 220;
     static const int STALL_DELAY = 1500;
     static const int RECONNECT_DELAY = 20000;
 };

@@ -150,7 +150,18 @@ private slots:
     void reconnectingKeepsTheChosenQuality() {
         auto* cell = player("target", {1100, 30})->cellAt(0, 0);
         auto* api = cell->findChild<KickVideoApi*>();
-        auto* quality = cell->findChild<QComboBox*>();
+        // What the menu says
+        auto choose = [cell](const QString& name) {
+            cell->findChild<QPushButton*>("playerSettings")->click();
+            auto* menu = cell->findChild<QMenu*>("playerSettingsMenu");
+            QString checked;
+            for (auto* action : menu->findChild<QMenu*>("playerQualities")->actions()) {
+                if (action->isChecked()) checked = action->text();
+                if (action->text() == name) action->trigger();
+            }
+            delete menu;
+            return checked;
+        };
         auto stream = [](const QString& name) {
             StreamQuality q;
             q.quality = name;
@@ -158,12 +169,11 @@ private slots:
             return q;
         };
         emit api->streamPlaylistReceived("target", {stream("1080p"), stream("480p")});
-        QCOMPARE(quality->currentIndex(), 0);
-        quality->setCurrentIndex(1);
+        QCOMPARE(choose("480p"), QString("1080p"));
         emit api->streamPlaylistReceived("target", {stream("1080p"), stream("720p"), stream("480p")});
-        QCOMPARE(quality->currentText(), QString("480p"));
+        QCOMPARE(choose({}), QString("480p"));
         emit api->streamPlaylistReceived("target", {stream("1080p")});
-        QCOMPARE(quality->currentText(), QString("1080p"));
+        QCOMPARE(choose({}), QString("1080p"));
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

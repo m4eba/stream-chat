@@ -113,20 +113,19 @@ void PlayerCellWidget::setupConnections()
             this, &PlayerCellWidget::onPlayPauseClicked);
     connect(m_volumeMuteButton, &QPushButton::clicked,
             this, &PlayerCellWidget::onVolumeMuteClicked);
-    connect(m_autoMuteButton, &QPushButton::clicked,
-            this, &PlayerCellWidget::onAutoMuteClicked);
     connect(m_volumeSlider, &QSlider::valueChanged,
             this, &PlayerCellWidget::onVolumeChanged);
-    connect(m_qualityCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &PlayerCellWidget::onQualityChanged);
 
     connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey& key) {
         if (key == ChannelKey(m_platform, m_channel.id())) updateStreamInfo();
     });
     updateStreamInfo();
 
-    connect(m_hideControlsTimer, &QTimer::timeout,
-            this, &PlayerCellWidget::hideControls);
+    connect(m_hideControlsTimer, &QTimer::timeout, this, [this] {
+        // Not while a menu of them is open
+        if (QApplication::activePopupWidget()) m_hideControlsTimer->start();
+        else hideControls();
+    });
 
     // Connect persistent mute indicator to unmute action (same as main mute button)
     connect(m_persistentMuteIndicator, &QPushButton::clicked,
@@ -179,19 +178,6 @@ void PlayerCellWidget::showQualities(const QList<StreamQuality>& qualities)
         if (qualities[i].quality == chosen) m_currentQualityIndex = i;
 
     m_qualities = qualities;
-    const QSignalBlocker blocker(m_qualityCombo);
-    m_qualityCombo->clear();
-
-    for (const auto& q : qualities) {
-        QString label = q.quality;
-        if (!q.resolution.isEmpty()) {
-            label += QString(" (%1)").arg(q.resolution);
-        }
-        m_qualityCombo->addItem(label);
-    }
-    m_qualityCombo->setVisible(!qualities.isEmpty());
-
-    if (!qualities.isEmpty()) m_qualityCombo->setCurrentIndex(m_currentQualityIndex);
 }
 
 void PlayerCellWidget::onPlaylistError(const QString& error)
@@ -262,11 +248,6 @@ void PlayerCellWidget::onVolumeMuteClicked()
     setMuted(!isMuted());
 }
 
-void PlayerCellWidget::onAutoMuteClicked()
-{
-    setInAutoMuteGroup(m_autoMuteButton->isChecked());
-}
-
 void PlayerCellWidget::onCloseClicked()
 {
     emit closeRequested();
@@ -275,18 +256,6 @@ void PlayerCellWidget::onCloseClicked()
 void PlayerCellWidget::onVolumeChanged(int value)
 {
     setVolume(value / 100.0f);
-}
-
-void PlayerCellWidget::onQualityChanged(int index)
-{
-    if (index >= 0 && index < m_qualities.size()) {
-        m_currentQualityIndex = index;
-        if (m_vod) {
-            if (m_player->state() != StreamPlayer::State::Stopped) startVod(!isPlaying());
-        } else if (isPlaying()) {
-            play();
-        }
-    }
 }
 
 void PlayerCellWidget::setEmbeddedMode(bool embedded)
@@ -371,11 +340,20 @@ void PlayerCellWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
 
+    fitControls();
     m_captions->setGeometry(rect());
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->raise();
     centerErrorLabel();
     placeMuteIndicator();
+}
+
+void PlayerCellWidget::fitControls()
+{
+    const bool showsSlider = width() >= VOLUME_SLIDER_FITS || m_isAtVolume;
+    m_volumeSlider->setVisible(showsSlider);
+    m_rightControls->setVisible(!showsSlider || width() >= OPEN_SLIDER_FITS);
+    m_captionButton->setVisible(width() >= CAPTION_BUTTON_FITS);  // The settings have them too
 }
 
 void PlayerCellWidget::placeMuteIndicator()
@@ -430,10 +408,6 @@ void PlayerCellWidget::setVolume(float volume)
 void PlayerCellWidget::setInAutoMuteGroup(bool inGroup)
 {
     m_inAutoMuteGroup = inGroup;
-    m_autoMuteButton->setChecked(inGroup);
-    m_autoMuteButton->setToolTip(QString("Toggle auto-mute participation (currently: %1)")
-                                  .arg(inGroup ? "ON" : "OFF"));
-
     if (inGroup) {
         StreamPlayerManager::instance()->registerAutoMuteCell(this);
     } else {
