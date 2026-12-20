@@ -33,7 +33,8 @@ private:
         qint64 id = 0;
         QString language;
         QStringList texts;
-        QString context;
+        QStringList context;  // Without those that have no translation
+        QStringList contextTranslations;
         QStringList translations;
         int started = 0;
         std::atomic<int> finished{0};
@@ -62,7 +63,8 @@ private:
     bool fillSlots();
     std::shared_ptr<Request> nextRequest();
     bool process();
-    void start(int slot, const QString& prompt, int maxTokens);
+    // Answer: how it begins, the model continues it
+    void start(int slot, const QString& prompt, int maxTokens, const QString& answer = {});
     void sample(int slot);
     void checkTranslation(int slot);
     void finish(int slot, const QString& translation);
@@ -77,7 +79,8 @@ private:
     static constexpr int SLOT_TOKENS = 768;
     static constexpr size_t MAX_PROMPT = 550;
     static constexpr int MAX_TEXT = 500;     // Characters
-    static constexpr int MAX_CONTEXT = 300;
+    static constexpr int MAX_TOKENS_WITH_CONTEXT = 120;  // Of a text, so that everything fits
+    static constexpr int MAX_CONTEXT = 400;  // With its translations
 
     const Options m_options;
     const EventHandler m_onEvent;

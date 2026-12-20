@@ -219,9 +219,12 @@ private slots:
         QTRY_COMPARE(FakeTranslator::requests.size(), 2);
         QCOMPARE(FakeTranslator::requests[1].texts, QStringList({"dos", "tres"}));
         QCOMPARE(FakeTranslator::requests[1].context, QStringList({"uno"}));
+        QCOMPARE(FakeTranslator::requests[1].contextTranslations, QStringList({"one"}));
         FakeTranslator::answer({{"two", "three"}, {}});
         QTRY_COMPARE(FakeTranslator::requests.size(), 3);
         QCOMPARE(FakeTranslator::requests[2].texts, QStringList({"cuatro"}));
+        QCOMPARE(FakeTranslator::requests[2].context, QStringList({"tres"}));
+        QCOMPARE(FakeTranslator::requests[2].contextTranslations, QStringList({"three"}));
         QCOMPARE(translated.count(), 2);
     }
     void tooManyWaitingTextsFail() {

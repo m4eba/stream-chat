@@ -87,7 +87,9 @@ void TranslationClient::send(qint64 id)
     const TranslationRequest& request = m_requests[id].request;
     Frames::sendJson(m_server.socket(), {{"command", "translate"}, {"id", id}, {"language", request.language},
                                          {"texts", QJsonArray::fromStringList(request.texts)},
-                                         {"context", QJsonArray::fromStringList(request.context)}});
+                                         {"context", QJsonArray::fromStringList(request.context)},
+                                         {"contextTranslations",
+                                          QJsonArray::fromStringList(request.contextTranslations)}});
 }
 
 void TranslationClient::onEvent(const QJsonObject& event)
