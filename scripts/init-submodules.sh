@@ -17,7 +17,8 @@ git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | while read -r k
     git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null ||
         git -C "$repo" fetch -q --depth 1 "$url" "$sha:refs/heads/pin-$sha"
     repo="$(git -C "$repo" rev-parse --absolute-git-dir)"  # C:/... on Windows
-    git -c protocol.file.allow=always -c "submodule.$name.url=file:///${repo#/}" \
+    git -c protocol.file.allow=always -c core.longpaths=true -c "submodule.$name.url=file:///${repo#/}" \
         submodule update --init --depth 1 -- "$path"
     git -C "$path" remote set-url origin "$url"
+    git -C "$path" config core.longpaths true  # Windows: paths in llama.cpp pass MAX_PATH
 done
