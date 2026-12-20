@@ -1,9 +1,11 @@
 #include <QtTest>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QLineEdit>
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
 #include "services/chat_connection_manager.h"
+#include "services/live_filters.h"
 #include "translation/chat_translator.h"
 #include "ui/settings_dialog.h"
 
@@ -50,12 +52,29 @@ private slots:
         app->publish("alpha", "Hola otra vez");
         QTRY_COMPARE(translated.count(), 2);
     }
+    void filtersFindTranslations() {
+        useFakeClaude(app->root(), R"(["Hello everyone"])");
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        SettingsManager::instance()->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        const auto byTranslation = LiveFilters::instance()->get("everyone");
+        const auto byText = LiveFilters::instance()->get("hola");
+        QSignalSpy translated(byText.get(), &LiveFilter::translated);
+        app->publish("alpha", "Hola a todos");
+        QTRY_COMPARE(byText->matches().size(), 1);
+        QVERIFY(byTranslation->matches().isEmpty());
+        QTRY_COMPARE(byTranslation->matches().size(), 1);
+        QCOMPARE(byTranslation->matches().first().message.rawContent(), QString("Hola a todos"));
+        QCOMPARE(translated.count(), 1);
+        QCOMPARE(byText->matches().first().message.translation(), QString("Hello everyone"));
+        QCOMPARE(LiveFilters::instance()->get("todos everyone")->matches().size(), 0);
+    }
     void messagesFromTheLogAreNotTranslated() {
         useFakeClaude(app->root(), R"(["Hello everyone"])");
         const QString folder = app->root() + "/logs";
         const QString day = folder + "/twitch/alpha/" + QDate::currentDate().toString("yyyy-MM-dd");
         QVERIFY(QDir().mkpath(folder + "/twitch/alpha"));
-        for (const QString& name : {day + ".txt", day + "-chat.txt"}) {  // The second one has translations
+        for (const QString& name : {day + ".txt", day + "-english.txt", day + "-de.txt"}) {  // The others have translations
             QFile file(name);
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write("[00:00:01] Viewer: Hola de antes\n");
@@ -70,6 +89,9 @@ private slots:
         QTRY_COMPARE(messageCount(), 2);
         QTest::mouseClick(translateButton(), Qt::LeftButton);
         QTRY_COMPARE(translations(), QStringList({"", "Hello everyone"}));
+        QFile log(day + "-english.txt");
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(log.readAll().endsWith(": Hello everyone\n"));
         settings->setEnableChatLogging(false);
     }
     void errorsAreShownAtTheButton() {
@@ -95,7 +117,14 @@ private slots:
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
             QVERIFY(key->text().isEmpty());
             key->setText("claude-key");
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Local)));
+            auto* download = dialog.findChild<QWidget*>("translationModelDownload");
+            QVERIFY(!download->isHidden() && key->isHidden() && model->isHidden());
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
+            QVERIFY(download->isHidden() && !key->isHidden() && !model->isHidden());
+            dialog.findChild<QComboBox*>("speechStreaming")->setCurrentIndex(1);
             dialog.findChild<QComboBox*>("captionSize")->setCurrentIndex(2);
+            dialog.findChild<QDoubleSpinBox*>("captionLinger")->setValue(2.5);
             dialog.findChild<QComboBox*>("speechLanguage")->setCurrentIndex(0);
             DesktopTestHarness::button(&dialog, "Apply")->click();
         }
@@ -104,7 +133,9 @@ private slots:
         QCOMPARE(settings->translationApiKey(TranslationBackend::OpenAiApi), QString("openai-key"));
         QCOMPARE(settings->translationModel(TranslationBackend::OpenAiApi), QString("own-model"));
         QCOMPARE(settings->captionSize(), CaptionSize::Large);
+        QCOMPARE(settings->captionLinger(), 2.5);
         QCOMPARE(settings->speechLanguage(), QString("auto"));
+        QVERIFY(!settings->speechStreaming());
     }
 };
 

@@ -13,7 +13,8 @@ if(ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         message(FATAL_ERROR "ENABLE_COVERAGE requires a host GCC build")
     endif()
-    add_compile_options(--coverage -fprofile-abs-path -O0 -g)
+    # Atomic, because code that runs on several threads can leave a counter negative, which gcovr rejects
+    add_compile_options(--coverage -fprofile-abs-path -fprofile-update=atomic -O0 -g)
     add_link_options(--coverage)
 endif()
 
@@ -84,9 +85,7 @@ else()
 endif()
 
 include(cmake/Sources.cmake)
-if(HAVE_MULTIMEDIA)
-    include(cmake/Whisper.cmake)
-endif()
+include(cmake/LocalModels.cmake)
 
 # Resources
 set(RESOURCES

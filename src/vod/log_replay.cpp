@@ -6,8 +6,8 @@
 #include "providers/kick/kick_chat_provider.h"
 #include "providers/twitch/twitch_chat_provider.h"
 #include "services/badge_cache.h"
-#include "services/chat_history.h"
 #include "services/chat_logger.h"
+#include "services/log_file.h"
 #include "services/settings_manager.h"
 
 namespace {
@@ -130,14 +130,19 @@ QList<ChatMessage> LogReplay::readPart(QFile& file, const Log& log, qint64 start
         file.readLine();  // Nothing but the line break if a line begins at the start
     }
     QStringList rawLines;
-    QList<ChatHistory::Line> plainLines;
+    const LogFile plainFile{log.path, {m_parser->platform(), m_parser->currentChannelName()}, log.date};
+    QList<ChatMessage> plainMessages;
     while (file.pos() < end) {
         const qint64 position = file.pos();
         const QByteArray line = file.readLine();
         const QString text = QString::fromUtf8(line).trimmed();
-        if (!log.isRaw) plainLines.append({log.date, position, text});
-        // A cleared chat would also take the messages that are to be shown until then
-        else if (!line.contains(" CLEARCHAT ")) rawLines.append(text);
+        if (!log.isRaw) {
+            if (const auto message = parsePlainLine(text, plainFile, position, m_parser->currentChannelId()))
+                plainMessages.append(*message);
+        } else if (!line.contains(" CLEARCHAT ")) {
+            // A cleared chat would also take the messages that are to be shown until then
+            rawLines.append(text);
+        }
     }
-    return log.isRaw ? m_parser->parseRawLog(rawLines) : ChatHistory::parsePlainLog(plainLines, m_parser.get());
+    return log.isRaw ? m_parser->parseRawLog(rawLines) : plainMessages;
 }

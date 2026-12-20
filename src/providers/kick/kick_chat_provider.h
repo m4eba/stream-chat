@@ -2,9 +2,9 @@
 #define KICK_CHAT_PROVIDER_H
 
 #include "providers/chat_provider.h"
+#include "kick_message.h"
 #include <QWebSocket>
 #include <QTimer>
-#include <QMap>
 
 class KickChatProvider : public ChatProvider {
     Q_OBJECT
@@ -33,8 +33,6 @@ public:
 
     void setChannel(const QString& channelId, const QString& channelName) override;
     QList<ChatMessage> parseRawLog(const QStringList& lines) override;
-    ChatMessage parseMessage(const QJsonObject& data);  // Invalid if data is incomplete
-    void loadSubscriberBadges(const QJsonArray& badges);
 
 private slots:
     void onConnected();
@@ -47,9 +45,7 @@ private:
     void fetchChannelInfo();
     void subscribeToChatroom();
     void sendChatRequest(const QString& message, const QString& replyToId);
-    static QJsonObject frameData(const QJsonObject& frame);
     void parseEvent(const QString& event, const QJsonObject& data);
-    QUrl getBadgeImageUrl(const QString& badgeType, int count = 0);
 
     QWebSocket* m_webSocket;
     QTimer* m_reconnectTimer;
@@ -69,8 +65,7 @@ private:
     QString m_chatroomId;
     QString m_broadcasterUserId;  // Used for sending messages via API
 
-    // Channel subscriber badges: months -> image URL
-    QMap<int, QString> m_subscriberBadges;
+    KickMessage::SubscriberBadges m_subscriberBadges;
 
     int m_reconnectAttempts = 0;
     static const int MAX_RECONNECT_ATTEMPTS = 5;

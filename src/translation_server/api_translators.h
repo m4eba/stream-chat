@@ -4,12 +4,12 @@
 #include <QNetworkRequest>
 #include <QPointer>
 #include <QUrl>
-#include "translator.h"
+#include "service_translator.h"
 
 class QNetworkReply;
 
 // Sends the request over HTTP; the providers differ only in its format
-class ApiTranslator : public Translator {
+class ApiTranslator : public ServiceTranslator {
     Q_OBJECT
 
 public:

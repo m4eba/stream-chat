@@ -52,8 +52,9 @@ public:
 signals:
     void stateChanged();
     void positionChanged(const PlayPosition& position);  // Several times a second
-    // 16 kHz mono 16-bit samples, some seconds before they are heard
-    void soundDecoded(const QByteArray& samples, const PlayPosition& position);
+    // 16 kHz mono 16-bit samples, some seconds before they are heard. time: when they were
+    // broadcast, or about when they arrived if the stream doesn't tell
+    void soundDecoded(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void recordingPositionChanged(double seconds);
     void recordingStarted(const QDateTime& time);
     void ended();
@@ -62,15 +63,15 @@ signals:
 private:
     void setState(State state);
     void startAt(double seconds);
-    void onSegment(const QByteArray& data, double duration, bool beginsPart, double start);
+    void onSegment(const QByteArray& data, double duration, bool beginsPart, const QDateTime& time, double start);
     void onPosition(const PlayPosition& position);
-    void onSound(const QByteArray& samples, const PlayPosition& position);
+    void onSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void releaseSound();
     double recordingTime(const PlayPosition& position) const;
     void onSourceEnded();
     void onPartFinished(int part, const QString& error);
     void beginPart(std::optional<double> start = {});
-    void decodeSound(const QByteArray& data, bool beginsPart);
+    void decodeSound(const QByteArray& data, bool beginsPart, const QDateTime& time);
     void keepReserve(double duration);
 
     static constexpr double DOWNLOADED_AHEAD = 30;
@@ -98,6 +99,7 @@ private:
     struct Sound {
         QByteArray samples;
         PlayPosition position;
+        QDateTime time;
     };
     bool m_isRecording = false;
     double m_recordingPosition = 0;

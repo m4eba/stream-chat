@@ -32,6 +32,14 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ViewKey& view, const
     m_liveDot->setToolTip("Live");
     layout->addWidget(m_liveDot);
 
+    const auto* type = ViewTypes::find(view.type);
+    if (type && !type->icon.isEmpty()) {
+        auto* icon = new QLabel(this);
+        icon->setObjectName("paneViewIcon");
+        icon->setPixmap(QIcon(type->icon).pixmap(14, 14));
+        layout->addWidget(icon);
+    }
+
     m_titleLabel = new QLabel(this);
     m_titleLabel->setStyleSheet("color: #ccc; font-size: 12px;");
     layout->addWidget(m_titleLabel);
@@ -59,7 +67,6 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ViewKey& view, const
 
     layout->addStretch();
 
-    const auto* type = ViewTypes::find(view.type);
     m_closeButton = new QPushButton(this);
     m_closeButton->setFixedSize(20, 20);
     m_closeButton->setFlat(true);

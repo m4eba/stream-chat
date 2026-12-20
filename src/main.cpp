@@ -14,6 +14,7 @@
 #include "captions/caption_service.h"
 #endif
 #include "core/shared_network.h"
+#include "translation/translation_client.h"
 #include "core/single_instance.h"
 #include "ui/main_window.h"
 #include "ui/split/register_views.h"
@@ -90,6 +91,7 @@ int main(int argc, char *argv[])
     CaptionService::shutdown();
 #endif
     Storyboards::shutdown();
+    TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
     AccountManager::shutdown();

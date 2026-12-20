@@ -31,6 +31,9 @@ public:
     void setAnonymous(bool anonymous);
     void setReadOnly();  // For chats that nobody can write to. They have their own status
     void showStatus(const QString& text);
+    void insertMention(const QString& username);
+    bool scrollToMessage(const QString& messageId);
+    bool isAnonymous() const { return m_isAnonymous; }
     void setDropsEnabled(bool enabled);  // Disable drops on this widget and its chat view
 
     int tabDbId() const { return m_tabDbId; }
@@ -39,6 +42,7 @@ signals:
     void messageSent(const QString& message);
     void replySent(const QString& message, const QString& replyToId);
     void dropReceived(QDropEvent* event, DropZone zone);
+    void userClicked(const QString& username, const QPoint& globalPos);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

@@ -7,7 +7,7 @@
 
 ApiTranslator::ApiTranslator(const QString& name, const QString& apiKey, const QString& model, const QUrl& url,
                              QObject* parent)
-    : Translator(parent)
+    : ServiceTranslator(parent)
     , m_name(name)
     , m_apiKey(apiKey)
     , m_model(model)
@@ -53,7 +53,9 @@ TranslationResult ApiTranslator::read(QNetworkReply* reply, const TranslationReq
     QString error;
     const QString text = answer(response, error);
     if (!error.isEmpty()) return {{}, m_name + ": " + error};
-    return parseAnswer(QJsonDocument::fromJson(text.toUtf8()).object(), request);
+    TranslationResult result = parseAnswer(QJsonDocument::fromJson(text.toUtf8()).object(), request);
+    result.tokens = response["usage"]["output_tokens"].toInteger();
+    return result;
 }
 
 // --- OpenAI ---

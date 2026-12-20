@@ -63,6 +63,21 @@ target_include_directories(test_helpers PUBLIC
     ${CURL_INCLUDE_DIR}
 )
 
+# Instead of the servers for local models
+add_executable(fake_model_server helpers/fake_model_server.cpp)
+target_link_libraries(fake_model_server PRIVATE Qt6::Core Qt6::Network)
+target_include_directories(fake_model_server PRIVATE ${CMAKE_SOURCE_DIR}/src)
+function(use_fake_model_server test_name)
+    add_dependencies(${test_name} fake_model_server)
+    target_compile_definitions(${test_name} PRIVATE FAKE_MODEL_SERVER="$<TARGET_FILE:fake_model_server>")
+endfunction()
+
+# The real one, for tests with a fake service
+function(use_translation_server test_name)
+    add_dependencies(${test_name} StreamChatTranslator)
+    target_compile_definitions(${test_name} PRIVATE TRANSLATION_SERVER="$<TARGET_FILE:StreamChatTranslator>")
+endfunction()
+
 # Function to create test executables
 function(add_streamchat_test test_name source_file)
     add_executable(${test_name} ${source_file} ${ARGN})

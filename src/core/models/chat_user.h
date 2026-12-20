@@ -28,6 +28,7 @@ public:
     QString id() const { return m_id; }
     QString username() const { return m_username; }
     QString displayName() const { return m_displayName; }
+    QString shownName() const { return m_displayName.isEmpty() ? m_username : m_displayName; }
     PlatformType platform() const { return m_platform; }
     QColor color() const { return m_color; }
     QUrl profileImageUrl() const { return m_profileImageUrl; }

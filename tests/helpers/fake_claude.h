@@ -5,7 +5,8 @@
 #include <QFile>
 #include "services/settings_manager.h"
 
-// Puts a "claude" in the PATH that answers with these translations, and chooses it for translating
+// Puts a "claude" in the PATH that answers with these translations, and chooses it for translating.
+// The test needs use_translation_server() in its CMakeLists.txt
 inline void useFakeClaude(const QString& root, const QString& translations)
 {
     const QString dir = root + "/bin";
@@ -17,6 +18,7 @@ inline void useFakeClaude(const QString& root, const QString& translations)
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     const QByteArray path = qgetenv("PATH");
     if (!path.startsWith(dir.toUtf8() + ":")) qputenv("PATH", dir.toUtf8() + ":" + path);
+    qputenv("STREAMCHAT_TRANSLATION_SERVER", TRANSLATION_SERVER);
     SettingsManager::instance()->setTranslationBackend(TranslationBackend::ClaudeCodeCli);
     SettingsManager::instance()->setTranslationLanguage("English");
 }

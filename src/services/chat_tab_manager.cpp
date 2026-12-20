@@ -6,11 +6,9 @@
 #include "core/models/channel_key.h"
 #include "settings_manager.h"
 #include "database/account_dao.h"
-#include "emotes/twemoji.h"
-#include <QRegularExpression>
+#include "live_filters.h"
+#include "message_fragments.h"
 #include <algorithm>
-
-static const QString SENT_MESSAGE_PREFIX = QStringLiteral("sent_");
 
 QSet<ConnectionKey> ChatTab::chats() const
 {
@@ -70,6 +68,12 @@ ChatTabManager::ChatTabManager(QObject* parent)
             this, &ChatTabManager::onChannelInfoUpdated);
     connect(ChatConnectionManager::instance(), &ChatConnectionManager::channelIdResolved,
             this, &ChatTabManager::onChannelIdResolved);
+
+    // Filters see a message after its chat has stored it
+    auto* filters = LiveFilters::instance();
+    connect(this, &ChatTabManager::messageReceived, filters, &LiveFilters::addMessage);
+    connect(this, &ChatTabManager::eventReceived, filters, &LiveFilters::applyEvent);
+    connect(this, &ChatTabManager::messagesUpdated, filters, &LiveFilters::reparseMessages);
 
     // Load global emotes
     EmoteCache::instance()->loadGlobalEmotes();
@@ -520,58 +524,41 @@ void ChatTabManager::refreshChannelInfo(int dbId)
 void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& message)
 {
     ChatConnectionManager::instance()->sendMessage(key, message);
-
-    // Local echo for Twitch (IRC doesn't support echo-message cap)
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
-        AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
-        if (!account.userId.isEmpty()) {
-            ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
-            } else {
-                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
-                user.setColor(QColor("#9147ff"));
-            }
-
-            QString msgId = SENT_MESSAGE_PREFIX + QString::number(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
-            chatMsg.setTimestamp(QDateTime::currentDateTime());
-            parseMessageEmotes(chatMsg, key);
-
-            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-            emit messageReceived(key, chatMsg);
-        }
-    }
+    echoOwnMessage(key, message);
 }
 
 void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
     ChatConnectionManager::instance()->sendReply(key, message, replyToId);
+    echoOwnMessage(key, message, replyToId);
+}
 
-    // Local echo for Twitch
-    if (key.accountId > 0 && key.platform == PlatformType::Twitch) {
-        AccountDao accountDao;
-        AccountRecord account = accountDao.getAccountById(key.accountId);
-        if (!account.userId.isEmpty()) {
-            ChatUser user;
-            if (ChatConnectionManager::instance()->hasCachedSelfUser(key)) {
-                user = ChatConnectionManager::instance()->getCachedSelfUser(key);
-            } else {
-                user = ChatUser(account.userId, account.username, account.displayName, key.platform);
-                user.setColor(QColor("#9147ff"));
-            }
+void ChatTabManager::echoOwnMessage(const ConnectionKey& key, const QString& message, const QString& replyToId)
+{
+    // Twitch doesn't send a message back to the connection it came from
+    if (key.accountId <= 0 || key.platform != PlatformType::Twitch) return;
+    AccountDao accountDao;
+    AccountRecord account = accountDao.getAccountById(key.accountId);
+    if (account.userId.isEmpty()) return;
 
-            QString msgId = SENT_MESSAGE_PREFIX + QString::number(QDateTime::currentMSecsSinceEpoch());
-            ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
-            chatMsg.setTimestamp(QDateTime::currentDateTime());
-            chatMsg.setReplyTo(replyToId, "");
-            parseMessageEmotes(chatMsg, key);
-
-            ChatConnectionManager::instance()->appendMessage(key, chatMsg);
-            emit messageReceived(key, chatMsg);
-        }
+    auto* connections = ChatConnectionManager::instance();
+    ChatUser user;
+    if (connections->hasCachedSelfUser(key)) {
+        user = connections->getCachedSelfUser(key);
+    } else {
+        user = ChatUser(account.userId, account.username, account.displayName, key.platform);
+        user.setColor(QColor("#9147ff"));
     }
+
+    const QString msgId = ChatMessage::SENT_PREFIX + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    ChatMessage chatMsg(msgId, key.channelId, user, message, key.platform);
+    chatMsg.setTimestamp(QDateTime::currentDateTime());
+    if (!replyToId.isEmpty()) chatMsg.setReplyTo(replyToId, "");
+    chatMsg.setFragments(parseLiveFragments(chatMsg, key));
+
+    connections->logOwnMessage(key, chatMsg);
+    connections->appendMessage(key, chatMsg);
+    emit messageReceived(key, chatMsg);
 }
 
 void ChatTabManager::saveTabOrder()
@@ -615,7 +602,7 @@ void ChatTabManager::onMessageReceived(const ConnectionKey& key, const ChatMessa
 {
     // Parse emotes and store in connection (shared by all tabs)
     ChatMessage parsedMessage = message;
-    parseMessageEmotes(parsedMessage, key);
+    parsedMessage.setFragments(parseLiveFragments(parsedMessage, key));
     ChatConnectionManager::instance()->appendMessage(key, parsedMessage);
 
     // Emit once - all panes with this key will receive it
@@ -727,167 +714,13 @@ void ChatTabManager::onHistoryRestored(const ConnectionKey& key)
 {
     // Not messageReceived: these are not new, so no tab lights up for them
     reparseMessages(key);
+    LiveFilters::instance()->addRestoredMessages(key);
 }
 
 void ChatTabManager::reparseMessages(const ConnectionKey& key)
 {
     if (QList<ChatMessage>* messages = ChatConnectionManager::instance()->mutableMessages(key)) {
-        for (ChatMessage& message : *messages) {
-            parseMessageEmotes(message, key);
-        }
+        for (ChatMessage& message : *messages) message.setFragments(parseLiveFragments(message, key));
     }
     emit messagesUpdated(key);
-}
-
-void ChatTabManager::parseMessageEmotes(ChatMessage& message, const ConnectionKey& key)
-{
-    // The account's own emotes only count in what it sent from here. Twitch
-    // marks the emotes in all other messages.
-    const int senderAccountId = message.id().startsWith(SENT_MESSAGE_PREFIX) ? key.accountId : 0;
-    QString text = message.rawContent();
-    std::vector<MessageFragment> newFragments;
-
-    // Handle /me action messages
-    QString processText = text;
-    if (processText.startsWith("\x01" "ACTION ") && processText.endsWith("\x01")) {
-        processText = processText.mid(8, processText.length() - 9);
-    }
-
-    // Get platform native emote positions
-    QList<NativeEmotePosition> nativeEmotes = message.nativeEmotes();
-    std::sort(nativeEmotes.begin(), nativeEmotes.end(),
-              [](const NativeEmotePosition& a, const NativeEmotePosition& b) {
-                  return a.startPos < b.startPos;
-              });
-
-    int currentPos = 0;
-    int nativeEmoteIdx = 0;
-    PlatformType platform = message.platform();
-
-    auto addTextFragment = [&](const QString& txt) {
-        if (txt.isEmpty()) return;
-
-        QList<EmojiMatch> emojiMatches = Twemoji::findEmoji(txt);
-
-        int currentPos = 0;
-        int emojiIdx = 0;
-
-        auto processTextSegment = [&](const QString& segment) {
-            if (segment.isEmpty()) return;
-
-            QStringList words = segment.split(' ');
-            QString pendingText;
-
-            for (int i = 0; i < words.size(); ++i) {
-                const QString& word = words[i];
-                if (word.isEmpty()) {
-                    pendingText += " ";
-                    continue;
-                }
-
-                Emote emote = EmoteCache::instance()->findEmote(word, key.channelId, senderAccountId);
-                if (emote.isValid()) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createEmote(emote, word));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else if (word.startsWith("http://") || word.startsWith("https://")) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createLink(word));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else if (word.startsWith("@") && word.length() > 1) {
-                    if (!pendingText.isEmpty()) {
-                        newFragments.push_back(MessageFragment::createText(pendingText));
-                        pendingText.clear();
-                    }
-                    newFragments.push_back(MessageFragment::createMention(word.mid(1)));
-                    if (i < words.size() - 1) pendingText = " ";
-                }
-                else {
-                    if (!pendingText.isEmpty() && !pendingText.endsWith(' ')) {
-                        pendingText += " ";
-                    }
-                    pendingText += word;
-                    if (i < words.size() - 1) pendingText += " ";
-                }
-            }
-
-            if (!pendingText.isEmpty()) {
-                newFragments.push_back(MessageFragment::createText(pendingText));
-            }
-        };
-
-        while (currentPos < txt.length()) {
-            if (emojiIdx < emojiMatches.size() && currentPos == emojiMatches[emojiIdx].startPos) {
-                const EmojiMatch& emoji = emojiMatches[emojiIdx];
-                QString emojiText = txt.mid(emoji.startPos, emoji.length);
-
-                Emote emojiEmote(emoji.codepoints, emojiText, EmoteProvider::Twitch,
-                                 emoji.url, emoji.url, emoji.url, false, false);
-                newFragments.push_back(MessageFragment::createEmote(emojiEmote, emojiText));
-
-                currentPos = emoji.startPos + emoji.length;
-                emojiIdx++;
-            } else {
-                int nextEmojiPos = txt.length();
-                if (emojiIdx < emojiMatches.size()) {
-                    nextEmojiPos = emojiMatches[emojiIdx].startPos;
-                }
-
-                QString textSegment = txt.mid(currentPos, nextEmojiPos - currentPos);
-                processTextSegment(textSegment);
-                currentPos = nextEmojiPos;
-            }
-        }
-    };
-
-    while (currentPos < processText.length()) {
-        if (nativeEmoteIdx < nativeEmotes.size() &&
-            currentPos == nativeEmotes[nativeEmoteIdx].startPos) {
-
-            const NativeEmotePosition& ep = nativeEmotes[nativeEmoteIdx];
-            QString emoteCode = processText.mid(ep.startPos, ep.endPos - ep.startPos + 1);
-            QString id = ep.emoteId;
-
-            QUrl url1x, url2x, url4x;
-            EmoteProvider provider;
-            bool isAnimated = false;
-
-            if (platform == PlatformType::Kick) {
-                QString kickUrl = QString("https://files.kick.com/emotes/%1/fullsize").arg(id);
-                url1x = url2x = url4x = QUrl(kickUrl);
-                provider = EmoteProvider::Kick;
-                isAnimated = true;
-            } else {
-                url1x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/1.0").arg(id));
-                url2x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/2.0").arg(id));
-                url4x = QUrl(QString("https://static-cdn.jtvnw.net/emoticons/v2/%1/default/dark/3.0").arg(id));
-                provider = EmoteProvider::Twitch;
-            }
-
-            Emote nativeEmote(id, emoteCode, provider, url1x, url2x, url4x, isAnimated);
-            newFragments.push_back(MessageFragment::createEmote(nativeEmote, emoteCode));
-
-            currentPos = ep.endPos + 1;
-            nativeEmoteIdx++;
-        } else {
-            int nextEmotePos = processText.length();
-            if (nativeEmoteIdx < nativeEmotes.size()) {
-                nextEmotePos = nativeEmotes[nativeEmoteIdx].startPos;
-            }
-
-            QString textSegment = processText.mid(currentPos, nextEmotePos - currentPos);
-            addTextFragment(textSegment);
-            currentPos = nextEmotePos;
-        }
-    }
-
-    message.setFragments(newFragments);
 }

@@ -33,8 +33,14 @@ public:
     QString windowId() const { return m_windowId; }
     TabChatWidget* tabChatWidget() const { return m_tabChatWidget; }
 
-    // Open a view in this window
+    // Open a view in this window. One without a channel only once, like a search
     void openView(const ViewKey& view, const QString& channelName);
+
+    // Open a dragged tab of the main window with all its panes, or else only the view
+    void openDropped(int sourceDbId, const ViewKey& view, const QString& channelName);
+
+    // Switch to a tab that shows this view. Returns false if there is none.
+    bool activateTabWith(const ViewKey& view);
 
     // State persistence
     void saveState();
@@ -73,6 +79,8 @@ private:
     // Updates the name, the sessions and the tab bar after the split tree changed
     void refreshTab(int tabId);
     void loadTree(int tabId);
+    // Changes what the tab stands for, and the chat it keeps connected while other tabs are shown
+    void setMainView(int tabIndex, const ViewKey& view);
 
     // Generate unique subscriber ID for this window's tabs
     int subscriberIdForTab(int tabIndex) const;

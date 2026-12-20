@@ -34,8 +34,8 @@ public:
 
 signals:
     // beginsPart: it doesn't continue the previous one. It includes the header then.
-    // start: its time in the playlist
-    void segmentArrived(const QByteArray& data, double duration, bool beginsPart, double start);
+    // time: when it was broadcast, invalid if the stream doesn't tell. start: its time in the playlist
+    void segmentArrived(const QByteArray& data, double duration, bool beginsPart, const QDateTime& time, double start);
     void ended();
     // Only for recordings
     void recordingStarted(const QDateTime& time);  // If the playlist tells it
@@ -48,6 +48,7 @@ private:
         QUrl header;
         double start = 0;
         double duration = 0;
+        QDateTime time;
         bool beginsPart = false;
     };
     struct Playlist {

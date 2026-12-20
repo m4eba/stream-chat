@@ -26,7 +26,6 @@ QDateTime exactTime(const ChatMessage& message)
 KickReplay::KickReplay(const Vod& vod)
     : m_vod(vod)
 {
-    m_parser.setChannel(vod.channelId, vod.channelName);
 }
 
 void KickReplay::load(qint64 from, bool withEarlier, const Handler& handler)
@@ -41,12 +40,12 @@ void KickReplay::load(qint64 from, bool withEarlier, const Handler& handler)
             HttpHandler::instance()->getImpersonated(url, this, [=](HttpHandler::Result result, const QByteArray& data) {
                 const QJsonArray loaded = QJsonDocument::fromJson(data)["subscriber_badges"].toArray();
                 if (result == HttpHandler::Result::Success) known.insert(m_vod.channelName, loaded);
-                m_parser.loadSubscriberBadges(loaded);
+                m_subscriberBadges = KickMessage::parseSubscriberBadges(loaded);
                 load(from, withEarlier, handler);
             });
             return;
         }
-        m_parser.loadSubscriberBadges(*badges);
+        m_subscriberBadges = KickMessage::parseSubscriberBadges(*badges);
     }
     if (!withEarlier) return loadFrom(from, {}, handler);
     get(QString("cursor=%1").arg(from * 1000), [=](const ReplayPage& page) {
@@ -90,8 +89,9 @@ void KickReplay::get(const QString& query, const Handler& handler)
         if (result != HttpHandler::Result::Success || !messages.isArray()) page.error = "Can't get the chat from Kick";
         qsizetype readable = 0;
         for (const QJsonValue& value : messages.toArray()) {
-            ChatMessage message = m_parser.parseMessage(value.toObject());
-            if (!message.isValid()) continue;
+            const auto parsed = KickMessage::parse(value.toObject(), m_vod.channelId, m_subscriberBadges);
+            if (!parsed) continue;
+            ChatMessage message = *parsed;
             const bool hasTime = QDateTime::fromString(value["created_at"].toString(), Qt::ISODate).isValid();
             if (hasTime && !message.rawContent().isEmpty()) ++readable;
             message.setTimestamp(exactTime(message));

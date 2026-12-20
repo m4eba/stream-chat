@@ -5,3 +5,11 @@
 	path = deps/whisper.cpp
 	url = https://github.com/ggml-org/whisper.cpp
 	shallow = true
+[submodule "deps/llama.cpp"]
+	path = deps/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp
+	shallow = true
+[submodule "deps/parakeet.cpp"]
+	path = deps/parakeet.cpp
+	url = https://github.com/mudler/parakeet.cpp
+	shallow = true

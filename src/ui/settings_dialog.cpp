@@ -1,5 +1,6 @@
 #include "settings_dialog.h"
 #include "add_account_dialog.h"
+#include "form_labels.h"
 #include "language_settings_page.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
@@ -43,6 +44,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     layout->addLayout(buttonLayout);
 
     setLayout(layout);
+    alignFormLabels(this);
 
     connect(m_applyButton, &QPushButton::clicked, this, &SettingsDialog::onApply);
     connect(m_cancelButton, &QPushButton::clicked, this, &SettingsDialog::onCancel);
