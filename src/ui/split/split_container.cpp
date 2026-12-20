@@ -117,28 +117,13 @@ void SplitContainer::loadSplitTree(const SplitTree& tree)
     rebuildSplitView();
 }
 
-QStringList SplitContainer::paneChannelNames() const
+QStringList SplitContainer::paneTitles() const
 {
-    QStringList names;
-    if (!m_tree.hasRoot()) return names;
-
-    // Depth-first traversal: childA (left/top) before childB (right/bottom)
-    QList<QUuid> stack;
-    stack.append(m_tree.rootId());
-    while (!stack.isEmpty()) {
-        QUuid id = stack.takeLast();
-        const SplitNodeData* data = m_tree.node(id);
-        if (!data) continue;
-        if (data->isLeaf()) {
-            SplitPane* pane = m_panes.value(id);
-            if (pane) names.append(pane->channelName());
-        } else {
-            // Push childB first so childA is processed first (stack is LIFO)
-            stack.append(data->childB);
-            stack.append(data->childA);
-        }
+    QStringList titles;
+    for (const QUuid& id : m_tree.allLeaves()) {
+        if (const auto* pane = m_panes.value(id)) titles.append(pane->title());
     }
-    return names;
+    return titles;
 }
 
 void SplitContainer::clearSplitWidgets()
@@ -191,13 +176,7 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
     }
 
     if (data->isLeaf()) {
-        // Get channel name from cache
-        Channel channel = ChatTabManager::instance()->getChannelForConnection(data->connectionKey);
-        QString channelName = channel.displayName().isEmpty() ? channel.name() : channel.displayName();
-        if (channelName.isEmpty()) {
-            channelName = data->connectionKey.channelId;
-        }
-        return createPane(nodeId, data->connectionKey, channelName, data->contentType);
+        return createPane(nodeId, data->view);
     } else {
         SplitNode* node = createNode(nodeId, data->direction);
 
@@ -216,17 +195,16 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
     }
 }
 
-SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ConnectionKey& key, const QString& channelName,
-                                       PaneContentType contentType)
+SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ViewKey& view)
 {
-    SplitPane* pane = new SplitPane(nodeId, key, channelName, contentType, this);
+    auto* pane = new SplitPane(nodeId, view, ChatTabManager::instance()->channelName(view.channel), this);
 
-    connect(pane, &SplitPane::closeRequested, this, &SplitContainer::onPaneCloseRequested);
+    connect(pane, &SplitPane::closeRequested, this, &SplitContainer::removePaneByNodeId);
+    connect(pane, &SplitPane::viewChanged, this, &SplitContainer::onPaneViewChanged);
     connect(pane, &SplitPane::playRequested, this, &SplitContainer::openInPlayerRequested);
     connect(pane, &SplitPane::splitRequested, this, &SplitContainer::onPaneSplitRequested);
     connect(pane, &SplitPane::replaceRequested, this, &SplitContainer::onPaneReplaceRequested);
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
-    connect(pane, &SplitPane::dragStarted, this, &SplitContainer::onPaneDragStarted);
     connect(pane, &SplitPane::dragCompletedWithMove, this, &SplitContainer::onPaneDragCompletedWithMove);
     watchDrops(pane);
 
@@ -244,36 +222,18 @@ SplitNode* SplitContainer::createNode(const QUuid& nodeId, SplitDirection direct
     return node;
 }
 
-void SplitContainer::onPaneCloseRequested(const QUuid& nodeId)
-{
-    SplitPane* pane = m_panes.value(nodeId, nullptr);
-    if (!pane) {
-        return;
-    }
-
-    ConnectionKey key = pane->connectionKey();
-    QString channelName = pane->channelName();
-
-    // Return the closed pane to the tab bar
-    emit paneReturnedToTabBar(key, channelName);
-    removePaneByNodeId(nodeId);
-}
-
-void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction,
-                                           const ConnectionKey& newKey, const QString& newChannelName,
-                                           bool insertFirst, const QUuid& sourceNodeId,
-                                           PaneContentType contentType)
+void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection direction, const DraggedView& dragged,
+                                          bool insertFirst)
 {
     // A pane dragged within this tab moves: take it out first
-    if (!sourceNodeId.isNull() && sourceNodeId != nodeId) m_tree.removeLeaf(sourceNodeId);
+    if (!dragged.nodeId.isNull() && dragged.nodeId != nodeId) m_tree.removeLeaf(dragged.nodeId);
     // Without a target the pane goes next to all others
     const QUuid targetId = nodeId.isNull() ? m_tree.rootId() : nodeId;
 
     // Cache channel info for lookup during rebuild
-    ChatTabManager::instance()->cacheChannelForConnection(newKey, newChannelName);
+    ChatTabManager::instance()->cacheChannel(dragged.view.channel, dragged.channelName);
 
-    // Create new leaf for the dropped content with content type
-    QUuid newLeafId = m_tree.createLeaf(newKey, contentType);
+    QUuid newLeafId = m_tree.createLeaf(dragged.view);
 
     // Create new branch
     QUuid childA = insertFirst ? newLeafId : targetId;
@@ -290,37 +250,30 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
     emit splitStructureChanged();
 }
 
-void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const ConnectionKey& newKey, const QString& newChannelName,
-                                             const QUuid& sourceNodeId, PaneContentType contentType)
+void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const DraggedView& dragged)
 {
-    SplitPane* oldPane = m_panes.value(nodeId, nullptr);
-    if (!oldPane) {
-        return;
-    }
-
-    // Get old connection info to return to tab bar
-    ConnectionKey oldKey = oldPane->connectionKey();
-    QString oldChannelName = oldPane->channelName();
+    if (!m_panes.contains(nodeId)) return;
 
     // A pane dragged within this tab moves: take it out first
-    if (!sourceNodeId.isNull() && sourceNodeId != nodeId) m_tree.removeLeaf(sourceNodeId);
+    if (!dragged.nodeId.isNull() && dragged.nodeId != nodeId) m_tree.removeLeaf(dragged.nodeId);
 
     // Cache channel info for lookup during rebuild
-    ChatTabManager::instance()->cacheChannelForConnection(newKey, newChannelName);
+    ChatTabManager::instance()->cacheChannel(dragged.view.channel, dragged.channelName);
 
-    // Update the node data
-    SplitNodeData* data = m_tree.node(nodeId);
-    if (data) {
-        data->connectionKey = newKey;
-        data->contentType = contentType;
-    }
-
-    // Emit signal to return old pane to tab bar
-    emit paneReturnedToTabBar(oldKey, oldChannelName);
+    if (auto* data = m_tree.node(nodeId)) data->view = dragged.view;
 
     // Rebuild
     rebuildSplitView();
 
+    emit splitLayoutChanged();
+    emit splitStructureChanged();
+}
+
+void SplitContainer::onPaneViewChanged(const QUuid& nodeId, const ViewKey& view)
+{
+    auto* data = m_tree.node(nodeId);
+    if (!data || data->view == view) return;
+    data->view = view;
     emit splitLayoutChanged();
     emit splitStructureChanged();
 }
@@ -376,11 +329,6 @@ void SplitContainer::onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId,
 
     // Notify that the source tab should be closed
     emit tabConsumed(sourceTabDbId);
-}
-
-void SplitContainer::onPaneDragStarted(const QUuid& nodeId)
-{
-    Q_UNUSED(nodeId)
 }
 
 void SplitContainer::onPaneDragCompletedWithMove(const QUuid& nodeId)
