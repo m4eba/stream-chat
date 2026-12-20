@@ -2,6 +2,16 @@ cmake_minimum_required(VERSION 3.16)
 
 set(CMAKE_AUTOMOC ON)
 
+add_streamchat_test(test_flow_layout test_flow_layout.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)
+add_streamchat_test(test_channel_live_indicator test_channel_live_indicator.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/channel_live_indicator.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/channel_store.cpp)
+
+if(NOT DESKTOP_TESTS)
+    return()
+endif()
+
 # GUI tests
 
 if(HAVE_MULTIMEDIA)
@@ -86,9 +96,3 @@ add_desktop_test(test_find_bar
 add_desktop_test(test_filter
     test_filter.cpp
 )
-
-add_streamchat_test(test_flow_layout test_flow_layout.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/flow_layout.cpp)
-add_streamchat_test(test_channel_live_indicator test_channel_live_indicator.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/channel_live_indicator.cpp
-    ${CMAKE_SOURCE_DIR}/src/services/channel_store.cpp)

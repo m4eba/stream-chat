@@ -104,6 +104,12 @@ function(add_streamchat_test test_name source_file)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data"
         TIMEOUT 60
     )
+    if(WIN32)
+        target_sources(${test_name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/helpers/windows_test_isolation.cpp)
+        # Windows looks for libcurl.dll next to the program or in PATH
+        set_tests_properties(${test_name} PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
+    endif()
 endfunction()
 
 # Unit tests
@@ -112,9 +118,13 @@ add_subdirectory(unit)
 # Integration tests
 add_subdirectory(integration)
 
-# GUI tests
-include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
+# GUI and E2E tests run on private Xvfb displays, so only on Linux (see GUI_TESTS.md)
+set(DESKTOP_TESTS OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(DESKTOP_TESTS ON)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
+endif()
 add_subdirectory(ui)
-
-# E2E tests
-add_subdirectory(e2e)
+if(DESKTOP_TESTS)
+    add_subdirectory(e2e)
+endif()

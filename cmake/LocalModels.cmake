@@ -28,6 +28,9 @@ function(add_model_server NAME)
     )
     target_include_directories(${NAME} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(${NAME} PRIVATE Qt6::Core Qt6::Network)
+    if(WIN32)
+        target_link_libraries(${NAME} PRIVATE psapi)  # Memory of the server, see process_usage.cpp
+    endif()
     set_target_properties(${NAME} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${LOCAL_MODELS_DIR}
         BUILD_WITH_INSTALL_RPATH ON

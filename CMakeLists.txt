@@ -21,12 +21,42 @@ endif()
 # Build curl-impersonate as external project
 set(CURL_IMPERSONATE_LIBRARY "" CACHE FILEPATH "Prebuilt curl-impersonate shared library")
 set(CURL_IMPERSONATE_INCLUDE_DIR "" CACHE PATH "Directory containing curl/curl.h")
+set(CURL_IMPERSONATE_IMPLIB "" CACHE FILEPATH "Import library of CURL_IMPERSONATE_LIBRARY (Windows)")
+if(WIN32 AND NOT (CURL_IMPERSONATE_LIBRARY AND CURL_IMPERSONATE_INCLUDE_DIR))
+    # The submodule's autotools build doesn't run on Windows: use the release build of
+    # the version it is based on. Its libcurl.dll needs only system libraries
+    set(CURL_IMPERSONATE_WIN_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-win)
+    if(NOT EXISTS ${CURL_IMPERSONATE_WIN_DIR}/bin/libcurl.dll)
+        set(CURL_IMPERSONATE_ARCHIVE ${CMAKE_BINARY_DIR}/libcurl-impersonate-win.tar.gz)
+        file(DOWNLOAD
+            https://github.com/lexiforest/curl-impersonate/releases/download/v1.2.5/libcurl-impersonate-v1.2.5.x86_64-win32.tar.gz
+            ${CURL_IMPERSONATE_ARCHIVE}
+            EXPECTED_HASH SHA256=a26e6244f5a2d94c248f22a6cfcce9ef557ca66a5d43d8c27b082c7443350bb5
+            SHOW_PROGRESS
+        )
+        file(MAKE_DIRECTORY ${CURL_IMPERSONATE_WIN_DIR})
+        execute_process(COMMAND ${CMAKE_COMMAND} -E tar xzf ${CURL_IMPERSONATE_ARCHIVE}
+            WORKING_DIRECTORY ${CURL_IMPERSONATE_WIN_DIR} RESULT_VARIABLE EXTRACT_RESULT)
+        if(NOT EXTRACT_RESULT EQUAL 0)
+            message(FATAL_ERROR "Could not extract ${CURL_IMPERSONATE_ARCHIVE}")
+        endif()
+        file(REMOVE ${CURL_IMPERSONATE_ARCHIVE})
+    endif()
+    set(CURL_IMPERSONATE_LIBRARY ${CURL_IMPERSONATE_WIN_DIR}/bin/libcurl.dll)
+    set(CURL_IMPERSONATE_IMPLIB ${CURL_IMPERSONATE_WIN_DIR}/lib/libcurl_imp.lib)
+    set(CURL_IMPERSONATE_INCLUDE_DIR ${CURL_IMPERSONATE_WIN_DIR}/include)
+endif()
 if(CURL_IMPERSONATE_LIBRARY AND CURL_IMPERSONATE_INCLUDE_DIR)
     add_library(curl-impersonate-lib SHARED IMPORTED)
     set_target_properties(curl-impersonate-lib PROPERTIES
         IMPORTED_LOCATION "${CURL_IMPERSONATE_LIBRARY}"
+        IMPORTED_IMPLIB "${CURL_IMPERSONATE_IMPLIB}"
         INTERFACE_INCLUDE_DIRECTORIES "${CURL_IMPERSONATE_INCLUDE_DIR}"
     )
+    if(WIN32)
+        # Next to the programs, where Windows looks for it
+        file(COPY ${CURL_IMPERSONATE_LIBRARY} DESTINATION ${CMAKE_BINARY_DIR})
+    endif()
     set(CURL_INCLUDE_DIR "${CURL_IMPERSONATE_INCLUDE_DIR}")
 else()
     include(ExternalProject)
@@ -73,6 +103,14 @@ find_package(PkgConfig QUIET)
 if(PKG_CONFIG_FOUND)
     pkg_check_modules(PLAYER_LIBRARIES IMPORTED_TARGET QUIET
         mpv>=2.0 libavformat>=59.27 libavcodec>=59.37 libswresample>=4.7 libavutil>=57.28)
+endif()
+if(WIN32 AND PLAYER_LIBRARIES_FOUND)
+    # MSYS2's FFmpeg also names its include directory in MSYS form (/ucrt64/include),
+    # which only its shell knows; the Windows form is in the list as well
+    get_target_property(PLAYER_INCLUDE_DIRS PkgConfig::PLAYER_LIBRARIES INTERFACE_INCLUDE_DIRECTORIES)
+    list(FILTER PLAYER_INCLUDE_DIRS EXCLUDE REGEX "^/")
+    set_target_properties(PkgConfig::PLAYER_LIBRARIES PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${PLAYER_INCLUDE_DIRS}")
 endif()
 if(Qt6OpenGLWidgets_FOUND AND PLAYER_LIBRARIES_FOUND)
     set(HAVE_MULTIMEDIA TRUE)

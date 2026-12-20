@@ -13,9 +13,11 @@ private slots:
     void freshSchema() {
         auto* db = Database::instance();
         QVERIFY(db->isOpen());
+#ifndef Q_OS_WIN  // No group or others there: the access rules of the folder protect it
         const auto permissions = QFileInfo(database.dbPath()).permissions();
         QVERIFY(!(permissions & (QFileDevice::ReadOther | QFileDevice::WriteOther |
                                   QFileDevice::ReadGroup | QFileDevice::WriteGroup)));
+#endif
         for (const auto* table : {"accounts", "channels", "messages", "tabs", "kick_channel_cache"})
             QVERIFY2(db->db().tables().contains(table), table);
         QSqlQuery query(db->db());

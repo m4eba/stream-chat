@@ -130,6 +130,10 @@ void CurlMultiHandler::setupEasyHandle(CURL* easy, CurlRequest* request)
     // SSL settings - use system CA bundle
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 2L);
+#ifdef Q_OS_WIN
+    // BoringSSL has no CA bundle there: trust what Windows trusts
+    curl_easy_setopt(easy, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+#endif
 }
 
 size_t CurlMultiHandler::writeCallback(char* ptr, size_t size, size_t nmemb, void* userdata)

@@ -6,6 +6,12 @@
 #ifdef Q_OS_LINUX
 #include <sys/resource.h>
 #endif
+#ifdef Q_OS_WIN
+#include <QHash>
+#include <windows.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+#endif
 
 #ifdef HAVE_VULKAN
 #define VK_NO_PROTOTYPES
@@ -21,7 +27,11 @@ struct ProcessUsage::Gpu {
 
     explicit Gpu(const QString& name)
     {
+#ifdef Q_OS_WIN
+        QLibrary library("vulkan-1");
+#else
         QLibrary library("vulkan", 1);
+#endif
         const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(library.resolve("vkGetInstanceProcAddr"));
         if (!find) return;
         const auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(find(nullptr, "vkCreateInstance"));
@@ -126,6 +136,56 @@ void addMemory(const QString& process, qint64& memory, qint64& fileMemory)
 }  // namespace
 #endif
 
+#ifdef Q_OS_WIN
+namespace {
+
+// In milliseconds. Windows doesn't keep the time of finished programs, so without the ones it runs
+qint64 cpuTime()
+{
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 0;
+    const auto ticks = [](const FILETIME& time) {  // Of 100 ns
+        return (qint64(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+    };
+    return (ticks(kernel) + ticks(user)) / 10000;
+}
+
+qint64 workingSet(DWORD process)
+{
+    const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
+    if (!handle) return 0;
+    PROCESS_MEMORY_COUNTERS counters{};
+    const bool known = GetProcessMemoryInfo(handle, &counters, sizeof(counters));
+    CloseHandle(handle);
+    return known ? qint64(counters.WorkingSetSize) : 0;
+}
+
+// Together with the programs that it runs
+qint64 memory()
+{
+    QMultiHash<DWORD, DWORD> children;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        for (bool more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+            if (entry.th32ProcessID != entry.th32ParentProcessID)
+                children.insert(entry.th32ParentProcessID, entry.th32ProcessID);
+        CloseHandle(snapshot);
+    }
+    qint64 bytes = 0;
+    QList<DWORD> processes{GetCurrentProcessId()};
+    while (!processes.isEmpty()) {
+        const DWORD process = processes.takeLast();
+        bytes += workingSet(process);
+        processes += children.values(process);
+    }
+    return bytes;
+}
+
+}  // namespace
+#endif
+
 ProcessUsage::ProcessUsage(const QString& device)
     : m_gpu(device.isEmpty() ? nullptr : std::make_unique<Gpu>(device))
 {
@@ -143,6 +203,9 @@ QJsonObject ProcessUsage::measure() const
     addMemory("self", memory, fileMemory);
     usage["memory"] = memory;
     usage["fileMemory"] = fileMemory;
+#elif defined(Q_OS_WIN)
+    usage["cpu"] = cpuTime();
+    usage["memory"] = memory();
 #endif
     return usage;
 }
