@@ -1,5 +1,6 @@
 #include "flow_tab_bar.h"
 #include "services/chat_tab_manager.h"
+#include "services/view_types.h"
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QDrag>
@@ -75,6 +76,11 @@ void FlowTabBar::updateTabStyle(int dbId)
 
     tab.button->setText(getTabText(dbId));
     tab.liveIndicator->setChannel(tab.channel);
+    const auto* type = ViewTypes::find(tab.view.type);
+    const QString icon = type ? type->icon : QString();
+    tab.viewIcon->setVisible(!icon.isEmpty());
+    if (!icon.isEmpty()) tab.viewIcon->setPixmap(QIcon(icon).pixmap(12, 12));
+    tab.container->setToolTip(type && type->toolTip ? type->toolTip(tab.view) : QString());
 
     if (isSelected) tab.activity = TabActivity::None;
 

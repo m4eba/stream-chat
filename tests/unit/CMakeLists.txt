@@ -65,6 +65,26 @@ add_streamchat_test(test_auth_security
     core/test_auth_security.cpp
 )
 
+add_streamchat_test(test_message_query core/test_message_query.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/message_query.cpp)
+set(CHAT_LOG_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/core/models/message_query.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/models/message_matcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/chat_log_search.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/log_file.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/log_context.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/log_translations.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/log_window.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/chat_logger.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/badge_cache.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/kick/kick_message.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/twitch/twitch_message.cpp)
+foreach(name chat_log_search log_context log_translations)
+    add_streamchat_test(test_${name} services/test_${name}.cpp ${CHAT_LOG_SOURCES})
+    target_compile_definitions(test_${name} PRIVATE MOBILE_BUILD)
+    target_link_libraries(test_${name} PRIVATE Qt6::Concurrent)
+endforeach()
 add_streamchat_test(test_split_tree core/test_split_tree.cpp
     ${CMAKE_SOURCE_DIR}/src/core/models/view_key.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/split/split_tree.cpp)

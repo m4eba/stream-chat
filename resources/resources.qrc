@@ -8,9 +8,14 @@
         <file>icons/volume-high.svg</file>
         <file>icons/close.svg</file>
         <file>icons/link.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/filter.svg</file>
+        <file>icons/context-expand.svg</file>
+        <file>icons/context-collapse.svg</file>
         <file>icons/star-filled.svg</file>
         <file>icons/star-outline.svg</file>
         <file>icons/clock.svg</file>
+        <file>icons/microphone.svg</file>
         <file>icons/smile.svg</file>
         <file>icons/image.svg</file>
         <file>icons/chevron-left.svg</file>

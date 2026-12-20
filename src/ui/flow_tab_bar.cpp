@@ -78,6 +78,10 @@ void FlowTabBar::addTab(int dbId, const Channel& channel)
     // Live indicator dot
     tab.liveIndicator = new ChannelLiveIndicator(channel, tab.container);
 
+    tab.viewIcon = new QLabel(tab.container);
+    tab.viewIcon->setObjectName("tabViewIcon");
+    tab.viewIcon->setAttribute(Qt::WA_TransparentForMouseEvents);
+
     // Button area with name and color underline
     QWidget* buttonArea = new QWidget(tab.container);
     buttonArea->setStyleSheet("background: transparent;");
@@ -108,6 +112,7 @@ void FlowTabBar::addTab(int dbId, const Channel& channel)
     tab.closeButton->setText(QString::fromUtf8("\u2715"));
 
     containerLayout->addWidget(tab.liveIndicator);
+    containerLayout->addWidget(tab.viewIcon);
     containerLayout->addWidget(buttonArea);
     containerLayout->addWidget(tab.closeButton);
     tab.container->setLayout(containerLayout);
@@ -365,7 +370,9 @@ Channel FlowTabBar::channelForTab(int dbId) const
 
 void FlowTabBar::setTabView(int dbId, const ViewKey& view)
 {
-    if (m_tabs.contains(dbId)) m_tabs[dbId].view = view;
+    if (!m_tabs.contains(dbId)) return;
+    m_tabs[dbId].view = view;
+    updateTabStyle(dbId);
 }
 
 void FlowTabBar::setTabChannels(int dbId, const QList<ChannelKey>& channels)

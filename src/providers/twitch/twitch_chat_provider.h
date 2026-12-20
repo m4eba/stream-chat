@@ -50,19 +50,7 @@ private:
     void setConnectionState(ConnectionState state);
     void authenticate();
     void joinChannel();
-    // One protocol line: its tags, and the rest from the command on
-    struct IrcLine {
-        QHash<QString, QString> tags;
-        QString command;
-        QString message;
-        QString text() const;  // What follows the colon
-    };
-    static IrcLine splitIrcLine(const QString& rawMessage);
     void parseIrcMessage(const QString& rawMessage);
-
-    ChatMessage parsePrivMsg(const QString& raw, const QHash<QString, QString>& tags);
-    ChatUser parseUser(const QHash<QString, QString>& tags);
-    QList<UserBadge> parseBadges(const QString& badgeString);
 
     void handleClearChat(const QHash<QString, QString>& tags, const QString& message);
     void handleClearMsg(const QHash<QString, QString>& tags);

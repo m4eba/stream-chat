@@ -95,6 +95,7 @@ public:
     void setAnonymous(bool anonymous);
     void setReplyTo(const QString& messageId, const QString& username);
     void clearReply();
+    void insertMention(const QString& username);
     void setChannelId(const QString& channelId);
     void setAccountId(int accountId);
     void setPlatform(PlatformType platform);

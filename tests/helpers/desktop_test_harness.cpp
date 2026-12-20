@@ -163,14 +163,15 @@ void DesktopTestHarness::receiveChat(QWebSocket* socket, const QString& frame)
     }
 }
 
-void DesktopTestHarness::publish(const QString& channel, const QString& text, const QString& id)
+void DesktopTestHarness::publish(const QString& channel, const QString& text, const QString& id, const QString& user)
 {
     const auto messageId = id.isEmpty() ? QString("message-%1").arg(++m_messageSequence) : id;
     for (const auto& client : m_clients) {
         if (client && client->property("channel").toString() == channel)
-            client->sendTextMessage("@id=" + messageId + ";display-name=Fixture;user-id=42;tmi-sent-ts=" +
+            client->sendTextMessage("@id=" + messageId + ";display-name=" + user + ";user-id=" +
+                (user == "Fixture" ? "42" : "id-" + user) + ";tmi-sent-ts=" +
                 QString::number(QDateTime::currentMSecsSinceEpoch()) +
-                " :fixture!fixture@localhost PRIVMSG #" + channel + " :" + text);
+                " :" + user.toLower() + "!" + user.toLower() + "@localhost PRIVMSG #" + channel + " :" + text);
     }
 }
 
@@ -208,6 +209,8 @@ void DesktopTestHarness::serveHttp()
             } else if (url.path().contains("/users/")) {
                 const auto name = url.path().section('/', -1);
                 result = {{"id", name}, {"login", name}, {"display_name", name}};
+            } else if (url.path().contains("/badges/channel/")) {
+                result = {{"vip/1", QString("http://127.0.0.1:%1/badge-images/vip").arg(m_http.serverPort())}};
             }
             auto body = QJsonDocument(result).toJson(QJsonDocument::Compact);
             QByteArray status = tunnel ? "502 Blocked" : "200 OK";

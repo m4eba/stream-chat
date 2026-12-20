@@ -9,6 +9,8 @@ set(CORE_SOURCES
     src/core/models/chat_message.cpp
     src/core/models/chat_user.cpp
     src/core/models/channel.cpp
+    src/core/models/message_query.cpp
+    src/core/models/message_matcher.cpp
     src/core/models/emote.cpp
     src/core/models/chat_event.cpp
     src/core/models/connection_state.cpp
@@ -29,11 +31,12 @@ set(CORE_SOURCES
     src/providers/auth_provider.cpp
     src/providers/twitch/twitch_chat_provider.cpp
     src/providers/twitch/twitch_irc_parser.cpp
+    src/providers/twitch/twitch_message.cpp
     src/providers/twitch/twitch_auth_provider.cpp
     src/providers/twitch/twitch_api.cpp
     src/providers/kick/kick_chat_provider.cpp
     src/providers/kick/kick_chat_send.cpp
-    src/providers/kick/kick_message_parser.cpp
+    src/providers/kick/kick_message.cpp
     src/providers/kick/kick_auth_provider.cpp
 
     # Emotes
@@ -55,6 +58,13 @@ set(CORE_SOURCES
     src/services/chat_connection_manager.cpp
     src/services/chat_history.cpp
     src/services/chat_logger.cpp
+    src/services/chat_log_search.cpp
+    src/services/log_file.cpp
+    src/services/log_translations.cpp
+    src/services/log_window.cpp
+    src/services/log_context.cpp
+    src/services/live_filters.cpp
+    src/services/message_fragments.cpp
     src/services/channel_picture_updater.cpp
     src/services/channel_store.cpp
     src/services/settings_manager.cpp
@@ -88,6 +98,8 @@ set(CORE_HEADERS
     src/core/models/chat_message.h
     src/core/models/chat_user.h
     src/core/models/channel.h
+    src/core/models/message_query.h
+    src/core/models/message_matcher.h
     src/core/models/emote.h
     src/core/models/chat_event.h
     src/core/models/connection_state.h
@@ -107,9 +119,11 @@ set(CORE_HEADERS
     src/providers/chat_provider.h
     src/providers/auth_provider.h
     src/providers/twitch/twitch_chat_provider.h
+    src/providers/twitch/twitch_message.h
     src/providers/twitch/twitch_auth_provider.h
     src/providers/twitch/twitch_api.h
     src/providers/kick/kick_chat_provider.h
+    src/providers/kick/kick_message.h
     src/providers/kick/kick_auth_provider.h
 
     # Emotes
@@ -126,6 +140,13 @@ set(CORE_HEADERS
     src/services/mention_detector.h
     src/services/chat_tab_manager.h
     src/services/chat_connection_manager.h
+    src/services/chat_log_search.h
+    src/services/log_file.h
+    src/services/log_translations.h
+    src/services/log_window.h
+    src/services/log_context.h
+    src/services/live_filters.h
+    src/services/message_fragments.h
     src/services/settings_manager.h
     src/services/image_cache.h
     src/services/badge_cache.h
@@ -184,9 +205,15 @@ set(DESKTOP_SOURCES
     src/ui/emote_picker.cpp
     src/ui/emote_grid_widget.cpp
     src/ui/badge_widget.cpp
+    src/ui/search/search_bar.cpp
+    src/ui/search/query_view.cpp
+    src/ui/search/history_view.cpp
+    src/ui/search/filter_view.cpp
+    src/ui/search/filter_window.cpp
 
     # UI - Custom painted chat view (message_layout is in CORE_SOURCES)
     src/ui/chat/chat_paint_view.cpp
+    src/ui/chat/find_bar.cpp
 
     # UI - Split view (split_tree is in CORE)
     src/ui/split/split_pane_header.cpp
@@ -234,6 +261,12 @@ set(DESKTOP_HEADERS
     src/ui/emote_picker.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
+    src/ui/search/search_bar.h
+    src/ui/search/search_style.h
+    src/ui/search/query_view.h
+    src/ui/search/history_view.h
+    src/ui/search/filter_view.h
+    src/ui/search/filter_window.h
     src/ui/elided_label.h
     src/ui/app_menu.h
     src/ui/play_button.h
@@ -241,6 +274,7 @@ set(DESKTOP_HEADERS
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
     src/ui/chat/chat_paint_view.h
+    src/ui/chat/find_bar.h
 
     # UI - Split view (split_tree is in CORE)
     src/ui/split/split_pane_header.h

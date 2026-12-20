@@ -2,6 +2,7 @@
 #include <QDataStream>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QUuid>
 #include "ui/player/player_drag_data.h"
 
 class TestPlayerDragData : public QObject {
@@ -38,6 +39,15 @@ private slots:
         QVERIFY(acceptPlayerCopy(&event));
         QVERIFY(event.isAccepted());
         QCOMPARE(event.dropAction(), Qt::CopyAction);
+    }
+    void rejectsLogSearches() {
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << static_cast<int>(PlatformType::Twitch) << QString() << 0 << QString() << QUuid::createUuid() << 0
+               << QString("search") << QString("from:anna");
+        QMimeData mime;
+        mime.setData("application/x-streamchat-pane", bytes);
+        QVERIFY(!playerDragChannel(&mime));
     }
     void acceptsLegacyChannelTabs() {
         QByteArray bytes;
