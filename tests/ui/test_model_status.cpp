@@ -9,6 +9,7 @@
 #include "services/window_manager.h"
 #include "translation/translation_client.h"
 #include "ui/chat_window.h"
+#include "ui/settings_dialog.h"
 #include "ui/views/model_status_view.h"
 
 class TestModelStatus : public QObject {
@@ -22,7 +23,7 @@ class TestModelStatus : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
     }
     int openPage() {
-        app->window()->findChild<QPushButton*>("modelStatus")->click();
+        ChatTabManager::instance()->openView(STATUS);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         return ChatTabManager::instance()->activeTabId();
     }
@@ -64,11 +65,19 @@ private slots:
         QTest::qWait(100);
         QVERIFY(app->httpRequests.filter("model-status").isEmpty());
 
-        // Nothing but the button could show it again, so it isn't hidden like a chat
+        // The sidebar couldn't show it again, so it isn't hidden like a chat
         emit app->tabs()->tabCloseRequested(tab);
         QVERIFY(!manager->tab(tab));
         openPage();
         QVERIFY(page());
+    }
+    void theSettingsOpenIt() {
+        SettingsDialog dialog(app->window());
+        dialog.show();
+        QVERIFY(!page());
+        dialog.findChild<QPushButton*>("openModelStatus")->click();
+        QVERIFY(page());
+        QVERIFY(dialog.isVisible());  // Unsaved settings stay
     }
     void itCanBeNextToAChat() {
         auto* manager = ChatTabManager::instance();

@@ -160,12 +160,12 @@ less GPU memory a part of it runs on the CPU. It also works without a GPU, but t
 slowly for captions. To the other services, what is translated is sent over the
 internet. Keys are stored unencrypted in StreamChat's settings file.
 
-The button with the pulse line next to **Settings** opens the **Model Status** tab. It
-shows how speech recognition and translation are doing, with any of the services: how
-long texts take, speed and load, whether captions were there in time, and the memory,
-CPU time, process ID and crashes of both processes. Like a chat tab it can be split and
-moved to other windows, and it is there again after a restart. CPU time and RAM are only
-shown on Linux, and Codex doesn't tell how many tokens it wrote.
+**Model Status** at the end of the same settings opens a tab that shows how speech
+recognition and translation are doing, with any of the services: how long texts take,
+speed and load, whether captions were there in time, and the memory, CPU time, process
+ID and crashes of both processes. Like a chat tab it can be split and moved to other
+windows, and it is there again after a restart. CPU time and RAM are only shown on
+Linux, and Codex doesn't tell how many tokens it wrote.
 
 **Save captions and their translations** writes `<date>-stream.txt` and, for example,
 `<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of

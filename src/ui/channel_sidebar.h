@@ -79,7 +79,6 @@ signals:
     void addChannelClicked();
     void addAccountClicked();
     void settingsClicked();
-    void modelStatusClicked();
     void favoriteToggled(int dbId, bool favorite);
     void defaultAccountChanged(int accountId);
     void stateChanged(SidebarState state);

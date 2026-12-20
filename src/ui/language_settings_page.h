@@ -35,6 +35,7 @@ private:
     QWidget* createSpeechGroup();
     QWidget* createTranslationGroup();
     QWidget* createLogGroup();
+    QWidget* createStatusGroup();
 
     void addColorChoice(QFormLayout* layout, const QString& label, const QString& name, ColorChoice& choice,
                         bool transparent);

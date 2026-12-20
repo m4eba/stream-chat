@@ -13,6 +13,8 @@
 #include <QVBoxLayout>
 #include "local_models/local_model.h"
 #include "model_download_widget.h"
+#include "services/chat_tab_manager.h"
+#include "views/model_status_view.h"
 
 namespace {
 
@@ -66,6 +68,7 @@ LanguageSettingsPage::LanguageSettingsPage(QWidget* parent)
     layout->addWidget(createSpeechGroup());
     layout->addWidget(createTranslationGroup());
     layout->addWidget(createLogGroup());
+    layout->addWidget(createStatusGroup());
     layout->addStretch();
     setWidget(content);
 }
@@ -218,6 +221,25 @@ QWidget* LanguageSettingsPage::createLogGroup()
     connect(browseButton, &QPushButton::clicked, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(this, "Select Log Directory");
         if (!dir.isEmpty()) m_logPathEdit->setText(dir);
+    });
+    return group;
+}
+
+QWidget* LanguageSettingsPage::createStatusGroup()
+{
+    auto* group = new QGroupBox("Model Status");
+    auto* layout = new QHBoxLayout(group);
+
+    auto* description = new QLabel("Speed, delay and memory of speech recognition and translation");
+    description->setWordWrap(true);
+    layout->addWidget(description, 1);
+
+    auto* button = new QPushButton("Open Tab");
+    button->setObjectName("openModelStatus");
+    layout->addWidget(button);
+    connect(button, &QPushButton::clicked, description, [description] {
+        ChatTabManager::instance()->openView({ModelStatusView::TYPE, {}, {}});
+        description->setText("The tab is open behind this window");
     });
     return group;
 }
