@@ -8,6 +8,7 @@
 #include "helpers/fake_claude.h"
 #include "helpers/http_test_server.h"
 #include "local_models/local_model.h"
+#include "translation/translation_client.h"
 #include "ui/player/caption_overlay.h"
 #include "ui/player/player_cell_widget.h"
 
@@ -47,6 +48,7 @@ private slots:
     void initTestCase() {
         qputenv("STREAMCHAT_WHISPER_SERVER", FAKE_MODEL_SERVER);
         app = std::make_unique<DesktopTestHarness>();
+        qputenv("STREAMCHAT_CAPTION_TRACE", (app->root() + "/trace").toUtf8());
         auto* settings = SettingsManager::instance();
         settings->setCaptionColor(Qt::green);
         settings->setCaptionTranslationColor(Qt::blue);
@@ -154,7 +156,7 @@ private slots:
     void aMissingModelIsExplained() {
         SettingsManager::instance()->setSpeechModel("tiny");
         const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
-        QVERIFY(stream->status().contains("Download a speech model"));
+        QVERIFY(stream->status().contains("speech model isn't downloaded"));
     }
     void speechIsRecognizedTranslatedAndLogged() {
         installModel(LocalModel::speech("base"));
@@ -190,6 +192,17 @@ private slots:
         QCOMPARE(streamLog("-english"), QString(original).replace("Hola a todos", "Hello everyone"));
         settings->setEnableTranscriptLogging(false);
     }
+    void theTranslationIsLoadedAfterTheSpeechModelBeforeItIsNeeded() {
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), R"(["Hello"])");
+        TranslationClient::shutdown();
+        const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        const ModelServer& translation = TranslationClient::instance()->server();
+        stream->setTranslated(true);
+        QCoreApplication::processEvents();
+        QCOMPARE(translation.processId(), 0);
+        QTRY_VERIFY(translation.isReady());  // Nobody has said anything
+    }
     void eachSpeakerHasACaptionAndALineInTheLog() {
         installModel(LocalModel::speech("base"));
         installModel(LocalModel::speakers());
@@ -224,13 +237,13 @@ private slots:
         QFile::remove(LocalModel::speakers().path());
     }
     void eachSpeakerHasAColor() {
-        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
         overlay.resize(640, 360);
         overlay.setMode(CaptionMode::Both);
         const QColor second("#5ac8fa");
         overlay.addCaption("a", "Hola", 0, 0);
         overlay.setTranslation("a", "Hello");
-        QVERIFY(shows(overlay, Qt::green) && shows(overlay, Qt::blue) && !shows(overlay, second));
+        QVERIFY(shows(overlay, Qt::green) && !shows(overlay, Qt::blue) && !shows(overlay, second));
         overlay.addCaption("b", "Gracias", 0, 1);
         QVERIFY(shows(overlay, second));
 
@@ -238,6 +251,28 @@ private slots:
         settings->setCaptionColor(second);  // Then the others get another one
         QVERIFY(shows(overlay, second) && shows(overlay, QColor("#ff9f43")));
         settings->setCaptionColor(Qt::green);
+    }
+    void theTraceTellsWhatWasShown() {
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Both);
+        overlay.setPosition({0, 12.5});
+        overlay.addCaption("traced", "Hola", 0, 1);
+        overlay.setTranslation("traced", "Hello");
+        overlay.grab();
+        overlay.grab();  // Nothing new
+
+        QFile file(app->root() + "/trace");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QList<QJsonObject> lines;
+        while (!file.atEnd()) {
+            const QJsonObject line = QJsonDocument::fromJson(file.readLine()).object();
+            if (line["captions"][0]["id"] == "traced") lines.append(line);
+        }
+        QCOMPARE(lines.size(), 1);
+        QCOMPARE(lines[0]["step"].toString(), QString("shown"));
+        QCOMPARE(lines[0]["position"].toDouble(), 12.5);
+        QCOMPARE(lines[0]["captions"][0]["lines"].toArray(), QJsonArray({"Hola", "Hello"}));
     }
     void captionsOfAPartThatIsLeftOutAreDropped() {
         installModel(LocalModel::speech("base"));
@@ -282,6 +317,43 @@ private slots:
         settings->setEnableTranscriptLogging(false);
         QVERIFY(streamLog("-catalan").endsWith("] Hola a todos\n"));
     }
+    void whisperCanTranslateToEnglishItself() {
+        installModel(LocalModel::speech("base"));
+        installModel(LocalModel::speech("turbo"));
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationBackend(TranslationBackend::Whisper);
+        settings->setTranslationLanguage("German");  // It can't do that
+        settings->setTranscriptLogPath(app->root() + "/whisper");
+        settings->setEnableTranscriptLogging(true);
+        TranslationClient::shutdown();
+        {
+            const auto stream = playStream();
+            stream->setTranslated(true);
+            stream->setPosition({0, 103});
+            QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
+            QTRY_COMPARE(translations.count(), 1);
+            QCOMPARE(translations[0][1].toString(), QString("es from 1000 to 2000"));
+            QCOMPARE(TranslationClient::instance()->server().processId(), 0);
+            QCOMPARE(stream->status(), QString());
+        }
+        QFile log(app->root() + "/whisper/twitch/alpha/" + BROADCAST.toLocalTime().toString("yyyy-MM-dd")
+                  + "-stream-english.txt");
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(log.readAll().endsWith("] es from 1000 to 2000\n"));
+        settings->setEnableTranscriptLogging(false);
+
+        settings->setSpeechModel("turbo");
+        const auto stream = playStream();
+        stream->setTranslated(true);
+        stream->setPosition({0, 103});
+        QSignalSpy translations(stream.get(), &CaptionStream::captionTranslated);
+        QTRY_COMPARE(translations.count(), 1);
+        QCOMPARE(translations[0][1].toString(), QString());
+        QVERIFY(stream->status().startsWith("Whisper Large Turbo can't translate"));
+        settings->setSpeechModel("base");
+        QVERIFY(!stream->status().contains("can't translate"));
+        settings->setTranslationBackend(TranslationBackend::ClaudeCodeCli);
+    }
     void itContinuesOnTheCpuIfTheGpuFails() {
         qputenv("FAKE_MODEL_SERVER_GPU_FAILS", "1");
         installModel(LocalModel::speech("base"));
@@ -319,10 +391,50 @@ private slots:
         auto* button = cell.findChild<QPushButton*>("captionButton");
         QVERIFY(overlay && button);
         QCOMPARE(overlay->mode(), CaptionMode::Off);
+        installModel(LocalModel::speech("base"));
+        useFakeClaude(app->root(), "[]");
+        emit button->menu()->aboutToShow();
         button->menu()->actions().at(2)->trigger();
         QCOMPARE(overlay->mode(), CaptionMode::Translation);
         QVERIFY(button->menu()->actions().at(2)->isChecked());
         QVERIFY(!button->menu()->actions().at(0)->isChecked());
+    }
+    void thePlayersMenuOnlyOffersWhatIsSetUp() {
+        auto* settings = SettingsManager::instance();
+        PlayerCellWidget cell(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
+        QMenu* menu = cell.findChild<QPushButton*>("captionButton")->menu();
+        const auto enabled = [menu] {
+            emit menu->aboutToShow();
+            QList<bool> result;
+            for (const QAction* action : menu->actions()) result.append(action->isEnabled());
+            return result;
+        };
+        const QList<bool> all{true, true, true, true};
+        const QList<bool> onlyTranscribed{true, true, false, false};
+        useFakeClaude(app->root(), "[]");
+        installModel(LocalModel::speech("base"));
+        installModel(LocalModel::speech("turbo"));
+        settings->setSpeechModel("base");
+        QCOMPARE(enabled(), all);
+
+        settings->setSpeechModel("small");  // Not installed
+        QCOMPARE(enabled(), QList<bool>({true, false, false, false}));
+        QVERIFY(menu->actions().at(1)->toolTip().contains("isn't downloaded. Download it"));
+
+        settings->setSpeechModel("turbo");
+        QCOMPARE(enabled(), all);
+        settings->setTranslationBackend(TranslationBackend::Whisper);
+        QCOMPARE(enabled(), onlyTranscribed);
+        QVERIFY(menu->actions().at(2)->toolTip().contains("Whisper Large Turbo can't translate"));
+        settings->setSpeechModel("base");
+        QCOMPARE(enabled(), all);
+
+        QFile::remove(LocalModel::translation().path());
+        settings->setTranslationBackend(TranslationBackend::Local);
+        QCOMPARE(enabled(), onlyTranscribed);
+        installModel(LocalModel::translation());
+        QCOMPARE(enabled(), all);
+        settings->setTranslationBackend(TranslationBackend::ClaudeCodeCli);
     }
 };
 

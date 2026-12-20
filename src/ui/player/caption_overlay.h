@@ -2,6 +2,7 @@
 #define CAPTION_OVERLAY_H
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QList>
 #include <QTimer>
 #include <QWidget>
@@ -94,6 +95,7 @@ private:
     QList<Caption> m_captions;
     QString m_status;
     QTimer m_hideTimer;
+    QJsonArray m_traced;  // What was shown last
 };
 
 #endif // CAPTION_OVERLAY_H

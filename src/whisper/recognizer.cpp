@@ -45,6 +45,7 @@ void Recognizer::handle(const Frames::Frame& frame)
     const QJsonObject message = frame.json();
     const auto id = quint32(message["stream"].toInteger());
     if (message["command"] == "open") open(id, message["language"].toString("auto"), message["streaming"].toBool(true));
+    else if (message["command"] == "translate") addTranslation(message);
     else if (message["command"] == "close") close(id);
 }
 
@@ -77,6 +78,29 @@ void Recognizer::addAudio(quint32 id, const QByteArray& samples)
             stream->waiting.push_back(qFromLittleEndian<qint16>(data + 2 * i) / 32768.0f);
     }
     m_audioArrived.notify_all();
+}
+
+void Recognizer::addTranslation(const QJsonObject& message)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        const auto stream = m_streams.value(quint32(message["stream"].toInteger()));
+        if (!stream) return;
+        m_translations.append({stream, message["id"].toString(), message["language"].toString().toUtf8(),
+                               message["start"].toInteger() * SAMPLE_RATE / 1000,
+                               message["end"].toInteger() * SAMPLE_RATE / 1000});
+    }
+    m_audioArrived.notify_all();
+}
+
+Recognizer::Translation Recognizer::nextTranslation()
+{
+    std::lock_guard lock(m_mutex);
+    while (!m_translations.isEmpty()) {
+        Translation next = m_translations.takeFirst();
+        if (!next.stream->closed) return next;
+    }
+    return {};
 }
 
 void Recognizer::run()
@@ -181,4 +205,11 @@ void Recognizer::sendPreview(const Stream& stream, const Text& text, int certain
     if (text.text.isEmpty() || stream.closed) return;
     m_onEvent({{"event", "preview"}, {"stream", qint64(stream.id)}, {"text", text.text}, {"certain", certain},
                {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
+}
+
+void Recognizer::sendTranslation(const Translation& translation, const QString& text)
+{
+    if (translation.stream->closed) return;
+    m_onEvent({{"event", "translated"}, {"stream", qint64(translation.stream->id)}, {"id", translation.id},
+               {"text", text}});
 }

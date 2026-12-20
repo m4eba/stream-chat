@@ -43,6 +43,7 @@ private:
     void showSpeechModel();
     void showSpeakers();
     void showBackend(TranslationBackend backend);
+    void showHint();
     void rememberBackend();
 
     QComboBox* m_modeCombo;

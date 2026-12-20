@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QUuid>
+#include "core/caption_trace.h"
 #include "core/logging.h"
 #include "frames.h"
 #include "local_model.h"
@@ -154,6 +155,7 @@ void ModelServer::onFramesArrived()
         } else if (event["event"] == "error") {
             m_error = event["message"].toString();
         } else {
+            CaptionTrace::write(m_kind.program, event);
             emit eventReceived(event);
         }
     }

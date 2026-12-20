@@ -19,6 +19,8 @@ public:
     static TranslationClient* instance();
     // Stops the server. Must run before QApplication is destroyed
     static void shutdown();
+    // Why the service chosen in the settings can't translate texts, empty if nothing is missing
+    static QString problem();
 
     // Returns the request's id. The callback isn't called before this returns
     qint64 translate(const TranslationRequest& request, Translator::Callback callback);

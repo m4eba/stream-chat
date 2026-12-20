@@ -103,6 +103,32 @@ private slots:
         app->publish("alpha", "Hola a todos");
         QTRY_VERIFY(translateButton()->toolTip().contains("incomplete"));
     }
+    void whisperCannotTranslateChats() {
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::Whisper);
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        QVERIFY(translateButton()->toolTip().contains("Choose another service"));
+    }
+    void theButtonIsDisabledWithoutAKeyButCanBeTurnedOff() {
+        qunsetenv("OPENAI_API_KEY");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationBackend(TranslationBackend::OpenAiApi);
+        app->open("alpha");
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        QVERIFY(translateButton()->toolTip().contains("API key"));
+        settings->setTranslationApiKey(TranslationBackend::OpenAiApi, "key");
+        QVERIFY(translateButton()->isEnabled());
+
+        settings->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        settings->setTranslationApiKey(TranslationBackend::OpenAiApi, {});
+        QVERIFY(translateButton()->isEnabled());
+        QTest::mouseClick(translateButton(), Qt::LeftButton);
+        QVERIFY(!settings->translatesChat(PlatformType::Twitch, "alpha"));
+        QVERIFY(!translateButton()->isEnabled());
+    }
     void theSettingsKeepAModelAndKeyForEachService() {
         auto* settings = SettingsManager::instance();
         {
@@ -120,7 +146,11 @@ private slots:
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Local)));
             auto* download = dialog.findChild<QWidget*>("translationModelDownload");
             QVERIFY(!download->isHidden() && key->isHidden() && model->isHidden());
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Whisper)));
+            auto* language = dialog.findChild<QWidget*>("translationLanguage");
+            QVERIFY(download->isHidden() && key->isHidden() && model->isHidden() && language->isHidden());
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
+            QVERIFY(!language->isHidden());
             QVERIFY(download->isHidden() && !key->isHidden() && !model->isHidden());
             dialog.findChild<QComboBox*>("speechStreaming")->setCurrentIndex(1);
             dialog.findChild<QComboBox*>("captionSize")->setCurrentIndex(2);

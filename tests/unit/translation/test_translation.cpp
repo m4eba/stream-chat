@@ -189,7 +189,7 @@ private slots:
         SettingsManager::instance()->setTranslationBackend(TranslationBackend::Local);
         QFile::remove(LocalModel::translation().path());
         ServerTranslator first(TranslationClient::instance(), nullptr);
-        QVERIFY(translate(first).error.contains("Download the translation model"));
+        QVERIFY(translate(first).error.contains("translation model isn't downloaded"));
 
         QDir().mkpath(QFileInfo(LocalModel::translation().path()).path());
         QFile model(LocalModel::translation().path());

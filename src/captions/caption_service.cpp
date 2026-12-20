@@ -1,8 +1,27 @@
 #include "caption_service.h"
 #include <QLocale>
+#include "core/caption_trace.h"
+#include "local_models/local_model.h"
 #include "services/chat_logger.h"
 #include "services/settings_manager.h"
 #include "whisper/whisper_protocol.h"
+
+namespace {
+const QString WHISPER_LANGUAGE = "English";  // The only one it can translate to
+
+bool whisperTranslates()  // Instead of a translation service
+{
+    return SettingsManager::instance()->translationBackend() == TranslationBackend::Whisper;
+}
+
+QString whisperProblem()
+{
+    const LocalModel model = LocalModel::speech(SettingsManager::instance()->speechModel());
+    if (model.translates()) return {};
+    return model.title() + " can't translate. Choose Whisper Medium, Small, Base or Tiny as the speech model, "
+                           "or another translation service, in Settings → Captions & Translation";
+}
+}
 
 CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& channelName, WhisperClient* whisper)
     : m_id(id)
@@ -40,6 +59,14 @@ CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& c
         m_translationError = error;
         for (const QString& id : ids)
             showTranslation(m_translating.take(id).position, id, {});
+        emit statusChanged();
+    });
+    connect(m_whisper, &WhisperClient::translated, this,
+            [this](quint32 stream, const QString& id, const QString& translation) {
+        if (stream == m_id && m_translating.contains(id)) onTranslated(id, translation, WHISPER_LANGUAGE);
+    });
+    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
+        loadTranslation();
         emit statusChanged();
     });
     m_whisper->open(m_id);
@@ -149,7 +176,12 @@ void CaptionStream::setTranslated(bool translated)
 // After the speech model, which needs the GPU's memory more
 void CaptionStream::loadTranslation()
 {
-    if (!m_translated || !m_whisper || !m_whisper->server().isReady()) return;
+    if (!m_translated) return;
+    if (whisperTranslates()) {
+        if (m_translator) m_translator->keepLoaded(this, false);
+        return;
+    }
+    if (!m_whisper || !m_whisper->server().isReady()) return;
     m_translator = TranslationClient::instance();
     m_translator->keepLoaded(this, true);
 }
@@ -158,6 +190,7 @@ QString CaptionStream::status() const
 {
     if (m_whisper && !m_whisper->status().isEmpty()) return m_whisper->status();
     if (m_slowTimer.isActive()) return "This computer can't keep up, choose a smaller speech model in the settings";
+    if (m_translated && whisperTranslates() && !whisperProblem().isEmpty()) return whisperProblem();
     if (!m_translationError.isEmpty()) return "Can't translate: " + m_translationError;
     return {};
 }
@@ -187,6 +220,8 @@ void CaptionStream::addPreview(const RecognizedText& text)
 {
     const QString id = QString::number(m_captionCount + 1);
     const int speaker = m_speakers.speakerBetween(text.start, text.end);
+    CaptionTrace::write("preview", {{"id", id}, {"text", text.text}, {"language", text.language}, {"speaker", speaker},
+                                    {"start", positionOf(text.start).seconds}, {"end", positionOf(text.end).seconds}});
     showAt(positionOf(text.start), [=] { emit captionPreviewed(id, text.text, text.certain, speaker); });
 }
 
@@ -195,19 +230,30 @@ void CaptionStream::addCaption(const RecognizedText& text)
     const QString id = QString::number(++m_captionCount);
     const Phrase phrase{positionOf(text.start), timeOf(text.start), text.text, text.speaker};
     const PlayPosition spoken = positionOf(text.end);
+    CaptionTrace::write("caption", {{"id", id}, {"text", text.text}, {"language", text.language},
+                                    {"speaker", text.speaker}, {"start", phrase.position.seconds},
+                                    {"end", spoken.seconds}});
     log(phrase.time, {}, phrase.speaker, phrase.text);
     measureDelay(CaptionService::instance()->captionDelays, phrase.position);
     showAt(phrase.position, [=] { emit captionAdded(id, phrase.text, millisecondsUntil(spoken), phrase.speaker); });
 
     if (!m_translated) return;
-    const QString wanted = SettingsManager::instance()->translationLanguage();
+    const auto* settings = SettingsManager::instance();
+    const QString wanted = whisperTranslates() ? WHISPER_LANGUAGE : settings->translationLanguage();
     if (QLocale::languageToString(QLocale(text.language).language()) == wanted) {
         log(phrase.time, wanted, phrase.speaker, phrase.text);  // So that the translation has no gaps
         showTranslation(phrase.position, id, {});
         return;
     }
-    m_translating.insert(id, phrase);
-    m_translations.add(id, phrase.text);
+    if (!whisperTranslates()) {
+        m_translating.insert(id, phrase);
+        m_translations.add(id, phrase.text);
+    } else if (whisperProblem().isEmpty() && m_whisper->server().isReady()) {
+        m_translating.insert(id, phrase);
+        m_whisper->translate(m_id, id, text);
+    } else {
+        showTranslation(phrase.position, id, {});
+    }
 }
 
 // An empty language means the original
@@ -221,6 +267,7 @@ void CaptionStream::log(const QDateTime& time, const QString& language, int spea
 void CaptionStream::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     const Phrase phrase = m_translating.take(id);
+    CaptionTrace::write("translation", {{"id", id}, {"text", translation}});
     if (!translation.isEmpty()) measureDelay(CaptionService::instance()->translationDelays, phrase.position);
     log(phrase.time, language, phrase.speaker, translation.isEmpty() ? phrase.text : translation);
     showTranslation(phrase.position, id, translation);
@@ -242,6 +289,14 @@ void CaptionService::shutdown()
 {
     delete s_instance;
     s_instance = nullptr;
+}
+
+QString CaptionService::problem(bool translated)
+{
+    if (!LocalModel::speech(SettingsManager::instance()->speechModel()).isInstalled())
+        return WhisperClient::MODEL_MISSING;
+    if (!translated) return {};
+    return whisperTranslates() ? whisperProblem() : TranslationClient::problem();
 }
 
 std::unique_ptr<CaptionStream> CaptionService::createStream(PlatformType platform, const QString& channelName,

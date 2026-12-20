@@ -115,6 +115,8 @@ public:
     static CaptionService* instance();
     // Stops the speech recognition server. Must run before QApplication is destroyed
     static void shutdown();
+    // Why the settings don't allow captions, or translated ones. Empty if nothing is missing
+    static QString problem(bool translated);
 
     std::unique_ptr<CaptionStream> createStream(PlatformType platform, const QString& channelName, bool isLogged = true);
 

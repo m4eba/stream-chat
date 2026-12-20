@@ -42,10 +42,11 @@ QList<SpeakerTurns::Turn> turnsOf(const QJsonObject& event)
 WhisperClient::WhisperClient(QObject* parent)
     : QObject(parent)
     , m_server({"StreamChatWhisper", "STREAMCHAT_WHISPER_SERVER", "speech recognition",
-                "Download a speech model in Settings → Captions & Translation", &currentConfig})
+                MODEL_MISSING, &currentConfig})
 {
     connect(&m_server, &ModelServer::statusChanged, this, &WhisperClient::statusChanged);
     connect(&m_server, &ModelServer::eventReceived, this, &WhisperClient::onEvent);
+    connect(&m_server, &ModelServer::stopped, this, &WhisperClient::dropTranslations);
     connect(&m_server, &ModelServer::ready, this, [this] {
         for (quint32 stream : m_streams.keys()) sendOpen(stream);
     });
@@ -76,6 +77,22 @@ qint64 WhisperClient::addAudio(quint32 stream, const QByteArray& samples)
     found->times.append({found->sent, now});
     while (found->times.first().second < now - TIMES_KEPT) found->times.removeFirst();
     return before;
+}
+
+void WhisperClient::translate(quint32 stream, const QString& id, const RecognizedText& text)
+{
+    m_streams[stream].translating.append(id);
+    Frames::sendJson(m_server.socket(), {{"command", "translate"}, {"stream", qint64(stream)}, {"id", id},
+                                         {"language", text.language}, {"start", text.start}, {"end", text.end}});
+}
+
+void WhisperClient::dropTranslations()
+{
+    const QList<quint32> streams = m_streams.keys();
+    for (quint32 stream : streams) {
+        const QStringList ids = std::exchange(m_streams[stream].translating, {});
+        for (const QString& id : ids) emit translated(stream, id, {});
+    }
 }
 
 void WhisperClient::sendOpen(quint32 stream)
@@ -115,6 +132,9 @@ void WhisperClient::onEvent(const QJsonObject& event)
     if (event["event"] == "text" || event["event"] == "preview") {
         measure(m_streams[stream], event);
         emit textRecognized(stream, textOf(event));
+    } else if (event["event"] == "translated") {
+        m_streams[stream].translating.removeOne(event["id"].toString());
+        emit translated(stream, event["id"].toString(), event["text"].toString());
     } else if (event["event"] == "speakers") {
         emit speakersHeard(stream, turnsOf(event), event["until"].toInteger());
     } else if (event["event"] == "slow") {

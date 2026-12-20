@@ -10,6 +10,7 @@
 
 // Talks like StreamChatWhisper and StreamChatTranslator, but "hears" the same sentence after one second of
 // every stream, and "translates" by putting the language before the text.
+// It translates speech by telling which part it was.
 // With --speakers another one says "Gracias" in the next second.
 // With FAKE_MODEL_SERVER_GPU_FAILS it only works without a GPU
 int main(int argc, char* argv[])
@@ -51,6 +52,13 @@ int main(int argc, char* argv[])
             Frames::sendJson(client, {{"event", "speakers"}, {"stream", stream}, {"turns", turns}, {"until", 3000}});
         };
         auto translate = [client](const QJsonObject& request) {
+            if (request.contains("stream")) {  // Speech
+                const QString text = QString("%1 from %2 to %3").arg(request["language"].toString())
+                                         .arg(request["start"].toInteger()).arg(request["end"].toInteger());
+                Frames::sendJson(client, {{"event", "translated"}, {"stream", request["stream"]}, {"id", request["id"]},
+                                          {"text", text}});
+                return;
+            }
             QJsonArray translations;
             for (const QJsonValue& text : request["texts"].toArray())
                 translations.append(request["language"].toString() + ": " + text.toString());

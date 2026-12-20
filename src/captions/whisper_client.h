@@ -14,12 +14,18 @@ class WhisperClient : public QObject {
     Q_OBJECT
 
 public:
+    static inline const QString MODEL_MISSING =
+        "The speech model isn't downloaded. Download it or choose another one in Settings → Captions & Translation";
+
     explicit WhisperClient(QObject* parent = nullptr);
 
     void open(quint32 stream);
     void close(quint32 stream);
     // 16 kHz mono 16 bit. Returns how many samples were sent before, or -1 if the server can't take them now
     qint64 addAudio(quint32 stream, const QByteArray& samples);
+
+    // To English. Only with models that can do that
+    void translate(quint32 stream, const QString& id, const RecognizedText& text);
 
     // Why there is no text at the moment, empty if everything works
     QString status() const { return m_server.status(); }
@@ -30,6 +36,7 @@ signals:
     // Unfinished ones come again until they are finished. Their speakers aren't known yet
     void textRecognized(quint32 stream, const RecognizedText& text);
     void speakersHeard(quint32 stream, const QList<SpeakerTurns::Turn>& turns, qint64 until);
+    void translated(quint32 stream, const QString& id, const QString& translation);  // Empty if it failed
     void audioSkipped(quint32 stream);  // The computer is too slow
 
 private:
@@ -38,10 +45,12 @@ private:
         // When which samples were sent: their count, ModelStats::now()
         QList<QPair<qint64, qint64>> times;
         qint64 shown = 0;  // Milliseconds of its audio whose words arrived
+        QStringList translating;
     };
 
     void onEvent(const QJsonObject& event);
     void sendOpen(quint32 stream);
+    void dropTranslations();
     void measure(Stream& stream, const QJsonObject& event);
 
     static constexpr qint64 MAX_UNSENT = 4 * 1024 * 1024;

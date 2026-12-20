@@ -4,6 +4,7 @@
 #include <QtMath>
 #include <list>
 #include "captions/caption_service.h"
+#include "core/caption_trace.h"
 
 namespace {
 
@@ -24,7 +25,7 @@ QSize layOut(QTextLayout& layout, int width)
     return {qCeil(size.width()), qCeil(size.height())};
 }
 
-// The first speaker has the color from the settings, the others one that differs from it
+// The first speaker has the color of transcribed text from the settings, the others one that differs from it
 QColor speakerColor(int speaker, const QColor& first)
 {
     if (speaker <= 0) return first;
@@ -78,6 +79,7 @@ void CaptionOverlay::addSound(const QByteArray& samples, const PlayPosition& pos
 
 void CaptionOverlay::setPosition(const PlayPosition& position)
 {
+    CaptionTrace::setPosition(position.seconds);
     if (m_stream) m_stream->setPosition(position);
 }
 
@@ -199,10 +201,10 @@ void CaptionOverlay::removeOld()
 QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& caption) const
 {
     const auto* settings = SettingsManager::instance();
-    const Paragraph original{caption.text, speakerColor(caption.speaker, settings->captionColor()),
-                             caption.finished ? -1 : caption.certain};
+    const QColor color = speakerColor(caption.speaker, settings->captionColor());
+    const Paragraph original{caption.text, color, caption.finished ? -1 : caption.certain};
     const Paragraph translation{caption.translation,
-                                speakerColor(caption.speaker, settings->captionTranslationColor())};
+                                caption.speaker < 0 ? settings->captionTranslationColor() : color};
 
     if (m_mode == CaptionMode::Translation && (caption.translating || !caption.finished)) return {};
     if (caption.hideAt <= QDateTime::currentDateTime()) return {};  // Its translation may still come
@@ -278,11 +280,20 @@ void CaptionOverlay::paintEvent(QPaintEvent*)
 
     painter.setFont(captionFont());
     int shown = 0;
+    QJsonArray traced;
     for (int i = m_captions.size() - 1; i >= 0 && shown < SHOWN_CAPTIONS; --i) {
         const QList<Paragraph> text = paragraphs(m_captions[i]);
         if (text.isEmpty()) continue;
         if (shown > 0 && bottom < height() / 2) break;  // Leave most of the picture free
         bottom = drawBlock(painter, text, bottom);
         ++shown;
+        if (!CaptionTrace::isOn()) continue;
+        QJsonArray lines;
+        for (const Paragraph& paragraph : text) lines.append(paragraph.text);
+        traced.prepend(QJsonObject{{"id", m_captions[i].id}, {"lines", lines}, {"finished", m_captions[i].finished},
+                                   {"speaker", m_captions[i].speaker}});
     }
+    if (traced == m_traced) return;
+    m_traced = traced;
+    CaptionTrace::write("shown", {{"captions", traced}});
 }

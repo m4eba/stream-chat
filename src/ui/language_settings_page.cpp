@@ -20,7 +20,7 @@ namespace {
 
 constexpr TranslationBackend BACKENDS[] = {TranslationBackend::OpenAiApi, TranslationBackend::ClaudeApi,
                                            TranslationBackend::CodexCli, TranslationBackend::ClaudeCodeCli,
-                                           TranslationBackend::Local};
+                                           TranslationBackend::Local, TranslationBackend::Whisper};
 
 // Common languages that the models know
 const QStringList SPEECH_LANGUAGES = {"ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he",
@@ -44,7 +44,10 @@ QString hintFor(TranslationBackend backend)
         case TranslationBackend::ClaudeCodeCli:
             return "Runs \"claude -p\" with your Claude Code login. Takes some seconds longer than the API.";
         case TranslationBackend::Local:
-            return "Free, and nothing leaves this computer. Knows less slang than the others.";
+            break;
+        case TranslationBackend::Whisper:
+            return "Free, and needs no other model. Translates only to English and only what is said in streams, "
+                   "not chats. Makes more mistakes than the others.";
     }
     return {};
 }
@@ -144,7 +147,8 @@ QWidget* LanguageSettingsPage::createSpeechGroup()
 
     m_speakersCheck = new QCheckBox("Give each speaker a color (needs the GPU)");
     m_speakersCheck->setObjectName("speakerColors");
-    m_speakersCheck->setToolTip("The first one has the color from above. Saved captions get \"Speaker 1:\" and so on.\n"
+    m_speakersCheck->setToolTip("Translations have the color of their speaker too. The first one has that of transcribed text.\n"
+                                "Saved captions get \"Speaker 1:\" and so on.\n"
                                 "Works best with few people who don't talk at the same time.");
     layout->addRow("", m_speakersCheck);
     m_speakersDownload = new ModelDownloadWidget();
@@ -180,6 +184,7 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
     m_backendCombo->addItem("Codex (command line)", static_cast<int>(TranslationBackend::CodexCli));
     m_backendCombo->addItem("Claude Code (command line)", static_cast<int>(TranslationBackend::ClaudeCodeCli));
     m_backendCombo->addItem("Hy-MT3 (on this computer)", static_cast<int>(TranslationBackend::Local));
+    m_backendCombo->addItem("Whisper (speech to English only)", static_cast<int>(TranslationBackend::Whisper));
     layout->addRow("Service:", m_backendCombo);
 
     m_modelCombo = new QComboBox();
@@ -283,6 +288,17 @@ void LanguageSettingsPage::showSpeechModel()
     m_speechDownload->setModel(model);
     m_streamingCombo->setEnabled(!model.isStreaming());
     m_streamingCombo->setToolTip(model.isStreaming() ? "This model always recognizes word by word" : "");
+    showHint();
+}
+
+void LanguageSettingsPage::showHint()
+{
+    const LocalModel model = LocalModel::speech(m_speechModelCombo->currentData().toString());
+    if (m_shownBackend == TranslationBackend::Whisper && !model.translates())
+        m_backendHint->setText(model.title() + " can't translate. Choose Whisper Medium or a smaller one as the "
+                                               "model for speech recognition, or another service.");
+    else m_backendHint->setText(hintFor(m_shownBackend));
+    m_backendHint->setVisible(!m_backendHint->text().isEmpty());
 }
 
 void LanguageSettingsPage::showSpeakers()
@@ -312,11 +328,13 @@ void LanguageSettingsPage::showBackend(TranslationBackend backend)
         if (QWidget* label = m_translationLayout->labelForField(field)) label->setVisible(visible);
         field->setVisible(visible);
     };
-    setRowVisible(m_modelCombo, !local);
+    const bool whisper = backend == TranslationBackend::Whisper;
+    setRowVisible(m_languageCombo, !whisper);
+    setRowVisible(m_modelCombo, !local && !whisper);
     setRowVisible(m_keyEdit, usesApiKey(backend));
     setRowVisible(m_translationDownload, local);
     setRowVisible(m_translationGpuCheck, local);
-    m_backendHint->setText(hintFor(backend));
+    showHint();
 }
 
 void LanguageSettingsPage::load()

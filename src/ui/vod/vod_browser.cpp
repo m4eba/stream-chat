@@ -1,7 +1,6 @@
 #include "vod_browser.h"
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -9,6 +8,7 @@
 #include <QVBoxLayout>
 #include "services/settings_manager.h"
 #include "ui/flow_layout.h"
+#include "ui/state_icon.h"
 #include "vod/vod_list_session.h"
 #include "vod_item.h"
 #ifdef HAVE_MULTIMEDIA
@@ -19,17 +19,7 @@ namespace {
 
 QPushButton* addButton(QHBoxLayout* layout, const QString& name, const QString& icon, const QString& hint)
 {
-    const QPixmap picture = QIcon(":/icons/" + icon + ".svg").pixmap(16, 16);
-    QPixmap faded(picture.size());
-    faded.setDevicePixelRatio(picture.devicePixelRatio());
-    faded.fill(Qt::transparent);
-    QPainter painter(&faded);
-    painter.setOpacity(0.3);
-    painter.drawPixmap(0, 0, picture);
-    painter.end();
-    QIcon stateIcon(picture);
-    stateIcon.addPixmap(faded, QIcon::Disabled);
-    auto* button = new QPushButton(stateIcon, {});
+    auto* button = new QPushButton(stateIcon(icon, 16), {});
     button->setObjectName(name);
     button->setToolTip(hint);
     button->setFixedSize(28, 28);

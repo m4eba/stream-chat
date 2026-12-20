@@ -26,6 +26,7 @@ struct LocalModel {
 
     QString title() const { return description.section(" - ", 0, 0); }
     bool isStreaming() const { return name == "nemotron"; }  // Recognizes speech word by word in any case
+    bool translates() const { return name != "nemotron" && name != "turbo"; }  // Speech to English
     QString path() const;
     bool isInstalled() const;
 };

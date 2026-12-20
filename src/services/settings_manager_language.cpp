@@ -143,7 +143,7 @@ void SettingsManager::setSpeakerColors(bool enable)
 TranslationBackend SettingsManager::translationBackend() const
 {
     return readEnum(m_settings, "translation/backend", TranslationBackend::OpenAiApi,
-                    TranslationBackend::Local);
+                    TranslationBackend::Whisper);
 }
 
 void SettingsManager::setTranslationBackend(TranslationBackend backend)
@@ -172,6 +172,7 @@ QString SettingsManager::translationBackendName(TranslationBackend backend)
         case TranslationBackend::CodexCli: return "codex";
         case TranslationBackend::ClaudeCodeCli: return "claude-code";
         case TranslationBackend::Local: return "local";
+        case TranslationBackend::Whisper: return "whisper";
     }
     return {};
 }
@@ -187,6 +188,8 @@ QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backe
             return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
         case TranslationBackend::Local:
             return {"hy-mt3"};
+        case TranslationBackend::Whisper:
+            return {"whisper"};
     }
     return {};
 }

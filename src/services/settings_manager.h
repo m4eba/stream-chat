@@ -46,7 +46,8 @@ enum class TranslationBackend {
     ClaudeApi,
     CodexCli,
     ClaudeCodeCli,
-    Local
+    Local,
+    Whisper  // The speech model itself, only what is said in streams and only to English
 };
 
 enum class ReplaySource {
