@@ -27,7 +27,7 @@ public:
     // Over the view instead of above it, and hidden until showHeader()
     void setHeaderFloats(bool floats);
     void showHeader(bool isShown);
-    bool isHeaderAt(const QPoint& globalPos) const;
+    bool hasControlsAt(const QPoint& globalPos) const;
 
 signals:
     void closeRequested(const QUuid& nodeId);

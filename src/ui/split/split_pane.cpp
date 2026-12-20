@@ -92,15 +92,17 @@ void SplitPane::setHeaderFloats(bool floats)
 
 void SplitPane::showHeader(bool isShown)
 {
-    if (!m_headerFloats || isShown != m_header->isHidden()) return;
+    // The view can show its controls by itself, so it's always told to hide them
+    if (!m_headerFloats || (isShown && !m_header->isHidden())) return;
     m_header->setVisible(isShown);
     m_header->raise();
     if (m_widget) m_widget->showControls(isShown, m_header->height());
 }
 
-bool SplitPane::isHeaderAt(const QPoint& globalPos) const
+bool SplitPane::hasControlsAt(const QPoint& globalPos) const
 {
-    return m_header->isVisible() && m_header->rect().contains(m_header->mapFromGlobal(globalPos));
+    return (m_header->isVisible() && m_header->rect().contains(m_header->mapFromGlobal(globalPos)))
+        || (m_widget && m_widget->hasControlsAt(globalPos));
 }
 
 void SplitPane::resizeEvent(QResizeEvent* event)

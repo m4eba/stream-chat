@@ -175,25 +175,22 @@ void SplitContainer::rebuildSplitView()
 void SplitContainer::setFullScreen(bool isFullScreen)
 {
     m_isFullScreen = isFullScreen;
-    unsetCursor();
     for (auto* pane : m_panes) pane->setHeaderFloats(isFullScreen);
 }
 
 void SplitContainer::showControlsAt(const QPoint& globalPos)
 {
-    unsetCursor();
     for (auto* pane : m_panes) pane->showHeader(pane->rect().contains(pane->mapFromGlobal(globalPos)));
 }
 
 void SplitContainer::hideControls()
 {
-    setCursor(Qt::BlankCursor);
     for (auto* pane : m_panes) pane->showHeader(false);
 }
 
 bool SplitContainer::keepsControlsAt(const QPoint& globalPos) const
 {
-    return std::any_of(m_panes.begin(), m_panes.end(), [&](auto* pane) { return pane->isHeaderAt(globalPos); });
+    return std::any_of(m_panes.begin(), m_panes.end(), [&](auto* pane) { return pane->hasControlsAt(globalPos); });
 }
 
 QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)

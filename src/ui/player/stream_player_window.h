@@ -112,7 +112,7 @@ public:
     void setFullScreen(bool isFullScreen) override;
     void showControlsAt(const QPoint& globalPos) override;
     void hideControls() override;
-    bool keepsControlsAt(const QPoint&) const override { return false; }
+    bool keepsControlsAt(const QPoint& globalPos) const override;
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;

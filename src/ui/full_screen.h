@@ -15,9 +15,8 @@ public:
 
     // Controls are over the content in full screen, and hidden at first
     virtual void setFullScreen(bool isFullScreen) = 0;
-    // Shows the cursor, and the controls of what is at this position. Those of the rest are hidden
+    // Shows the controls of what is at this position, and hides those of the rest
     virtual void showControlsAt(const QPoint& globalPos) = 0;
-    // Also hides the cursor
     virtual void hideControls() = 0;
     // Controls that stay while the mouse rests on them
     virtual bool keepsControlsAt(const QPoint& globalPos) const = 0;
@@ -31,6 +30,7 @@ class FullScreen : public QObject {
 public:
     // The window loses the widgets in `around` while it is full screen
     FullScreen(QWidget* window, FullScreenContent* content, const QList<QWidget*>& around = {});
+    ~FullScreen() override;
 
     static void toggle(QWidget* window);
     static void leave(QWidget* window);
@@ -41,6 +41,7 @@ protected:
 private:
     void apply(bool isFullScreen);
     void onMouseRests();
+    void hideCursor(bool isHidden);
 
     QWidget* m_window;
     FullScreenContent* m_content;
@@ -49,6 +50,7 @@ private:
     QTimer m_restTimer;
     QPoint m_mousePos;
     bool m_isFullScreen = false;
+    bool m_isCursorHidden = false;
 };
 
 #endif // FULL_SCREEN_H

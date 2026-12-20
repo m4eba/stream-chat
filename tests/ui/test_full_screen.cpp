@@ -38,6 +38,11 @@ class TestFullScreen : public QObject {
         return panes;
     }
     static QWidget* header(SplitPane* pane) { return pane->findChild<SplitPaneHeader*>(); }
+    static bool isCursorHidden()
+    {
+        const QCursor* cursor = QApplication::overrideCursor();
+        return cursor && cursor->shape() == Qt::BlankCursor;
+    }
     static void pressF11(QWidget* window)
     {
         QApplication::setActiveWindow(window);  // Nothing else does without a window manager
@@ -102,7 +107,10 @@ private slots:
         QTRY_VERIFY(header(panes[1])->isVisible());
         QVERIFY(!header(panes[0])->isVisible());
         QTRY_VERIFY(!header(panes[1])->isVisible());
-        QCOMPARE(app->tabs()->splitContainer()->cursor().shape(), Qt::BlankCursor);
+        // Over the chat too, which has a cursor of its own
+        QVERIFY(isCursorHidden());
+        moveMouse(panes[0]->widget(), panes[0]->rect().center());
+        QTRY_VERIFY(!isCursorHidden());
 
         // It stays below a mouse that is about to click
         moveMouse(panes[1]->widget(), {50, 10});
@@ -190,6 +198,18 @@ private slots:
         QTRY_VERIFY(!header(panes[0])->isVisible());
         QVERIFY(!topBar->isVisible());
 
+        // They can show without the header, if the window changes below the mouse
+        cell->showControls();
+        QVERIFY(topBar->isVisible() && !header(panes[0])->isVisible());
+        app->tabs()->splitContainer()->hideControls();
+        QVERIFY(!topBar->isVisible());
+
+        // They stay below a mouse that is about to click
+        moveMouse(button, button->rect().center());
+        QTRY_VERIFY(button->isVisible());
+        QTest::qWait(2500);
+        QVERIFY(button->isVisible());
+
         QTest::mouseDClick(cell, Qt::LeftButton, {}, cell->rect().center());
         QTRY_VERIFY(!app->window()->isFullScreen());
         cell->showControls();
@@ -265,12 +285,18 @@ private slots:
             moveMouse(cell, cell->rect().center());
             QTRY_VERIFY(cell->areControlsVisible());
             QTRY_VERIFY(!cell->areControlsVisible());
-            QCOMPARE(cell->cursor().shape(), Qt::BlankCursor);
+            QVERIFY(isCursorHidden());
+            moveMouse(button, button->rect().center());
+            QTRY_VERIFY(cell->areControlsVisible());
+            QTest::qWait(2500);
+            QVERIFY(cell->areControlsVisible() && !isCursorHidden());
+            moveMouse(cell, cell->rect().center());
+            QTRY_VERIFY(isCursorHidden());
 
             QTest::keyClick(cell, Qt::Key_Escape);
             QTRY_VERIFY(!window->isFullScreen());
             QTRY_COMPARE(window->geometry(), normal);
-            QCOMPARE(cell->cursor().shape(), Qt::ArrowCursor);
+            QVERIFY(!isCursorHidden());
 
             QTest::mouseDClick(cell, Qt::LeftButton, {}, cell->rect().center());
             QTRY_VERIFY(window->isFullScreen());

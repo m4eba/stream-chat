@@ -3,6 +3,7 @@
 #include "player_cell_widget.h"
 #include "empty_cell_widget.h"
 #include "vod/vod_session.h"
+#include <algorithm>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -175,13 +176,11 @@ void StreamPlayerWindow::setFullScreen(bool isFullScreen)
     layout()->setContentsMargins(windowMargin, windowMargin, windowMargin, windowMargin);
     m_gridLayout->setContentsMargins(gridMargin, gridMargin, gridMargin, gridMargin);
     m_isDragging = m_isResizing = false;
-    m_gridWidget->setCursor(Qt::ArrowCursor);
     for (auto* cell : findChildren<PlayerCellWidget*>()) cell->hideControls();
 }
 
 void StreamPlayerWindow::showControlsAt(const QPoint& globalPos)
 {
-    m_gridWidget->setCursor(Qt::ArrowCursor);
     for (auto* cell : findChildren<PlayerCellWidget*>()) {
         const bool isAtMouse = cell->rect().contains(cell->mapFromGlobal(globalPos));
         if (isAtMouse == cell->areControlsVisible()) continue;
@@ -192,8 +191,13 @@ void StreamPlayerWindow::showControlsAt(const QPoint& globalPos)
 
 void StreamPlayerWindow::hideControls()
 {
-    m_gridWidget->setCursor(Qt::BlankCursor);
     for (auto* cell : findChildren<PlayerCellWidget*>()) cell->hideControls();
+}
+
+bool StreamPlayerWindow::keepsControlsAt(const QPoint& globalPos) const
+{
+    const auto cells = findChildren<PlayerCellWidget*>();
+    return std::any_of(cells.begin(), cells.end(), [&](auto* cell) { return cell->hasControlsAt(globalPos); });
 }
 
 void StreamPlayerWindow::mousePressEvent(QMouseEvent* event)

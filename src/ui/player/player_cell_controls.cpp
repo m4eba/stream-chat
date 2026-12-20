@@ -142,6 +142,7 @@ void PlayerCellWidget::setupUi()
     // Center area (loading/error) - transparent so video shows through
     QWidget* centerWidget = new QWidget();
     centerWidget->setAttribute(Qt::WA_TranslucentBackground);
+    centerWidget->setAttribute(Qt::WA_TransparentForMouseEvents);  // It has no controls
     centerWidget->setStyleSheet("background: transparent;");
     QVBoxLayout* centerLayout = new QVBoxLayout(centerWidget);
     centerLayout->setAlignment(Qt::AlignCenter);

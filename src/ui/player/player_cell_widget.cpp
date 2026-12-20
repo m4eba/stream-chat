@@ -279,6 +279,12 @@ void PlayerCellWidget::hideControls()
     m_captions->setBottomMargin(0);
 }
 
+bool PlayerCellWidget::hasControlsAt(const QPoint& globalPos) const
+{
+    // Between the bars it has nothing
+    return m_controlsVisible && m_controlsOverlay->childAt(m_controlsOverlay->mapFromGlobal(globalPos));
+}
+
 void PlayerCellWidget::showError(const QString& message)
 {
     qCDebug(lcPlayer) << "[PlayerCell] Error:" << message;

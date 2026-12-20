@@ -55,6 +55,11 @@ void EmbeddedPlayerWidget::showControls(bool isShown, int top)
     else m_player->hideControls();
 }
 
+bool EmbeddedPlayerWidget::hasControlsAt(const QPoint& globalPos) const
+{
+    return m_player->hasControlsAt(globalPos);
+}
+
 void EmbeddedPlayerWidget::play()
 {
     m_player->play();

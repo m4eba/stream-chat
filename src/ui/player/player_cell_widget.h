@@ -54,6 +54,7 @@ public:
     void showControls();
     void hideControls();
     bool areControlsVisible() const { return m_controlsVisible; }
+    bool hasControlsAt(const QPoint& globalPos) const;
     // Leaves that much free above them
     void setControlsTop(int top);
 
