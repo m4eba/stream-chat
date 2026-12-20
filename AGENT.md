@@ -19,7 +19,7 @@ A Qt-based multi-platform chat client for Twitch and Kick. Features custom-paint
 ## Prerequisites
 
 - Qt 6.x (with QtWidgets, QtNetwork, QtWebSockets, QtSql)
-- CMake 3.16+
+- CMake 3.20+
 - Make
 - libcurl development headers
 - C++17 compiler
