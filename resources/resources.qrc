@@ -26,7 +26,6 @@
         <file>icons/trash.svg</file>
         <file>icons/translate.svg</file>
         <file>icons/settings.svg</file>
-        <file>icons/activity.svg</file>
         <file>icons/chat.svg</file>
     </qresource>
 </RCC>

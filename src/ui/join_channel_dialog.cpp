@@ -1,4 +1,5 @@
 #include "join_channel_dialog.h"
+#include "form_labels.h"
 #include "services/account_manager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -45,6 +46,7 @@ JoinChannelDialog::JoinChannelDialog(QWidget* parent)
     layout->addLayout(buttonLayout);
 
     setLayout(layout);
+    alignFormLabels(this);
 
     // Connections
     connect(m_joinButton, &QPushButton::clicked, this, &JoinChannelDialog::onJoinClicked);

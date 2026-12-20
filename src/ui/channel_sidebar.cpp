@@ -401,13 +401,6 @@ void ChannelSidebar::setupUi()
 
     footerLayout->addWidget(m_settingsButton);
 
-    auto* modelStatusButton = new QPushButton(QIcon(":/icons/activity.svg"), QString(), m_footerWidget);
-    modelStatusButton->setObjectName("modelStatus");
-    modelStatusButton->setToolTip("Status of speech recognition and translation");
-    modelStatusButton->setStyleSheet(m_settingsButton->styleSheet());
-    connect(modelStatusButton, &QPushButton::clicked, this, &ChannelSidebar::modelStatusClicked);
-    footerLayout->addWidget(modelStatusButton);
-
     m_mainLayout->addWidget(m_footerWidget);
 
     // Icons-only footer (shown only in IconsOnly state)
@@ -438,15 +431,6 @@ void ChannelSidebar::setupUi()
     settingsBtnCompact->setStyleSheet(compactBtnStyle);
     connect(settingsBtnCompact, &QPushButton::clicked, this, &ChannelSidebar::settingsClicked);
     iconsFooterLayout->addWidget(settingsBtnCompact, 0, Qt::AlignHCenter);
-
-    auto* modelStatusCompact = new QPushButton(QIcon(":/icons/activity.svg"), QString(), m_iconsOnlyFooter);
-    modelStatusCompact->setIconSize(QSize(16, 16));
-    modelStatusCompact->setFixedSize(36, 36);
-    modelStatusCompact->setCursor(Qt::PointingHandCursor);
-    modelStatusCompact->setToolTip("Status of speech recognition and translation");
-    modelStatusCompact->setStyleSheet(compactBtnStyle);
-    connect(modelStatusCompact, &QPushButton::clicked, this, &ChannelSidebar::modelStatusClicked);
-    iconsFooterLayout->addWidget(modelStatusCompact, 0, Qt::AlignHCenter);
 
     auto* expandButton = new QPushButton(m_iconsOnlyFooter);
     expandButton->setIcon(QIcon(":/icons/chevron-left.svg"));
