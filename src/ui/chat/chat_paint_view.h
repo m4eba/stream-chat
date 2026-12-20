@@ -46,7 +46,8 @@ public:
     void deleteMessage(const QString& messageId);
     void setTranslation(const QString& messageId, const QString& translation);
     void clearMessages();
-    void refreshMessages(const QList<ChatMessage>& messages);
+    // Keeps the message with keepId at its place in the view, or else the topmost one
+    void refreshMessages(const QList<ChatMessage>& messages, const QString& keepId = {});
 
     // Handle chat events
     void handleEvent(const ChatEvent& event);
@@ -58,13 +59,37 @@ public:
     void setShowTimestamps(bool show);
     void setShowBadges(bool show);
     void setChannelName(const QString& channelName) { m_channelName = channelName; }
+    // For lists that aren't a running chat: keeps every message and never shows "Chat paused"
+    void setStaticList(bool staticList) { m_staticList = staticList; }
+    void setMessagesClickable(bool clickable) { m_messagesClickable = clickable; }
+    // Offers a button on the hovered row to show or hide the messages around it
+    void enableContextButton();
+    // Messages that are only there as context, and those whose context is shown
+    void setContextRows(const QSet<QString>& contextIds, const QSet<QString>& expandedIds);
 
     // Scroll control
     void scrollToBottom();
     bool isAtBottom() const;
+    // Brings the message into view and marks it for a moment. Returns false if it is gone.
+    bool scrollToMessage(const QString& messageId);
+
+    // Messages that contain the text, oldest first, with their position in the view
+    struct FoundMessage {
+        QString id;
+        int y;
+    };
+    QList<FoundMessage> findMessages(const QString& text) const;
+    // Marks the text wherever it is visible, and the row of the current message
+    void setFound(const QString& text, const QString& currentId);
+    // Scrolls to the message unless it is already visible below the given height
+    void bringIntoView(const QString& messageId, int top);
 
 signals:
-    void usernameClicked(const QString& username);
+    void messagesChanged();
+    // Sender of a message or a mentioned user
+    void usernameClicked(const QString& username, const QPoint& globalPos);
+    void messageClicked(const QString& messageId);  // Only with setMessagesClickable()
+    void contextClicked(const QString& messageId);  // Only with enableContextButton()
     void replyClicked(const QString& messageId, const QString& username);
     void linkClicked(const QString& url);
     void dropReceived(QDropEvent* event, DropZone zone);
@@ -108,6 +133,12 @@ private:
     void updateResumeButton();
     ScrollAnchor topAnchor() const;
     void restoreAnchor(const ScrollAnchor& anchor);
+    void layoutNow(MessageLayout* layout);
+    void placeMessage(int index, int y);  // Scrolls so that the message starts at y
+    void updateContextButton();
+
+    // Login or name of the user behind a clickable element, else empty
+    QString userOfElement(const MessageLayout* layout, MessageLayoutElement* element) const;
 
     // Selection helpers
     void updateSelection(const QPoint& pos);
@@ -158,6 +189,16 @@ private:
     bool m_showTimestamps = true;
     bool m_showBadges = true;
     QString m_channelName;  // Current channel name for badge lookups
+    bool m_staticList = false;
+    bool m_messagesClickable = false;
+    QPushButton* m_contextButton = nullptr;  // On the hovered row
+    QString m_contextButtonId;
+    QPoint m_mousePosition{-1, -1};  // Outside the view if negative
+    QSet<QString> m_contextIds;
+    QSet<QString> m_expandedIds;
+    QString m_foundText;
+    QString m_foundId;
+    QString m_markedMessageId;  // Briefly highlighted after jumping to it
 
     // Animation support
     QTimer* m_animationTimer;

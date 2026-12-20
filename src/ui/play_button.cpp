@@ -1,7 +1,7 @@
 #include "play_button.h"
+#include "split/view_drag.h"
 #include <QApplication>
 #include <QCursor>
-#include <QDataStream>
 #include <QDrag>
 #include <QFontMetrics>
 #include <QMimeData>
@@ -42,11 +42,8 @@ void PlayButton::mouseMoveEvent(QMouseEvent* event)
     }
     setDown(false);
 
-    QByteArray data;
-    QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << static_cast<int>(m_key.platform) << m_key.channelId << m_key.accountId << m_channelName;
     auto* mimeData = new QMimeData;
-    mimeData->setData("application/x-streamchat-video", data);
+    ViewDrag::write(mimeData, {ViewKey::video(m_key), m_channelName});
 
     const QString label = QString::fromUtf8("▶  ") + m_channelName;
     QPixmap pixmap(fontMetrics().horizontalAdvance(label) + 24, 28);

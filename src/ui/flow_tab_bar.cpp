@@ -78,6 +78,10 @@ void FlowTabBar::addTab(int dbId, const Channel& channel)
     // Live indicator dot
     tab.liveIndicator = new ChannelLiveIndicator(channel, tab.container);
 
+    tab.viewIcon = new QLabel(tab.container);
+    tab.viewIcon->setObjectName("tabViewIcon");
+    tab.viewIcon->setAttribute(Qt::WA_TransparentForMouseEvents);
+
     // Button area with name and color underline
     QWidget* buttonArea = new QWidget(tab.container);
     buttonArea->setStyleSheet("background: transparent;");
@@ -108,6 +112,7 @@ void FlowTabBar::addTab(int dbId, const Channel& channel)
     tab.closeButton->setText(QString::fromUtf8("\u2715"));
 
     containerLayout->addWidget(tab.liveIndicator);
+    containerLayout->addWidget(tab.viewIcon);
     containerLayout->addWidget(buttonArea);
     containerLayout->addWidget(tab.closeButton);
     tab.container->setLayout(containerLayout);
@@ -141,20 +146,23 @@ void FlowTabBar::addTab(int dbId, const Channel& channel)
             emit tabRenameRequested(dbId);
         });
 
-        QAction* hideAction = menu.addAction("Hide Tab");
-        connect(hideAction, &QAction::triggered, this, [this, dbId]() {
-            emit tabHideRequested(dbId);
-        });
+        // Only what the panes of the tab can do. Null for tabs of chat windows
+        const ChatTab* shown = ChatTabManager::instance()->tab(dbId);
+        if (!shown || shown->canHide()) {
+            QAction* hideAction = menu.addAction("Hide Tab");
+            connect(hideAction, &QAction::triggered, this, [this, dbId]() {
+                emit tabHideRequested(dbId);
+            });
+        }
 
-        QAction* reconnectAction = menu.addAction("Reconnect");
-        connect(reconnectAction, &QAction::triggered, this, [dbId]() {
-            const ChatTab* t = ChatTabManager::instance()->tab(dbId);
-            if (!t) return;
-            auto* connMgr = ChatConnectionManager::instance();
-            for (const ConnectionKey& key : t->connectionKeys()) {
-                connMgr->reconnect(key);
-            }
-        });
+        if (!shown || !shown->chats().isEmpty()) {
+            QAction* reconnectAction = menu.addAction("Reconnect");
+            connect(reconnectAction, &QAction::triggered, this, [dbId]() {
+                const ChatTab* t = ChatTabManager::instance()->tab(dbId);
+                if (!t) return;
+                for (const ConnectionKey& key : t->chats()) ChatConnectionManager::instance()->reconnect(key);
+            });
+        }
 
         menu.addSeparator();
 
@@ -360,11 +368,11 @@ Channel FlowTabBar::channelForTab(int dbId) const
     return m_tabs[dbId].channel;
 }
 
-void FlowTabBar::setTabConnectionKey(int dbId, const ConnectionKey& key)
+void FlowTabBar::setTabView(int dbId, const ViewKey& view)
 {
-    if (m_tabs.contains(dbId)) {
-        m_tabs[dbId].connectionKey = key;
-    }
+    if (!m_tabs.contains(dbId)) return;
+    m_tabs[dbId].view = view;
+    updateTabStyle(dbId);
 }
 
 void FlowTabBar::setTabChannels(int dbId, const QList<ChannelKey>& channels)
@@ -372,10 +380,7 @@ void FlowTabBar::setTabChannels(int dbId, const QList<ChannelKey>& channels)
     if (m_tabs.contains(dbId)) m_tabs[dbId].liveIndicator->setChannels(channels);
 }
 
-ConnectionKey FlowTabBar::connectionKeyForTab(int dbId) const
+ViewKey FlowTabBar::viewForTab(int dbId) const
 {
-    if (!m_tabs.contains(dbId)) {
-        return ConnectionKey();
-    }
-    return m_tabs[dbId].connectionKey;
+    return m_tabs.value(dbId).view;
 }

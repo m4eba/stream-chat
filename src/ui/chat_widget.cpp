@@ -1,9 +1,9 @@
 #include "chat_widget.h"
 #include "chat/chat_paint_view.h"
+#include "split/view_drag.h"
 #include "services/settings_manager.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QMimeData>
 #include <QPainter>
 
 ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
@@ -39,6 +39,8 @@ ChatWidget::ChatWidget(int tabDbId, QWidget* parent)
     connect(m_chatView, &ChatPaintView::replyClicked, this, [this](const QString& id, const QString& username) {
         m_chatInput->setReplyTo(id, username);
     });
+
+    connect(m_chatView, &ChatPaintView::usernameClicked, this, &ChatWidget::userClicked);
 
     // Forward drop events from chat view with zone info
     connect(m_chatView, &ChatPaintView::dropReceived, this, &ChatWidget::dropReceived);
@@ -180,6 +182,16 @@ void ChatWidget::onReplySubmitted(const QString& message, const QString& replyTo
     emit replySent(message, replyToId);
 }
 
+void ChatWidget::insertMention(const QString& username)
+{
+    m_chatInput->insertMention(username);
+}
+
+bool ChatWidget::scrollToMessage(const QString& messageId)
+{
+    return m_chatView->scrollToMessage(messageId);
+}
+
 void ChatWidget::setDropsEnabled(bool enabled)
 {
     setAcceptDrops(enabled);
@@ -189,10 +201,7 @@ void ChatWidget::setDropsEnabled(bool enabled)
 void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
 {
     // Accept channel drops for split view (including pane and video drags)
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
-        event->mimeData()->hasFormat("application/x-streamchat-video")) {
+    if (ViewDrag::accepts(event->mimeData())) {
         event->acceptProposedAction();
         m_dropHighlight = true;
         update();
@@ -201,10 +210,7 @@ void ChatWidget::dragEnterEvent(QDragEnterEvent* event)
 
 void ChatWidget::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
-        event->mimeData()->hasFormat("application/x-streamchat-video")) {
+    if (ViewDrag::accepts(event->mimeData())) {
         event->acceptProposedAction();
     }
 }

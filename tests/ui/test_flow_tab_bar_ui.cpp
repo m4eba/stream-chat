@@ -17,7 +17,7 @@ class TestFlowTabBarUI : public QObject {
     // Opens alpha and bravo in one tab, each with its own account
     int openCombined(int firstAccount, int secondAccount, const QString& second = "bravo") {
         const int id = app->open("alpha", firstAccount);
-        manager()->addPaneToTab(id, {PlatformType::Twitch, second, secondAccount}, second,
+        manager()->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, second, secondAccount}), second,
                                 manager()->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         return id;
     }
@@ -32,7 +32,7 @@ private slots:
         QCOMPARE(bar->currentTabId(), first);
         QCOMPARE(ChatTabManager::instance()->activeTabId(), first);
         QCOMPARE(app->tabs()->splitContainer()->splitTree().node(
-            app->tabs()->splitContainer()->splitTree().rootId())->connectionKey.channelId, QString("alpha"));
+            app->tabs()->splitContainer()->splitTree().rootId())->view.channel.channelId, QString("alpha"));
         QVERIFY(DesktopTestHarness::tabHandle(bar, second));
     }
     void namingReorderingAndClosingOperateOnApplicationTabs() {
@@ -135,11 +135,11 @@ private slots:
         const int id = openCombined(one, two);
         QCOMPARE(manager()->getTabsUsingAccount(two), QList<int>{id});
         manager()->setAccountToAnonymous(id, two);
-        const auto keys = manager()->tab(id)->connectionKeys();
-        QCOMPARE(keys.size(), 2);
-        QCOMPARE(keys[0].accountId, one);
-        QCOMPARE(keys[1].accountId, 0);
-        QCOMPARE(app->tabs()->paneChannelNames(), (QStringList{"alpha", "bravo"}));
+        const auto views = manager()->tab(id)->splitTree.views();
+        QCOMPARE(views.size(), 2);
+        QCOMPARE(views[0].channel.accountId, one);
+        QCOMPARE(views[1].channel.accountId, 0);
+        QCOMPARE(app->tabs()->paneTitles(), (QStringList{"alpha", "bravo"}));
     }
     void theSidebarButtonsStayInFrontWhenTabsMove() {
         const int first = app->open("alpha");

@@ -59,9 +59,8 @@ void TabChatWidget::setupConnections()
         // Get connection info for this tab
         const ChatTab* tab = ChatTabManager::instance()->tab(dbId);
         if (tab) {
-            ConnectionKey key = tab->primaryConnectionKey();
-            Channel channel = ChatTabManager::instance()->getChannelForConnection(key);
-            emit tabDroppedOutside(dbId, key, channel.displayName(), globalPos);
+            const ViewKey view = tab->mainView();
+            emit tabDroppedOutside(dbId, view, ChatTabManager::instance()->channelName(view.channel), globalPos);
         }
     });
 
@@ -69,7 +68,6 @@ void TabChatWidget::setupConnections()
     connect(m_splitContainer, &SplitContainer::splitLayoutChanged, this, &TabChatWidget::splitLayoutChanged);
     connect(m_splitContainer, &SplitContainer::splitStructureChanged, this, &TabChatWidget::splitStructureChanged);
     connect(m_splitContainer, &SplitContainer::lastPaneClosed, this, &TabChatWidget::lastPaneClosed);
-    connect(m_splitContainer, &SplitContainer::paneReturnedToTabBar, this, &TabChatWidget::paneReturnedToTabBar);
 
     connect(ChatTabManager::instance(), &ChatTabManager::messageReceived, this, &TabChatWidget::onMessageReceived);
     connect(AccountManager::instance(), &AccountManager::accountsChanged, this, [this]() {
@@ -81,10 +79,9 @@ void TabChatWidget::setupConnections()
             this, [this](const ConnectionKey& key, const QUrl& profileImageUrl, bool isLive, int viewerCount) {
         Q_UNUSED(profileImageUrl)
 
-        // Find and update any tabs with matching ConnectionKey
         for (int tabId : m_tabBar->tabIds()) {
-            ConnectionKey tabKey = m_tabBar->connectionKeyForTab(tabId);
-            if (tabKey == key) {
+            const ViewKey view = m_tabBar->viewForTab(tabId);
+            if (view.channel == key && ViewTypes::followsChannel(view)) {
                 Channel channel = m_tabBar->channelForTab(tabId);
                 channel.setLive(isLive);
                 channel.setViewerCount(viewerCount);
@@ -117,15 +114,11 @@ void TabChatWidget::setTabSplitTree(int tabId, const SplitTree& tree)
     updateAccountColors(tabId);
 
     QList<ChannelKey> channels;
-    for (const auto& leafId : tree.allLeaves()) {
-        const auto& key = tree.node(leafId)->connectionKey;
-        channels.append(ChannelKey(key.platform, key.channelId));
+    for (const ViewKey& view : tree.views()) {
+        if (ViewTypes::followsChannel(view)) channels.append(ChannelKey(view.channel.platform, view.channel.channelId));
     }
     m_tabBar->setTabChannels(tabId, channels);
-
-    auto node = tree.node(tree.rootId());
-    while (node && !node->isLeaf()) node = tree.node(node->childA);
-    m_tabBar->setTabConnectionKey(tabId, node ? node->connectionKey : ConnectionKey());
+    m_tabBar->setTabView(tabId, tree.mainView());
 }
 
 void TabChatWidget::updateAccountColors(int tabId)
@@ -134,12 +127,8 @@ void TabChatWidget::updateAccountColors(int tabId)
     for (const auto& account : AccountManager::instance()->getAllAccounts()) colorOf[account.id] = account.color;
 
     QList<QColor> colors;
-    const SplitTree& tree = m_trees[tabId];
-    for (const auto& leafId : tree.allLeaves()) {
-        const auto* leaf = tree.node(leafId);
-        colors.append(leaf->contentType == PaneContentType::Chat
-            ? colorOf.value(leaf->connectionKey.accountId) : QColor());
-    }
+    for (const ViewKey& view : m_trees[tabId].views())
+        colors.append(view.isChat() ? colorOf.value(view.channel.accountId) : QColor());
     m_tabBar->setTabAccountColors(tabId, colors);
 }
 
@@ -149,13 +138,9 @@ void TabChatWidget::onMessageReceived(const ConnectionKey& key, const ChatMessag
 
     for (auto it = m_trees.cbegin(); it != m_trees.cend(); ++it) {
         if (it.key() == currentTabId()) continue;
-        for (const auto& leafId : it->allLeaves()) {
-            const auto* leaf = it->node(leafId);
-            if (leaf->contentType != PaneContentType::Chat || leaf->connectionKey != key) continue;
-            m_tabBar->addTabActivity(it.key(),
-                m_mentions->isMention(message) ? TabActivity::Mention : TabActivity::Messages);
-            break;
-        }
+        if (!it->views().contains(ViewKey::chat(key))) continue;
+        m_tabBar->addTabActivity(it.key(),
+            m_mentions->isMention(message) ? TabActivity::Mention : TabActivity::Messages);
     }
 }
 
@@ -200,9 +185,9 @@ int TabChatWidget::currentTabId() const
     return m_tabBar->currentTabId();
 }
 
-QStringList TabChatWidget::paneChannelNames() const
+QStringList TabChatWidget::paneTitles() const
 {
-    return m_splitContainer->paneChannelNames();
+    return m_splitContainer->paneTitles();
 }
 
 QByteArray TabChatWidget::saveSplitState() const

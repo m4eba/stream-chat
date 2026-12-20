@@ -105,8 +105,8 @@ private slots:
         const auto& tree = ChatTabManager::instance()->tab(id)->splitTree;
         QTRY_COMPARE(tree.allLeaves().size(), 2);
         const auto* added = tree.node(tree.node(tree.rootId())->childB);
-        QCOMPARE(added->connectionKey.channelId, QString("stream"));
-        QCOMPARE(added->contentType, PaneContentType::Video);
+        QCOMPARE(added->view.channel.channelId, QString("stream"));
+        QVERIFY(added->view.isVideo());
         QCOMPARE(clicked.count(), 0);
     }
     void playerOverlayShowsViewersAndTitle() {
@@ -168,7 +168,7 @@ private slots:
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");
         auto* manager = ChatTabManager::instance();
-        manager->addPaneToTab(id, {PlatformType::Twitch, "bravo", 0}, "bravo",
+        manager->addPaneToTab(id, ViewKey::chat({PlatformType::Twitch, "bravo", 0}), "bravo",
                              manager->tab(id)->splitTree.rootId(), SplitDirection::Horizontal, false);
         manager->setActiveTab(id);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -177,7 +177,7 @@ private slots:
         QVERIFY(pane);
         auto* header = pane->findChild<SplitPaneHeader*>();
         QVERIFY(header && header->isVisible());
-        const auto sourceId = pane->connectionKey().channelId;
+        const auto sourceId = pane->view().channel.channelId;
         auto* target = player("target", {1100, 30});
         QVERIFY(QTest::qWaitForWindowExposed(target));
         auto* destination = target->cellAt(0, 0);

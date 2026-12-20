@@ -1,5 +1,6 @@
 #include "chat_paint_view.h"
 #include "ui/app_menu.h"
+#include "ui/split/view_drag.h"
 #include "message_layout.h"
 #include "message_layout_element.h"
 #include "core/color_utils.h"
@@ -13,7 +14,6 @@
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QMimeData>
 #include <QClipboard>
 #include <QApplication>
 #include <QDesktopServices>
@@ -21,6 +21,7 @@
 #include <QScrollBar>
 #include <QPushButton>
 #include <QHBoxLayout>
+#include <algorithm>
 
 ChatPaintView::ChatPaintView(QWidget* parent)
     : QWidget(parent)
@@ -145,6 +146,7 @@ void ChatPaintView::processPendingMessages()
     updateAnimations();
 
     scheduleUpdate();
+    emit messagesChanged();
 }
 
 void ChatPaintView::scheduleUpdate()
@@ -214,11 +216,15 @@ void ChatPaintView::clearMessages()
 
     updateScrollBar();
     update();
+    emit messagesChanged();
 }
 
-void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
+void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages, const QString& keepId)
 {
     const ScrollAnchor anchor = topAnchor();
+    const int keptIndex = keepId.isEmpty() ? -1 : findMessageIndex(keepId);
+    int keptY = -m_scrollOffset;
+    for (int i = 0; i < keptIndex; ++i) keptY += m_messages[i]->height();
 
     // Stop all active movie animations before clearing
     for (const QString& urlKey : m_activeAnimationUrls) {
@@ -252,9 +258,14 @@ void ChatPaintView::refreshMessages(const QList<ChatMessage>& messages)
         m_totalHeight += estimatedHeight;
     }
 
-    restoreAnchor(anchor);
-    updateScrollBar();
+    if (const int index = keptIndex < 0 ? -1 : findMessageIndex(keepId); index >= 0) {
+        placeMessage(index, keptY);
+    } else {
+        restoreAnchor(anchor);
+        updateScrollBar();
+    }
     update();
+    emit messagesChanged();
 }
 
 void ChatPaintView::handleEvent(const ChatEvent& event)
@@ -345,6 +356,8 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
     int viewHeight = height();
 
     bool heightChanged = false;
+    // A running timer finds new animations by itself
+    bool hasAnimation = m_animationTimer->isActive();
 
     for (int i = 0; i < m_messages.size(); i++) {
         MessageLayout* layout = m_messages[i];
@@ -408,9 +421,33 @@ void ChatPaintView::paintEvent(QPaintEvent* event)
             }
         }
 
+        if (m_expandedIds.contains(layout->messageId()))
+            painter.fillRect(0, y, contentWidth, layout->height(), QColor(145, 71, 255, 40));
+        if (!m_foundText.isEmpty()) {
+            const bool isCurrent = layout->messageId() == m_foundId;
+            if (isCurrent) painter.fillRect(0, y, contentWidth, layout->height(), QColor(255, 170, 40, 45));
+            for (const QRect& found : layout->findText(m_foundText))
+                painter.fillRect(found.translated(0, y), isCurrent ? QColor(255, 150, 30, 170) : QColor(255, 210, 60, 85));
+        }
+        painter.setOpacity(m_contextIds.contains(layout->messageId()) ? 0.55 : 1.0);
         layout->paint(painter, y, selStart, selEnd);
+        painter.setOpacity(1.0);
+        if (layout->messageId() == m_markedMessageId)
+            painter.fillRect(0, y, contentWidth, layout->height(), QColor(145, 71, 255, 70));
+        if (!hasAnimation) {
+            const auto emotes = layout->emoteElements();
+            hasAnimation = std::any_of(emotes.begin(), emotes.end(), [](MessageLayoutElement* element) {
+                auto* emote = dynamic_cast<EmoteLayoutElement*>(element);
+                return emote && emote->isAnimated();
+            });
+        }
         y += layout->height();
     }
+
+    // Start animations that scrolled into view. A running chat also does this for every new
+    // message, but a static list has none.
+    if (hasAnimation && !m_animationTimer->isActive())
+        QMetaObject::invokeMethod(this, &ChatPaintView::updateAnimations, Qt::QueuedConnection);
 
     // Update scrollbar and scroll position if heights changed during lazy layout
     if (heightChanged) {
@@ -504,6 +541,9 @@ void ChatPaintView::mousePressEvent(QMouseEvent* event)
 
 void ChatPaintView::mouseMoveEvent(QMouseEvent* event)
 {
+    m_mousePosition = event->pos();
+    updateContextButton();
+
     // Update hover state
     auto [msgIndex, localY] = hitTest(event->pos());
     bool needsUpdate = false;
@@ -525,8 +565,7 @@ void ChatPaintView::mouseMoveEvent(QMouseEvent* event)
             // Update cursor
             if (element && element->hasLink()) {
                 setCursor(Qt::PointingHandCursor);
-            } else if (auto* username = dynamic_cast<UsernameLayoutElement*>(element)) {
-                Q_UNUSED(username)
+            } else if (m_messagesClickable || !userOfElement(layout, element).isEmpty()) {
                 setCursor(Qt::PointingHandCursor);
             } else {
                 setCursor(Qt::IBeamCursor);
@@ -567,12 +606,14 @@ void ChatPaintView::mouseReleaseEvent(QMouseEvent* event)
                     MessageLayout* layout = m_messages[msgIndex];
                     MessageLayoutElement* element = layout->elementAt(event->pos().x(), localY);
 
-                    if (element) {
-                        if (element->hasLink()) {
-                            QDesktopServices::openUrl(QUrl(element->getLink()));
-                        } else if (auto* username = dynamic_cast<UsernameLayoutElement*>(element)) {
-                            emit usernameClicked(username->username());
-                        }
+                    const QString user = userOfElement(layout, element);
+                    const QString messageId = layout->messageId();
+                    if (element && element->hasLink()) {
+                        QDesktopServices::openUrl(QUrl(element->getLink()));
+                    } else if (!user.isEmpty()) {
+                        emit usernameClicked(user, event->globalPosition().toPoint());
+                    } else if (m_messagesClickable && localY < layout->height()) {
+                        emit messageClicked(messageId);
                     }
                 }
 
@@ -673,10 +714,12 @@ void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
         });
 
         // Reply
-        QAction* replyAction = menu.addAction("Reply");
-        connect(replyAction, &QAction::triggered, this, [this, layout]() {
-            emit replyClicked(layout->messageId(), layout->message().user().username());
-        });
+        if (!m_staticList && !m_messagesClickable) {
+            QAction* replyAction = menu.addAction("Reply");
+            connect(replyAction, &QAction::triggered, this, [this, layout]() {
+                emit replyClicked(layout->messageId(), layout->message().user().username());
+            });
+        }
 
         menu.addSeparator();
 
@@ -692,6 +735,8 @@ void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
 
 void ChatPaintView::leaveEvent(QEvent* event)
 {
+    m_mousePosition = {-1, -1};
+    updateContextButton();
     m_hoverMessageIndex = -1;
     m_hoverElement = nullptr;
     setCursor(Qt::ArrowCursor);
@@ -742,15 +787,136 @@ void ChatPaintView::restoreAnchor(const ScrollAnchor& anchor)
     for (MessageLayout* layout : m_messages) {
         if (layout->messageId() == anchor.messageId) {
             // The offset only makes sense against the real height, not an estimate
-            m_totalHeight -= layout->height();
-            layout->layout(width() - m_scrollBar->width(), m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
-            m_totalHeight += layout->height();
+            layoutNow(layout);
             m_scrollOffset = top + qMin(anchor.offset, layout->height() - 1);
             return;
         }
         top += layout->height();
     }
     m_scrollOffset = 0;  // Anchor message is gone, the oldest one is the closest
+}
+
+void ChatPaintView::layoutNow(MessageLayout* layout)
+{
+    m_totalHeight -= layout->height();
+    layout->layout(width() - m_scrollBar->width(), m_emoteSize, m_fontSize, m_showTimestamps, m_showBadges);
+    m_totalHeight += layout->height();
+}
+
+bool ChatPaintView::scrollToMessage(const QString& messageId)
+{
+    processPendingMessages();
+    const int target = findMessageIndex(messageId);
+    if (target < 0) return false;
+
+    placeMessage(target, height() / 3);
+    m_markedMessageId = messageId;
+    QTimer::singleShot(1500, this, [this, messageId]() {
+        if (m_markedMessageId == messageId) m_markedMessageId.clear();
+        update();
+    });
+    update();
+    return true;
+}
+
+QList<ChatPaintView::FoundMessage> ChatPaintView::findMessages(const QString& text) const
+{
+    QList<FoundMessage> found;
+    if (text.isEmpty()) return found;
+    int y = -m_scrollOffset;
+    for (const MessageLayout* layout : m_messages) {
+        if (layout->contains(text)) found.append({layout->messageId(), y});
+        y += layout->height();
+    }
+    return found;
+}
+
+void ChatPaintView::setFound(const QString& text, const QString& currentId)
+{
+    m_foundText = text;
+    m_foundId = currentId;
+    update();
+}
+
+void ChatPaintView::bringIntoView(const QString& messageId, int top)
+{
+    const int index = findMessageIndex(messageId);
+    if (index < 0) return;
+    int y = -m_scrollOffset;
+    for (int i = 0; i < index; ++i) y += m_messages[i]->height();
+    const bool isVisible = y >= top && y + m_messages[index]->height() <= height();
+    // The topmost messages can't go any lower
+    if (isVisible || (y >= 0 && y < top && m_scrollOffset == 0)) return;
+    placeMessage(index, qMax(top, height() / 3));
+    update();
+}
+
+void ChatPaintView::placeMessage(int target, int y)
+{
+    // Everything that will be in view needs its real height, or the message lands off target
+    int heightAbove = 0;
+    for (int i = target - 1; i >= 0 && heightAbove < y; --i) {
+        if (m_messages[i]->needsLayout()) layoutNow(m_messages[i]);
+        heightAbove += m_messages[i]->height();
+    }
+    int heightBelow = 0;
+    for (int i = target; i < m_messages.size() && heightBelow < height(); ++i) {
+        if (m_messages[i]->needsLayout()) layoutNow(m_messages[i]);
+        heightBelow += m_messages[i]->height();
+    }
+
+    int top = 0;
+    for (int i = 0; i < target; ++i) top += m_messages[i]->height();
+    m_scrollOffset = qBound(0, top - y, maxScrollOffset());
+    m_autoScroll = m_scrollOffset == maxScrollOffset();
+    updateScrollBar();
+}
+
+void ChatPaintView::enableContextButton()
+{
+    m_contextButton = new QPushButton(this);
+    m_contextButton->setObjectName("contextButton");
+    m_contextButton->setFocusPolicy(Qt::NoFocus);
+    m_contextButton->setCursor(Qt::PointingHandCursor);
+    m_contextButton->setFixedSize(26, 20);
+    m_contextButton->setIconSize({14, 14});
+    m_contextButton->setStyleSheet(
+        "QPushButton { background-color: #3f3f46; border: none; border-radius: 4px; padding: 0; min-height: 0; }"
+        "QPushButton:hover { background-color: #9147ff; }");
+    m_contextButton->hide();
+    connect(m_contextButton, &QPushButton::clicked, this, [this]() { emit contextClicked(m_contextButtonId); });
+}
+
+void ChatPaintView::setContextRows(const QSet<QString>& contextIds, const QSet<QString>& expandedIds)
+{
+    m_contextIds = contextIds;
+    m_expandedIds = expandedIds;
+}
+
+void ChatPaintView::updateContextButton()
+{
+    if (!m_contextButton) return;
+    const auto [index, localY] = m_mousePosition.y() < 0 ? QPair<int, int>{-1, 0} : hitTest(m_mousePosition);
+    if (index < 0 || localY >= m_messages[index]->height()) {
+        m_contextButton->hide();
+        return;
+    }
+    const QString id = m_messages[index]->messageId();
+    const bool isExpanded = m_expandedIds.contains(id);
+    m_contextButtonId = id;
+    m_contextButton->setIcon(QIcon(isExpanded ? ":/icons/context-collapse.svg" : ":/icons/context-expand.svg"));
+    m_contextButton->setToolTip(isExpanded ? "Hide the messages around this one"
+        : m_contextIds.contains(id) ? "Show more messages here" : "Show the messages around this one");
+    m_contextButton->move(m_scrollBar->x() - m_contextButton->width() - 4, m_mousePosition.y() - localY + 1);
+    m_contextButton->show();
+}
+
+QString ChatPaintView::userOfElement(const MessageLayout* layout, MessageLayoutElement* element) const
+{
+    if (auto* mention = dynamic_cast<MentionLayoutElement*>(element)) return mention->username();
+    auto* username = dynamic_cast<UsernameLayoutElement*>(element);
+    if (!username || layout->message().user().id() == "system") return QString();
+    return username->username();
 }
 
 void ChatPaintView::onAnimationFrame()
@@ -944,11 +1110,12 @@ void ChatPaintView::updateScrollBar()
     m_scrollBar->setValue(m_scrollOffset);
 
     updateResumeButton();
+    updateContextButton();  // Another row may be below the mouse now
 }
 
 void ChatPaintView::updateResumeButton()
 {
-    if (m_autoScroll) {
+    if (m_autoScroll || m_staticList) {
         m_newWhilePaused = 0;
         m_resumeButton->hide();
         return;
@@ -977,6 +1144,7 @@ void ChatPaintView::updateResumeButton()
 
 void ChatPaintView::enforceMessageLimit()
 {
+    if (m_staticList) return;
     while (m_messages.size() > m_messageLimit) {
         // While paused, keep the messages being read (up to a cap)
         if (!m_autoScroll && m_messages.first()->height() > m_scrollOffset &&
@@ -1250,10 +1418,7 @@ void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
 {
     qDebug() << "[ChatPaintView] dragEnterEvent, acceptDrops=" << acceptDrops();
     // Accept channel drops for split view (including pane and video drags)
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
-        event->mimeData()->hasFormat("application/x-streamchat-video")) {
+    if (ViewDrag::accepts(event->mimeData())) {
         qDebug() << "[ChatPaintView] Accepting drag";
         event->acceptProposedAction();
         m_currentDropZone = detectDropZone(event->position().toPoint());
@@ -1265,10 +1430,7 @@ void ChatPaintView::dragEnterEvent(QDragEnterEvent* event)
 
 void ChatPaintView::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (event->mimeData()->hasFormat("application/x-streamchat-channel") ||
-        event->mimeData()->hasFormat("application/x-flowtab-dbid") ||
-        event->mimeData()->hasFormat("application/x-streamchat-pane") ||
-        event->mimeData()->hasFormat("application/x-streamchat-video")) {
+    if (ViewDrag::accepts(event->mimeData())) {
         DropZone newZone = detectDropZone(event->position().toPoint());
         if (newZone != m_currentDropZone) {
             m_currentDropZone = newZone;

@@ -3,6 +3,7 @@
 #include "stream_player_window.h"
 #include "player_drag_data.h"
 #include "services/settings_manager.h"
+#include "ui/split/view_drag.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -12,7 +13,6 @@
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QDataStream>
 #include <QMimeData>
 #include <QIcon>
 
@@ -36,15 +36,8 @@ bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
                     QDrag* drag = new QDrag(this);
                     QMimeData* mimeData = new QMimeData;
 
-                    // Serialize video data: platform, channelId, accountId, channelName
-                    QByteArray data;
-                    QDataStream stream(&data, QIODevice::WriteOnly);
-                    stream << static_cast<int>(m_platform)
-                           << m_channel.id()
-                           << 0  // accountId (not used for video playback)
-                           << m_channel.displayName();
-
-                    mimeData->setData("application/x-streamchat-video", data);
+                    // Without an account: playing the video doesn't need one
+                    ViewDrag::write(mimeData, {ViewKey::video({m_platform, m_channel.id(), 0}), m_channel.displayName()});
                     drag->setMimeData(mimeData);
 
                     m_channelLabel->setCursor(Qt::ClosedHandCursor);

@@ -1,4 +1,5 @@
 #include "split_container.h"
+#include "services/chat_tab_manager.h"
 #include <QDropEvent>
 
 static constexpr int MIN_EDGE = 24;
@@ -55,20 +56,15 @@ bool SplitContainer::eventFilter(QObject* watched, QEvent* event)
         return QWidget::eventFilter(watched, event);
 
     auto* drop = static_cast<QDropEvent*>(event);  // Base of the enter and move events too
-    ConnectionKey key;
-    QString channelName;
-    int sourceTabDbId;
-    QUuid sourceNodeId;
-    PaneContentType contentType;
-    if (!SplitPane::extractDragData(drop->mimeData(), key, channelName, sourceTabDbId, sourceNodeId, contentType))
-        return QWidget::eventFilter(watched, event);
+    const auto dragged = ViewDrag::read(drop->mimeData());
+    if (!dragged) return QWidget::eventFilter(watched, event);
 
     auto* widget = static_cast<QWidget*>(watched);
     const DropZone zone = edgeZoneAt(widget->mapTo(this, drop->position().toPoint()));
     if (type == QEvent::Drop) {
         setEdgeZone(DropZone::None);
         if (zone == DropZone::None) return QWidget::eventFilter(watched, event);
-        if (dropOnEdge(drop->mimeData(), zone)) drop->acceptProposedAction();
+        if (dropOnEdge(*dragged, zone)) drop->acceptProposedAction();
         else drop->ignore();
         return true;
     }
@@ -85,21 +81,15 @@ bool SplitContainer::eventFilter(QObject* watched, QEvent* event)
     return true;
 }
 
-bool SplitContainer::dropOnEdge(const QMimeData* mimeData, DropZone zone)
+bool SplitContainer::dropOnEdge(const DraggedView& dragged, DropZone zone)
 {
-    ConnectionKey key;
-    QString channelName;
-    int sourceTabDbId;
-    QUuid sourceNodeId;
-    PaneContentType contentType;
-    if (!SplitPane::extractDragData(mimeData, key, channelName, sourceTabDbId, sourceNodeId, contentType)
-        || (sourceTabDbId >= 0 && sourceTabDbId == m_currentTabId))
-        return false;
+    const bool isTab = ChatTabManager::instance()->tab(dragged.tabId);
+    if (isTab && dragged.tabId == m_currentTabId) return false;
 
     const auto direction = zone == DropZone::Left || zone == DropZone::Right
         ? SplitDirection::Horizontal : SplitDirection::Vertical;
     const bool insertFirst = zone == DropZone::Left || zone == DropZone::Top;
-    if (sourceTabDbId >= 0) onTabMergeRequested({}, sourceTabDbId, direction, insertFirst);
-    else onPaneSplitRequested({}, direction, key, channelName, insertFirst, sourceNodeId, contentType);
+    if (isTab) onTabMergeRequested({}, dragged.tabId, direction, insertFirst);
+    else onPaneSplitRequested({}, direction, dragged, insertFirst);
     return true;
 }

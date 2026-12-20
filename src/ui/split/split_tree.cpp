@@ -1,21 +1,21 @@
 #include "split_tree.h"
 #include <QSet>
+#include <algorithm>
 #include <cmath>
+#include <optional>
 
 // SplitNodeData serialization
 
 QJsonObject SplitNodeData::toJson() const
 {
     QJsonObject obj;
-    obj["id"] = id.toString();
 
     if (isLeaf()) {
+        obj = view.toJson();
+        obj["id"] = id.toString();
         obj["type"] = "leaf";
-        obj["platform"] = static_cast<int>(connectionKey.platform);
-        obj["channelId"] = connectionKey.channelId;
-        obj["accountId"] = connectionKey.accountId;
-        obj["contentType"] = (contentType == PaneContentType::Video) ? "video" : "chat";
     } else {
+        obj["id"] = id.toString();
         obj["type"] = "branch";
         obj["direction"] = (direction == SplitDirection::Horizontal) ? "horizontal" : "vertical";
         obj["childA"] = childA.toString();
@@ -26,27 +26,32 @@ QJsonObject SplitNodeData::toJson() const
     return obj;
 }
 
-SplitNodeData SplitNodeData::fromJson(const QJsonObject& json)
+// Versions before view types would connect to the chat of any channel they find in a layout, so
+// only layouts they know keep their number. They leave the others alone.
+static constexpr int CHANNELS_ONLY_VERSION = 1;
+static constexpr int VERSION = 2;
+
+static std::optional<SplitNodeData> nodeFromJson(const QJsonObject& json)
 {
     SplitNodeData node;
     node.id = QUuid::fromString(json["id"].toString());
+    if (node.id.isNull()) return std::nullopt;
 
-    QString type = json["type"].toString();
+    const QString type = json["type"].toString();
     if (type == "leaf") {
-        node.direction = SplitDirection::None;
-        node.connectionKey.platform = static_cast<PlatformType>(json["platform"].toInt());
-        node.connectionKey.channelId = json["channelId"].toString();
-        node.connectionKey.accountId = json["accountId"].toInt();
-        QString contentTypeStr = json["contentType"].toString("chat");
-        node.contentType = (contentTypeStr == "video") ? PaneContentType::Video : PaneContentType::Chat;
-    } else {
-        QString dir = json["direction"].toString();
-        node.direction = (dir == "horizontal") ? SplitDirection::Horizontal : SplitDirection::Vertical;
-        node.childA = QUuid::fromString(json["childA"].toString());
-        node.childB = QUuid::fromString(json["childB"].toString());
-        node.splitRatio = json["splitRatio"].toDouble(0.5);
+        const auto view = ViewKey::fromJson(json);
+        if (!view) return std::nullopt;
+        node.view = *view;
+        return node;
     }
 
+    const QString direction = json["direction"].toString();
+    if (type != "branch" || (direction != "horizontal" && direction != "vertical")) return std::nullopt;
+    node.direction = direction == "horizontal" ? SplitDirection::Horizontal : SplitDirection::Vertical;
+    node.childA = QUuid::fromString(json["childA"].toString());
+    node.childB = QUuid::fromString(json["childB"].toString());
+    node.splitRatio = json["splitRatio"].toDouble(0.5);
+    if (!std::isfinite(node.splitRatio) || node.splitRatio <= 0 || node.splitRatio >= 1) return std::nullopt;
     return node;
 }
 
@@ -70,13 +75,12 @@ const SplitNodeData* SplitTree::node(const QUuid& id) const
     return nullptr;
 }
 
-QUuid SplitTree::createLeaf(const ConnectionKey& key, PaneContentType contentType)
+QUuid SplitTree::createLeaf(const ViewKey& view)
 {
     SplitNodeData node;
     node.id = QUuid::createUuid();
     node.direction = SplitDirection::None;
-    node.connectionKey = key;
-    node.contentType = contentType;
+    node.view = view;
 
     m_nodes.insert(node.id, node);
     return node.id;
@@ -171,6 +175,33 @@ QList<QUuid> SplitTree::allLeaves() const
     return leaves;
 }
 
+QList<ViewKey> SplitTree::views() const
+{
+    QList<ViewKey> views;
+    for (const QUuid& id : allLeaves()) views.append(node(id)->view);
+    return views;
+}
+
+ViewKey SplitTree::mainView() const
+{
+    const auto all = views();
+    if (all.isEmpty()) return {};
+    // Next to its chat a stream is mostly there for the chat
+    const ViewKey chat = ViewKey::chat(all.first().channel);
+    return all.first().isVideo() && all.contains(chat) ? chat : all.first();
+}
+
+bool SplitTree::replaceChannel(const ConnectionKey& oldKey, const ConnectionKey& newKey)
+{
+    bool replaced = false;
+    for (SplitNodeData& node : m_nodes) {
+        if (!node.isLeaf() || node.view.channel != oldKey) continue;
+        node.view.channel = newKey;
+        replaced = true;
+    }
+    return replaced;
+}
+
 void SplitTree::clear()
 {
     m_nodes.clear();
@@ -180,7 +211,10 @@ void SplitTree::clear()
 QJsonObject SplitTree::toJson() const
 {
     QJsonObject obj;
-    obj["version"] = 1;
+    const auto all = views();
+    const bool hasOnlyChannels = std::all_of(all.begin(), all.end(),
+        [](const ViewKey& view) { return view.isChat() || view.isVideo(); });
+    obj["version"] = hasOnlyChannels ? CHANNELS_ONLY_VERSION : VERSION;
     obj["rootId"] = m_rootId.toString();
 
     QJsonArray nodesArray;
@@ -196,7 +230,8 @@ SplitTree SplitTree::fromJson(const QJsonObject& json)
 {
     SplitTree tree;
 
-    if (json["version"].toInt(1) != 1 || !json["nodes"].isArray()) return tree;
+    const int version = json["version"].toInt(CHANNELS_ONLY_VERSION);
+    if (version < CHANNELS_ONLY_VERSION || version > VERSION || !json["nodes"].isArray()) return tree;
     const auto nodes = json["nodes"].toArray();
     if (nodes.size() > 1024) return tree;
     tree.m_rootId = QUuid::fromString(json["rootId"].toString());
@@ -204,22 +239,9 @@ SplitTree SplitTree::fromJson(const QJsonObject& json)
 
     for (const auto& value : nodes) {
         if (!value.isObject()) return SplitTree();
-        const auto object = value.toObject();
-        const QString type = object["type"].toString();
-        if (type != "leaf" && type != "branch") return SplitTree();
-        SplitNodeData data = SplitNodeData::fromJson(object);
-        if (data.id.isNull() || tree.hasNode(data.id)) return SplitTree();
-        if (data.isBranch()) {
-            const QString direction = object["direction"].toString();
-            if ((direction != "horizontal" && direction != "vertical") ||
-                !std::isfinite(data.splitRatio) || data.splitRatio <= 0 ||
-                data.splitRatio >= 1) return SplitTree();
-        } else {
-            const int platform = object["platform"].toInt(-1);
-            if (platform < 0 || platform > static_cast<int>(PlatformType::YouTube))
-                return SplitTree();
-        }
-        tree.m_nodes.insert(data.id, data);
+        const auto data = nodeFromJson(value.toObject());
+        if (!data || tree.hasNode(data->id)) return SplitTree();
+        tree.m_nodes.insert(data->id, *data);
     }
 
     QSet<QUuid> visited;

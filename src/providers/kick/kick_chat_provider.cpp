@@ -93,7 +93,7 @@ void KickChatProvider::fetchChannelInfo()
         m_chatroomId = query.value(0).toString();
         m_channelId = query.value(1).toString();
         m_broadcasterUserId = query.value(2).toString();
-        loadSubscriberBadges(badgeData.array());
+        m_subscriberBadges = KickMessage::parseSubscriberBadges(badgeData.array());
 
         qCDebug(lcKick) << "[Kick]" << m_channelName << "Using cached chatroom ID:" << m_chatroomId;
 
@@ -192,7 +192,7 @@ void KickChatProvider::fetchChannelInfo()
         emit channelInfoUpdated(profileImageUrl, isLive, viewerCount);
 
         // Parse subscriber badges
-        loadSubscriberBadges(subBadges);
+        m_subscriberBadges = KickMessage::parseSubscriberBadges(subBadges);
 
         qCDebug(lcKick) << "[Kick] Channel:" << m_channelName << "ID:" << m_channelId << "Chatroom:" << m_chatroomId;
 
@@ -314,7 +314,7 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
     QString event = obj["event"].toString();
     qCDebug(lcKick) << "[Kick] Received event:" << event;
 
-    const QJsonObject data = frameData(obj);
+    const QJsonObject data = KickMessage::frameData(obj);
     if (event.startsWith("App\\Events\\") && obj.contains("channel") &&
         obj["channel"].toString() != "chatrooms." + m_chatroomId + ".v2") return;
     if (event == "pusher:ping") {
@@ -340,8 +340,8 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
         }
     }
     else if (event == "App\\Events\\ChatMessageEvent") {
-        const ChatMessage chatMessage = parseMessage(data);
-        if (chatMessage.isValid()) emit messageReceived(chatMessage);
+        if (const auto message = KickMessage::parse(data, m_channelId, m_subscriberBadges))
+            emit messageReceived(*message);
     }
     else if (event == "App\\Events\\MessageDeletedEvent") {
         QString messageId = data["message"].toObject()["id"].toString();
@@ -359,4 +359,20 @@ void KickChatProvider::onTextMessageReceived(const QString& message)
         );
         emit eventReceived(banEvent);
     }
+}
+
+QList<ChatMessage> KickChatProvider::parseRawLog(const QStringList& lines)
+{
+    QList<ChatMessage> messages;
+    for (const QString& line : lines) {
+        const QJsonObject frame = QJsonDocument::fromJson(line.toUtf8()).object();
+        const QString event = frame["event"].toString();
+        if (event == "App\\Events\\ChatMessageEvent") {
+            const auto message = KickMessage::parse(KickMessage::frameData(frame), m_channelId, m_subscriberBadges);
+            if (message) messages.append(*message);
+        } else if (event == "App\\Events\\MessageDeletedEvent") {
+            markDeleted(messages, KickMessage::frameData(frame)["message"].toObject()["id"].toString());
+        }
+    }
+    return messages;
 }

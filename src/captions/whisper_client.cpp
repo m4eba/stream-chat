@@ -1,201 +1,101 @@
 #include "whisper_client.h"
-#include <QCoreApplication>
-#include <QFileInfo>
-#include <QJsonObject>
-#include <QLocalServer>
-#include <QUuid>
-#include "core/logging.h"
+#include "local_models/local_model.h"
 #include "services/settings_manager.h"
 #include "whisper/whisper_protocol.h"
-#include "whisper_models.h"
+
+namespace {
+
+ModelServer::Config currentConfig()
+{
+    const auto* settings = SettingsManager::instance();
+    const QString options = settings->speechLanguage() + (settings->speechStreaming() ? " streaming" : "");
+    return {LocalModel::speech(settings->speechModel()).path(), options, settings->speechUsesGpu()};
+}
+
+}  // namespace
 
 WhisperClient::WhisperClient(QObject* parent)
     : QObject(parent)
+    , m_server({"StreamChatWhisper", "STREAMCHAT_WHISPER_SERVER", "speech recognition",
+                "Download a speech model in Settings → Captions & Translation", &currentConfig})
 {
-    m_idleTimer.setSingleShot(true);
-    m_idleTimer.setInterval(IDLE_TIME);
-    connect(&m_idleTimer, &QTimer::timeout, this, &WhisperClient::stop);
-    m_retryTimer.setSingleShot(true);
-    m_retryTimer.setInterval(RETRY_DELAY);
-    connect(&m_retryTimer, &QTimer::timeout, this, &WhisperClient::start);
-
-    connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
-        if (currentConfig() == m_config) return;
-        stop();
-        m_gpuFailed = false;
-        QTimer::singleShot(0, this, &WhisperClient::start);  // Several settings may change at once
+    connect(&m_server, &ModelServer::statusChanged, this, &WhisperClient::statusChanged);
+    connect(&m_server, &ModelServer::eventReceived, this, &WhisperClient::onEvent);
+    connect(&m_server, &ModelServer::ready, this, [this] {
+        for (quint32 stream : m_streams.keys()) sendOpen(stream);
     });
-}
-
-WhisperClient::~WhisperClient()
-{
-    stop();
-}
-
-WhisperClient::Config WhisperClient::currentConfig()
-{
-    const auto* settings = SettingsManager::instance();
-    return {WhisperModel::find(settings->speechModel()).path(), settings->speechLanguage(), settings->speechUsesGpu()};
-}
-
-QString WhisperClient::serverProgram()
-{
-    const QString custom = qEnvironmentVariable("STREAMCHAT_WHISPER_SERVER");
-    if (!custom.isEmpty()) return custom;
-#ifdef Q_OS_WIN
-    const QString name = "StreamChatWhisper.exe";
-#else
-    const QString name = "StreamChatWhisper";
-#endif
-    const QString appDir = QCoreApplication::applicationDirPath();
-    for (const QString& dir : {appDir + "/whisper/", appDir + "/../lib/streamchat/"})
-        if (QFileInfo::exists(dir + name)) return dir + name;
-    return {};
 }
 
 void WhisperClient::open(quint32 stream)
 {
-    m_streams.insert(stream, 0);
-    m_idleTimer.stop();
-    if (m_ready) sendOpen(stream);
-    else if (!m_process && !m_retryTimer.isActive()) start();
+    m_streams.insert(stream, {});
+    if (m_server.isReady()) sendOpen(stream);
+    m_server.setNeeded(true);
 }
 
 void WhisperClient::close(quint32 stream)
 {
     if (!m_streams.remove(stream)) return;
-    if (m_ready) WhisperProtocol::sendJson(m_socket, {{"command", "close"}, {"stream", qint64(stream)}});
-    if (m_streams.isEmpty()) m_idleTimer.start();
+    if (m_server.isReady()) Frames::sendJson(m_server.socket(), {{"command", "close"}, {"stream", qint64(stream)}});
+    if (m_streams.isEmpty()) m_server.setNeeded(false);
 }
 
 qint64 WhisperClient::addAudio(quint32 stream, const QByteArray& samples)
 {
-    const auto sent = m_streams.find(stream);
-    if (!m_ready || sent == m_streams.end() || m_socket->bytesToWrite() >= MAX_UNSENT) return -1;
-    WhisperProtocol::sendAudio(m_socket, stream, samples);
-    const qint64 before = *sent;
-    *sent += samples.size() / 2;
+    const auto found = m_streams.find(stream);
+    if (!m_server.isReady() || found == m_streams.end() || m_server.socket()->bytesToWrite() >= MAX_UNSENT) return -1;
+    WhisperProtocol::sendAudio(m_server.socket(), stream, samples);
+    const qint64 before = found->sent;
+    found->sent += samples.size() / 2;
+    const qint64 now = ModelStats::now();
+    found->times.append({found->sent, now});
+    while (found->times.first().second < now - TIMES_KEPT) found->times.removeFirst();
     return before;
 }
 
 void WhisperClient::sendOpen(quint32 stream)
 {
-    m_streams[stream] = 0;
-    WhisperProtocol::sendJson(m_socket,
-                              {{"command", "open"}, {"stream", qint64(stream)}, {"language", m_config.language}});
+    const auto* settings = SettingsManager::instance();
+    m_streams[stream] = {};
+    Frames::sendJson(m_server.socket(), {{"command", "open"}, {"stream", qint64(stream)},
+                                         {"language", settings->speechLanguage()},
+                                         {"streaming", settings->speechStreaming()}});
 }
 
-void WhisperClient::start()
+// How long after somebody said it. The audio comes in pieces of some seconds, so
+// what counts is when its piece was sent
+void WhisperClient::measure(Stream& stream, const QJsonObject& event)
 {
-    if (m_process || m_streams.isEmpty()) return;
-
-    m_config = currentConfig();
-    const QString program = serverProgram();
-    if (program.isEmpty()) return retryLater("This StreamChat was built without speech recognition");
-    if (!QFileInfo::exists(m_config.model))
-        return retryLater("Download a speech model in Settings → Captions & Translation");
-
-    setStatus("Loading speech model...");
-    m_serverError.clear();
-    m_socketName = "streamchat-whisper-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    QStringList arguments = {"--socket", m_socketName, "--model", m_config.model};
-    if (!m_config.gpu || m_gpuFailed) arguments.append("--cpu");
-
-    m_process = new QProcess(this);
-    connect(m_process, &QProcess::readyReadStandardOutput, this, &WhisperClient::onServerOutput);
-    connect(m_process, &QProcess::readyReadStandardError, this, [this] {
-        qCInfo(lcPlayer).noquote() << "[Whisper]" << QString::fromUtf8(m_process->readAllStandardError()).trimmed();
-    });
-    connect(m_process, &QProcess::finished, this, &WhisperClient::onServerFinished);
-    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart) return;  // finished() follows
-        m_serverError = m_process->errorString();
-        onServerFinished();
-    });
-    m_process->start(program, arguments);
+    const auto secondsSince = [&stream](qint64 position) {
+        const qint64 sample = position * WhisperProtocol::SAMPLE_RATE / 1000;
+        for (const auto& [sent, time] : std::as_const(stream.times))
+            if (sent >= sample) return double(ModelStats::now() - time) / 1000;
+        return 0.0;
+    };
+    constexpr qint64 OVERLAP = 400;  // Phrases begin shortly before the speech in them
+    const qint64 start = event["start"].toInteger();
+    const qint64 end = event["end"].toInteger();
+    ModelStats& stats = m_server.stats();
+    if (start + OVERLAP >= stream.shown) stats.firstWords.add(secondsSince(start));
+    stream.shown = qMax(stream.shown, end);
+    if (event["event"] != "text") return;
+    stats.delays.add(secondsSince(end));
+    ++stats.results;
 }
 
-void WhisperClient::stop()
+void WhisperClient::onEvent(const QJsonObject& event)
 {
-    m_idleTimer.stop();
-    m_retryTimer.stop();
-    m_ready = false;
-    if (m_socket) {
-        m_socket->disconnect(this);
-        m_socket->abort();
-        m_socket->deleteLater();
-        m_socket = nullptr;
+    const auto stream = quint32(event["stream"].toInteger());
+    if (!m_streams.contains(stream)) return;
+    if (event["event"] == "slow") ++m_server.stats().skips;
+    else measure(m_streams[stream], event);
+
+    if (event["event"] == "text") {
+        emit textRecognized(stream, event["text"].toString(), event["language"].toString(),
+                            event["start"].toInteger(), event["end"].toInteger());
+    } else if (event["event"] == "preview") {
+        emit textPreviewed(stream, event["text"].toString(), event["certain"].toInt(), event["start"].toInteger());
+    } else if (event["event"] == "slow") {
+        emit audioSkipped(stream);
     }
-    if (m_process) {
-        // It holds nothing that needs to be saved, and may be busy for seconds
-        m_process->disconnect(this);
-        m_process->kill();
-        m_process->waitForFinished(1000);
-        m_process->deleteLater();
-        m_process = nullptr;
-        QLocalServer::removeServer(m_socketName);  // Left over if it was killed before connecting
-    }
-    setStatus({});
-}
-
-void WhisperClient::onServerOutput()
-{
-    if (m_socket || !m_process->readAllStandardOutput().contains("listening")) return;
-    m_socket = new QLocalSocket(this);
-    connect(m_socket, &QLocalSocket::readyRead, this, &WhisperClient::onFramesArrived);
-    m_socket->connectToServer(m_socketName);
-}
-
-void WhisperClient::onFramesArrived()
-{
-    WhisperProtocol::Frame frame;
-    while (m_socket && WhisperProtocol::read(m_socket, frame)) {
-        const QJsonObject message = frame.json();
-        const QString event = message["event"].toString();
-        const auto stream = quint32(message["stream"].toInteger());
-        if (event == "ready") {
-            qCInfo(lcPlayer) << "[Whisper] Ready on" << message["device"].toString();
-            m_ready = true;
-            for (quint32 opened : m_streams.keys()) sendOpen(opened);
-            setStatus({});
-        } else if (event == "error") {
-            m_serverError = message["message"].toString();
-        } else if (event == "text" && m_streams.contains(stream)) {
-            emit textRecognized(stream, message["text"].toString(), message["language"].toString(),
-                                message["start"].toInteger(), message["age"].toInt());
-        } else if (event == "preview" && m_streams.contains(stream)) {
-            emit textPreviewed(stream, message["text"].toString(), message["start"].toInteger());
-        } else if (event == "slow" && m_streams.contains(stream)) {
-            emit audioSkipped(stream);
-        }
-    }
-}
-
-void WhisperClient::onServerFinished()
-{
-    if (m_socket) onFramesArrived();  // Its last words
-    const QString error = m_serverError.isEmpty() ? QString("The speech recognition stopped") : m_serverError;
-    qCWarning(lcPlayer) << "[Whisper] Server quit:" << error;
-    stop();
-
-    if (m_config.gpu && !m_gpuFailed) {
-        // Usually a driver problem, or not enough memory
-        m_gpuFailed = true;
-        start();
-    } else {
-        retryLater(error);
-    }
-}
-
-void WhisperClient::retryLater(const QString& status)
-{
-    setStatus(status);
-    if (!m_streams.isEmpty()) m_retryTimer.start();
-}
-
-void WhisperClient::setStatus(const QString& status)
-{
-    if (m_status == status) return;
-    m_status = status;
-    emit statusChanged();
 }

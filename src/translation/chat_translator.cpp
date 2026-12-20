@@ -4,6 +4,8 @@
 #include "services/chat_connection_manager.h"
 #include "services/chat_logger.h"
 #include "services/chat_tab_manager.h"
+#include "services/live_filters.h"
+#include "services/settings_manager.h"
 
 namespace {
 
@@ -42,6 +44,7 @@ ChatTranslator::ChatTranslator(QObject* parent)
         if (connection && SettingsManager::instance()->translatesChat(key.platform, connection->channelName))
             add(connection->channelName, message);
     });
+    connect(this, &ChatTranslator::messageTranslated, LiveFilters::instance(), &LiveFilters::setTranslation);
     connect(SettingsManager::instance(), &SettingsManager::chatTranslationToggled, this, &ChatTranslator::addRecent);
     connect(&m_queue, &TranslationQueue::translated, this, &ChatTranslator::onTranslated);
     connect(&m_queue, &TranslationQueue::failed, this, [this](const QStringList& ids, const QString& error) {
@@ -79,7 +82,7 @@ void ChatTranslator::addRecent(PlatformType platform, const QString& channelName
     }
 }
 
-void ChatTranslator::onTranslated(const QString& id, const QString& translation)
+void ChatTranslator::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     setError({});
     const Pending pending = m_pending.take(id);
@@ -99,7 +102,8 @@ void ChatTranslator::onTranslated(const QString& id, const QString& translation)
             break;
         }
     }
-    ChatLogger::instance()->logChatTranslation(platform, pending.channelName, pending.message, translation);
+    ChatLogger::instance()->logChatTranslation(platform, pending.channelName, pending.message, language,
+                                               translation);
 }
 
 void ChatTranslator::setError(const QString& error)

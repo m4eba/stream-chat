@@ -10,13 +10,11 @@ if(HAVE_MULTIMEDIA)
     target_compile_definitions(test_stream_player PRIVATE
         STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
 
-    add_executable(fake_whisper_server ${CMAKE_SOURCE_DIR}/tests/helpers/fake_whisper_server.cpp)
-    target_link_libraries(fake_whisper_server PRIVATE Qt6::Core Qt6::Network)
-    target_include_directories(fake_whisper_server PRIVATE ${CMAKE_SOURCE_DIR}/src)
     add_desktop_test(test_captions test_captions.cpp)
-    add_dependencies(test_captions fake_whisper_server)
-    target_compile_definitions(test_captions PRIVATE
-        FAKE_WHISPER_SERVER="$<TARGET_FILE:fake_whisper_server>")
+    use_fake_model_server(test_captions)
+    use_translation_server(test_captions)
+    add_desktop_test(test_model_status test_model_status.cpp)
+    use_fake_model_server(test_model_status)
 endif()
 
 add_desktop_test(test_flow_tab_bar_ui
@@ -36,6 +34,10 @@ add_desktop_test(test_settings_ui
 )
 
 # New comprehensive UI tests
+add_desktop_test(test_view_types
+    test_view_types.cpp
+)
+
 add_desktop_test(test_chat_features
     test_chat_features.cpp
 )
@@ -43,6 +45,7 @@ add_desktop_test(test_chat_features
 add_desktop_test(test_chat_translation
     test_chat_translation.cpp
 )
+use_translation_server(test_chat_translation)
 
 add_desktop_test(test_subscriber_emotes
     test_subscriber_emotes.cpp
@@ -58,6 +61,22 @@ add_desktop_test(test_split_pane_advanced
 
 add_desktop_test(test_chat_scroll_pause
     test_chat_scroll_pause.cpp
+)
+
+add_desktop_test(test_history_search
+    test_history_search.cpp
+)
+
+add_desktop_test(test_message_parsing
+    test_message_parsing.cpp
+)
+
+add_desktop_test(test_find_bar
+    test_find_bar.cpp
+)
+
+add_desktop_test(test_filter
+    test_filter.cpp
 )
 
 add_streamchat_test(test_flow_layout test_flow_layout.cpp

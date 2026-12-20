@@ -81,11 +81,11 @@ void StreamPlayer::setSoundWanted(bool wanted)
     m_previousDecoder.reset();
 }
 
-void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart)
+void StreamPlayer::onSegment(const QByteArray& data, double duration, bool beginsPart, const QDateTime& time)
 {
     if (beginsPart) beginPart();
     m_pipe->write(data);
-    if (m_soundWanted) decodeSound(data, beginsPart);
+    if (m_soundWanted) decodeSound(data, beginsPart, time);
     keepReserve(duration);
 }
 
@@ -98,15 +98,21 @@ void StreamPlayer::beginPart()
     m_restarting = false;
 }
 
-void StreamPlayer::decodeSound(const QByteArray& data, bool beginsPart)
+void StreamPlayer::decodeSound(const QByteArray& data, bool beginsPart, const QDateTime& time)
 {
     if (beginsPart && m_decoder) {
         m_decoder->finish();
         m_previousDecoder = std::move(m_decoder);
     }
     if (!m_decoder) {
-        m_decoder = std::make_unique<SoundDecoder>([this, part = m_part](const QByteArray& samples, double seconds) {
-            QMetaObject::invokeMethod(this, [=] { emit soundDecoded(samples, {part, seconds}); }, Qt::QueuedConnection);
+        // What it decodes first belongs to this segment
+        const QDateTime begin = time.isValid() ? time : QDateTime::currentDateTimeUtc();
+        m_decoder = std::make_unique<SoundDecoder>(
+            [this, part = m_part, begin, first = PlayPosition()](const QByteArray& samples, double seconds) mutable {
+            const PlayPosition position{part, seconds};
+            if (!first.isValid()) first = position;
+            const QDateTime time = begin.addMSecs(qRound64(1000 * first.until(position)));
+            QMetaObject::invokeMethod(this, [=] { emit soundDecoded(samples, position, time); }, Qt::QueuedConnection);
         });
         if (!beginsPart) m_decoder->write(m_source.header());
     }

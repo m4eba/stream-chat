@@ -34,7 +34,7 @@ private:
 
     void add(const QString& channelName, const ChatMessage& message);
     void addRecent(PlatformType platform, const QString& channelName);
-    void onTranslated(const QString& id, const QString& translation);
+    void onTranslated(const QString& id, const QString& translation, const QString& language);
     void setError(const QString& error);
 
     static constexpr int RECENT_MESSAGES = 20;  // Translated when it is turned on
