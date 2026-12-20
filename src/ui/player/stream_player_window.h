@@ -10,6 +10,7 @@
 #include "core/models/platform_type.h"
 #include "core/models/vod.h"
 #include "played_video.h"
+#include "ui/full_screen.h"
 
 class PlayerCellWidget;
 class EmptyCellWidget;
@@ -59,7 +60,7 @@ private:
 };
 
 // Borderless, movable picture-in-picture style window
-class StreamPlayerWindow : public QWidget {
+class StreamPlayerWindow : public QWidget, public FullScreenContent {
     Q_OBJECT
 
 public:
@@ -108,6 +109,11 @@ public:
     // Get cell at position
     PlayerCellWidget* cellAt(int row, int col) const;
 
+    void setFullScreen(bool isFullScreen) override;
+    void showControlsAt(const QPoint& globalPos) override;
+    void hideControls() override;
+    bool keepsControlsAt(const QPoint&) const override { return false; }
+
 protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -152,6 +158,8 @@ private:
     int m_dropRow = -1;
     int m_dropCol = -1;
 
+    static const int WINDOW_MARGIN = 4;
+    static const int GRID_MARGIN = 2;
     static const int RESIZE_MARGIN = 8;
     static const int MIN_CELL_SIZE = 160;
 };

@@ -1,5 +1,7 @@
 #include <QtTest>
+#include <QComboBox>
 #include <QLineEdit>
+#include <QSlider>
 #include "helpers/desktop_test_harness.h"
 #include "core/models/message_query.h"
 #include "services/window_manager.h"
@@ -11,6 +13,7 @@
 #include "ui/split/split_pane.h"
 #ifdef HAVE_MULTIMEDIA
 #include "ui/player/player_cell_widget.h"
+#include "ui/player/stream_player_window.h"
 #endif
 
 class TestFullScreen : public QObject {
@@ -192,6 +195,68 @@ private slots:
         QTRY_VERIFY(!app->window()->isFullScreen());
         cell->showControls();
         QTRY_COMPARE(topBar->mapTo(cell, QPoint()).y(), 0);
+    }
+    void theButtonFitsIntoSmallPlayers()
+    {
+        StreamPlayerWindow* window = new StreamPlayerWindow;
+        window->addStream({Channel("alpha", "alpha", "alpha", PlatformType::Twitch), "1"}, PlatformType::Twitch);
+        window->show();
+        auto* cell = window->cellAt(0, 0);
+        auto* quality = cell->findChild<QComboBox*>();
+        quality->addItem("1080p60 (source) (1920x1080)");
+        quality->show();
+        cell->showControls();
+        auto* button = cell->findChild<QPushButton*>("fullScreenButton");
+        for (const int width : {640, 360}) {
+            window->resize(width, 220);
+            QTRY_COMPARE(window->width(), width);
+            QTRY_VERIFY(cell->rect().contains(QRect(button->mapTo(cell, QPoint()), button->size())));
+            QVERIFY(button->x() > quality->geometry().right());
+            QVERIFY(quality->x() > cell->findChild<QSlider*>()->geometry().right());
+        }
+        window->close();
+    }
+    void playerWindowsHaveItToo()
+    {
+        for (const QString& vodId : {QString(), QString("1")}) {
+            QPointer<StreamPlayerWindow> window = new StreamPlayerWindow;
+            window->addStream({Channel("alpha", "alpha", "alpha", PlatformType::Twitch), vodId}, PlatformType::Twitch);
+            window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto* cell = window->cellAt(0, 0);
+            const QRect normal = window->geometry();
+            cell->showControls();
+            auto* button = cell->findChild<QPushButton*>("fullScreenButton");
+            QVERIFY(button->isVisible());
+            QVERIFY(cell->rect().contains(QRect(button->mapTo(cell, QPoint()), button->size())));
+            button->click();
+            QTRY_VERIFY(window->isFullScreen());
+            QTRY_COMPARE(QRect(cell->mapTo(window, QPoint()), cell->size()), window->rect());
+
+            // Dragging the video moves the window otherwise
+            const QRect full = window->geometry();
+            QTest::mousePress(cell, Qt::LeftButton, {}, cell->rect().center());
+            QTest::mouseMove(cell, cell->rect().center() + QPoint(60, 40));
+            QTest::mouseRelease(cell, Qt::LeftButton, {}, cell->rect().center() + QPoint(60, 40));
+            QCOMPARE(window->geometry(), full);
+
+            moveMouse(cell, cell->rect().center());
+            QTRY_VERIFY(cell->areControlsVisible());
+            QTRY_VERIFY(!cell->areControlsVisible());
+            QCOMPARE(cell->cursor().shape(), Qt::BlankCursor);
+
+            QTest::keyClick(cell, Qt::Key_Escape);
+            QTRY_VERIFY(!window->isFullScreen());
+            QTRY_COMPARE(window->geometry(), normal);
+            QCOMPARE(cell->cursor().shape(), Qt::ArrowCursor);
+
+            QTest::mouseDClick(cell, Qt::LeftButton, {}, cell->rect().center());
+            QTRY_VERIFY(window->isFullScreen());
+            pressF11(window);
+            QTRY_VERIFY(!window->isFullScreen());
+            window->close();
+            QTRY_VERIFY(!window);
+        }
     }
 #endif
 };

@@ -4,14 +4,14 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QShortcut>
-#include "split/split_container.h"
+#include <QWidget>
 
 static constexpr int REST_DELAY = 2000;
 
-FullScreen::FullScreen(QWidget* window, SplitContainer* panes, const QList<QWidget*>& around)
+FullScreen::FullScreen(QWidget* window, FullScreenContent* content, const QList<QWidget*>& around)
     : QObject(window)
     , m_window(window)
-    , m_panes(panes)
+    , m_content(content)
     , m_around(around)
 {
     m_restTimer.setSingleShot(true);
@@ -49,8 +49,7 @@ bool FullScreen::eventFilter(QObject* watched, QEvent* event)
         const QPoint pos = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
         if (pos != m_mousePos) {
             m_mousePos = pos;
-            m_panes->unsetCursor();
-            m_panes->showHeaderAt(pos);
+            m_content->showControlsAt(pos);
             m_restTimer.start();
         }
     }
@@ -73,15 +72,15 @@ void FullScreen::apply(bool isFullScreen)
         for (auto* widget : m_hidden) widget->show();
         m_hidden.clear();
         m_restTimer.stop();
-        m_panes->unsetCursor();
     }
-    m_panes->setHeadersFloat(isFullScreen);
+    m_content->setFullScreen(isFullScreen);
+    // Controls can also show because the mouse is over them already
+    if (isFullScreen) m_restTimer.start();
 }
 
 void FullScreen::onMouseRests()
 {
-    // Not while a menu of the header is open, or the mouse is about to click a button
-    if (QApplication::activePopupWidget() || m_panes->isHeaderAt(QCursor::pos())) return m_restTimer.start();
-    m_panes->hideHeaders();
-    m_panes->setCursor(Qt::BlankCursor);
+    // Not while a menu of the controls is open, or the mouse is about to click a button
+    if (QApplication::activePopupWidget() || m_content->keepsControlsAt(QCursor::pos())) return m_restTimer.start();
+    m_content->hideControls();
 }

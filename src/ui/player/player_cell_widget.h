@@ -54,6 +54,7 @@ public:
 
     void showControls();
     void hideControls();
+    bool areControlsVisible() const { return m_controlsVisible; }
     // Leaves that much free above them
     void setControlsTop(int top);
 
@@ -159,7 +160,7 @@ private:
     QSlider* m_volumeSlider;
     QPushButton* m_captionButton;
     QComboBox* m_qualityCombo;
-    QPushButton* m_fullScreenButton;  // Only in panes
+    QPushButton* m_fullScreenButton;
     QLabel* m_errorLabel;
     QLabel* m_loadingLabel;
     CaptionOverlay* m_captions;

@@ -7,16 +7,30 @@
 #include <QTimer>
 
 class QWidget;
-class SplitContainer;
 
-// Leaves only the panes of a window while it is full screen. Their headers and controls show while the
-// mouse moves over them. F11 switches it, Esc ends it.
+// What a window shows in full screen: the panes of a tab, or the videos of a player window
+class FullScreenContent {
+public:
+    virtual ~FullScreenContent() = default;
+
+    // Controls are over the content in full screen, and hidden at first
+    virtual void setFullScreen(bool isFullScreen) = 0;
+    // Shows the cursor, and the controls of what is at this position. Those of the rest are hidden
+    virtual void showControlsAt(const QPoint& globalPos) = 0;
+    // Also hides the cursor
+    virtual void hideControls() = 0;
+    // Controls that stay while the mouse rests on them
+    virtual bool keepsControlsAt(const QPoint& globalPos) const = 0;
+};
+
+// Leaves only the content of a window while it is full screen. Its controls show while the mouse moves
+// over it. F11 switches it, Esc ends it.
 class FullScreen : public QObject {
     Q_OBJECT
 
 public:
     // The window loses the widgets in `around` while it is full screen
-    FullScreen(QWidget* window, SplitContainer* panes, const QList<QWidget*>& around);
+    FullScreen(QWidget* window, FullScreenContent* content, const QList<QWidget*>& around = {});
 
     static void toggle(QWidget* window);
     static void leave(QWidget* window);
@@ -29,7 +43,7 @@ private:
     void onMouseRests();
 
     QWidget* m_window;
-    SplitContainer* m_panes;
+    FullScreenContent* m_content;
     QList<QWidget*> m_around;
     QList<QWidget*> m_hidden;  // Those that were visible before
     QTimer m_restTimer;

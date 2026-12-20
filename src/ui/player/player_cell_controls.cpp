@@ -257,7 +257,6 @@ void PlayerCellWidget::setupUi()
     );
     connect(m_fullScreenButton, &QPushButton::clicked, this, [this] { FullScreen::toggle(window()); });
     bottomLayout->addWidget(m_fullScreenButton);
-    m_fullScreenButton->hide();
 
     overlayLayout->addWidget(bottomBar);
 

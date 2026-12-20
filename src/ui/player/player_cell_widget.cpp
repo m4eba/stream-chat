@@ -295,7 +295,6 @@ void PlayerCellWidget::setEmbeddedMode(bool embedded)
     if (embedded) {
         // SplitPaneHeader has the close button
         m_closeButton->hide();
-        m_fullScreenButton->show();
         // Disable drops - SplitPane handles drop zones
         setAcceptDrops(false);
     } else {
@@ -364,7 +363,7 @@ void PlayerCellWidget::setControlsTop(int top)
 
 void PlayerCellWidget::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (m_embedded && event->button() == Qt::LeftButton) FullScreen::toggle(window());
+    if (event->button() == Qt::LeftButton) FullScreen::toggle(window());
     else QWidget::mouseDoubleClickEvent(event);
 }
 

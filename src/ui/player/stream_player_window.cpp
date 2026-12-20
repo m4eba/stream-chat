@@ -125,6 +125,7 @@ StreamPlayerWindow::StreamPlayerWindow(QWidget* parent)
     setMouseTracking(true);
 
     setupUi();
+    new FullScreen(this, this);
 
     // Default size
     resize(640, 360);
@@ -151,7 +152,7 @@ StreamPlayerWindow::~StreamPlayerWindow()
 void StreamPlayerWindow::setupUi()
 {
     QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
+    mainLayout->setContentsMargins(WINDOW_MARGIN, WINDOW_MARGIN, WINDOW_MARGIN, WINDOW_MARGIN);
     mainLayout->setSpacing(0);
 
     m_gridWidget = new QWidget();
@@ -161,15 +162,44 @@ void StreamPlayerWindow::setupUi()
     m_gridWidget->setCursor(Qt::ArrowCursor);
 
     m_gridLayout = new QGridLayout(m_gridWidget);
-    m_gridLayout->setContentsMargins(2, 2, 2, 2);
+    m_gridLayout->setContentsMargins(GRID_MARGIN, GRID_MARGIN, GRID_MARGIN, GRID_MARGIN);
     m_gridLayout->setSpacing(2);
 
     mainLayout->addWidget(m_gridWidget);
 }
 
+void StreamPlayerWindow::setFullScreen(bool isFullScreen)
+{
+    const int windowMargin = isFullScreen ? 0 : WINDOW_MARGIN;
+    const int gridMargin = isFullScreen ? 0 : GRID_MARGIN;
+    layout()->setContentsMargins(windowMargin, windowMargin, windowMargin, windowMargin);
+    m_gridLayout->setContentsMargins(gridMargin, gridMargin, gridMargin, gridMargin);
+    m_isDragging = m_isResizing = false;
+    m_gridWidget->setCursor(Qt::ArrowCursor);
+    for (auto* cell : findChildren<PlayerCellWidget*>()) cell->hideControls();
+}
+
+void StreamPlayerWindow::showControlsAt(const QPoint& globalPos)
+{
+    m_gridWidget->setCursor(Qt::ArrowCursor);
+    for (auto* cell : findChildren<PlayerCellWidget*>()) {
+        const bool isAtMouse = cell->rect().contains(cell->mapFromGlobal(globalPos));
+        if (isAtMouse == cell->areControlsVisible()) continue;
+        if (isAtMouse) cell->showControls();
+        else cell->hideControls();
+    }
+}
+
+void StreamPlayerWindow::hideControls()
+{
+    m_gridWidget->setCursor(Qt::BlankCursor);
+    for (auto* cell : findChildren<PlayerCellWidget*>()) cell->hideControls();
+}
+
 void StreamPlayerWindow::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton) {
+    // In full screen it can't be moved or resized
+    if (event->button() == Qt::LeftButton && !isFullScreen()) {
         m_dragStartPos = event->globalPosition().toPoint();
 
         // Check for resize edges
@@ -234,7 +264,7 @@ void StreamPlayerWindow::mouseMoveEvent(QMouseEvent* event)
         QPoint delta = event->globalPosition().toPoint() - m_dragStartPos;
         move(pos() + delta);
         m_dragStartPos = event->globalPosition().toPoint();
-    } else {
+    } else if (!isFullScreen()) {
         // Update cursor based on edge
         QRect r = rect();
         int edge = 0;

@@ -7,6 +7,7 @@
 #include "split_tree.h"
 #include "split_pane.h"
 #include "split_node.h"
+#include "ui/full_screen.h"
 
 /**
  * SplitContainer manages the split view system.
@@ -14,7 +15,7 @@
  * Every tab is displayed via its split tree (even single-channel tabs use a
  * single-leaf tree).
  */
-class SplitContainer : public QWidget
+class SplitContainer : public QWidget, public FullScreenContent
 {
     Q_OBJECT
 
@@ -41,11 +42,11 @@ public:
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
-    // For full screen: headers cover their panes and only show where showHeaderAt() was called last
-    void setHeadersFloat(bool floats);
-    void showHeaderAt(const QPoint& globalPos);
-    void hideHeaders();
-    bool isHeaderAt(const QPoint& globalPos) const;
+    // The headers cover their panes in full screen
+    void setFullScreen(bool isFullScreen) override;
+    void showControlsAt(const QPoint& globalPos) override;
+    void hideControls() override;
+    bool keepsControlsAt(const QPoint& globalPos) const override;
 
 signals:
     // Emitted when split layout changes (for persistence)
@@ -91,7 +92,7 @@ private:
     QWidget* m_edgeHighlight = nullptr;
     DropZone m_edgeZone = DropZone::None;
     int m_currentTabId = -1;
-    bool m_headersFloat = false;
+    bool m_isFullScreen = false;
 
     // Split tree (always active, even for single-leaf tabs)
     SplitTree m_tree;
