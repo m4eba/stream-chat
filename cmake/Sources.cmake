@@ -223,6 +223,7 @@ set(DESKTOP_HEADERS
     src/ui/channel_live_indicator.h
     src/ui/login_dialog.h
     src/ui/settings_dialog.h
+    src/ui/form_labels.h
     src/ui/language_settings_page.h
     src/ui/model_download_widget.h
     src/local_models/frames.h

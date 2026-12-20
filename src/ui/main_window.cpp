@@ -639,44 +639,44 @@ void MainWindow::applyTheme()
             }
 
             /* Spin box */
-            QSpinBox {
+            QAbstractSpinBox {
                 background-color: #18181b;
                 border: 2px solid #3d3d3d;
                 border-radius: 6px;
                 padding: 8px 28px 8px 12px;
                 color: #efeff1;
             }
-            QSpinBox::up-button, QSpinBox::down-button {
+            QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
                 subcontrol-origin: border;
                 width: 24px;
                 border: none;
                 background-color: transparent;
             }
-            QSpinBox::up-button {
+            QAbstractSpinBox::up-button {
                 subcontrol-position: top right;
                 margin-top: 4px;
             }
-            QSpinBox::down-button {
+            QAbstractSpinBox::down-button {
                 subcontrol-position: bottom right;
                 margin-bottom: 4px;
             }
-            QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+            QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {
                 background-color: #3d3d3d;
             }
-            QSpinBox::up-arrow {
+            QAbstractSpinBox::up-arrow {
                 image: url(:/icons/chevron-up.svg);
                 width: 12px;
                 height: 12px;
             }
-            QSpinBox::down-arrow {
+            QAbstractSpinBox::down-arrow {
                 image: url(:/icons/chevron-down.svg);
                 width: 12px;
                 height: 12px;
             }
-            QSpinBox:hover {
+            QAbstractSpinBox:hover {
                 border-color: #53535f;
             }
-            QSpinBox:focus {
+            QAbstractSpinBox:focus {
                 border-color: #9147ff;
             }
 
@@ -731,6 +731,17 @@ void MainWindow::applyTheme()
             /* Dialogs */
             QDialog {
                 background-color: #18181b;
+            }
+
+            /* Pages of a dialog, on the dialog's background */
+            QTabWidget, QTabWidget > QTabBar,
+            QTabWidget > QStackedWidget, QTabWidget > QStackedWidget > QWidget,
+            QTabWidget QGroupBox, QTabWidget QCheckBox, QTabWidget QRadioButton {
+                background-color: #18181b;
+            }
+            QTabWidget::pane {
+                border: none;
+                border-top: 1px solid #3d3d3d;
             }
 
             /* Labels */
