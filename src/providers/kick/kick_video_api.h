@@ -14,8 +14,12 @@ public:
     // Fetch stream playlist URLs for a channel
     void getStreamPlaylist(const QString& channelName);
 
+    // Fetch VOD playlist URLs
+    void getVodPlaylist(const QString& vodId);
+
 signals:
     void streamPlaylistReceived(const QString& channelName, const QList<StreamQuality>& qualities);
+    void vodPlaylistReceived(const QString& vodId, const QList<StreamQuality>& qualities);
     void errorOccurred(const QString& error);
 
 private:

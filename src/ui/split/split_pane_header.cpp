@@ -54,7 +54,7 @@ SplitPaneHeader::SplitPaneHeader(const QUuid& nodeId, const ViewKey& view, const
     m_viewersLabel->setStyleSheet("color: #ef4444; font-size: 11px;");
     layout->addWidget(m_viewersLabel);
 
-    m_playButton = new PlayButton(view.channel, channelName, this);
+    m_playButton = new PlayButton(ViewKey::video(view.channel), channelName, this);
     m_playButton->setFixedSize(20, 20);
     m_playButton->setFlat(true);
     m_playButton->setIconSize(QSize(14, 14));

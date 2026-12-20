@@ -58,7 +58,7 @@ private slots:
 
     void theModeDecidesWhichTextIsShown() {
         SettingsManager::instance()->setSpeechModel("tiny");  // Not installed
-        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
         overlay.resize(640, 360);
         overlay.setMode(CaptionMode::Original);
         overlay.setPlaying(true);
@@ -81,7 +81,7 @@ private slots:
         QVERIFY(overlay.isHidden());
     }
     void whatIsStillBeingSaidIsShownFaintlyUntilItIsCertain() {
-        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
         overlay.resize(640, 360);
         overlay.setMode(CaptionMode::Original);
         overlay.previewCaption("a", "Hola a todas", 0);
@@ -103,7 +103,7 @@ private slots:
     void theSizeFollowsTheSettings() {
         auto textHeight = [](CaptionSize size) {
             SettingsManager::instance()->setCaptionSize(size);
-            CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+            CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
             overlay.resize(640, 360);
             overlay.setMode(CaptionMode::Original);
             overlay.addCaption("a", "Hola");
@@ -123,7 +123,7 @@ private slots:
         auto* settings = SettingsManager::instance();
         QCOMPARE(settings->captionLinger(), 1.0);
         settings->setCaptionLinger(0);
-        CaptionOverlay overlay(PlatformType::Twitch, "alpha", nullptr);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
         overlay.resize(640, 360);
         overlay.setMode(CaptionMode::Original);
         QElapsedTimer time;

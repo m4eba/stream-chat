@@ -194,6 +194,18 @@ export async function createApp(config: Config, cacheManager: ICacheManager): Pr
     }
   });
 
+  // Twitch Videos
+  const TwitchVideosController = (await import('./controllers/twitch/videos-controller.js')).default;
+  const videosController = new TwitchVideosController();
+
+  app.get('/twitch/videos', apiRateLimiter, async (req: Request, res: Response, next) => {
+    try {
+      return await videosController.getVideos(req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Twitch Thumbnails
   const TwitchThumbnailController = (await import('./controllers/twitch/thumbnail-controller.js'))
     .default;

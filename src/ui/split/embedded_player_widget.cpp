@@ -2,6 +2,7 @@
 #include "ui/player/player_cell_widget.h"
 #include "core/models/channel.h"
 #include "view_drag.h"
+#include "vod/vod_views.h"
 #include <QVBoxLayout>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -9,21 +10,21 @@
 #include <QDropEvent>
 #include <QPainter>
 
-EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ConnectionKey& key,
+EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ViewKey& view,
                                              const QString& channelName,
                                              QWidget* parent)
     : PaneView(parent)
-    , m_key(key)
+    , m_key(view.channel)
     , m_channelName(channelName)
 {
     // Accept drops so we can show drop zones and forward to SplitPane
     setAcceptDrops(true);
 
     // Create channel from connection key
-    Channel channel(key.channelId, channelName, channelName, key.platform);
+    Channel channel(m_key.channelId, channelName, channelName, m_key.platform);
 
     // Create player without a parent window (embedded mode)
-    m_player = new PlayerCellWidget(channel, key.platform, nullptr, this);
+    m_player = new PlayerCellWidget({channel, VodViews::vodId(view)}, m_key.platform, nullptr, this);
     m_player->setEmbeddedMode(true);  // This disables acceptDrops on player
 
     // Layout

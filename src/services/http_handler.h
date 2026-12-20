@@ -16,6 +16,7 @@ public:
     enum class Result {
         Success = 0,
         NetworkError,
+        HttpError,  // The server answered with an error
         Timeout,
         SSLError,
         Unknown

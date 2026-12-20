@@ -1,32 +1,16 @@
 #include "sound_decoder.h"
-#include <memory>
 #include "core/logging.h"
+#include "media_pointers.h"
 #include "whisper/whisper_protocol.h"
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
 #include <libswresample/swresample.h>
 }
 
 namespace {
 
-template <auto Free>
-struct Freer {
-    template <typename T>
-    void operator()(T* pointer) const { Free(&pointer); }
-};
-
-void freeReader(AVIOContext** context)
-{
-    av_freep(&(*context)->buffer);
-    avio_context_free(context);
-}
-
-using Reader = std::unique_ptr<AVIOContext, Freer<freeReader>>;
-using Format = std::unique_ptr<AVFormatContext, Freer<avformat_close_input>>;
 using Codec = std::unique_ptr<AVCodecContext, Freer<avcodec_free_context>>;
 using Resampler = std::unique_ptr<SwrContext, Freer<swr_free>>;
-using Packet = std::unique_ptr<AVPacket, Freer<av_packet_free>>;
 using Frame = std::unique_ptr<AVFrame, Freer<av_frame_free>>;
 
 int readPipe(void* pipe, uint8_t* target, int size)

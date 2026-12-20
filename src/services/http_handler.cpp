@@ -66,7 +66,8 @@ public:
                         result = Result::SSLError;
                         break;
                     default:
-                        result = Result::NetworkError;
+                        result = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() >= 400
+                            ? Result::HttpError : Result::NetworkError;
                         break;
                 }
             }
@@ -103,6 +104,9 @@ public:
                     case CURLE_SSL_CONNECT_ERROR:
                     case CURLE_SSL_CERTPROBLEM:
                         httpResult = Result::SSLError;
+                        break;
+                    case CURLE_HTTP_RETURNED_ERROR:
+                        httpResult = Result::HttpError;
                         break;
                     default:
                         httpResult = Result::NetworkError;

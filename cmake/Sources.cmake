@@ -79,6 +79,19 @@ set(CORE_SOURCES
     src/translation/translation_queue.cpp
     src/translation/chat_translator.cpp
 
+    # VODs
+    src/vod/vod_api.cpp
+    src/vod/twitch_vods.cpp
+    src/vod/kick_vods.cpp
+    src/vod/vod_session.cpp
+    src/vod/vod_list_session.cpp
+    src/vod/replay_source.cpp
+    src/vod/twitch_replay.cpp
+    src/vod/kick_replay.cpp
+    src/vod/log_replay.cpp
+    src/vod/chat_replay.cpp
+    src/vod/storyboards.cpp
+
     # Split tree (data structure)
     src/ui/split/split_tree.cpp
 
@@ -159,6 +172,18 @@ set(CORE_HEADERS
     src/translation/translation_queue.h
     src/translation/chat_translator.h
 
+    # VODs
+    src/vod/vod_api.h
+    src/vod/vod_session.h
+    src/vod/vod_list_session.h
+    src/vod/vod_views.h
+    src/vod/replay_source.h
+    src/vod/twitch_replay.h
+    src/vod/kick_replay.h
+    src/vod/log_replay.h
+    src/vod/chat_replay.h
+    src/vod/storyboards.h
+
     # Split tree (data structure)
     src/ui/split/split_tree.h
 
@@ -193,6 +218,7 @@ set(DESKTOP_SOURCES
     src/ui/channel_live_indicator.cpp
     src/ui/app_menu.cpp
     src/ui/play_button.cpp
+    src/ui/translate_button.cpp
     src/ui/stream_preview.cpp
     src/ui/login_dialog.cpp
     src/ui/settings_dialog.cpp
@@ -216,6 +242,12 @@ set(DESKTOP_SOURCES
     src/ui/chat/find_bar.cpp
 
     # UI - Split view (split_tree is in CORE)
+    src/ui/vod/vod_timeline.cpp
+    src/ui/vod/vod_thumbnail.cpp
+    src/ui/vod/vod_item.cpp
+    src/ui/vod/vod_browser.cpp
+    src/ui/vod/replay_chat_pane.cpp
+    src/ui/vod/replay_settings_button.cpp
     src/ui/split/split_pane_header.cpp
     src/ui/split/split_pane.cpp
     src/ui/split/split_node.cpp
@@ -270,6 +302,7 @@ set(DESKTOP_HEADERS
     src/ui/elided_label.h
     src/ui/app_menu.h
     src/ui/play_button.h
+    src/ui/translate_button.h
     src/ui/stream_preview.h
 
     # UI - Custom painted chat view (message_layout headers are in CORE_HEADERS)
@@ -277,6 +310,12 @@ set(DESKTOP_HEADERS
     src/ui/chat/find_bar.h
 
     # UI - Split view (split_tree is in CORE)
+    src/ui/vod/vod_timeline.h
+    src/ui/vod/vod_thumbnail.h
+    src/ui/vod/vod_item.h
+    src/ui/vod/vod_browser.h
+    src/ui/vod/replay_chat_pane.h
+    src/ui/vod/replay_settings_button.h
     src/ui/split/split_pane_header.h
     src/ui/split/split_pane.h
     src/ui/split/split_node.h

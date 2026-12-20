@@ -74,6 +74,7 @@ signals:
     void openChannelRequested(const ChannelKey& key, int accountId);
     void removeChannelRequested(const ChannelKey& key);
     void openPlayerRequested(const ChannelKey& key);
+    void openVodsRequested(const ChannelKey& key);
 
     void channelSelected(int dbId);
     void addChannelClicked();
@@ -220,6 +221,7 @@ signals:
     void clickedLegacy(int dbId);
     void favoriteClicked(const ChannelKey& key, bool favorite);
     void openPlayerClicked(const ChannelKey& key);
+    void openVodsClicked(const ChannelKey& key);
     void accountAvatarClicked(const ChannelKey& key, int accountId);
     void removeRequested(const ChannelKey& key);
     void hoverChanged(bool hovered);

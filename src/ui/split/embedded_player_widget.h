@@ -18,7 +18,8 @@ class EmbeddedPlayerWidget : public PaneView {
     Q_OBJECT
 
 public:
-    explicit EmbeddedPlayerWidget(const ConnectionKey& key,
+    // Plays the stream, or the VOD of a VodViews::player()
+    explicit EmbeddedPlayerWidget(const ViewKey& view,
                                    const QString& channelName,
                                    QWidget* parent = nullptr);
     ~EmbeddedPlayerWidget() override;

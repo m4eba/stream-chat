@@ -40,10 +40,11 @@ QColor speakerColor(int speaker, const QColor& first)
 
 }  // namespace
 
-CaptionOverlay::CaptionOverlay(PlatformType platform, const QString& channelName, QWidget* parent)
+CaptionOverlay::CaptionOverlay(PlatformType platform, const QString& channelName, bool isLive, QWidget* parent)
     : QWidget(parent)
     , m_platform(platform)
     , m_channelName(channelName)
+    , m_isLive(isLive)
 {
     setObjectName("captionOverlay");
     setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -91,7 +92,7 @@ void CaptionOverlay::updateStream()
     const bool active = m_playing && m_mode != CaptionMode::Off;
     setVisible(active);
     if (active && !m_stream) {
-        m_stream = CaptionService::instance()->createStream(m_platform, m_channelName);
+        m_stream = CaptionService::instance()->createStream(m_platform, m_channelName, m_isLive);
         connect(m_stream.get(), &CaptionStream::captionPreviewed, this, &CaptionOverlay::previewCaption);
         connect(m_stream.get(), &CaptionStream::captionAdded, this, &CaptionOverlay::addCaption);
         connect(m_stream.get(), &CaptionStream::captionTranslated, this, &CaptionOverlay::setTranslation);
@@ -101,11 +102,24 @@ void CaptionOverlay::updateStream()
     }
     if (m_stream) m_stream->setTranslated(translates());
     if (!active && m_stream) {
-        m_stream.reset();
+        closeStream();
         emit soundWanted(false);
-        m_captions.clear();
-        m_hideTimer.stop();
     }
+}
+
+void CaptionOverlay::closeStream()
+{
+    m_stream.reset();
+    m_captions.clear();
+    m_hideTimer.stop();
+}
+
+void CaptionOverlay::restart()
+{
+    if (!m_stream) return;
+    closeStream();
+    updateStream();
+    update();
 }
 
 CaptionOverlay::Caption& CaptionOverlay::captionFor(const QString& id)

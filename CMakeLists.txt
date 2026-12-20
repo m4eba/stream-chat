@@ -132,8 +132,11 @@ if(HAVE_MULTIMEDIA)
         src/providers/kick/kick_video_api.cpp
         src/providers/kick/kick_video_api.h
         src/player/byte_pipe.h
+        src/player/first_timestamp.cpp
+        src/player/first_timestamp.h
         src/player/hls_source.cpp
         src/player/hls_source.h
+        src/player/media_pointers.h
         src/player/mpv_widget.cpp
         src/player/mpv_widget.h
         src/player/play_position.h
@@ -156,7 +159,10 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_widget.cpp
         src/ui/player/player_cell_controls.cpp
         src/ui/player/player_cell_drag.cpp
+        src/ui/player/player_cell_vod.cpp
         src/ui/player/player_drag_data.cpp
+        src/ui/player/played_video.cpp
+        src/ui/player/played_video.h
         src/ui/player/player_cell_widget.h
         src/ui/player/empty_cell_widget.cpp
         src/ui/player/empty_cell_widget.h

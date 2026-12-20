@@ -7,8 +7,9 @@
 #include <QList>
 #include <QMenu>
 #include <QPushButton>
-#include "core/models/channel.h"
 #include "core/models/platform_type.h"
+#include "core/models/vod.h"
+#include "played_video.h"
 
 class PlayerCellWidget;
 class EmptyCellWidget;
@@ -23,7 +24,10 @@ public:
     static StreamPlayerManager* instance();
 
     // Open a new player window with the given stream
-    void openPlayer(const Channel& channel, PlatformType platform);
+    void openPlayer(const PlayedVideo& video, PlatformType platform);
+
+    // Play a VOD from this time, in its player if there is one already
+    void openVod(const Vod& vod, double seconds);
 
     // Get all open player windows
     QList<class StreamPlayerWindow*> windows() const { return m_windows; }
@@ -39,6 +43,7 @@ public:
     void unregisterAutoMuteCell(PlayerCellWidget* cell);
 
 signals:
+    void vodOpened(const Vod& vod);
     void windowOpened(StreamPlayerWindow* window);
     void windowClosed(StreamPlayerWindow* window);
 
@@ -62,28 +67,28 @@ public:
     ~StreamPlayerWindow() override;
 
     // Add a stream to the grid
-    void addStream(const Channel& channel, PlatformType platform, int row = -1, int col = -1);
+    void addStream(const PlayedVideo& video, PlatformType platform, int row = -1, int col = -1);
 
     // Replace stream at position
-    void replaceStream(int row, int col, const Channel& channel, PlatformType platform);
+    void replaceStream(int row, int col, const PlayedVideo& video, PlatformType platform);
 
     // Expand grid to the right
-    void expandRight(const Channel& channel, PlatformType platform);
+    void expandRight(const PlayedVideo& video, PlatformType platform);
 
     // Expand grid to the bottom
-    void expandBottom(const Channel& channel, PlatformType platform);
+    void expandBottom(const PlayedVideo& video, PlatformType platform);
 
     // Expand grid to the left (inserts column at 0)
-    void expandLeft(const Channel& channel, PlatformType platform);
+    void expandLeft(const PlayedVideo& video, PlatformType platform);
 
     // Expand grid to the top (inserts row at 0)
-    void expandTop(const Channel& channel, PlatformType platform);
+    void expandTop(const PlayedVideo& video, PlatformType platform);
 
     // Insert at specific position, shifting existing cells
-    void insertStreamAt(int row, int col, const Channel& channel, PlatformType platform);
+    void insertStreamAt(int row, int col, const PlayedVideo& video, PlatformType platform);
 
     // Fill an empty cell with a stream
-    void fillEmptyCell(int row, int col, const Channel& channel, PlatformType platform);
+    void fillEmptyCell(int row, int col, const PlayedVideo& video, PlatformType platform);
 
     // Remove a cell
     void removeCell(int row, int col);
@@ -118,7 +123,7 @@ protected:
 private:
     void setupUi();
     void updateLayout();
-    bool showDropMenu(const QPoint& pos, const Channel& channel, PlatformType platform, QWidget* source);
+    bool showDropMenu(const QPoint& pos, const PlayedVideo& video, PlatformType platform, QWidget* source);
     QPair<int, int> findDropPosition(const QPoint& pos) const;
     void updateRemoveRowColumnButtons();
 

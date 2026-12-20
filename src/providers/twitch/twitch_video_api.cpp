@@ -156,6 +156,8 @@ void TwitchVideoApi::onPlaylistReceived(QNetworkReply* reply, bool isVod, const 
             emit errorOccurred("Stream is offline");
             return;
         }
+        if (isVod && reply->error() == QNetworkReply::ContentAccessDenied)
+            return emit errorOccurred("Only subscribers can watch this VOD");
         emit errorOccurred(QString("Failed to get playlist: %1").arg(reply->errorString()));
         return;
     }

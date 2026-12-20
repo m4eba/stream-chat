@@ -10,6 +10,7 @@
 #include "emotes/emote_cache.h"
 #include "ui/player/stream_player_window.h"
 #include "ui/split/register_views.h"
+#include "vod/storyboards.h"
 #include <QtTest>
 #include <QDir>
 #include <QFile>
@@ -53,6 +54,7 @@ DesktopTestHarness::DesktopTestHarness(const QString& persistentRoot)
     connect(&m_chat, &QWebSocketServer::newConnection, this, &DesktopTestHarness::acceptChat);
     QNetworkProxyFactory::setApplicationProxyFactory(new FixtureProxy(m_http.serverPort(), m_chat.serverPort()));
     qputenv("STREAMCHAT_PROXY_URL", QString("http://127.0.0.1:%1/").arg(m_http.serverPort()).toUtf8());
+    qputenv("STREAMCHAT_TWITCH_GQL_URL", QString("http://127.0.0.1:%1/gql").arg(m_http.serverPort()).toUtf8());
     const auto proxy = QString("http://127.0.0.1:%1").arg(m_http.serverPort()).toUtf8();
     for (const auto* key : {"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"})
         qputenv(key, proxy);
@@ -76,6 +78,7 @@ DesktopTestHarness::~DesktopTestHarness()
     for (const auto& client : m_clients) if (client) client->abort();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     CaptionService::shutdown();
+    Storyboards::shutdown();
     TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();
@@ -194,7 +197,11 @@ void DesktopTestHarness::serveHttp()
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
         connect(socket, &QTcpSocket::readyRead, socket, [this, socket, bytes]() {
             *bytes += socket->readAll();
-            if (!bytes->contains("\r\n\r\n")) return;
+            const int bodyBegin = bytes->indexOf("\r\n\r\n") + 4;
+            if (bodyBegin < 4) return;
+            const int lengthBegin = bytes->toLower().indexOf("content-length:") + 15;
+            if (lengthBegin >= 15 && bytes->size() - bodyBegin
+                < bytes->mid(lengthBegin, bytes->indexOf('\r', lengthBegin) - lengthBegin).trimmed().toInt()) return;
             disconnect(socket, &QTcpSocket::readyRead, socket, nullptr);
             const auto first = QString::fromUtf8(bytes->split('\n').first()).trimmed();
             httpRequests.append(first);
@@ -220,6 +227,7 @@ void DesktopTestHarness::serveHttp()
                 if (signInAgain.contains(token)) status = "403 Forbidden";
                 else body = QJsonDocument(userEmotes.value(token)).toJson(QJsonDocument::Compact);
             }
+            if (url.path() == "/gql" && twitchGql) body = twitchGql(bytes->mid(bodyBegin));
             if (files.contains(url.path())) body = files.value(url.path());
             socket->write(QByteArray("HTTP/1.1 ") + status +
                 "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +

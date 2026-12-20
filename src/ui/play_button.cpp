@@ -9,9 +9,9 @@
 #include <QPainter>
 #include <QPointer>
 
-PlayButton::PlayButton(const ConnectionKey& key, const QString& channelName, QWidget* parent)
+PlayButton::PlayButton(const ViewKey& video, const QString& channelName, QWidget* parent)
     : QPushButton(parent)
-    , m_key(key)
+    , m_video(video)
     , m_channelName(channelName)
 {
     setIcon(QIcon(":/icons/play.svg"));
@@ -20,9 +20,9 @@ PlayButton::PlayButton(const ConnectionKey& key, const QString& channelName, QWi
     setToolTip("Open in video player\nDrag onto a chat or player to place it there");
 }
 
-void PlayButton::setChannel(const ConnectionKey& key, const QString& channelName)
+void PlayButton::setVideo(const ViewKey& video, const QString& channelName)
 {
-    m_key = key;
+    m_video = video;
     m_channelName = channelName;
 }
 
@@ -43,7 +43,7 @@ void PlayButton::mouseMoveEvent(QMouseEvent* event)
     setDown(false);
 
     auto* mimeData = new QMimeData;
-    ViewDrag::write(mimeData, {ViewKey::video(m_key), m_channelName});
+    ViewDrag::write(mimeData, {m_video, m_channelName});
 
     const QString label = QString::fromUtf8("▶  ") + m_channelName;
     QPixmap pixmap(fontMetrics().horizontalAdvance(label) + 24, 28);

@@ -10,6 +10,9 @@ if(HAVE_MULTIMEDIA)
     target_compile_definitions(test_stream_player PRIVATE
         STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
 
+    add_desktop_test(test_vods test_vods.cpp)
+    target_compile_definitions(test_vods PRIVATE STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
+
     add_desktop_test(test_captions test_captions.cpp)
     use_fake_model_server(test_captions)
     use_translation_server(test_captions)
@@ -58,6 +61,11 @@ add_desktop_test(test_restored_messages
 add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
+
+add_desktop_test(test_vod_data
+    test_vod_data.cpp
+)
+use_translation_server(test_vod_data)
 
 add_desktop_test(test_chat_scroll_pause
     test_chat_scroll_pause.cpp

@@ -554,7 +554,7 @@ Saving, restoring, splitting, dragging, chat windows and the tab menu then work 
   can bring back a hidden tab. Tabs without such a view can't be hidden and close instead.
 - Views that don't accept drops need nothing for dragging. Others check `ViewDrag::accepts()` and emit `dropReceived`.
   `ViewDrag` (`ui/split/view_drag.h`) is the only code that reads or writes the drag formats, except for the players,
-  which only read the channel.
+  which only read the channel. `PlayedVideo::fromDrag()` adds which VOD it is.
 
 ### QueryView: HistoryView and FilterView
 

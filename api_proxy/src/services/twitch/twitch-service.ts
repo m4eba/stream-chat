@@ -14,6 +14,7 @@ import type {
   TwitchUserEmote,
   TwitchUser,
   TwitchStream,
+  TwitchVideoPage,
 } from './types.js';
 
 export class TwitchService {
@@ -474,6 +475,36 @@ export class TwitchService {
     } catch (err) {
       logger.error({ error: err, count: usernames.length }, 'Failed to fetch streams');
       this.metrics.twitchApiCalls.labels('getStreamsByUserNames', 'error').inc();
+      throw err;
+    }
+  }
+
+  /**
+   * Get one page of a channel's past broadcasts, newest first
+   */
+  async getPastBroadcasts(userId: string, after?: string): Promise<TwitchVideoPage> {
+    const cacheKey = `twitch:videos:${userId}:${after ?? ''}`;
+    const cached = this.cacheManager.get<TwitchVideoPage>(cacheKey);
+    if (cached) {
+      this.metrics.twitchApiCalls.labels('getPastBroadcasts', 'cache_hit').inc();
+      return cached;
+    }
+
+    try {
+      this.metrics.twitchApiCalls.labels('getPastBroadcasts', 'pending').inc();
+      const page = await this.callApi('/videos', {
+        user_id: userId,
+        type: 'archive',
+        first: 100,
+        after,
+      });
+      const result = { data: page.data || [], pagination: page.pagination || {} };
+      this.metrics.twitchApiCalls.labels('getPastBroadcasts', 'success').inc();
+      this.cacheManager.set(cacheKey, result, 60000);
+      return result;
+    } catch (err) {
+      logger.error({ error: err, userId }, 'Failed to fetch videos');
+      this.metrics.twitchApiCalls.labels('getPastBroadcasts', 'error').inc();
       throw err;
     }
   }

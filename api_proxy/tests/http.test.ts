@@ -40,6 +40,8 @@ beforeEach(async () => {
           { id: '8', user_id: '42', user_login: 'example', user_name: 'Example', title: 'Live' },
         ],
       });
+    if (url.pathname.endsWith('/videos'))
+      return json({ data: [{ id: '9', title: 'Old' }], pagination: { cursor: 'next' } });
     return json({ data: [user] });
   });
   vi.stubGlobal('fetch', fetcher);
@@ -209,6 +211,26 @@ describe('HTTP API using production controllers, services and middleware', () =>
       .query({ logins: 'offline,Example' })
       .expect(200);
     expect(fetcher).toHaveBeenCalledTimes(calls);
+  });
+
+  it('returns pages of past broadcasts', async () => {
+    const result = await request(proxy.app)
+      .get('/twitch/videos')
+      .query({ user_id: '42', after: 'abc' })
+      .expect(200);
+    expect(result.body).toEqual({
+      data: [{ id: '9', title: 'Old' }],
+      pagination: { cursor: 'next' },
+    });
+    const asked = new URL(String(fetcher.mock.calls.at(-1)![0])).searchParams;
+    expect(Object.fromEntries(asked)).toEqual({
+      user_id: '42',
+      type: 'archive',
+      first: '100',
+      after: 'abc',
+    });
+    await request(proxy.app).get('/twitch/videos').expect(400);
+    await request(proxy.app).get('/twitch/videos?user_id=example').expect(400);
   });
 
   it('returns live Kick streams and serves repeated requests from cache', async () => {
