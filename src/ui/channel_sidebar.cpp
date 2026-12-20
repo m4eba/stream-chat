@@ -112,6 +112,10 @@ void ChannelSidebar::connectTile(ChannelTileWidget* tile)
         m_preview->cancel();
         emit openPlayerRequested(key);
     });
+    connect(tile, &ChannelTileWidget::openVodsClicked, this, [this](const ChannelKey& key) {
+        m_preview->cancel();
+        emit openVodsRequested(key);
+    });
     connect(tile, &ChannelTileWidget::accountAvatarClicked, this, [this](const ChannelKey& key, int accountId) {
         m_preview->cancel();
         emit openChannelRequested(key, accountId);
@@ -1414,7 +1418,7 @@ ChannelTileWidget::ChannelTileWidget(const ChannelKey& key, const Channel& chann
     layout->addWidget(infoWidget, 1);
 
     // Player button
-    m_playerButton = new PlayButton({key.platform, key.channelId, 0}, channel.displayName(), this);
+    m_playerButton = new PlayButton(ViewKey::video({key.platform, key.channelId, 0}), channel.displayName(), this);
     m_playerButton->setIconSize(QSize(20, 20));
     m_playerButton->setFixedSize(26, 26);
     m_playerButton->setStyleSheet(
@@ -1459,7 +1463,7 @@ void ChannelTileWidget::setChannel(const Channel& channel)
     }
 
     m_channel = channel;
-    m_playerButton->setChannel({m_key.platform, m_key.channelId, 0}, channel.displayName());
+    m_playerButton->setVideo(ViewKey::video({m_key.platform, m_key.channelId, 0}), channel.displayName());
     setProperty("channelName", channel.name());
     updateDisplay();
 }
@@ -1729,6 +1733,8 @@ void ChannelTileWidget::contextMenuEvent(QContextMenuEvent* event)
     chatMenu->addAction("Anonymous (read-only)")->setData(0);
 
     QAction* playerAction = menu.addAction(QIcon(":/icons/play.svg"), "Open in video player");
+    QAction* vodsAction = menu.addAction(QIcon(":/icons/video.svg"), "Browse VODs");
+    vodsAction->setVisible(m_key.platform == PlatformType::Twitch || m_key.platform == PlatformType::Kick);
     QAction* favoriteAction = menu.addAction(
         QIcon(m_isFavorite ? ":/icons/star-filled.svg" : ":/icons/star-outline.svg"),
         m_isFavorite ? "Remove from favorites" : "Add to favorites");
@@ -1741,6 +1747,8 @@ void ChannelTileWidget::contextMenuEvent(QContextMenuEvent* event)
 
     if (selected == playerAction) {
         emit openPlayerClicked(m_key);
+    } else if (selected == vodsAction) {
+        emit openVodsClicked(m_key);
     } else if (selected == favoriteAction) {
         setFavorite(!m_isFavorite);
         emit favoriteClicked(m_key, m_isFavorite);

@@ -1,6 +1,7 @@
 #include "twitch_message.h"
 #include "core/color_utils.h"
 #include "services/badge_cache.h"
+#include <QJsonArray>
 #include <QUuid>
 
 namespace {
@@ -167,6 +168,42 @@ ChatMessage parseChatMessage(const IrcLine& line, const QString& channelId, cons
     }
 
     return msg;
+}
+
+ChatMessage parseVodComment(const QJsonObject& comment, const QString& channelId, const QString& channelName)
+{
+    const QJsonObject user = comment["commenter"].toObject();  // Deleted accounts have none
+    const QJsonObject content = comment["message"].toObject();
+    const QString login = user["login"].toString("deleted");
+    const QDateTime sent = QDateTime::fromString(comment["createdAt"].toString(), Qt::ISODateWithMs);
+
+    QStringList badges;
+    for (const QJsonValue& badge : content["userBadges"].toArray())
+        if (const QString set = badge["setID"].toString(); !set.isEmpty())
+            badges.append(set + '/' + badge["version"].toString());
+
+    QString text;
+    QList<NativeEmotePosition> emotes;
+    for (const QJsonValue& fragment : content["fragments"].toArray()) {
+        const QString part = fragment["text"].toString();
+        const QString emote = fragment["emote"]["emoteID"].toString();
+        if (!emote.isEmpty() && !part.isEmpty())
+            emotes.append({emote, int(text.size()), int(text.size() + part.size() - 1)});
+        text += part;
+    }
+
+    IrcLine line;
+    line.message = " :" + text;
+    line.tags = {{"id", comment["id"].toString()},
+                 {"user-id", user["id"].toString()},
+                 {"login", login},
+                 {"display-name", user["displayName"].toString(login)},
+                 {"color", content["userColor"].toString()},
+                 {"badges", badges.join(',')},
+                 {"tmi-sent-ts", QString::number(sent.toMSecsSinceEpoch())}};
+    ChatMessage message = parseChatMessage(line, channelId, channelName);
+    message.setNativeEmotes(emotes);
+    return message;
 }
 
 ChatUser parseUser(const QHash<QString, QString>& tags, const QString& channelName)

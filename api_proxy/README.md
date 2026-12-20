@@ -119,6 +119,7 @@ npm run format
 - `GET /twitch/users/:username` - User lookup by name
 - `GET /twitch/users/id/:userId` - User lookup by ID
 - `GET /twitch/streams?logins=login1,login2` - Bulk stream status
+- `GET /twitch/videos?user_id=123&after=cursor` - Past broadcasts, 100 per page. The next `after` is `pagination.cursor`
 - `GET /twitch/thumbnail/:channelName` - Stream thumbnail URL
 
 ### Kick OAuth

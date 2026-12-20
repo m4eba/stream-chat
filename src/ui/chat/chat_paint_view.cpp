@@ -714,7 +714,7 @@ void ChatPaintView::contextMenuEvent(QContextMenuEvent* event)
         });
 
         // Reply
-        if (!m_staticList && !m_messagesClickable) {
+        if (m_canReply && !m_staticList && !m_messagesClickable) {
             QAction* replyAction = menu.addAction("Reply");
             connect(replyAction, &QAction::triggered, this, [this, layout]() {
                 emit replyClicked(layout->messageId(), layout->message().user().username());

@@ -8,6 +8,8 @@
 #include <QTextEdit>
 #include <QWindow>
 
+Q_DECLARE_METATYPE(DropZone)
+
 class TestSplitPaneAdvanced : public QObject {
     Q_OBJECT
     std::unique_ptr<DesktopTestHarness> app;
@@ -210,6 +212,5 @@ private slots:
         settings->setPaneAccountIcon(PaneAccountIcon::CombinedTabs);
     }
 };
-Q_DECLARE_METATYPE(DropZone)
 QTEST_MAIN(TestSplitPaneAdvanced)
 #include "test_split_pane_advanced.moc"

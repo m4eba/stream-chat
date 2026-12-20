@@ -13,6 +13,7 @@
 #include "ffz_provider.h"
 #include "twitch_emote_provider.h"
 #include "kick_emote_provider.h"
+#include <memory>
 
 class EmoteCache : public QObject {
     Q_OBJECT
@@ -28,6 +29,9 @@ public:
     void loadGlobalEmotes();
     void loadChannelEmotes(const QString& channelId, PlatformType platform = PlatformType::Twitch);
     void unloadChannelEmotes(const QString& channelId);
+    // Loads them and keeps them as long as somebody holds the result, even if they are unloaded
+    // because the chats of the channel are closed
+    std::shared_ptr<void> keepChannelEmotes(const QString& channelId, PlatformType platform);
 
     // Emotes Twitch accounts may use in any channel. Loads new accounts and
     // those whose token changed, and forgets accounts that are gone.
@@ -83,6 +87,7 @@ private:
     void onUserEmotesFailed(const QString& accessToken, bool needsSignIn);
 
     void addEmotes(const QList<Emote>& emotes, const QString& channelId = QString());
+    void releaseChannelEmotes(const QString& channelId);
 
     // Disk cache helpers
     QString cacheDir() const;
@@ -115,6 +120,12 @@ private:
     bool m_globalLoaded = false;
     int m_globalLoadPending = 0;
     QHash<QString, int> m_channelLoadPending;
+
+    struct KeptChannel {
+        int holders = 0;
+        bool isOnlyKept = false;  // No chat needs the emotes, so they go with the last holder
+    };
+    QHash<QString, KeptChannel> m_keptChannels;
 
     mutable QMutex m_mutex;
 };

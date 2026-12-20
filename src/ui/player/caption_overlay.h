@@ -19,13 +19,16 @@ class CaptionOverlay : public QWidget {
     Q_OBJECT
 
 public:
-    CaptionOverlay(PlatformType platform, const QString& channelName, QWidget* parent);
+    // Only captions of live streams are logged
+    CaptionOverlay(PlatformType platform, const QString& channelName, bool isLive, QWidget* parent);
     ~CaptionOverlay() override;
 
     CaptionMode mode() const { return m_mode; }
     void setMode(CaptionMode mode);
     // Speech is only recognized while the stream plays
     void setPlaying(bool playing);
+    // After a seek, when everything that was said before is out of date
+    void restart();
     // From the player: what will be heard soon, and what is heard now
     void addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time);
     void setPosition(const PlayPosition& position);
@@ -64,6 +67,7 @@ private:
     };
 
     void updateStream();
+    void closeStream();
     void removeOld();
     Caption& captionFor(const QString& id);
     // From now on, until it was said and can be read
@@ -81,6 +85,7 @@ private:
 
     const PlatformType m_platform;
     const QString m_channelName;
+    const bool m_isLive;
     std::unique_ptr<CaptionStream> m_stream;  // Only while it plays and captions are on
     CaptionMode m_mode = CaptionMode::Off;
     bool m_playing = false;

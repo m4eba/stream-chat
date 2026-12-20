@@ -70,6 +70,7 @@ public:
     // Scroll control
     void scrollToBottom();
     bool isAtBottom() const;
+    void setCanReply(bool canReply) { m_canReply = canReply; }
     // Brings the message into view and marks it for a moment. Returns false if it is gone.
     bool scrollToMessage(const QString& messageId);
 
@@ -215,6 +216,8 @@ private:
 
     // Drop indicator for split view
     DropZone m_currentDropZone = DropZone::None;
+
+    bool m_canReply = true;
 };
 
 #endif // CHAT_PAINT_VIEW_H

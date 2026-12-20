@@ -64,6 +64,11 @@ export interface TwitchStream {
   is_mature: boolean;
 }
 
+export interface TwitchVideoPage {
+  data: { id: string; [field: string]: unknown }[];
+  pagination: { cursor?: string };
+}
+
 export interface TwitchAuthToken {
   access_token: string;
   refresh_token: string;

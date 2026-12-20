@@ -9,6 +9,8 @@
 #include "settings_dialog.h"
 #ifdef HAVE_MULTIMEDIA
 #include "player/stream_player_window.h"
+#include "vod/chat_replay.h"
+#include "vod/vod_views.h"
 #endif
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
@@ -156,6 +158,17 @@ void MainWindow::setupConnections()
         }
     });
     qCDebug(lcUI) << "[Player] Player signal connected (HAVE_MULTIMEDIA defined)";
+    connect(m_sidebar, &ChannelSidebar::openVodsRequested, this, [](const ChannelKey& key) {
+        if (const auto* channel = ChannelStore::instance()->channel(key))
+            ChatTabManager::instance()->openView(VodViews::list(key.platform, key.channelId), channel->name);
+    });
+    connect(StreamPlayerManager::instance(), &StreamPlayerManager::vodOpened, this, [](const Vod& vod) {
+        const ViewKey chat = VodViews::chat(vod.platform, vod.channelId, vod.id);
+        auto* manager = ChatTabManager::instance();
+        const bool hasTab = !manager->findVisibleTabs(chat).isEmpty() || manager->showHiddenTab(chat) >= 0;
+        const bool isInAnotherWindow = !hasTab && ChatReplay::find(chat);
+        if (!isInAnotherWindow) manager->openView(chat, vod.channelName);
+    });
 #endif
 
     // Handle channel removal from sidebar

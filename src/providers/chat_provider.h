@@ -33,6 +33,9 @@ public:
     virtual QString currentChannelId() const = 0;
     virtual QString currentChannelName() const = 0;
 
+    // For parsing a channel's messages without connecting to it
+    virtual void setChannel(const QString& channelId, const QString& channelName) { Q_UNUSED(channelId) Q_UNUSED(channelName) }
+
     // The chat messages in logged protocol data, oldest first. Nothing is emitted or
     // sent. Deleted messages are marked, and a cleared chat drops what came before.
     virtual QList<ChatMessage> parseRawLog(const QStringList& lines) { Q_UNUSED(lines) return {}; }

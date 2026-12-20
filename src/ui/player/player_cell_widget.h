@@ -8,22 +8,25 @@
 #include <QTimer>
 #include <QComboBox>
 #include <QHBoxLayout>
-#include "core/models/channel.h"
+#include <memory>
 #include "core/models/platform_type.h"
 #include "providers/twitch/twitch_video_api.h"
 #include "providers/kick/kick_video_api.h"
 #include "services/settings_manager.h"
+#include "played_video.h"
 
 class CaptionOverlay;
 class MpvWidget;
 class StreamPlayer;
 class StreamPlayerWindow;
+class VodSession;
+class VodTimeline;
 
 class PlayerCellWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit PlayerCellWidget(const Channel& channel, PlatformType platform,
+    explicit PlayerCellWidget(const PlayedVideo& video, PlatformType platform,
                                StreamPlayerWindow* parentWindow, QWidget* parent = nullptr);
     ~PlayerCellWidget() override;
 
@@ -94,6 +97,8 @@ private:
     void updateStreamInfo();
     void setupConnections();
     void fetchStream();
+    void showQualities(const QList<StreamQuality>& qualities);
+    void showLoading(const QString& text);
     void updateControlsVisibility();
     void showError(const QString& message);
     void stopStallTimers();
@@ -101,6 +106,16 @@ private:
     void updatePlayPauseButton();
     void addCaptionButton(QHBoxLayout* layout);
     void setCaptionMode(CaptionMode mode);
+
+    // player_cell_vod.cpp
+    void setupVod();
+    void addVodBar();
+    void updateVodInfo();
+    void updateVodTime();
+    void reportVodPosition();
+    void onVodPlaylistReceived(const QString& vodId, const QList<StreamQuality>& qualities);
+    void startVod(bool isPaused);
+    void playVod();
 
     StreamPlayerWindow* m_parentWindow;
     Channel m_channel;
@@ -117,6 +132,11 @@ private:
     KickVideoApi* m_kickVideoApi;
     QList<StreamQuality> m_qualities;
     int m_currentQualityIndex = 0;
+
+    // Only if it is a VOD
+    std::shared_ptr<VodSession> m_vod;
+    VodTimeline* m_vodTimeline = nullptr;
+    QLabel* m_vodTimeLabel = nullptr;
 
     // UI Controls overlay
     QWidget* m_controlsOverlay;
@@ -156,6 +176,7 @@ private:
 
     static const int CONTROLS_HIDE_DELAY = 2000;
     static const int BOTTOM_BAR_HEIGHT = 50;
+    static const int VOD_BAR_HEIGHT = 28;
     static const int DROP_ZONE_SIZE = 60;
     static const int STALL_DELAY = 1500;
     static const int RECONNECT_DELAY = 20000;

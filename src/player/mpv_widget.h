@@ -5,6 +5,7 @@
 #include <QOpenGLWidget>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include "byte_pipe.h"
 #include "play_position.h"
 
@@ -23,8 +24,8 @@ public:
     explicit MpvWidget(QWidget* parent = nullptr);
     ~MpvWidget() override;
 
-    // After the current part, or instead of it
-    void play(int part, std::shared_ptr<BytePipe> data, bool instead);
+    // After the current part, or instead of it. start: skips what has earlier timestamps
+    void play(int part, std::shared_ptr<BytePipe> data, bool instead, std::optional<double> start = {});
     void stop();
     void setPaused(bool paused);
     void setMuted(bool muted);

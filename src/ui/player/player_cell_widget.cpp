@@ -6,6 +6,7 @@
 #include "player/stream_player.h"
 #include "services/settings_manager.h"
 #include "services/channel_store.h"
+#include "vod/vod_session.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -24,16 +25,17 @@ const int PlayerCellWidget::DROP_ZONE_SIZE;
 const int PlayerCellWidget::STALL_DELAY;
 const int PlayerCellWidget::RECONNECT_DELAY;
 
-PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform,
+PlayerCellWidget::PlayerCellWidget(const PlayedVideo& video, PlatformType platform,
                                      StreamPlayerWindow* parentWindow, QWidget* parent)
     : QWidget(parent)
     , m_parentWindow(parentWindow)
-    , m_channel(channel)
+    , m_channel(video.channel)
     , m_platform(platform)
     , m_videoWidget(new MpvWidget(this))
     , m_player(new StreamPlayer(m_videoWidget, this))
     , m_videoApi(new TwitchVideoApi(this))
     , m_kickVideoApi(new KickVideoApi(this))
+    , m_vod(video.vodId.isEmpty() ? nullptr : VodSession::get(platform, video.vodId))
     , m_hideControlsTimer(new QTimer(this))
     , m_stallTimer(new QTimer(this))
     , m_reconnectTimer(new QTimer(this))
@@ -43,6 +45,7 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
     m_reconnectTimer->setSingleShot(true);
     m_reconnectTimer->setInterval(RECONNECT_DELAY);
     setupUi();
+    setupVod();
     setupConnections();
 
     // Set OAuth token if available
@@ -60,6 +63,7 @@ PlayerCellWidget::PlayerCellWidget(const Channel& channel, PlatformType platform
 
 PlayerCellWidget::~PlayerCellWidget()
 {
+    if (m_vod) m_vod->detach(this);
     StreamPlayerManager::instance()->unregisterAutoMuteCell(this);
 }
 
@@ -77,13 +81,16 @@ void PlayerCellWidget::setupConnections()
 
     connect(m_player, &StreamPlayer::stateChanged, this, [this] {
         updatePlayPauseButton();
-        m_captions->setPlaying(isPlaying());
+        // Paused VODs continue where they were
+        m_captions->setPlaying(isPlaying() || (m_vod && m_player->state() == StreamPlayer::State::Paused));
     });
     connect(m_player, &StreamPlayer::positionChanged, this, &PlayerCellWidget::onProgress);
     connect(m_player, &StreamPlayer::failed, this, &PlayerCellWidget::showError);
     connect(m_player, &StreamPlayer::ended, this, [this] {
-        // Maybe it was only interrupted
         stopStallTimers();
+        m_loadingLabel->hide();
+        if (m_vod) return;
+        // Maybe it was only interrupted
         QTimer::singleShot(5000, this, &PlayerCellWidget::fetchStream);
     });
     connect(m_player, &StreamPlayer::positionChanged, m_captions, &CaptionOverlay::setPosition);
@@ -91,8 +98,7 @@ void PlayerCellWidget::setupConnections()
     connect(m_captions, &CaptionOverlay::soundWanted, m_player, &StreamPlayer::setSoundWanted);
     connect(m_stallTimer, &QTimer::timeout, this, [this] {
         if (m_player->state() == StreamPlayer::State::Paused) return;
-        m_loadingLabel->setText("Buffering...");
-        m_loadingLabel->show();
+        showLoading("Buffering...");
         m_reconnectTimer->start();
     });
     // The address of a stream can become invalid, and not every stream reports its end
@@ -129,11 +135,14 @@ void PlayerCellWidget::setupConnections()
 void PlayerCellWidget::fetchStream()
 {
     qCDebug(lcPlayer) << "[Player] fetchStream called for channel:" << m_channel.name() << "platform:" << static_cast<int>(m_platform);
-    m_loadingLabel->setText("Fetching stream...");
-    m_loadingLabel->show();
+    showLoading("Fetching stream...");
     m_errorLabel->hide();
 
-    if (m_platform == PlatformType::Twitch) {
+    if (m_vod && m_platform == PlatformType::Twitch) {
+        m_videoApi->getVodPlaylist(m_vod->vod().id);
+    } else if (m_vod && m_platform == PlatformType::Kick) {
+        m_kickVideoApi->getVodPlaylist(m_vod->vod().id);
+    } else if (m_platform == PlatformType::Twitch) {
         qCDebug(lcPlayer) << "[Player] Calling getStreamPlaylist for:" << m_channel.name();
         m_videoApi->getStreamPlaylist(m_channel.name());
     } else if (m_platform == PlatformType::Kick) {
@@ -150,7 +159,18 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
     if (channelName.toLower() != m_channel.name().toLower()) {
         return;
     }
+    showQualities(qualities);
+    play();
+}
 
+void PlayerCellWidget::showLoading(const QString& text)
+{
+    m_loadingLabel->setText(text);
+    m_loadingLabel->show();
+}
+
+void PlayerCellWidget::showQualities(const QList<StreamQuality>& qualities)
+{
     // Reconnecting keeps the chosen quality. New streams start with the highest
     const QString chosen = m_qualities.value(m_currentQualityIndex).quality;
     m_currentQualityIndex = 0;
@@ -170,17 +190,20 @@ void PlayerCellWidget::onStreamPlaylistReceived(const QString& channelName, cons
     }
     m_qualityCombo->setVisible(!qualities.isEmpty());
 
-    if (!qualities.isEmpty()) {
-        m_qualityCombo->setCurrentIndex(m_currentQualityIndex);
-        play();
-    }
+    if (!qualities.isEmpty()) m_qualityCombo->setCurrentIndex(m_currentQualityIndex);
 }
 
 void PlayerCellWidget::onPlaylistError(const QString& error)
 {
+    if (m_vod && m_player->state() != StreamPlayer::State::Stopped) {
+        // It continues by itself when the connection is back
+        showLoading("Buffering...");
+        m_reconnectTimer->start();
+        return;
+    }
     showError(error);
     // Maybe only the connection is down
-    if (!error.endsWith("offline")) m_reconnectTimer->start();
+    if (!error.endsWith("offline") && !m_vod) m_reconnectTimer->start();
 }
 
 void PlayerCellWidget::onProgress()
@@ -257,7 +280,11 @@ void PlayerCellWidget::onQualityChanged(int index)
 {
     if (index >= 0 && index < m_qualities.size()) {
         m_currentQualityIndex = index;
-        if (isPlaying()) play();
+        if (m_vod) {
+            if (m_player->state() != StreamPlayer::State::Stopped) startVod(!isPlaying());
+        } else if (isPlaying()) {
+            play();
+        }
     }
 }
 
@@ -287,7 +314,9 @@ void PlayerCellWidget::showError(const QString& message)
     qCDebug(lcPlayer) << "[PlayerCell] Error:" << message;
     stopStallTimers();
     m_loadingLabel->hide();
-    m_errorLabel->setText(message.endsWith("offline") ? "📺 Offline" : "Can't play this stream");
+    m_errorLabel->setText(message.endsWith("offline") ? "📺 Offline"
+                          : message.contains("subscribers") ? message
+                          : m_vod ? "Can't play this VOD" : "Can't play this stream");
     m_errorLabel->setToolTip(message);
     m_errorLabel->show();
     centerErrorLabel();
@@ -308,7 +337,7 @@ void PlayerCellWidget::enterEvent(QEnterEvent* event)
     m_controlsOverlay->setGeometry(rect());
     m_controlsOverlay->show();
     m_controlsOverlay->raise();
-    m_captions->setBottomMargin(BOTTOM_BAR_HEIGHT);
+    m_captions->setBottomMargin(BOTTOM_BAR_HEIGHT + (m_vod ? VOD_BAR_HEIGHT : 0));
     m_persistentMuteIndicator->raise();
     m_hideControlsTimer->stop();
 }
@@ -399,11 +428,11 @@ void PlayerCellWidget::setGridPosition(int row, int col, int totalRows, int tota
 
 void PlayerCellWidget::play()
 {
+    if (m_vod) return playVod();
     if (m_currentQualityIndex >= 0 && m_currentQualityIndex < m_qualities.size()) {
         stopStallTimers();
         m_errorLabel->hide();
-        m_loadingLabel->setText("Starting playback...");
-        m_loadingLabel->show();
+        showLoading("Starting playback...");
         m_player->play(QUrl(m_qualities[m_currentQualityIndex].url));
         m_reconnectTimer->start();
     }
@@ -413,6 +442,7 @@ void PlayerCellWidget::stop()
 {
     stopStallTimers();
     m_player->stop();
+    if (m_vod) m_vod->detach(this);
 }
 
 bool PlayerCellWidget::isPlaying() const

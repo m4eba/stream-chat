@@ -29,6 +29,8 @@ public:
     void setPlatform(PlatformType platform);
     void refreshMessages(const QList<ChatMessage>& messages);
     void setAnonymous(bool anonymous);
+    void setReadOnly();  // For chats that nobody can write to. They have their own status
+    void showStatus(const QString& text);
     void insertMention(const QString& username);
     bool scrollToMessage(const QString& messageId);
     bool isAnonymous() const { return m_isAnonymous; }

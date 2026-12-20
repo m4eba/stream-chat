@@ -2,6 +2,7 @@
 #include <QIcon>
 #include "database/database.h"
 #include "emotes/emote_cache.h"
+#include "vod/storyboards.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
@@ -89,6 +90,7 @@ int main(int argc, char *argv[])
 #ifdef HAVE_MULTIMEDIA
     CaptionService::shutdown();
 #endif
+    Storyboards::shutdown();
     TranslationClient::shutdown();
     EmoteCache::shutdown();
     ChatConnectionManager::shutdown();

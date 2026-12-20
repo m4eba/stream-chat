@@ -84,6 +84,12 @@ void TwitchChatProvider::connectToChannel(const QString& channelId, const QStrin
     m_api->getUsers({channelName});
 }
 
+void TwitchChatProvider::setChannel(const QString& channelId, const QString& channelName)
+{
+    m_channelId = channelId;
+    m_channelName = channelName.toLower();
+}
+
 void TwitchChatProvider::disconnectFromChannel()
 {
     m_shouldReconnect = false;

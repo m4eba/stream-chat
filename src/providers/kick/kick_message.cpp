@@ -190,7 +190,10 @@ std::optional<ChatMessage> parse(const QJsonObject& data, const QString& channel
 
     // Set emotes parsed from inline [emote:ID:NAME] format
     msg.setNativeEmotes(nativeEmotes);
-    const auto metadata = data["metadata"].toObject();
+    // Written as a string in the chat of VODs
+    const QJsonValue metadataValue = data["metadata"];
+    const auto metadata = metadataValue.isString()
+        ? QJsonDocument::fromJson(metadataValue.toString().toUtf8()).object() : metadataValue.toObject();
     const QString replyId = data["thread_parent_id"].toString(
         metadata["original_message"].toObject()["id"].toString());
     if (!replyId.isEmpty()) {

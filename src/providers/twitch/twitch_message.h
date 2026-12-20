@@ -2,11 +2,12 @@
 #define TWITCH_MESSAGE_H
 
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <optional>
 #include "core/models/chat_message.h"
 
-// Parsing of Twitch IRC lines, shared by the live connection and the raw chat logs
+// Parsing of Twitch IRC lines, shared by the live connection and the raw chat logs, and of VOD chats
 namespace TwitchMessage {
 
 struct IrcLine {
@@ -19,6 +20,7 @@ struct IrcLine {
 
 std::optional<IrcLine> parseLine(const QString& rawLine);
 ChatMessage parseChatMessage(const IrcLine& line, const QString& channelId, const QString& channelName);
+ChatMessage parseVodComment(const QJsonObject& comment, const QString& channelId, const QString& channelName);
 ChatUser parseUser(const QHash<QString, QString>& tags, const QString& channelName);
 
 } // namespace TwitchMessage

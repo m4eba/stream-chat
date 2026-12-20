@@ -250,6 +250,96 @@ private slots:
         SettingsManager::instance()->setVideoBuffer(3);
         QTRY_COMPARE(server.requestedSegments(), QByteArrayList({"green0.ts", "green1.ts", "green2.ts", "green3.ts"}));
     }
+    void aRecordingStartsWithTheSegmentAtTheTime() {
+        Server server;
+        server.setPlaylist(0, {"#EXT-X-PROGRAM-DATE-TIME:2026-05-01T10:00:00.500Z", "green0.ts", "green1.ts",
+                               "green2.ts", "green3.ts", "#EXT-X-ENDLIST"});
+        HlsSource source;
+        QSignalSpy arrived(&source, &HlsSource::segmentArrived);
+        QSignalSpy started(&source, &HlsSource::recordingStarted);
+        QSignalSpy ended(&source, &HlsSource::ended);
+        source.startAt(server.playlist(), 2.5);
+        QTRY_COMPARE(ended.count(), 1);
+        QCOMPARE(server.requestedSegments(), QByteArrayList({"green2.ts", "green3.ts"}));
+        QCOMPARE(arrived[0][4].toDouble(), 2.0);
+        QCOMPARE(started[0][0].toDateTime(), QDateTime::fromString("2026-05-01T10:00:00.500Z", Qt::ISODateWithMs));
+
+        server.requestedPaths.clear();
+        source.startAt(server.playlist(), 0);
+        source.setHeld(true);
+        QTest::qWait(300);
+        QCOMPARE(server.requestedPaths, QByteArrayList({"/green0.ts"}));  // The playlist is known
+        source.setHeld(false);
+        QTRY_COMPARE(ended.count(), 2);
+    }
+    void aMissingRecordingFails() {
+        Server server;
+        server.setPlaylist(0, {"a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "green0.ts", "#EXT-X-ENDLIST"});
+        HlsSource source;
+        QSignalSpy failed(&source, &HlsSource::failed);
+        source.startAt(server.url().resolved(QUrl("other.m3u8")), 0);
+        QTRY_COMPARE(failed.count(), 1);
+        source.startAt(server.playlist(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 15000);
+    }
+    void aRecordingCanBeSeekedAndPaused() {
+        Server server;
+        server.setPlaylist(0, {"green0.ts", "green1.ts", "green2.ts", "green3.ts", "#EXT-X-DISCONTINUITY",
+                               "#EXT-X-MAP:URI=\"blue.mp4\"", "blue0.m4s", "blue1.m4s", "#EXT-X-ENDLIST"});
+        MpvWidget video;
+        video.resize(320, 180);
+        video.show();
+        StreamPlayer player(&video);
+        player.setMuted(true);
+        player.setSoundWanted(true);
+        QList<double> positions;
+        QList<double> sounds;
+        connect(&player, &StreamPlayer::recordingPositionChanged, this, [&](double time) { positions.append(time); });
+        connect(&player, &StreamPlayer::soundDecoded, this,
+                [&](const QByteArray&, const PlayPosition& position) { sounds.append(position.seconds); });
+        QSignalSpy ended(&player, &StreamPlayer::ended);
+
+        player.playRecording(server.playlist(), 2.5);
+        QTRY_VERIFY(isGreen(colorOf(video)));
+        QTRY_VERIFY(positions.size() > 3);
+        for (double position : std::as_const(positions)) QVERIFY2(position > 2.4 && position < 4.5, qPrintable(QString::number(position)));
+        QTRY_VERIFY(!sounds.isEmpty());
+        QVERIFY(sounds[0] >= 1001.4 + 1.9 && sounds[0] < 1001.4 + 2.5);
+
+        player.pause();
+        QTest::qWait(300);
+        positions.clear();
+        QTest::qWait(500);
+        QVERIFY(positions.isEmpty());
+        player.seek(4.5);  // The other part
+        QTRY_VERIFY(isBlue(colorOf(video)));
+        QCOMPARE(player.state(), StreamPlayer::State::Paused);
+        QVERIFY(qAbs(player.recordingPosition() - 4.5) < 0.1);
+        player.resume();
+        QTRY_VERIFY(player.recordingPosition() > 4.8);
+
+        positions.clear();
+        player.seek(0.5);
+        QTRY_VERIFY(isGreen(colorOf(video)));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 15000);
+        QVERIFY(std::is_sorted(positions.cbegin(), positions.cend()));
+        QVERIFY(positions.first() >= 0.45);
+        QVERIFY(positions.last() > 5.5 && positions.last() < 6.1);
+    }
+    void aRecordingIsNotDownloadedTooEarly() {
+        Server server;
+        QByteArrayList segments;
+        for (int i = 0; i < 12; ++i) segments.append("green0.ts");
+        server.setPlaylist(0, segments + QByteArrayList{"#EXT-X-ENDLIST"}, 10);
+        MpvWidget video;
+        StreamPlayer player(&video);
+        player.setMuted(true);
+        player.playRecording(server.playlist(), 0);
+        QTRY_COMPARE(server.requestedSegments().size(), 4);
+        player.pause();
+        QTest::qWait(500);
+        QCOMPARE(server.requestedSegments().size(), 4);
+    }
     void closingWhileItPlaysIsSafe() {
         Server server;
         server.setPlaylist(0, {"green0.ts", "green1.ts"});  // Then mpv waits for more

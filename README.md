@@ -2,7 +2,7 @@
 
 Native Twitch and Kick chat client built with Qt 6. Includes third-party emotes,
 account management, saved split layouts, chat logging, and optional video playback
-with live captions and translation.
+with live captions, translation, and VODs with their chat.
 
 With logging enabled in the settings, a chat starts with its last 100 messages from
 the log. The raw log brings back emotes, badges, and colors; the plain chat log only
@@ -175,6 +175,21 @@ window border opens a menu; cancelling it leaves both views unchanged.
 players keep in reserve. More prevents interruptions and gives captions and
 translations more time, less is closer to live. Streams run about 3 to 5 seconds
 more than that behind live, depending on the length of their segments.
+
+## VODs
+
+Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams
+of a Twitch or Kick channel, in a tab like a chat. The buttons at the top switch
+between a grid and rows. Move the mouse over a picture or a timeline to look through
+the VOD, and click there to start at that time.
+
+The VOD opens in a player, and its chat in a tab that follows the player: it pauses
+and seeks with it. Closing the player keeps the chat. The gear in the chat's header
+selects where the messages come from, Twitch or Kick, or the logs that StreamChat
+wrote during the stream, and an offset if they come too early or too late.
+
+Captions and translations work as for live streams, but aren't saved for VODs. Twitch
+VODs older than the newest 100 need `api_proxy` with the route `/twitch/videos`.
 
 ## Captions and translation
 

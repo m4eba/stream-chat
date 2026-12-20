@@ -31,6 +31,7 @@ public:
     QString currentChannelId() const override { return m_channelId; }
     QString currentChannelName() const override { return m_channelName; }
 
+    void setChannel(const QString& channelId, const QString& channelName) override;
     QList<ChatMessage> parseRawLog(const QStringList& lines) override;
 
 private slots:
