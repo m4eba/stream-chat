@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 project(StreamChat VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -37,14 +37,16 @@ else()
         SOURCE_DIR ${CMAKE_SOURCE_DIR}/deps/curl-impersonate
         BINARY_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build
         INSTALL_DIR ${CURL_IMPERSONATE_INSTALL_DIR}
-        CONFIGURE_COMMAND <SOURCE_DIR>/configure --prefix=<INSTALL_DIR>
-        BUILD_COMMAND make build SUBJOBS=2
-        INSTALL_COMMAND make install
+        CMAKE_ARGS
+            -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+            -DCMAKE_INSTALL_LIBDIR=lib
+            -DSUBJOBS=2
+            -DUSE_LIBIDN2=OFF
+        BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
         BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
     )
 
-    # Curl headers from the submodule build
-    set(CURL_INCLUDE_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-build/curl-8_17_0/include)
+    set(CURL_INCLUDE_DIR ${CURL_IMPERSONATE_INSTALL_DIR}/include)
     file(MAKE_DIRECTORY ${CURL_INCLUDE_DIR})
 
     # Create imported target for curl-impersonate

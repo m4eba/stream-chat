@@ -15,15 +15,6 @@ RUN apt-get update && apt-get install -y \
     ninja-build \
     git \
     pkg-config \
-    autoconf \
-    automake \
-    libtool \
-    libc++-dev \
-    libc++abi-dev \
-    golang-go \
-    unzip \
-    zlib1g-dev \
-    libzstd-dev \
     \
     # Qt6 development
     qt6-base-dev \
