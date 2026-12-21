@@ -56,7 +56,7 @@ private:
     Result recognize(WhisperStream& stream, const std::vector<float>& samples, Effort effort);
     Result recognizeIn(const QByteArray& language, std::vector<float> samples, Effort effort,
                        Task task = Task::Transcribe);
-    QHash<QByteArray, float> heardLanguages();
+    QHash<QByteArray, float> heardLanguages();  // How likely each one is in the audio that was recognized last
 
     // Whisper looks at 1500 frames (30 seconds) by default, which takes twice as long.
     // This is still twice as much as the longest phrase
@@ -73,6 +73,7 @@ private:
     static constexpr double NEW_LANGUAGE_DOUBT = 0.6;
 
     std::unique_ptr<whisper_context, WhisperDeleter> m_whisper;
+    int m_windows = 0;  // In how many parts it looked at the audio
     QElapsedTimer m_sincePreview;
     qint64 m_previewDuration = 0;
 };

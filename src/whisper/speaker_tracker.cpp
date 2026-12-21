@@ -28,16 +28,18 @@ std::unique_ptr<SpeakerTracker> SpeakerTracker::load(const QString& model)
 
 QJsonObject SpeakerTracker::hear(Session& session, const std::vector<float>& audio, qint64 skipped)
 {
-    session.position += skipped;
-    if (!session.stream || skipped > 0) {
+    session.time.skip(skipped);
+    if (!session.stream) {
         session.stream.reset(parakeet_capi_diarize_stream_begin_latency(m_context.get(), PARAKEET_DIAR_LATENCY_LOW));
-        session.start = session.position;
+        const qint64 start = session.time.position();
+        session.time = {};
+        session.time.skip(start);
     }
-    session.position += qint64(audio.size());
+    session.time.hear(qint64(audio.size()));
 
     QJsonArray turns;
     const auto toMilliseconds = [&session](double seconds) {
-        return session.start * 1000 / SAMPLE_RATE + qint64(seconds * 1000);
+        return session.time.positionOf(qint64(seconds * SAMPLE_RATE)) * 1000 / SAMPLE_RATE;
     };
     const auto add = [&](parakeet_diar_segment* segments, int count) {
         for (int i = 0; i < count; ++i)

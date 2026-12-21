@@ -191,10 +191,11 @@ WhisperRecognizer::Result WhisperRecognizer::recognize(WhisperStream& stream, co
     return heard == result.language ? result : recognizeIn(heard, samples, effort);
 }
 
-// How likely each language is in the audio that was recognized last
 QHash<QByteArray, float> WhisperRecognizer::heardLanguages()
 {
     whisper_context* context = m_whisper.get();
+    // It only remembers the last part, which can be very short
+    if (m_windows > 1 && whisper_encode(context, 0, m_options.threads) != 0) return {{"en", 0.0f}};
     const whisper_token start = whisper_token_sot(context);
     if (whisper_decode(context, &start, 1, 0, m_options.threads) != 0) return {{"en", 0.0f}};
     const float* logits = whisper_get_logits(context);
@@ -341,6 +342,12 @@ WhisperRecognizer::Result WhisperRecognizer::recognizeIn(const QByteArray& langu
     params.print_timestamps = false;
     params.abort_callback = [](void* stopping) { return static_cast<std::atomic<bool>*>(stopping)->load(); };
     params.abort_callback_user_data = &m_stopping;
+    m_windows = 0;
+    params.encoder_begin_callback = [](whisper_context*, whisper_state*, void* windows) {
+        ++*static_cast<int*>(windows);
+        return true;
+    };
+    params.encoder_begin_callback_user_data = &m_windows;
     if (whisper_full(m_whisper.get(), params, samples.data(), int(samples.size())) != 0) return {};
 
     Result result;

@@ -23,7 +23,7 @@ QString plainIdentity(const LogEntry& entry)
            entry.message.user().shownName() + ' ' + content;
 }
 
-// "[19:42:07.320] text", see ChatLogger::logCaption()
+// "[19:42:07.320] text", see ChatLogger::logCaptionTranslation()
 std::optional<ChatMessage> parseSpeechLine(const QString& line, const LogFile& file, qint64 offset)
 {
     const auto timeEnd = line.indexOf("] ");

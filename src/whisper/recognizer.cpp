@@ -204,6 +204,7 @@ void Recognizer::sendPreview(const Stream& stream, const Text& text, int certain
 {
     if (text.text.isEmpty() || stream.closed) return;
     m_onEvent({{"event", "preview"}, {"stream", qint64(stream.id)}, {"text", text.text}, {"certain", certain},
+               {"language", QString::fromUtf8(text.language)},
                {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
 }
 

@@ -18,7 +18,7 @@
  *   {"event": "text", "stream": 1, "text": "...", "language": "en",
  *    "start": 61000, "end": 62500,                         Its place in the stream's audio, in ms
  *    "sentences": [{"length": 12, "end": 61700}, ...]}     Characters and end of each one in the text
- *   {"event": "preview", "stream": 1, "text": "...", "certain": 12,
+ *   {"event": "preview", "stream": 1, "text": "...", "language": "en", "certain": 12,
  *    "start": 61000, "end": 62000}                         The phrase so far, until its "text".
  *                                                          certain: characters that stayed the same
  *   {"event": "translated", "stream": 1, "id": "7", "text": "..."}   Empty if it wasn't possible

@@ -138,6 +138,7 @@ add_model_server(StreamChatWhisper
     src/whisper/nemotron_recognizer.h
     src/whisper/speaker_tracker.cpp
     src/whisper/speaker_tracker.h
+    src/whisper/heard_time.h
     src/whisper/streamed_phrase.cpp
     src/whisper/streamed_phrase.h
     src/whisper/whisper_recognizer.cpp

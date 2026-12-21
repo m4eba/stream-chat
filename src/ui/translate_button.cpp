@@ -29,6 +29,13 @@ TranslateButton::TranslateButton(PlatformType platform, const QString& channelNa
     updateState();
 }
 
+// Nothing tells when a missing program was installed
+void TranslateButton::enterEvent(QEnterEvent* event)
+{
+    updateState();
+    QPushButton::enterEvent(event);
+}
+
 void TranslateButton::updateState()
 {
     const auto* settings = SettingsManager::instance();

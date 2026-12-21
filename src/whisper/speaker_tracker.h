@@ -5,6 +5,7 @@
 #include <QString>
 #include <memory>
 #include <vector>
+#include "heard_time.h"
 
 struct parakeet_ctx;
 struct parakeet_diar_stream;
@@ -18,8 +19,7 @@ public:
     // What it knows about one stream
     struct Session {
         std::unique_ptr<parakeet_diar_stream, StreamDeleter> stream;
-        qint64 start = 0;  // Samples since the beginning of the stream
-        qint64 position = 0;
+        HeardTime time;
     };
 
     // Null if the model can't be used

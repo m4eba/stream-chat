@@ -49,11 +49,11 @@ private slots:
         const QString base = directory.path() + "/twitch/example/" + QDate::currentDate().toString("yyyy-MM-dd");
         settings->setTranscriptLogPath(directory.path());
         settings->setEnableTranscriptLogging(false);
-        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, {}, "Hola");
         QVERIFY(!QFile::exists(base + "-stream.txt"));
 
         settings->setEnableTranscriptLogging(true);
-        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola a\ntodos");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, {}, "Hola a\ntodos");
         logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "English", "Hello everyone");
         logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "../Brazilian Portuguese", "Olá");
         ChatMessage message("1", "668", ChatUser("1", "user", "User", PlatformType::Twitch), "Buenas",
@@ -91,7 +91,7 @@ private slots:
         settings->setChatLogPath(directory.path());
         settings->setEnableTranscriptLogging(true);
         settings->setEnableChatLogging(true);
-        logger->logCaption(PlatformType::Twitch, "Example", time, "Hola");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, {}, "Hola");
         logger->logCaptionTranslation(PlatformType::Twitch, "Example", time, "English", "Hello");
         ChatMessage message("midnight", "668", ChatUser("1", "user", "User", PlatformType::Twitch), "Buenas",
                             PlatformType::Twitch);

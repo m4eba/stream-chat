@@ -129,6 +129,17 @@ private slots:
         QVERIFY(!settings->translatesChat(PlatformType::Twitch, "alpha"));
         QVERIFY(!translateButton()->isEnabled());
     }
+    void theButtonNoticesWhatNobodyTellsItWhenHovered() {
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::OpenAiApi);
+        app->open("alpha");
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        qputenv("OPENAI_API_KEY", "key");  // Like a program that was installed
+        QEnterEvent event({1, 1}, {1, 1}, {1, 1});
+        QCoreApplication::sendEvent(translateButton(), &event);
+        qunsetenv("OPENAI_API_KEY");
+        QVERIFY(translateButton()->isEnabled());
+    }
     void theSettingsKeepAModelAndKeyForEachService() {
         auto* settings = SettingsManager::instance();
         {
