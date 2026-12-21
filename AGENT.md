@@ -19,7 +19,7 @@ A Qt-based multi-platform chat client for Twitch and Kick. Features custom-paint
 ## Prerequisites
 
 - Qt 6.x (with QtWidgets, QtNetwork, QtWebSockets, QtSql)
-- CMake 3.16+
+- CMake 3.20+
 - Make
 - libcurl development headers
 - C++17 compiler
@@ -58,7 +58,7 @@ Proxy runs on `http://localhost:8688`
 
 - `src/core/` - Core models (Channel, ChatMessage, Emote, etc.)
 - `src/ui/` - Qt widgets (MainWindow, ChatWidget, EmotePicker, etc.)
-- `src/ui/split/` - Panes of a tab; `register_views.cpp` lists what they can show (see "Views" in `doc/ARCHITECTURE.md`)
+- `src/ui/split/` - Panes of a tab; `register_views.cpp` lists what they can show
 - `src/ui/views/` - Pages that are neither chat nor video, e.g. the model status
 - `src/ui/chat/` - Custom painted chat rendering (ChatPaintView, MessageLayout)
 - `src/emotes/` - Third-party emote providers (7TV, BTTV, FFZ)

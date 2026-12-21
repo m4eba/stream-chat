@@ -15,8 +15,7 @@ git clone --recurse-submodules git@github.com:m4eba/stream-chat.git
 cd stream-chat
 sudo apt-get install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-websockets-dev qt6-svg-dev libqt6opengl6-dev \
-  libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins zlib1g-dev libzstd-dev \
-  autoconf automake libtool golang-go curl unzip libc++-dev libc++abi-dev \
+  libmpv-dev libavformat-dev libavcodec-dev libswresample-dev libqt6sql6-sqlite qt6-image-formats-plugins \
   libvulkan-dev xvfb xauth xdotool libgl1-mesa-dri
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build build --parallel 2
@@ -36,10 +35,24 @@ configuring CMake. A regular system libcurl does not implement impersonation.
 The servers for speech recognition and local translation are built from the
 whisper.cpp, parakeet.cpp and llama.cpp submodules into `build/local-models`, for
 the CPU and, with `libvulkan-dev` installed, for every GPU with a Vulkan driver. In
-existing clones run `git submodule update --init` first. This takes about an hour
+existing clones run `scripts/init-submodules.sh` first (see below). This takes about an hour
 of CPU time once. CMake options: `ENABLE_LOCAL_MODELS=OFF` leaves out speech
 recognition and Hy-MT3, `LOCAL_MODELS_JOBS` limits their parallel build, and
 `LOCAL_MODELS_CMAKE_ARGS` is passed to the libraries (e.g. `-DGGML_CUDA=ON`).
+
+### Several worktrees
+
+`scripts/init-submodules.sh` checks out the submodules from a cache in
+`~/.cache/stream-chat-submodules`, so only the first worktree downloads them.
+
+With `ccache` installed, CMake uses it for the app and its libraries. Let it share
+results between worktrees in different directories:
+
+```bash
+ccache --max-size=10G
+ccache --set-config=base_dir=$HOME
+ccache --set-config=hash_dir=false  # debug info can name another worktree's path
+```
 
 ## Tests
 
@@ -56,8 +69,7 @@ Desktop UI and workflow suites run real application widgets on private Xvfb
 displays, with local protocol fixtures and process-restart checks. See
 [desktop test details](tests/GUI_TESTS.md). Historical fixture-only tests remain
 in other suites; passing those alone does not establish feature coverage. New regressions cover production
-persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP;
-see [the review notes](doc/code-review.md) for scope and limitations.
+persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP.
 
 For native coverage, configure a separate host GCC build with
 `-DENABLE_COVERAGE=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug`, build it, then
