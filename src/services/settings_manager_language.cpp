@@ -304,7 +304,7 @@ QString SettingsManager::transcriptLogPath() const
 {
     const QString path = m_settings.value("captions/logPath").toString();
     if (!path.isEmpty()) return path;
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/transcripts";
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/transcripts";
 }
 
 void SettingsManager::setTranscriptLogPath(const QString& path)

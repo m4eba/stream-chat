@@ -39,6 +39,120 @@ private slots:
         for (const auto& player : players) if (player) delete player;
         app->clear();
     }
+    void onlyOneLinkedPlayerHasSound() {
+        // Own channels: the manager remembers linked ones for the whole run
+        auto* first = player("linkFirst", {20, 20})->cellAt(0, 0);
+        auto* secondWindow = player("linkSecond", {500, 20});
+        auto* second = secondWindow->cellAt(0, 0);
+        auto* third = player("linkThird", {1000, 20})->cellAt(0, 0);
+        const auto click = [](PlayerCellWidget* cell, const char* button) {
+            cell->findChild<QPushButton*>(button)->click();
+        };
+        for (auto* cell : {first, second, third}) {
+            QVERIFY(!cell->isInAutoMuteGroup());
+            QVERIFY(!cell->findChild<QPushButton*>("autoMuteButton")->isChecked());
+        }
+
+        click(first, "autoMuteButton");
+        QVERIFY(first->isInAutoMuteGroup());
+        QVERIFY(!first->isMuted());  // Nothing else is linked
+        click(second, "autoMuteButton");
+        QVERIFY(second->isMuted());
+        QVERIFY(!first->isMuted());
+
+        click(second, "persistentMuteIndicator");
+        QVERIFY(!second->isMuted());
+        QVERIFY(first->isMuted());
+        QVERIFY(!third->isMuted());  // Not linked
+
+        second->setMuted(true);
+        click(third, "autoMuteButton");
+        QVERIFY(!third->isMuted());  // No other linked one has sound
+
+        // A new player of a linked channel, as after a tab switch, is linked too
+        delete secondWindow;
+        second = player("linkSecond", {500, 20})->cellAt(0, 0);
+        QVERIFY(second->isInAutoMuteGroup());
+        QVERIFY(second->findChild<QPushButton*>("autoMuteButton")->isChecked());
+        QVERIFY(second->isMuted());  // The third one has sound
+
+        // An offline stream has no sound to give way to
+        emit third->findChild<KickVideoApi*>()->errorOccurred("Stream is offline");
+        auto* fourth = player("linkFourth", {20, 400})->cellAt(0, 0);
+        click(fourth, "autoMuteButton");
+        QVERIFY(!fourth->isMuted());
+    }
+    void aPlayerInATabCanMoveToAWindow() {
+        const int id = app->open("alpha");
+        auto* manager = ChatTabManager::instance();
+        auto* container = app->tabs()->splitContainer();
+        QPointer<SplitPane> chat(container->findChild<SplitPane*>());
+        QVERIFY(chat);
+        for (const QString& name : {"first", "second"}) {
+            SplitTree tree = manager->tab(id)->splitTree;
+            tree.setRootId(tree.createBranch(SplitDirection::Vertical, tree.rootId(),
+                                             tree.createLeaf(ViewKey::video({PlatformType::Kick, name, 0}))));
+            manager->setSplitTree(id, tree);
+        }
+        const auto paneOf = [container](const QString& name) -> SplitPane* {
+            for (auto* pane : container->findChildren<SplitPane*>())
+                if (pane->view().isVideo() && pane->view().channel.channelId == name) return pane;
+            return nullptr;
+        };
+        QVERIFY(paneOf("first") && paneOf("second"));
+        QPointer<PlayerCellWidget> moving(paneOf("first")->findChild<PlayerCellWidget*>());
+        QPointer<PlayerCellWidget> staying(paneOf("second")->findChild<PlayerCellWidget*>());
+        moving->setInAutoMuteGroup(true);
+
+        auto* button = paneOf("first")->findChild<QPushButton*>("panePopOut");
+        QVERIFY(button);
+        button->click();
+        QTRY_VERIFY(!paneOf("first"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(manager->tab(id)->splitTree.allLeaves().size(), 2);
+
+        // Nobody was created again
+        const auto windows = StreamPlayerManager::instance()->windows();
+        QCOMPARE(windows.size(), 1);
+        QVERIFY(moving);
+        QCOMPARE(windows.first()->cellAt(0, 0), moving.data());
+        QCOMPARE(moving->window(), windows.first());
+        QTRY_VERIFY(moving->isVisible());
+        QVERIFY(!moving->isEmbedded());
+        QVERIFY(moving->isInAutoMuteGroup());
+        QVERIFY(staying && staying->isVisible());
+        QCOMPARE(paneOf("second")->findChild<PlayerCellWidget*>(), staying.data());
+        QVERIFY(chat && chat->isVisible());
+
+        // And its close button works there
+        moving->findChild<QPushButton*>("closeButton")->click();
+        QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
+        QTRY_VERIFY(!moving);
+    }
+    void muteIndicatorLeavesTheCloseButtonFree() {
+        auto* window = player("muted", {100, 100});
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* cell = window->cellAt(0, 0);
+        ChannelStore::instance()->addChannel({PlatformType::Kick, "muted"}, "muted", "muted");
+        ChannelStore::instance()->setLiveStatus({PlatformType::Kick, "muted"}, true, 10, "",
+                                                QString("A long title ").repeated(20));
+        cell->setMuted(true);
+        label(cell);  // Shows the controls
+        const auto area = [cell](const QString& name) {
+            auto* widget = cell->findChild<QWidget*>(name);
+            return QRect(widget->mapTo(cell, QPoint()), widget->size());
+        };
+        auto* close = cell->findChild<QPushButton*>("closeButton");
+        QVERIFY(close->isVisible());
+        QVERIFY(cell->findChild<QLabel*>("playerStreamTitle")->isVisible());
+        QVERIFY(cell->rect().contains(area("persistentMuteIndicator")));
+        QVERIFY(!area("persistentMuteIndicator").intersects(area("closeButton")));
+        QVERIFY(!area("persistentMuteIndicator").intersects(area("playerStreamTitle")));
+        QCOMPARE(cell->childAt(area("closeButton").center()), close);
+
+        cell->setEmbeddedMode(true);  // Without a close button
+        QCOMPARE(area("persistentMuteIndicator").right(), cell->width() - 9);
+    }
     void playerLabelCopiesIntoEachGridEdge_data() {
         QTest::addColumn<int>("zone");
         QTest::newRow("right") << 0;

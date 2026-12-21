@@ -1,6 +1,6 @@
 [submodule "deps/curl-impersonate"]
 	path = deps/curl-impersonate
-	url = https://github.com/m4eba/curl-impersonate
+	url = https://github.com/lexiforest/curl-impersonate
 [submodule "deps/whisper.cpp"]
 	path = deps/whisper.cpp
 	url = https://github.com/ggml-org/whisper.cpp

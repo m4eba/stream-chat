@@ -31,5 +31,6 @@
         <file>icons/rows.svg</file>
         <file>icons/refresh.svg</file>
         <file>icons/video.svg</file>
+        <file>icons/pop-out.svg</file>
     </qresource>
 </RCC>

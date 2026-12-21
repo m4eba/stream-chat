@@ -10,7 +10,7 @@ User reports gift badges are wrong/outdated and asks to update them from Kick.
 
 1. **Launch browser with remote debugging**
    ```bash
-   /home/petschm/dev/anti-bot-detection/chromium/src/out/Release/chrome \
+   google-chrome \
      --remote-debugging-port=9222 \
      --no-sandbox \
      --user-data-dir=/tmp/chrome-empty-profile \

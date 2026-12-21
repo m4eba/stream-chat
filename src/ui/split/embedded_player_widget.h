@@ -12,7 +12,7 @@ class QDropEvent;
  * Key differences from floating PlayerCellWidget:
  * - Top bar is hidden (SplitPaneHeader handles channel name/close)
  * - Drop zones are disabled (SplitPane handles drops)
- * - Still participates in auto-mute via StreamPlayerManager
+ * - Can be linked for auto-mute via StreamPlayerManager
  */
 class EmbeddedPlayerWidget : public PaneView {
     Q_OBJECT
@@ -23,6 +23,9 @@ public:
                                    const QString& channelName,
                                    QWidget* parent = nullptr);
     ~EmbeddedPlayerWidget() override;
+
+    // Moves it to a floating window
+    QList<QWidget*> headerActions() override;
 
     ConnectionKey connectionKey() const { return m_key; }
     QString channelName() const { return m_channelName; }
