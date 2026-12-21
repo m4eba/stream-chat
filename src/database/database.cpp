@@ -31,7 +31,7 @@ bool Database::initialize(const QString& path)
 {
     QString dbPath = path;
     if (dbPath.isEmpty()) {
-        QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         QDir().mkpath(dataDir);
         dbPath = dataDir + "/streamchat.db";
     }

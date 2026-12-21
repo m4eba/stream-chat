@@ -50,7 +50,7 @@ const LocalModel& LocalModel::translation()
 
 QString LocalModel::path() const
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + '/' + folder + '/' + file;
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + '/' + folder + '/' + file;
 }
 
 bool LocalModel::isInstalled() const
