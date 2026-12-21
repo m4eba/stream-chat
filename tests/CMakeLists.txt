@@ -78,6 +78,12 @@ function(use_translation_server test_name)
     target_compile_definitions(${test_name} PRIVATE TRANSLATION_SERVER="$<TARGET_FILE:StreamChatTranslator>")
 endfunction()
 
+if(WIN32)
+    # An object library, because nothing calls it: it registers itself with Qt
+    add_library(windows_test_isolation OBJECT helpers/windows_test_isolation.cpp)
+    target_link_libraries(windows_test_isolation PRIVATE Qt6::Core)
+endif()
+
 # Function to create test executables
 function(add_streamchat_test test_name source_file)
     add_executable(${test_name} ${source_file} ${ARGN})
@@ -105,8 +111,8 @@ function(add_streamchat_test test_name source_file)
         TIMEOUT 60
     )
     if(WIN32)
-        target_sources(${test_name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/helpers/windows_test_isolation.cpp)
-        # Windows looks for libcurl.dll next to the program or in PATH
+        target_link_libraries(${test_name} PRIVATE windows_test_isolation)
+        # Windows looks for libcurl-impersonate.dll next to the program or in PATH
         set_tests_properties(${test_name} PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
     endif()

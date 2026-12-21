@@ -151,15 +151,14 @@ private slots:
         QCOMPARE(result.translations, EXPECTED);
     }
     void failingAgentsAreReported() {
+        ClaudeCodeTranslator missing("claude-opus-5-5", nullptr, "streamchat-no-such-program");
+        QVERIFY(translate(missing).error.contains("not installed"));
         SKIP_WITHOUT_SHELL();
         CodexCliTranslator failing("gpt-6-luna", nullptr, script("cat > /dev/null\necho 'Not signed in' >&2\nexit 1\n"));
         QCOMPARE(translate(failing).error, QString("Codex: Not signed in"));
-        ClaudeCodeTranslator missing("claude-opus-5-5", nullptr, "streamchat-no-such-program");
-        QVERIFY(translate(missing).error.contains("not installed"));
     }
 
     void servicesAreUsedByTheServer() {
-        SKIP_WITHOUT_SHELL();
         qputenv("STREAMCHAT_TRANSLATION_SERVER", TRANSLATION_SERVER);
         qunsetenv("OPENAI_API_KEY");
         const ModelStats& stats = TranslationClient::instance()->server().stats();
@@ -170,6 +169,7 @@ private slots:
         QVERIFY(stats.problem.contains("API key"));
         QCOMPARE(stats.device(), "OpenAI API");
 
+        SKIP_WITHOUT_SHELL();
         QDir().mkpath(m_dir.filePath("bin"));
         const QString program = m_dir.filePath("bin/claude");
         QVERIFY(QFile::rename(script("cat > /dev/null\necho '{\"structured_output\": " + ANSWER + "}'\n"), program));

@@ -8,6 +8,7 @@
 #endif
 #ifdef Q_OS_WIN
 #include <QHash>
+#include <QSet>
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -139,25 +140,36 @@ void addMemory(const QString& process, qint64& memory, qint64& fileMemory)
 #ifdef Q_OS_WIN
 namespace {
 
+// Of 100 ns
+qint64 ticks(const FILETIME& time)
+{
+    return (qint64(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+}
+
 // In milliseconds. Windows doesn't keep the time of finished programs, so without the ones it runs
 qint64 cpuTime()
 {
     FILETIME created, exited, kernel, user;
     if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 0;
-    const auto ticks = [](const FILETIME& time) {  // Of 100 ns
-        return (qint64(time.dwHighDateTime) << 32) | time.dwLowDateTime;
-    };
     return (ticks(kernel) + ticks(user)) / 10000;
 }
 
-qint64 workingSet(DWORD process)
+struct Process {
+    qint64 created = 0;
+    qint64 workingSet = 0;
+};
+
+Process process(DWORD id)
 {
-    const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
-    if (!handle) return 0;
+    const HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (!handle) return {};
+    Process result;
+    FILETIME created, exited, kernel, user;
+    if (GetProcessTimes(handle, &created, &exited, &kernel, &user)) result.created = ticks(created);
     PROCESS_MEMORY_COUNTERS counters{};
-    const bool known = GetProcessMemoryInfo(handle, &counters, sizeof(counters));
+    if (GetProcessMemoryInfo(handle, &counters, sizeof(counters))) result.workingSet = qint64(counters.WorkingSetSize);
     CloseHandle(handle);
-    return known ? qint64(counters.WorkingSetSize) : 0;
+    return result;
 }
 
 // Together with the programs that it runs
@@ -174,11 +186,17 @@ qint64 memory()
         CloseHandle(snapshot);
     }
     qint64 bytes = 0;
-    QList<DWORD> processes{GetCurrentProcessId()};
+    QSet<DWORD> counted;
+    QList<std::pair<DWORD, qint64>> processes{{GetCurrentProcessId(), 0}};  // With the parent's start
     while (!processes.isEmpty()) {
-        const DWORD process = processes.takeLast();
-        bytes += workingSet(process);
-        processes += children.values(process);
+        const auto [id, parentCreated] = processes.takeLast();
+        const Process found = process(id);
+        // Windows keeps the number of a finished parent and gives it to new programs,
+        // so one that started before its parent is someone else's
+        if (found.created < parentCreated || counted.contains(id)) continue;
+        counted.insert(id);
+        bytes += found.workingSet;
+        for (const DWORD child : children.values(id)) processes.append({child, found.created});
     }
     return bytes;
 }
