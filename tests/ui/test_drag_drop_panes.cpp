@@ -1,9 +1,11 @@
 #include <QtTest>
+#include <QDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMenu>
 #include <QTimer>
+#include <QWindow>
 #include "helpers/desktop_test_harness.h"
 #include "player/stream_player.h"
 #include "ui/player/stream_player_window.h"
@@ -133,6 +135,19 @@ private slots:
         moving->findChild<QPushButton*>("closeButton")->click();
         QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
         QTRY_VERIFY(!moving);
+    }
+    void playersAreNotOnTopOfDialogs() {
+        auto* window = player("covering", {100, 100});
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto isOnTop = [window] { return window->windowHandle()->flags().testFlag(Qt::WindowStaysOnTopHint); };
+        QVERIFY(isOnTop());
+        QDialog dialog(app->window());
+        dialog.setModal(true);
+        dialog.show();
+        QTRY_VERIFY(!isOnTop());
+        QVERIFY(window->isVisible());
+        dialog.close();
+        QTRY_VERIFY(isOnTop());
     }
     void muteIndicatorLeavesTheCloseButtonFree() {
         auto* window = player("muted", {100, 100});

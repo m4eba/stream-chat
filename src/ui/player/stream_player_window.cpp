@@ -10,6 +10,7 @@
 #include <QMouseEvent>
 #include <QApplication>
 #include <QScreen>
+#include <QWindow>
 #include <QMimeData>
 #include <QDataStream>
 #include <QDrag>
@@ -232,6 +233,15 @@ bool StreamPlayerWindow::keepsControlsAt(const QPoint& globalPos) const
 {
     const auto cells = findChildren<PlayerCellWidget*>();
     return std::any_of(cells.begin(), cells.end(), [&](auto* cell) { return cell->hasControlsAt(globalPos); });
+}
+
+bool StreamPlayerWindow::event(QEvent* event)
+{
+    // A dialog blocks this window, so if it were on top of the dialog, it couldn't be moved away.
+    // The flag of the widget would close and open the window
+    if (event->type() == QEvent::WindowBlocked) windowHandle()->setFlag(Qt::WindowStaysOnTopHint, false);
+    if (event->type() == QEvent::WindowUnblocked) windowHandle()->setFlag(Qt::WindowStaysOnTopHint, true);
+    return QWidget::event(event);
 }
 
 void StreamPlayerWindow::mousePressEvent(QMouseEvent* event)
