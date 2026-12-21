@@ -54,6 +54,9 @@ PlayerCellWidget::PlayerCellWidget(const PlayedVideo& video, PlatformType platfo
         m_videoApi->setOAuthVideoToken(videoToken);
     }
 
+    // Linked before, in a player that is gone now, such as one of a tab shown again
+    if (StreamPlayerManager::instance()->isLinked(m_channel)) setInAutoMuteGroup(true);
+
     // Start fetching the stream
     fetchStream();
 }
@@ -414,6 +417,7 @@ void PlayerCellWidget::setInAutoMuteGroup(bool inGroup)
     updateLinkToolTips();
 
     auto* manager = StreamPlayerManager::instance();
+    manager->setLinked(m_channel, inGroup);
     if (inGroup) {
         manager->registerAutoMuteCell(this);
         // The linked stream that already has sound keeps it
@@ -456,6 +460,11 @@ void PlayerCellWidget::stop()
     stopStallTimers();
     m_player->stop();
     if (m_vod) m_vod->detach(this);
+}
+
+bool PlayerCellWidget::hasSound() const
+{
+    return !isMuted() && m_errorLabel->isHidden();
 }
 
 bool PlayerCellWidget::isPlaying() const

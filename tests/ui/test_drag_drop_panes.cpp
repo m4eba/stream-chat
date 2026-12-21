@@ -40,9 +40,11 @@ private slots:
         app->clear();
     }
     void onlyOneLinkedPlayerHasSound() {
-        auto* first = player("first", {20, 20})->cellAt(0, 0);
-        auto* second = player("second", {500, 20})->cellAt(0, 0);
-        auto* third = player("third", {1000, 20})->cellAt(0, 0);
+        // Own channels: the manager remembers linked ones for the whole run
+        auto* first = player("linkFirst", {20, 20})->cellAt(0, 0);
+        auto* secondWindow = player("linkSecond", {500, 20});
+        auto* second = secondWindow->cellAt(0, 0);
+        auto* third = player("linkThird", {1000, 20})->cellAt(0, 0);
         const auto click = [](PlayerCellWidget* cell, const char* button) {
             cell->findChild<QPushButton*>(button)->click();
         };
@@ -66,6 +68,19 @@ private slots:
         second->setMuted(true);
         click(third, "autoMuteButton");
         QVERIFY(!third->isMuted());  // No other linked one has sound
+
+        // A new player of a linked channel, as after a tab switch, is linked too
+        delete secondWindow;
+        second = player("linkSecond", {500, 20})->cellAt(0, 0);
+        QVERIFY(second->isInAutoMuteGroup());
+        QVERIFY(second->findChild<QPushButton*>("autoMuteButton")->isChecked());
+        QVERIFY(second->isMuted());  // The third one has sound
+
+        // An offline stream has no sound to give way to
+        emit third->findChild<KickVideoApi*>()->errorOccurred("Stream is offline");
+        auto* fourth = player("linkFourth", {20, 400})->cellAt(0, 0);
+        click(fourth, "autoMuteButton");
+        QVERIFY(!fourth->isMuted());
     }
     void aPlayerInATabCanMoveToAWindow() {
         const int id = app->open("alpha");

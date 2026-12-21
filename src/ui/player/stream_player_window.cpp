@@ -116,7 +116,22 @@ void StreamPlayerManager::muteAllExcept(PlayerCellWidget* cell)
 bool StreamPlayerManager::hasOtherUnmutedCell(PlayerCellWidget* cell) const
 {
     return std::any_of(m_autoMuteCells.begin(), m_autoMuteCells.end(),
-                       [cell](PlayerCellWidget* c) { return c != cell && !c->isMuted(); });
+                       [cell](PlayerCellWidget* c) { return c != cell && c->hasSound(); });
+}
+
+bool StreamPlayerManager::isLinked(const Channel& channel) const
+{
+    return m_linkedChannels.contains({channel.platform(), channel.id()});
+}
+
+void StreamPlayerManager::setLinked(const Channel& channel, bool linked)
+{
+    const ChannelKey key(channel.platform(), channel.id());
+    if (linked) {
+        m_linkedChannels.insert(key);
+    } else {
+        m_linkedChannels.remove(key);
+    }
 }
 
 void StreamPlayerManager::registerAutoMuteCell(PlayerCellWidget* cell)

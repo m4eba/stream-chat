@@ -36,6 +36,8 @@ public:
     // Audio control
     bool isMuted() const;
     void setMuted(bool muted);
+    // Unmuted, and not offline or failed
+    bool hasSound() const;
     float volume() const;
     void setVolume(float volume);
 

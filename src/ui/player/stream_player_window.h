@@ -7,6 +7,8 @@
 #include <QList>
 #include <QMenu>
 #include <QPushButton>
+#include <QSet>
+#include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
 #include "core/models/vod.h"
 #include "played_video.h"
@@ -44,6 +46,10 @@ public:
     // Whether a linked stream other than the given cell has sound
     bool hasOtherUnmutedCell(PlayerCellWidget* cell) const;
 
+    // Remembers linked channels, so that their new players are linked too
+    bool isLinked(const Channel& channel) const;
+    void setLinked(const Channel& channel, bool linked);
+
     // Register/unregister cells for auto-mute
     void registerAutoMuteCell(PlayerCellWidget* cell);
     void unregisterAutoMuteCell(PlayerCellWidget* cell);
@@ -61,6 +67,7 @@ private:
     static StreamPlayerManager* s_instance;
     QList<StreamPlayerWindow*> m_windows;
     QList<PlayerCellWidget*> m_autoMuteCells;
+    QSet<ChannelKey> m_linkedChannels;
 
     friend class StreamPlayerWindow;
 };
