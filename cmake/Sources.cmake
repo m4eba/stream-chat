@@ -77,6 +77,7 @@ set(CORE_SOURCES
 
     # Translation
     src/translation/translation_client.cpp
+    src/translation/translation_models.cpp
     src/translation/translation_queue.cpp
     src/translation/chat_translator.cpp
 
@@ -171,6 +172,7 @@ set(CORE_HEADERS
     # Translation
     src/translation/translator.h
     src/translation/translation_client.h
+    src/translation/translation_models.h
     src/translation/translation_queue.h
     src/translation/chat_translator.h
 

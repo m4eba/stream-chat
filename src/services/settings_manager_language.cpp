@@ -177,21 +177,31 @@ QString SettingsManager::translationBackendName(TranslationBackend backend)
     return {};
 }
 
-QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backend)
+QStringList SettingsManager::suggestedTranslationModels(TranslationBackend backend) const
 {
+    const QStringList known = m_settings.value("translation/models-" + translationBackendName(backend)).toStringList();
+    if (!known.isEmpty()) return known;
+
+    // Until TranslationModels has asked the service
     switch (backend) {
         case TranslationBackend::OpenAiApi:
         case TranslationBackend::CodexCli:
             return {"gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"};
         case TranslationBackend::ClaudeApi:
+            return {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"};
         case TranslationBackend::ClaudeCodeCli:
-            return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
+            return {"opus", "sonnet", "haiku"};  // Claude Code uses the newest one of them
         case TranslationBackend::Local:
             return {"hy-mt3"};
         case TranslationBackend::Whisper:
             return {"whisper"};
     }
     return {};
+}
+
+void SettingsManager::setSuggestedTranslationModels(TranslationBackend backend, const QStringList& models)
+{
+    m_settings.setValue("translation/models-" + translationBackendName(backend), models);
 }
 
 QString SettingsManager::translationModel(TranslationBackend backend) const
@@ -215,6 +225,13 @@ void SettingsManager::setTranslationApiKey(TranslationBackend backend, const QSt
 {
     m_settings.setValue("translation/key-" + translationBackendName(backend), key.trimmed());
     emit settingsChanged();
+}
+
+QByteArray SettingsManager::translationKeyVariable(TranslationBackend backend)
+{
+    if (backend == TranslationBackend::OpenAiApi) return "OPENAI_API_KEY";
+    if (backend == TranslationBackend::ClaudeApi) return "ANTHROPIC_API_KEY";
+    return {};
 }
 
 bool SettingsManager::translationUsesGpu() const

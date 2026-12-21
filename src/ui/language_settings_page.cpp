@@ -14,6 +14,7 @@
 #include "local_models/local_model.h"
 #include "model_download_widget.h"
 #include "services/chat_tab_manager.h"
+#include "translation/translation_models.h"
 #include "views/model_status_view.h"
 
 namespace {
@@ -27,11 +28,6 @@ const QStringList SPEECH_LANGUAGES = {"ar", "bg", "cs", "da", "de", "el", "en", 
                                       "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no",
                                       "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "th", "tl", "tr", "uk",
                                       "vi", "zh"};
-
-bool usesApiKey(TranslationBackend backend)
-{
-    return backend == TranslationBackend::OpenAiApi || backend == TranslationBackend::ClaudeApi;
-}
 
 QString hintFor(TranslationBackend backend)
 {
@@ -170,7 +166,6 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
 
     m_languageCombo = new QComboBox();
     m_languageCombo->setObjectName("translationLanguage");
-    m_languageCombo->setEditable(true);
     QStringList languages;
     for (const QString& code : SPEECH_LANGUAGES) languages.append(QLocale::languageToString(QLocale(code).language()));
     languages.sort();
@@ -213,6 +208,12 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
     connect(m_backendCombo, &QComboBox::currentIndexChanged, this, [this] {
         rememberBackend();
         showBackend(static_cast<TranslationBackend>(m_backendCombo->currentData().toInt()));
+    });
+    m_translationModels = new TranslationModels(this);
+    connect(m_keyEdit, &QLineEdit::editingFinished, this,
+            [this] { m_translationModels->update(m_shownBackend, m_keyEdit->text()); });
+    connect(m_translationModels, &TranslationModels::updated, this, [this](TranslationBackend backend) {
+        if (backend == m_shownBackend) showModels(m_modelCombo->currentText());
     });
     return group;
 }
@@ -313,15 +314,21 @@ void LanguageSettingsPage::rememberBackend()
     m_keys[m_shownBackend] = m_keyEdit->text();
 }
 
+void LanguageSettingsPage::showModels(const QString& chosen)
+{
+    m_modelCombo->clear();
+    m_modelCombo->addItems(SettingsManager::instance()->suggestedTranslationModels(m_shownBackend));
+    m_modelCombo->setCurrentText(chosen);
+}
+
 void LanguageSettingsPage::showBackend(TranslationBackend backend)
 {
     m_shownBackend = backend;
-    m_modelCombo->clear();
-    m_modelCombo->addItems(SettingsManager::suggestedTranslationModels(backend));
-    m_modelCombo->setCurrentText(m_models.value(backend));
+    showModels(m_models.value(backend));
+    const QString keyVariable = SettingsManager::translationKeyVariable(backend);
     m_keyEdit->setText(m_keys.value(backend));
-    m_keyEdit->setPlaceholderText(backend == TranslationBackend::OpenAiApi ? "From $OPENAI_API_KEY if empty"
-                                                                          : "From $ANTHROPIC_API_KEY if empty");
+    m_keyEdit->setPlaceholderText("From $" + keyVariable + " if empty");
+    m_translationModels->update(backend, m_keys.value(backend));
 
     const bool local = backend == TranslationBackend::Local;
     const auto setRowVisible = [this](QWidget* field, bool visible) {
@@ -331,7 +338,7 @@ void LanguageSettingsPage::showBackend(TranslationBackend backend)
     const bool whisper = backend == TranslationBackend::Whisper;
     setRowVisible(m_languageCombo, !whisper);
     setRowVisible(m_modelCombo, !local && !whisper);
-    setRowVisible(m_keyEdit, usesApiKey(backend));
+    setRowVisible(m_keyEdit, !keyVariable.isEmpty());
     setRowVisible(m_translationDownload, local);
     setRowVisible(m_translationGpuCheck, local);
     showHint();
@@ -355,7 +362,8 @@ void LanguageSettingsPage::load()
     showSpeakers();
     showSpeechModel();
 
-    m_languageCombo->setCurrentText(settings->translationLanguage());
+    const int language = m_languageCombo->findText(settings->translationLanguage());
+    m_languageCombo->setCurrentIndex(language >= 0 ? language : m_languageCombo->findText("English"));
     for (TranslationBackend backend : BACKENDS) {
         m_models[backend] = settings->translationModel(backend);
         m_keys[backend] = settings->translationApiKey(backend);
@@ -394,7 +402,7 @@ void LanguageSettingsPage::save()
     }
     settings->setTranslationBackend(m_shownBackend);
     settings->setTranslationUsesGpu(m_translationGpuCheck->isChecked());
-    settings->setTranslationLanguage(m_languageCombo->currentText().trimmed());
+    settings->setTranslationLanguage(m_languageCombo->currentText());
 
     settings->setEnableTranscriptLogging(m_logCheck->isChecked());
     settings->setTranscriptLogPath(m_logPathEdit->text().trimmed());

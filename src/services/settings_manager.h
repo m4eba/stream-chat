@@ -167,9 +167,12 @@ public:
     static QString translationBackendName(TranslationBackend backend);  // Also for the translation server
     QString translationModel(TranslationBackend backend) const;
     void setTranslationModel(TranslationBackend backend, const QString& model);
-    static QStringList suggestedTranslationModels(TranslationBackend backend);  // The default is first
+    QStringList suggestedTranslationModels(TranslationBackend backend) const;  // The default is first
+    void setSuggestedTranslationModels(TranslationBackend backend, const QStringList& models);
     QString translationApiKey(TranslationBackend backend) const;
     void setTranslationApiKey(TranslationBackend backend, const QString& key);
+    // Environment variable with the key if the settings have none. Empty for services without keys
+    static QByteArray translationKeyVariable(TranslationBackend backend);
     bool translationUsesGpu() const;  // For the local one
     void setTranslationUsesGpu(bool gpu);
 

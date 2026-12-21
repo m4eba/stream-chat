@@ -15,10 +15,8 @@ const QString MODEL_MISSING = "The translation model isn't downloaded. "
 QString apiKey(TranslationBackend backend)
 {
     const QString key = SettingsManager::instance()->translationApiKey(backend);
-    if (!key.isEmpty()) return key;
-    if (backend == TranslationBackend::OpenAiApi) return qEnvironmentVariable("OPENAI_API_KEY");
-    if (backend == TranslationBackend::ClaudeApi) return qEnvironmentVariable("ANTHROPIC_API_KEY");
-    return {};
+    const QByteArray variable = SettingsManager::translationKeyVariable(backend);
+    return key.isEmpty() && !variable.isEmpty() ? qEnvironmentVariable(variable) : key;
 }
 
 QString programProblem(const QString& name, const QString& program)

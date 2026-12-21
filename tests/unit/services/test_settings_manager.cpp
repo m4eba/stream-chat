@@ -51,7 +51,7 @@ private slots:
         manager->setTranslationApiKey(TranslationBackend::OpenAiApi, "key");
         QCOMPARE(manager->translationModel(TranslationBackend::OpenAiApi), QString("some-model"));
         QCOMPARE(manager->translationModel(TranslationBackend::ClaudeApi),
-                 SettingsManager::suggestedTranslationModels(TranslationBackend::ClaudeApi).first());
+                 manager->suggestedTranslationModels(TranslationBackend::ClaudeApi).first());
         QVERIFY(manager->translationApiKey(TranslationBackend::ClaudeApi).isEmpty());
     }
     void guardsInvalidPersistedValues() {

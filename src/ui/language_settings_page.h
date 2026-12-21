@@ -13,6 +13,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class ModelDownloadWidget;
+class TranslationModels;
 
 // Settings for captions and translation
 class LanguageSettingsPage : public QScrollArea {
@@ -43,6 +44,7 @@ private:
     void showSpeechModel();
     void showSpeakers();
     void showBackend(TranslationBackend backend);
+    void showModels(const QString& chosen);
     void showHint();
     void rememberBackend();
 
@@ -64,6 +66,7 @@ private:
     QComboBox* m_backendCombo;
     QFormLayout* m_translationLayout;
     QComboBox* m_modelCombo;
+    TranslationModels* m_translationModels;
     ModelDownloadWidget* m_translationDownload;
     QCheckBox* m_translationGpuCheck;
     QLineEdit* m_keyEdit;

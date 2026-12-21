@@ -167,6 +167,42 @@ private slots:
         QCOMPARE(settings->speechLanguage(), QString("auto"));
         QVERIFY(!settings->speechStreaming());
     }
+    void theSettingsOfferNewModels() {
+        const QString program = app->root() + "/bin/codex";
+        QVERIFY(QDir().mkpath(app->root() + "/bin"));
+        QFile file(program);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n[ \"$*\" = 'debug models' ] && echo '{\"models\": ["
+                   "{\"slug\": \"gpt-8-sol\", \"visibility\": \"list\"}, "
+                   "{\"slug\": \"gpt-9-sol\", \"visibility\": \"hide\"}, "
+                   "{\"slug\": \"gpt-8-luna\", \"visibility\": \"list\"}]}'\n");
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        file.close();
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", (app->root() + "/bin:").toUtf8() + path);
+        {
+            SettingsDialog dialog;
+            auto* backend = dialog.findChild<QComboBox*>("translationBackend");
+            auto* model = dialog.findChild<QComboBox*>("translationModel");
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::CodexCli)));
+            model->setCurrentText("my-choice");
+            QTRY_VERIFY(model->findText("gpt-8-sol") >= 0);
+            QCOMPARE(model->count(), 2);
+            QCOMPARE(model->currentText(), QString("my-choice"));
+        }
+        qputenv("PATH", path);
+    }
+    void onlyKnownLanguagesCanBeChosen() {
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("hrtmq");
+        SettingsDialog dialog;
+        auto* language = dialog.findChild<QComboBox*>("translationLanguage");
+        QVERIFY(!language->isEditable());
+        QCOMPARE(language->currentText(), QString("English"));
+        language->setCurrentText("Japanese");
+        DesktopTestHarness::button(&dialog, "Apply")->click();
+        QCOMPARE(settings->translationLanguage(), QString("Japanese"));
+    }
 };
 
 QTEST_MAIN(TestChatTranslation)

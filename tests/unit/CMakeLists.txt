@@ -115,6 +115,8 @@ add_streamchat_test(test_translation translation/test_translation.cpp
     ${CMAKE_SOURCE_DIR}/src/core/caption_trace.cpp
     ${CMAKE_SOURCE_DIR}/src/local_models/model_server.cpp
     ${CMAKE_SOURCE_DIR}/src/local_models/model_stats.cpp)
+add_streamchat_test(test_translation_models translation/test_translation_models.cpp
+    ${CMAKE_SOURCE_DIR}/src/translation/translation_models.cpp)
 add_streamchat_test(test_model_stats captions/test_model_stats.cpp
     ${CMAKE_SOURCE_DIR}/src/local_models/model_stats.cpp)
 use_fake_model_server(test_translation)

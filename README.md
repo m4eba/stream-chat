@@ -241,6 +241,9 @@ makes more mistakes than the others, and is meant for computers that can't run H
 For the others, the process `StreamChatTranslator` does this, while there is something to translate or
 players show translated captions.
 The command line programs use your subscription, but take some seconds longer.
+The settings ask ChatGPT, Claude and Codex which models they have, and offer the newest
+of each kind; others can be typed in. `opus`, `sonnet` and `haiku` of Claude Code
+always are the newest ones that the installed version knows.
 [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
 less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
 slowly for captions. To the other services, what is translated is sent over the
