@@ -3,7 +3,6 @@
 #include "player_cell_widget.h"
 #include "empty_cell_widget.h"
 #include "vod/vod_session.h"
-#include <algorithm>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -211,7 +210,11 @@ void StreamPlayerWindow::setFullScreen(bool isFullScreen)
     layout()->setContentsMargins(windowMargin, windowMargin, windowMargin, windowMargin);
     m_gridLayout->setContentsMargins(gridMargin, gridMargin, gridMargin, gridMargin);
     m_isDragging = m_isResizing = false;
-    for (auto* cell : findChildren<PlayerCellWidget*>()) cell->hideControls();
+    for (auto* cell : findChildren<PlayerCellWidget*>()) {
+        // The mouse doesn't always enter it again
+        if (!isFullScreen && cell->underMouse()) cell->showControls();
+        else cell->hideControls();
+    }
 }
 
 void StreamPlayerWindow::showControlsAt(const QPoint& globalPos)

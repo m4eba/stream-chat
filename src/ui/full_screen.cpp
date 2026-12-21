@@ -18,6 +18,7 @@ FullScreen::FullScreen(QWidget* window, FullScreenContent* content, const QList<
     m_restTimer.setInterval(REST_DELAY);
     connect(&m_restTimer, &QTimer::timeout, this, &FullScreen::onMouseRests);
     auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F11), window);
+    shortcut->setAutoRepeat(false);
     connect(shortcut, &QShortcut::activated, this, [window] { toggle(window); });
     window->installEventFilter(this);
 }

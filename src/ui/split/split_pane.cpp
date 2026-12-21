@@ -87,7 +87,7 @@ void SplitPane::setHeaderFloats(bool floats)
         column->insertWidget(0, m_header);
     }
     m_header->setVisible(!floats);
-    if (m_widget) m_widget->showControls(!floats && underMouse(), floats ? m_header->height() : 0);
+    if (m_widget) m_widget->showControls(!floats && m_widget->underMouse(), floats ? m_header->height() : 0);
 }
 
 void SplitPane::showHeader(bool isShown)

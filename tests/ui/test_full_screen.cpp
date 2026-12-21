@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QLineEdit>
+#include <QShortcut>
 #include <QSlider>
 #include "helpers/desktop_test_harness.h"
 #include "core/models/message_query.h"
@@ -20,18 +21,19 @@ class TestFullScreen : public QObject {
     std::unique_ptr<DesktopTestHarness> app;
 
     static ConnectionKey channel(const QString& name) { return {PlatformType::Twitch, name, 0}; }
-    static SplitTree sideBySide(const ViewKey& left, const ViewKey& right)
+    static SplitTree split(const ViewKey& left, const ViewKey& right, SplitDirection direction, double ratio)
     {
         SplitTree tree;
         const QUuid first = tree.createLeaf(left);
-        tree.setRootId(tree.createBranch(SplitDirection::Horizontal, first, tree.createLeaf(right), 0.5));
+        tree.setRootId(tree.createBranch(direction, first, tree.createLeaf(right), ratio));
         return tree;
     }
-    QList<SplitPane*> showPanes(const ViewKey& left, const ViewKey& right)
+    QList<SplitPane*> showPanes(const ViewKey& left, const ViewKey& right,
+                                SplitDirection direction = SplitDirection::Horizontal, double ratio = 0.5)
     {
         auto* container = app->tabs()->splitContainer();
         const int id = ChatTabManager::instance()->openTab(left, "alpha");
-        ChatTabManager::instance()->setSplitTree(id, sideBySide(left, right));
+        ChatTabManager::instance()->setSplitTree(id, split(left, right, direction, ratio));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         auto panes = container->findChildren<SplitPane*>();
         std::sort(panes.begin(), panes.end(), [&](auto* a, auto* b) { return a->view() == left && b->view() != left; });
@@ -165,6 +167,14 @@ private slots:
         QVERIFY(app->tabs()->tabBar()->isVisible());
         window->close();
     }
+    void holdingTheKeySwitchesOnce()
+    {
+        const auto shortcuts = app->window()->findChildren<QShortcut*>();
+        const auto f11 = std::find_if(shortcuts.begin(), shortcuts.end(),
+                                      [](auto* shortcut) { return shortcut->key() == QKeySequence(Qt::Key_F11); });
+        QVERIFY(f11 != shortcuts.end());
+        QVERIFY(!(*f11)->autoRepeat());
+    }
     void aWindowComesBackInItsNormalSize()
     {
         ChatWindow window("saved");
@@ -243,6 +253,24 @@ private slots:
         QTRY_VERIFY(!app->window()->isFullScreen());
         cell->showControls();
         QTRY_COMPARE(topBar->mapTo(cell, QPoint()).y(), 0);
+    }
+    void theControlsDontStayWhenTheMouseWasOnTheHeader()
+    {
+        // Far down, so that the header stays below the mouse when the tabs come back
+        const auto panes = showPanes(ViewKey::chat(channel("alpha")), ViewKey::video(channel("alpha")),
+                                     SplitDirection::Vertical, 0.75);
+        auto* cell = panes[1]->findChild<PlayerCellWidget*>();
+        pressF11(app->window());
+        QTRY_COMPARE(panes[1]->widget()->geometry(), panes[1]->rect());
+        moveMouse(cell, cell->rect().center());
+        QTRY_VERIFY(header(panes[1])->isVisible());
+        moveMouse(header(panes[1]), header(panes[1])->rect().center());
+        QVERIFY(cell->areControlsVisible());
+
+        FullScreen::leave(app->window());
+        QTRY_VERIFY(!app->window()->isFullScreen());
+        QTRY_VERIFY(header(panes[1])->underMouse());
+        QTRY_VERIFY(!cell->areControlsVisible());
     }
     void theControlsFitIntoSmallPlayers()
     {
@@ -326,6 +354,7 @@ private slots:
             QTRY_VERIFY(!window->isFullScreen());
             QTRY_COMPARE(window->geometry(), normal);
             QVERIFY(!isCursorHidden());
+            QVERIFY(cell->areControlsVisible());  // The mouse is still over it
 
             QTest::mouseDClick(cell, Qt::LeftButton, {}, cell->rect().center());
             QTRY_VERIFY(window->isFullScreen());
