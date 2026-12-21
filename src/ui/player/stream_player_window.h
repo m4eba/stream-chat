@@ -7,6 +7,8 @@
 #include <QList>
 #include <QMenu>
 #include <QPushButton>
+#include <QSet>
+#include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
 #include "core/models/vod.h"
 #include "played_video.h"
@@ -27,6 +29,9 @@ public:
     // Open a new player window with the given stream
     void openPlayer(const PlayedVideo& video, PlatformType platform);
 
+    // Move a running player from a split pane to a new window
+    void popOut(PlayerCellWidget* cell);
+
     // Play a VOD from this time, in its player if there is one already
     void openVod(const Vod& vod, double seconds);
 
@@ -36,8 +41,15 @@ public:
     // Close all open player windows
     void closeAllWindows();
 
-    // Mute all streams except the given cell
+    // Mute all linked streams except the given cell
     void muteAllExcept(PlayerCellWidget* cell);
+
+    // Whether a linked stream other than the given cell has sound
+    bool hasOtherUnmutedCell(PlayerCellWidget* cell) const;
+
+    // Remembers linked channels, so that their new players are linked too
+    bool isLinked(const Channel& channel) const;
+    void setLinked(const Channel& channel, bool linked);
 
     // Register/unregister cells for auto-mute
     void registerAutoMuteCell(PlayerCellWidget* cell);
@@ -50,11 +62,13 @@ signals:
 
 private:
     explicit StreamPlayerManager(QObject* parent = nullptr);
+    void showWindow(StreamPlayerWindow* window);
     void removeWindow(StreamPlayerWindow* window);
 
     static StreamPlayerManager* s_instance;
     QList<StreamPlayerWindow*> m_windows;
     QList<PlayerCellWidget*> m_autoMuteCells;
+    QSet<ChannelKey> m_linkedChannels;
 
     friend class StreamPlayerWindow;
 };
@@ -69,6 +83,9 @@ public:
 
     // Add a stream to the grid
     void addStream(const PlayedVideo& video, PlatformType platform, int row = -1, int col = -1);
+
+    // Take over a running player, as the first one of this window
+    void addPlayer(PlayerCellWidget* cell);
 
     // Replace stream at position
     void replaceStream(int row, int col, const PlayedVideo& video, PlatformType platform);
@@ -128,6 +145,8 @@ protected:
 
 private:
     void setupUi();
+    void startGrid();
+    void placeCell(PlayerCellWidget* cell, int row, int col);
     void updateLayout();
     bool showDropMenu(const QPoint& pos, const PlayedVideo& video, PlatformType platform, QWidget* source);
     QPair<int, int> findDropPosition(const QPoint& pos) const;

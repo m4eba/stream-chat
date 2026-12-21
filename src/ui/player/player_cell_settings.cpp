@@ -57,7 +57,7 @@ void PlayerCellWidget::showSettings()
     if (m_captionButton->isHidden()) menu->addMenu(m_captionButton->menu());
 
     menu->addSeparator();
-    QAction* group = menu->addAction("Mute when another player is unmuted", this, &PlayerCellWidget::setInAutoMuteGroup);
+    QAction* group = menu->addAction("Link: only one linked player has sound", this, &PlayerCellWidget::setInAutoMuteGroup);
     group->setObjectName("playerAutoMute");
     group->setCheckable(true);
     group->setChecked(m_inAutoMuteGroup);

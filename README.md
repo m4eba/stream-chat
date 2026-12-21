@@ -204,6 +204,10 @@ The gear at the bottom right of a player selects the quality, and for VODs the s
 players show the volume slider only while the mouse is at the speaker, and the smallest
 ones have the captions in the gear's menu.
 
+The gear also links a player with others: unmuting one of the linked players with its red
+button mutes the rest. The button at the top of a pane moves its player into a window of
+its own.
+
 ## VODs
 
 Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams

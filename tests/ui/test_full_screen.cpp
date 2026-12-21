@@ -179,6 +179,35 @@ private slots:
         QCOMPARE(restored.size(), QSize(700, 500));
     }
 #ifdef HAVE_MULTIMEDIA
+    void aPlayerCanLeaveATabInFullScreen()
+    {
+        const auto panes = showPanes(ViewKey::video(channel("alpha")), ViewKey::chat(channel("alpha")));
+        QPointer<PlayerCellWidget> cell(panes[0]->findChild<PlayerCellWidget*>());
+        QPointer<SplitPane> chat(panes[1]);
+        cell->setMuted(true);
+        pressF11(app->window());
+        QTRY_COMPARE(panes[0]->widget()->geometry(), panes[0]->rect());
+        moveMouse(cell, cell->rect().center());
+        QTRY_VERIFY(header(panes[0])->isVisible());
+        header(panes[0])->findChild<QPushButton*>("panePopOut")->click();
+
+        const auto windows = StreamPlayerManager::instance()->windows();
+        QCOMPARE(windows.size(), 1);
+        QVERIFY(cell);
+        QCOMPARE(cell->window(), windows.first());
+        // There is no header above its controls anymore
+        cell->showControls();
+        auto* topBar = cell->findChild<QWidget*>("topBar");
+        QTRY_VERIFY(topBar->isVisible());
+        QTRY_COMPARE(topBar->mapTo(cell.data(), QPoint()).y(), 0);
+        QVERIFY(cell->findChild<QWidget*>("persistentMuteIndicator")->geometry().bottom() < topBar->height());
+
+        // The tab goes on in full screen
+        QVERIFY(app->window()->isFullScreen());
+        QVERIFY(chat && !header(chat)->isVisible());
+        QTRY_COMPARE(chat->widget()->geometry(), chat->rect());
+        windows.first()->close();
+    }
     void theControlsOfAPlayerComeWithTheHeader()
     {
         const auto panes = showPanes(ViewKey::video(channel("alpha")), ViewKey::chat(channel("alpha")));

@@ -55,8 +55,8 @@ PlayerCellWidget::PlayerCellWidget(const PlayedVideo& video, PlatformType platfo
         m_videoApi->setOAuthVideoToken(videoToken);
     }
 
-    // Register for auto-mute by default
-    StreamPlayerManager::instance()->registerAutoMuteCell(this);
+    // Linked before, in a player that is gone now, such as one of a tab shown again
+    if (StreamPlayerManager::instance()->isLinked(m_channel)) setInAutoMuteGroup(true);
 
     // Start fetching the stream
     fetchStream();
@@ -209,7 +209,7 @@ void PlayerCellWidget::stopStallTimers()
 void PlayerCellWidget::onMuteClicked()
 {
     if (isMuted()) {
-        // Unmute this and mute all others
+        // Unmute this and mute all others it is linked to
         setMuted(false);
         if (m_inAutoMuteGroup) {
             emit muteAllOthersRequested();
@@ -270,6 +270,7 @@ void PlayerCellWidget::setEmbeddedMode(bool embedded)
         m_closeButton->show();
         setAcceptDrops(true);
     }
+    placeMuteIndicator();
 }
 
 void PlayerCellWidget::hideControls()
@@ -364,11 +365,10 @@ void PlayerCellWidget::fitControls()
 
 void PlayerCellWidget::placeMuteIndicator()
 {
-    // Upper right corner
-    int margin = 8;
-    int x = width() - m_persistentMuteIndicator->width() - margin;
-    int y = m_controlsTop + margin;
-    m_persistentMuteIndicator->move(x, y);
+    // Upper right corner, next to the close button if there is one
+    int x = width() - CORNER_MARGIN - MUTE_INDICATOR_SIZE;
+    if (!m_embedded) x -= m_closeButton->width() + CORNER_MARGIN;
+    m_persistentMuteIndicator->move(x, m_controlsTop + (TOP_BAR_HEIGHT - MUTE_INDICATOR_SIZE) / 2);
     m_persistentMuteIndicator->raise();
 }
 
@@ -396,6 +396,7 @@ void PlayerCellWidget::setMuted(bool muted)
     
     // Show/hide persistent mute indicator
     m_persistentMuteIndicator->setVisible(muted);
+    m_muteIndicatorSpace->setVisible(muted);
 }
 
 float PlayerCellWidget::volume() const
@@ -414,11 +415,22 @@ void PlayerCellWidget::setVolume(float volume)
 void PlayerCellWidget::setInAutoMuteGroup(bool inGroup)
 {
     m_inAutoMuteGroup = inGroup;
+    updateMuteIndicatorToolTip();
+
+    auto* manager = StreamPlayerManager::instance();
+    manager->setLinked(m_channel, inGroup);
     if (inGroup) {
-        StreamPlayerManager::instance()->registerAutoMuteCell(this);
+        manager->registerAutoMuteCell(this);
+        // The linked stream that already has sound keeps it
+        if (manager->hasOtherUnmutedCell(this)) setMuted(true);
     } else {
-        StreamPlayerManager::instance()->unregisterAutoMuteCell(this);
+        manager->unregisterAutoMuteCell(this);
     }
+}
+
+void PlayerCellWidget::updateMuteIndicatorToolTip()
+{
+    m_persistentMuteIndicator->setToolTip(m_inAutoMuteGroup ? "Unmute, and mute the other linked streams" : "Unmute");
 }
 
 void PlayerCellWidget::setGridPosition(int row, int col, int totalRows, int totalCols)
@@ -446,6 +458,11 @@ void PlayerCellWidget::stop()
     stopStallTimers();
     m_player->stop();
     if (m_vod) m_vod->detach(this);
+}
+
+bool PlayerCellWidget::hasSound() const
+{
+    return !isMuted() && m_errorLabel->isHidden();
 }
 
 bool PlayerCellWidget::isPlaying() const

@@ -74,8 +74,8 @@ private slots:
 
 private:
     QWidget* buildWidgetForNode(const QUuid& nodeId);
+    // Keeps the panes that still show the same, so that their players go on
     void rebuildSplitView();
-    void clearSplitWidgets();
     SplitPane* createPane(const QUuid& nodeId, const ViewKey& view);
     // Dropping along the outer edge of a tab with several panes puts the pane
     // next to all of them, over the full width or height

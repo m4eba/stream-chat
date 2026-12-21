@@ -14,6 +14,22 @@
 #include <QPushButton>
 #include <QLabel>
 
+void StreamPlayerWindow::startGrid()
+{
+    m_rows = 1;
+    m_cols = 1;
+    m_cells = {{nullptr}};
+    m_emptyCells = {{nullptr}};
+}
+
+void StreamPlayerWindow::addPlayer(PlayerCellWidget* cell)
+{
+    startGrid();
+    cell->setParentWindow(this);
+    cell->setEmbeddedMode(false);
+    placeCell(cell, 0, 0);
+}
+
 void StreamPlayerWindow::addStream(const PlayedVideo& video, PlatformType platform, int row, int col)
 {
     // If no position specified, find first available or expand
@@ -21,12 +37,7 @@ void StreamPlayerWindow::addStream(const PlayedVideo& video, PlatformType platfo
         if (m_rows == 0 && m_cols == 0) {
             row = 0;
             col = 0;
-            m_rows = 1;
-            m_cols = 1;
-            m_cells.append(QList<PlayerCellWidget*>());
-            m_cells[0].append(nullptr);
-            m_emptyCells.append(QList<EmptyCellWidget*>());
-            m_emptyCells[0].append(nullptr);
+            startGrid();
         } else {
             // Find first empty cell
             bool found = false;
@@ -53,8 +64,11 @@ void StreamPlayerWindow::addStream(const PlayedVideo& video, PlatformType platfo
         m_emptyCells[row][col] = nullptr;
     }
 
-    // Create cell
-    PlayerCellWidget* cell = new PlayerCellWidget(video, platform, this);
+    placeCell(new PlayerCellWidget(video, platform, this), row, col);
+}
+
+void StreamPlayerWindow::placeCell(PlayerCellWidget* cell, int row, int col)
+{
     cell->setGridPosition(row, col, m_rows, m_cols);
 
     connect(cell, &PlayerCellWidget::closeRequested, this, [this, cell]() {

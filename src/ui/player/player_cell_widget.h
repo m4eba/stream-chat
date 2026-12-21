@@ -35,6 +35,8 @@ public:
     // Audio control
     bool isMuted() const;
     void setMuted(bool muted);
+    // Unmuted, and not offline or failed
+    bool hasSound() const;
     float volume() const;
     void setVolume(float volume);
 
@@ -46,6 +48,9 @@ public:
     int gridRow() const { return m_gridRow; }
     int gridCol() const { return m_gridCol; }
     void setGridPosition(int row, int col, int totalRows = -1, int totalCols = -1);
+
+    // Null in split panes
+    void setParentWindow(StreamPlayerWindow* window) { m_parentWindow = window; }
 
     // Embedded mode (for split panes - disables drop zones, hides top bar)
     void setEmbeddedMode(bool embedded);
@@ -108,6 +113,7 @@ private:
     void stopStallTimers();
     void centerErrorLabel();
     void placeMuteIndicator();
+    void updateMuteIndicatorToolTip();
     void updatePlayPauseButton();
     void addCaptionButton(QHBoxLayout* layout);
     void fitControls();
@@ -162,6 +168,7 @@ private:
     // Always-visible mute indicator (shown when muted, even without hover)
     QPushButton* m_persistentMuteIndicator;
     QWidget* m_volumeBox = nullptr;
+    QWidget* m_muteIndicatorSpace;  // Its place in the top bar
     QSlider* m_volumeSlider;
     QWidget* m_rightControls;
     QPushButton* m_captionButton;
@@ -177,7 +184,7 @@ private:
     bool m_controlsVisible = false;
     bool m_isAtVolume = false;  // The mouse
     int m_controlsTop = 0;
-    bool m_inAutoMuteGroup = true;
+    bool m_inAutoMuteGroup = false;
     bool m_embedded = false;
     QPoint m_dragStartPos;  // For channel label drag
 
@@ -191,7 +198,10 @@ private:
     DropZone m_currentDropZone = DropZone::None;
 
     static const int CONTROLS_HIDE_DELAY = 2000;
+    static const int TOP_BAR_HEIGHT = 48;
     static const int BOTTOM_BAR_HEIGHT = 50;
+    static const int CORNER_MARGIN = 8;
+    static const int MUTE_INDICATOR_SIZE = 36;
     static const int VOD_BAR_HEIGHT = 28;
     static const int DROP_ZONE_SIZE = 60;
     // Widths of the player that are needed for these controls

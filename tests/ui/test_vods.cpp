@@ -363,6 +363,20 @@ private slots:
         manager->setActiveTab(tab);
         QTRY_COMPARE(shown<PlayerCellWidget>().size(), 1);
         QVERIFY(VodSession::get(PlatformType::Twitch, "79")->position() >= position);
+
+        // And in a window of its own again
+        auto* docked = shown<PlayerCellWidget>().first();
+        sendPlaylist(docked, "79");
+        auto* stream = docked->findChild<StreamPlayer*>();
+        const double dockedPosition = stream->recordingPosition();
+        const auto state = stream->state();
+        button("panePopOut")->click();
+        QTRY_VERIFY(shown<PlayerCellWidget>().isEmpty());
+        QCOMPARE(StreamPlayerManager::instance()->windows().size(), 1);
+        QCOMPARE(StreamPlayerManager::instance()->windows().first()->cellAt(0, 0), docked);
+        QCOMPARE(stream->state(), state);  // The same player, so it didn't load again
+        QVERIFY(stream->recordingPosition() >= dockedPosition);
+        QCOMPARE(manager->tab(tab)->splitTree.allLeaves().size(), 1);
     }
     void theSpeedStaysWithTheVod()
     {
