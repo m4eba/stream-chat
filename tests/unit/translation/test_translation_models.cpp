@@ -8,6 +8,7 @@
 
 class TestTranslationModels : public QObject {
     Q_OBJECT
+    QTemporaryDir m_config;
 
     static QJsonObject claudeModel(const QString& id, bool answersInJson = true) {
         return {{"id", id}, {"capabilities", QJsonObject{
@@ -20,6 +21,7 @@ class TestTranslationModels : public QObject {
         return SettingsManager::instance()->suggestedTranslationModels(backend);
     }
 private slots:
+    void initTestCase() { QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_config.path()); }
     void cleanupTestCase() { shutdownSharedNetwork(); }
 
     void claudeOffersTheNewestOfEachKind() {
