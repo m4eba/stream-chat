@@ -1,5 +1,6 @@
 #include "embedded_player_widget.h"
 #include "ui/player/player_cell_widget.h"
+#include "ui/player/stream_player_window.h"
 #include "core/models/channel.h"
 #include "view_drag.h"
 #include "vod/vod_views.h"
@@ -8,7 +9,9 @@
 #include <QDragMoveEvent>
 #include <QDragLeaveEvent>
 #include <QDropEvent>
+#include <QIcon>
 #include <QPainter>
+#include <QPushButton>
 
 EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ViewKey& view,
                                              const QString& channelName,
@@ -46,6 +49,27 @@ EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ViewKey& view,
 
 EmbeddedPlayerWidget::~EmbeddedPlayerWidget()
 {
+}
+
+QList<QWidget*> EmbeddedPlayerWidget::headerActions()
+{
+    auto* button = new QPushButton();
+    button->setObjectName("panePopOut");
+    button->setFixedSize(20, 20);
+    button->setFlat(true);
+    button->setIcon(QIcon(":/icons/pop-out.svg"));
+    button->setIconSize(QSize(14, 14));
+    button->setCursor(Qt::PointingHandCursor);
+    button->setToolTip("Move to a floating player");
+    button->setStyleSheet(
+        "QPushButton { border: none; padding: 2px; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }");
+    connect(button, &QPushButton::clicked, this, [this] {
+        m_player->disconnect(this);
+        StreamPlayerManager::instance()->popOut(m_player);
+        emit closeRequested();  // Nothing is left to show
+    });
+    return {button};
 }
 
 void EmbeddedPlayerWidget::play()

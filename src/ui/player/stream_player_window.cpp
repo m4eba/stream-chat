@@ -14,6 +14,7 @@
 #include <QDrag>
 #include <QPushButton>
 #include <QLabel>
+#include <algorithm>
 
 // StreamPlayerManager implementation
 StreamPlayerManager* StreamPlayerManager::s_instance = nullptr;
@@ -60,6 +61,18 @@ void StreamPlayerManager::openPlayer(const PlayedVideo& video, PlatformType plat
     qCDebug(lcPlayer) << "[Player] StreamPlayerWindow created";
     window->addStream(video, platform);
     qCDebug(lcPlayer) << "[Player] Stream added to window";
+    showWindow(window);
+}
+
+void StreamPlayerManager::popOut(PlayerCellWidget* cell)
+{
+    auto* window = new StreamPlayerWindow();
+    window->addPlayer(cell);
+    showWindow(window);
+}
+
+void StreamPlayerManager::showWindow(StreamPlayerWindow* window)
+{
     m_windows.append(window);
 
     connect(window, &QObject::destroyed, this, [this, window]() {
@@ -97,6 +110,27 @@ void StreamPlayerManager::muteAllExcept(PlayerCellWidget* cell)
         if (c != cell) {
             c->setMuted(true);
         }
+    }
+}
+
+bool StreamPlayerManager::hasOtherUnmutedCell(PlayerCellWidget* cell) const
+{
+    return std::any_of(m_autoMuteCells.begin(), m_autoMuteCells.end(),
+                       [cell](PlayerCellWidget* c) { return c != cell && c->hasSound(); });
+}
+
+bool StreamPlayerManager::isLinked(const Channel& channel) const
+{
+    return m_linkedChannels.contains({channel.platform(), channel.id()});
+}
+
+void StreamPlayerManager::setLinked(const Channel& channel, bool linked)
+{
+    const ChannelKey key(channel.platform(), channel.id());
+    if (linked) {
+        m_linkedChannels.insert(key);
+    } else {
+        m_linkedChannels.remove(key);
     }
 }
 

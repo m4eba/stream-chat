@@ -194,7 +194,7 @@ QString SettingsManager::chatLogPath() const
 {
     QString path = m_settings.value("chat/logPath").toString();
     if (path.isEmpty()) {
-        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/logs";
+        return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/logs";
     }
     return path;
 }
@@ -220,7 +220,7 @@ QString SettingsManager::rawLogPath() const
 {
     QString path = m_settings.value("chat/rawLogPath").toString();
     if (path.isEmpty()) {
-        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/raw-logs";
+        return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/raw-logs";
     }
     return path;
 }
