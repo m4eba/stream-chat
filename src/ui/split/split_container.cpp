@@ -41,80 +41,26 @@ void SplitContainer::setCurrentTab(int dbId)
     if (dbId >= 0 && dbId == m_currentTabId && m_contentWidget && m_contentWidget != m_emptyState
         && tab && tab->splitTree.toJson() == m_tree.toJson()) return;
     m_currentTabId = dbId;
-
-    // Hide current content
-    if (m_contentWidget) {
-        m_layout->removeWidget(m_contentWidget);
-        m_contentWidget->hide();
-        m_contentWidget = nullptr;
-    }
-
-    // Clear existing split widgets
-    clearSplitWidgets();
-    m_tree.clear();
-
-    if (dbId < 0) {
-        // No tab selected - show empty state
-        qCDebug(lcSplit) << "  -> No tab selected, showing empty state";
-        if (m_emptyState) {
-            m_contentWidget = m_emptyState;
-            m_layout->addWidget(m_emptyState, 1);
-            m_emptyState->show();
-        }
-        return;
-    }
-
-    // Load the tab's split tree from ChatTabManager
-    if (!tab || !tab->splitTree.hasRoot()) {
-        // No tree data - show empty state
-        qCDebug(lcSplit) << "  -> Tab not found or no split tree:" << (tab ? "tab exists" : "tab null")
-                         << (tab && tab->splitTree.hasRoot() ? "has root" : "no root");
-        if (m_emptyState) {
-            m_contentWidget = m_emptyState;
-            m_layout->addWidget(m_emptyState, 1);
-            m_emptyState->show();
-        }
-        return;
-    }
-
-    // Load and display the tree
-    qCDebug(lcSplit) << "  -> Loading split tree with" << tab->splitTree.allLeaves().size() << "leaves";
-    m_tree = tab->splitTree;
-    rebuildSplitView();
+    loadSplitTree(tab ? tab->splitTree : SplitTree());
 }
 
 void SplitContainer::loadSplitTree(const SplitTree& tree)
 {
-    if (tree.isEmpty()) {
-        // Empty tree - show empty state
-        if (m_contentWidget) {
-            m_layout->removeWidget(m_contentWidget);
-            m_contentWidget->hide();
-            m_contentWidget = nullptr;
-        }
-        clearSplitWidgets();
-        m_tree.clear();
-        if (m_emptyState) {
-            m_contentWidget = m_emptyState;
-            m_layout->addWidget(m_emptyState, 1);
-            m_emptyState->show();
-        }
-        return;
-    }
-
-    // Hide current content
-    if (m_contentWidget) {
-        m_layout->removeWidget(m_contentWidget);
-        m_contentWidget->hide();
+    qCDebug(lcSplit) << "loadSplitTree:" << tree.allLeaves().size() << "leaves";
+    if (m_emptyState && m_contentWidget == m_emptyState) {
+        m_layout->removeWidget(m_emptyState);
+        m_emptyState->hide();
         m_contentWidget = nullptr;
     }
 
-    // Clear existing and load new tree
-    clearSplitWidgets();
     m_tree = tree;
-
-    // Rebuild
     rebuildSplitView();
+
+    if (!m_contentWidget && m_emptyState) {
+        m_contentWidget = m_emptyState;
+        m_layout->addWidget(m_emptyState, 1);
+        m_emptyState->show();
+    }
 }
 
 QStringList SplitContainer::paneTitles() const
@@ -126,46 +72,35 @@ QStringList SplitContainer::paneTitles() const
     return titles;
 }
 
-void SplitContainer::clearSplitWidgets()
-{
-    if (m_contentWidget && (m_panes.values().contains(static_cast<SplitPane*>(m_contentWidget)) ||
-                            m_nodes.values().contains(static_cast<SplitNode*>(m_contentWidget)))) {
-        m_layout->removeWidget(m_contentWidget);
-        m_contentWidget = nullptr;
-    }
-
-    for (auto* pane : m_panes) {
-        pane->deleteLater();
-    }
-    m_panes.clear();
-
-    for (auto* node : m_nodes) {
-        node->deleteLater();
-    }
-    m_nodes.clear();
-}
-
 void SplitContainer::rebuildSplitView()
 {
-    // Clear old widgets from layout
-    if (m_contentWidget) {
-        m_layout->removeWidget(m_contentWidget);
+    if (m_contentWidget) m_layout->removeWidget(m_contentWidget);
+
+    QList<QWidget*> unused;
+    for (auto it = m_panes.begin(); it != m_panes.end();) {
+        const auto* leaf = m_tree.node(it.key());
+        if (leaf && leaf->isLeaf() && leaf->view == it.value()->view()) {
+            ++it;
+            continue;
+        }
+        unused.append(it.value());
+        it = m_panes.erase(it);
     }
+    for (auto* node : std::as_const(m_nodes)) unused.append(node);
+    m_nodes.clear();
 
-    clearSplitWidgets();
-
-    if (!m_tree.hasRoot()) {
-        m_contentWidget = nullptr;
-        return;
-    }
-
-    // Build widget tree
-    m_contentWidget = buildWidgetForNode(m_tree.rootId());
+    // Takes the kept panes out of the old nodes
+    m_contentWidget = m_tree.hasRoot() ? buildWidgetForNode(m_tree.rootId()) : nullptr;
     if (m_contentWidget) {
         m_layout->addWidget(m_contentWidget);
         m_contentWidget->show();
     }
-    for (auto* pane : m_panes) pane->setCombined(isSplitMode());
+    for (auto* pane : std::as_const(m_panes)) pane->setCombined(isSplitMode());
+
+    for (auto* widget : std::as_const(unused)) {
+        widget->hide();
+        widget->deleteLater();
+    }
 }
 
 QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
@@ -176,7 +111,8 @@ QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)
     }
 
     if (data->isLeaf()) {
-        return createPane(nodeId, data->view);
+        auto* kept = m_panes.value(nodeId);
+        return kept ? kept : createPane(nodeId, data->view);
     } else {
         SplitNode* node = createNode(nodeId, data->direction);
 
@@ -357,9 +293,8 @@ void SplitContainer::removePaneByNodeId(const QUuid& nodeId)
 
     if (!m_tree.removeLeaf(nodeId)) {
         // This was the only pane
-        clearSplitWidgets();
         m_tree.clear();
-        m_contentWidget = nullptr;
+        rebuildSplitView();
         emit lastPaneClosed(m_currentTabId);
         return;
     }

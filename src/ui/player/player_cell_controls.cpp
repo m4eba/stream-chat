@@ -105,9 +105,10 @@ void PlayerCellWidget::setupUi()
     // Top bar
     QWidget* topBar = new QWidget();
     topBar->setObjectName("topBar");
-    topBar->setFixedHeight(48);
+    topBar->setFixedHeight(TOP_BAR_HEIGHT);
     QHBoxLayout* topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(8, 4, 8, 4);
+    topLayout->setContentsMargins(CORNER_MARGIN, 4, CORNER_MARGIN, 4);
+    topLayout->setSpacing(CORNER_MARGIN);
 
     m_channelLabel = new QLabel(m_channel.displayName());
     m_channelLabel->setObjectName("playerChannelLabel");
@@ -133,6 +134,12 @@ void PlayerCellWidget::setupUi()
     infoLayout->addLayout(nameLayout);
     infoLayout->addWidget(m_streamTitleLabel);
     topLayout->addLayout(infoLayout, 1);
+
+    // Keeps the title from running under the persistent mute indicator
+    m_muteIndicatorSpace = new QWidget();
+    m_muteIndicatorSpace->setFixedWidth(MUTE_INDICATOR_SIZE);
+    m_muteIndicatorSpace->hide();
+    topLayout->addWidget(m_muteIndicatorSpace);
 
     m_closeButton = new QPushButton();
     m_closeButton->setObjectName("closeButton");
@@ -198,8 +205,6 @@ void PlayerCellWidget::setupUi()
     m_volumeMuteButton->setObjectName("volumeMuteButton");
     m_volumeMuteButton->setToolTip("Mute/unmute (without affecting other streams)");
     m_volumeMuteButton->setFixedSize(28, 28);
-    // Determine initial icon based on auto-mute state which defaults to unmuted for new cell usually
-    // But constructor sets volume 0.5f and unmuted.
     m_volumeMuteButton->setIcon(QIcon(":/icons/volume-high.svg"));
     m_volumeMuteButton->setIconSize(QSize(18, 18));
     m_volumeMuteButton->setAutoFillBackground(true);
@@ -209,21 +214,19 @@ void PlayerCellWidget::setupUi()
     );
     bottomLayout->addWidget(m_volumeMuteButton);
 
-    // Auto-mute toggle (small) - removes this cell from auto-mute group
+    // Auto-mute toggle (small) - adds this cell to the auto-mute group
     m_autoMuteButton = new QPushButton();
     m_autoMuteButton->setObjectName("autoMuteButton");
-    m_autoMuteButton->setToolTip("Toggle auto-mute participation (Linked)");
     m_autoMuteButton->setFixedSize(28, 28);
     m_autoMuteButton->setCheckable(true);
-    m_autoMuteButton->setChecked(true);
     m_autoMuteButton->setIcon(QIcon(":/icons/link.svg"));
     m_autoMuteButton->setIconSize(QSize(16, 16));
     m_autoMuteButton->setAutoFillBackground(true);
     m_autoMuteButton->setStyleSheet(
-        "QPushButton { background-color: transparent; border: none; }"
-        "QPushButton:checked { background-color: rgba(145, 71, 255, 0.3); border-radius: 4px; }"
-        "QPushButton:!checked { background-color: transparent; border-radius: 4px; opacity: 0.5; }"
+        "QPushButton { background-color: transparent; border: none; border-radius: 4px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); }"
+        "QPushButton:checked { background-color: rgba(145, 71, 255, 0.6); }"
+        "QPushButton:checked:hover { background-color: rgba(145, 71, 255, 0.8); }"
     );
     bottomLayout->addWidget(m_autoMuteButton);
 
@@ -261,8 +264,7 @@ void PlayerCellWidget::setupUi()
     m_persistentMuteIndicator->setText("");
     m_persistentMuteIndicator->setIcon(QIcon(":/icons/volume-mute.svg"));
     m_persistentMuteIndicator->setIconSize(QSize(20, 20));
-    m_persistentMuteIndicator->setToolTip("Click to unmute (will mute all other streams)");
-    m_persistentMuteIndicator->setFixedSize(36, 36);
+    m_persistentMuteIndicator->setFixedSize(MUTE_INDICATOR_SIZE, MUTE_INDICATOR_SIZE);
     m_persistentMuteIndicator->setCursor(Qt::PointingHandCursor);
     m_persistentMuteIndicator->setStyleSheet(
         "QPushButton { background-color: rgba(204, 0, 0, 0.8); border: none; border-radius: 18px; }"
@@ -270,6 +272,7 @@ void PlayerCellWidget::setupUi()
     );
     m_persistentMuteIndicator->hide(); // Hidden by default (starts unmuted)
     m_persistentMuteIndicator->raise();
+    updateLinkToolTips();
 
     m_hideControlsTimer->setSingleShot(true);
 
