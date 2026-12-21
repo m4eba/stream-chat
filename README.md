@@ -69,8 +69,7 @@ Desktop UI and workflow suites run real application widgets on private Xvfb
 displays, with local protocol fixtures and process-restart checks. See
 [desktop test details](tests/GUI_TESTS.md). Historical fixture-only tests remain
 in other suites; passing those alone does not establish feature coverage. New regressions cover production
-persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP;
-see [the review notes](doc/code-review.md) for scope and limitations.
+persistence, OAuth, provider protocols, layouts, settings, logging, and HTTP.
 
 For native coverage, configure a separate host GCC build with
 `-DENABLE_COVERAGE=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug`, build it, then

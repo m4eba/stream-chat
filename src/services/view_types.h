@@ -11,7 +11,7 @@ class PaneView;
 class QObject;
 class QWidget;
 
-// One kind of pane. registerViews() lists all of them; doc/ARCHITECTURE.md tells how to add one.
+// One kind of pane. registerViews() lists all of them.
 struct ViewType {
     QString id;
     QString closeText = "Close this view";
