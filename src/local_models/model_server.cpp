@@ -42,7 +42,8 @@ QString ModelServer::program() const
     const QString name = m_kind.program;
 #endif
     const QString appDir = QCoreApplication::applicationDirPath();
-    for (const QString& dir : {appDir + "/local-models/", appDir + "/../lib/streamchat/"})
+    // The build, the Windows package and the Linux installation
+    for (const QString& dir : {appDir + "/local-models/", appDir + "/", appDir + "/../lib/streamchat/"})
         if (QFileInfo::exists(dir + name)) return dir + name;
     return {};
 }
