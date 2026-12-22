@@ -24,6 +24,10 @@ public:
     PaneView* widget() const { return m_widget; }
 
     void setCombined(bool combined) { m_header->setCombined(combined); }
+    // Over the view instead of above it, and hidden until showHeader()
+    void setHeaderFloats(bool floats);
+    void showHeader(bool isShown);
+    bool hasControlsAt(const QPoint& globalPos) const;
 
 signals:
     void closeRequested(const QUuid& nodeId);
@@ -40,6 +44,7 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     QWidget* createWidget();
@@ -54,6 +59,7 @@ private:
 
     SplitPaneHeader* m_header;
     PaneView* m_widget = nullptr;
+    bool m_headerFloats = false;
 
     DropZone m_currentDropZone = DropZone::None;
 };

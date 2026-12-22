@@ -188,6 +188,26 @@ players keep in reserve. More prevents interruptions and gives captions and
 translations more time, less is closer to live. Streams run about 3 to 5 seconds
 more than that behind live, depending on the length of their segments.
 
+## Full screen
+
+**F11**, the button at the bottom right of every player, or a double-click on its video
+switches to full screen. A player in its own window then fills the screen. In a tab, all
+panes of the tab stay, without the sidebar, the tabs and the headers of the panes. Move the mouse over a pane to see its header. Searches, filters and
+lists of VODs always show theirs. **Esc** goes back.
+
+To watch a VOD or a stream with its chat this way, drag the player onto the chat first.
+
+## Player settings
+
+The gear at the bottom right of a player selects the quality, and for VODs the speed, from
+0.5× to 4×. The speed stays with the VOD until its player and its chat are closed. Small
+players show the volume slider only while the mouse is at the speaker, and the smallest
+ones have the captions in the gear's menu.
+
+The gear also links a player with others: unmuting one of the linked players with its red
+button mutes the rest. The button at the top of a pane moves its player into a window of
+its own.
+
 ## VODs
 
 Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams

@@ -3,11 +3,11 @@
     <qresource prefix="/">
         <!-- Icons -->
         <file>icons/play.svg</file>
+        <file>icons/player-settings.svg</file>
         <file>icons/pause.svg</file>
         <file>icons/volume-mute.svg</file>
         <file>icons/volume-high.svg</file>
         <file>icons/close.svg</file>
-        <file>icons/link.svg</file>
         <file>icons/search.svg</file>
         <file>icons/filter.svg</file>
         <file>icons/context-expand.svg</file>
@@ -28,6 +28,7 @@
         <file>icons/settings.svg</file>
         <file>icons/chat.svg</file>
         <file>icons/grid.svg</file>
+        <file>icons/fullscreen.svg</file>
         <file>icons/rows.svg</file>
         <file>icons/refresh.svg</file>
         <file>icons/video.svg</file>

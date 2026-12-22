@@ -19,6 +19,8 @@ class VodBrowser : public PaneView {
 public:
     VodBrowser(const ConnectionKey& channel, const QString& channelName, QWidget* parent = nullptr);
 
+    bool hasControlsAtTop() const override { return true; }
+
 private:
     void showPage(int page);
     void showItems();

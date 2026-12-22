@@ -13,6 +13,7 @@ void PlayerCellWidget::setupVod()
     m_vod->attach(this);
     m_vod->load();
     addVodBar();
+    setSpeed(m_vod->speed());
 
     connect(m_videoApi, &TwitchVideoApi::vodPlaylistReceived, this, &PlayerCellWidget::onVodPlaylistReceived);
     connect(m_kickVideoApi, &KickVideoApi::vodPlaylistReceived, this, &PlayerCellWidget::onVodPlaylistReceived);

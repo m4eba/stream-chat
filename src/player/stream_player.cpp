@@ -47,7 +47,7 @@ void StreamPlayer::playRecording(const QUrl& playlist, double seconds)
     m_isRecording = true;
     m_playlist = playlist;
     m_speedTimer.stop();
-    m_video->setSpeed(1);
+    m_video->setSpeed(m_recordingSpeed);
     startAt(seconds);
     setState(State::Playing);
 }
@@ -67,6 +67,19 @@ void StreamPlayer::startAt(double seconds)
     m_restarting = true;
     m_source.startAt(m_playlist, m_seekTarget);
     emit recordingPositionChanged(m_recordingPosition);
+}
+
+void StreamPlayer::setRecordingSpeed(double speed)
+{
+    m_recordingSpeed = speed;
+    if (!m_isRecording) return;
+    m_video->setSpeed(speed);
+    holdDownload();
+}
+
+void StreamPlayer::holdDownload()
+{
+    m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD * qMax(1.0, m_recordingSpeed));
 }
 
 void StreamPlayer::resume()
@@ -138,7 +151,7 @@ void StreamPlayer::onSegment(const QByteArray& data, double duration, bool begin
     if (m_soundWanted) decodeSound(data, beginsPart, time);
     if (!m_isRecording) return keepReserve(duration);
     m_downloadedUntil = start + duration;
-    m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD);
+    holdDownload();
 }
 
 double StreamPlayer::recordingTime(const PlayPosition& position) const
@@ -156,7 +169,7 @@ void StreamPlayer::onPosition(const PlayPosition& position)
     }
     if (m_state == State::Stopped || !m_partStarts.contains(position.part)) return;  // From before a seek
     m_recordingPosition = recordingTime(position);
-    m_source.setHeld(m_downloadedUntil > m_recordingPosition + DOWNLOADED_AHEAD);
+    holdDownload();
     releaseSound();
     emit positionChanged(position);
     emit recordingPositionChanged(m_recordingPosition);
@@ -172,7 +185,8 @@ void StreamPlayer::onSound(const QByteArray& samples, const PlayPosition& positi
 
 void StreamPlayer::releaseSound()
 {
-    while (!m_sound.empty() && recordingTime(m_sound.front().position) < m_recordingPosition + SOUND_AHEAD) {
+    const double ahead = qBound(SOUND_AHEAD, SOUND_AHEAD * m_recordingSpeed, MAX_SOUND_AHEAD);
+    while (!m_sound.empty() && recordingTime(m_sound.front().position) < m_recordingPosition + ahead) {
         const Sound sound = std::move(m_sound.front());
         m_sound.pop_front();
         emit soundDecoded(sound.samples, sound.position, sound.time);

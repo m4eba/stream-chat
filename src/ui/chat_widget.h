@@ -31,6 +31,7 @@ public:
     void setAnonymous(bool anonymous);
     void setReadOnly();  // For chats that nobody can write to. They have their own status
     void showStatus(const QString& text);
+    void setControlsTop(int top);
     void insertMention(const QString& username);
     bool scrollToMessage(const QString& messageId);
     bool isAnonymous() const { return m_isAnonymous; }

@@ -4,6 +4,7 @@
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
 #include "services/settings_manager.h"
+#include "full_screen.h"
 #include "split/view_drag.h"
 #include "core/models/channel.h"
 #ifdef HAVE_MULTIMEDIA
@@ -68,6 +69,7 @@ void ChatWindow::setupUi()
 {
     m_tabChatWidget = new TabChatWidget(m_windowId, false, this);
     setCentralWidget(m_tabChatWidget);
+    new FullScreen(this, m_tabChatWidget->splitContainer(), {m_tabChatWidget->tabBar()});
 }
 
 void ChatWindow::setupConnections()
@@ -494,6 +496,7 @@ void ChatWindow::loadWindowGeometry()
     QByteArray geometry = settings.value(prefix + "geometry").toByteArray();
     if (!geometry.isEmpty()) {
         restoreGeometry(geometry);
+        FullScreen::leave(this);
     }
 }
 

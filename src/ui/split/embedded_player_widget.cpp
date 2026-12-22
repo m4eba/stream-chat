@@ -51,6 +51,18 @@ EmbeddedPlayerWidget::~EmbeddedPlayerWidget()
 {
 }
 
+void EmbeddedPlayerWidget::showControls(bool isShown, int top)
+{
+    m_player->setControlsTop(top);
+    if (isShown) m_player->showControls();
+    else m_player->hideControls();
+}
+
+bool EmbeddedPlayerWidget::hasControlsAt(const QPoint& globalPos) const
+{
+    return m_player->hasControlsAt(globalPos);
+}
+
 QList<QWidget*> EmbeddedPlayerWidget::headerActions()
 {
     auto* button = new QPushButton();
@@ -66,6 +78,7 @@ QList<QWidget*> EmbeddedPlayerWidget::headerActions()
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }");
     connect(button, &QPushButton::clicked, this, [this] {
         m_player->disconnect(this);
+        m_player->setControlsTop(0);  // In full screen they are below the pane's header
         StreamPlayerManager::instance()->popOut(m_player);
         emit closeRequested();  // Nothing is left to show
     });

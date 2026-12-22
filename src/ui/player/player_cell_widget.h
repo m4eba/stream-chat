@@ -6,7 +6,6 @@
 #include <QLabel>
 #include <QSlider>
 #include <QTimer>
-#include <QComboBox>
 #include <QHBoxLayout>
 #include <memory>
 #include "core/models/platform_type.h"
@@ -57,6 +56,13 @@ public:
     void setEmbeddedMode(bool embedded);
     bool isEmbedded() const { return m_embedded; }
 
+    void showControls();
+    void hideControls();
+    bool areControlsVisible() const { return m_controlsVisible; }
+    bool hasControlsAt(const QPoint& globalPos) const;
+    // Leaves that much free above them
+    void setControlsTop(int top);
+
     // Playback control
     void play();
     void stop();
@@ -70,6 +76,7 @@ signals:
 protected:
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -91,11 +98,8 @@ private slots:
     void onMuteClicked();
     void onPlayPauseClicked();
     void onVolumeMuteClicked();
-    void onAutoMuteClicked();
     void onCloseClicked();
     void onVolumeChanged(int value);
-    void onQualityChanged(int index);
-    void hideControls();
 
 private:
     void setupUi();
@@ -109,10 +113,17 @@ private:
     void stopStallTimers();
     void centerErrorLabel();
     void placeMuteIndicator();
-    void updateLinkToolTips();
+    void updateMuteIndicatorToolTip();
     void updatePlayPauseButton();
     void addCaptionButton(QHBoxLayout* layout);
+    void fitControls();
     void setCaptionMode(CaptionMode mode);
+
+    // player_cell_settings.cpp
+    void addSettingsButton(QHBoxLayout* layout);
+    void showSettings();
+    void selectQuality(const QString& name);
+    void setSpeed(double speed);
 
     // player_cell_vod.cpp
     void setupVod();
@@ -153,14 +164,16 @@ private:
     QPushButton* m_closeButton;
     QPushButton* m_playPauseButton;
     QPushButton* m_volumeMuteButton; // Small mute in bottom bar (individual mute only)
-    QPushButton* m_autoMuteButton;   // Toggle auto-mute participation
 
     // Always-visible mute indicator (shown when muted, even without hover)
     QPushButton* m_persistentMuteIndicator;
+    QWidget* m_volumeBox = nullptr;
     QWidget* m_muteIndicatorSpace;  // Its place in the top bar
     QSlider* m_volumeSlider;
+    QWidget* m_rightControls;
     QPushButton* m_captionButton;
-    QComboBox* m_qualityCombo;
+    QPushButton* m_settingsButton;
+    QPushButton* m_fullScreenButton;
     QLabel* m_errorLabel;
     QLabel* m_loadingLabel;
     CaptionOverlay* m_captions;
@@ -169,6 +182,8 @@ private:
     QTimer* m_stallTimer;  // Runs while pictures arrive
     QTimer* m_reconnectTimer;  // Runs while they don't
     bool m_controlsVisible = false;
+    bool m_isAtVolume = false;  // The mouse
+    int m_controlsTop = 0;
     bool m_inAutoMuteGroup = false;
     bool m_embedded = false;
     QPoint m_dragStartPos;  // For channel label drag
@@ -189,6 +204,10 @@ private:
     static const int MUTE_INDICATOR_SIZE = 36;
     static const int VOD_BAR_HEIGHT = 28;
     static const int DROP_ZONE_SIZE = 60;
+    // Widths of the player that are needed for these controls
+    static const int VOLUME_SLIDER_FITS = 400;
+    static const int OPEN_SLIDER_FITS = 300;  // Next to the buttons on the right
+    static const int CAPTION_BUTTON_FITS = 220;
     static const int STALL_DELAY = 1500;
     static const int RECONNECT_DELAY = 20000;
 };

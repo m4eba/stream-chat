@@ -1,6 +1,7 @@
 #include "split_container.h"
 #include "services/chat_tab_manager.h"
 #include <QLoggingCategory>
+#include <algorithm>
 
 Q_LOGGING_CATEGORY(lcSplit, "ui.split")
 
@@ -95,12 +96,36 @@ void SplitContainer::rebuildSplitView()
         m_layout->addWidget(m_contentWidget);
         m_contentWidget->show();
     }
-    for (auto* pane : std::as_const(m_panes)) pane->setCombined(isSplitMode());
+    for (auto* pane : std::as_const(m_panes)) {
+        pane->setCombined(isSplitMode());
+        pane->setHeaderFloats(m_isFullScreen);
+    }
 
     for (auto* widget : std::as_const(unused)) {
         widget->hide();
         widget->deleteLater();
     }
+}
+
+void SplitContainer::setFullScreen(bool isFullScreen)
+{
+    m_isFullScreen = isFullScreen;
+    for (auto* pane : m_panes) pane->setHeaderFloats(isFullScreen);
+}
+
+void SplitContainer::showControlsAt(const QPoint& globalPos)
+{
+    for (auto* pane : m_panes) pane->showHeader(pane->rect().contains(pane->mapFromGlobal(globalPos)));
+}
+
+void SplitContainer::hideControls()
+{
+    for (auto* pane : m_panes) pane->showHeader(false);
+}
+
+bool SplitContainer::keepsControlsAt(const QPoint& globalPos) const
+{
+    return std::any_of(m_panes.begin(), m_panes.end(), [&](auto* pane) { return pane->hasControlsAt(globalPos); });
 }
 
 QWidget* SplitContainer::buildWidgetForNode(const QUuid& nodeId)

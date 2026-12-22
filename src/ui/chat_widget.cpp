@@ -180,6 +180,11 @@ void ChatWidget::setReadOnly()
     m_chatView->setCanReply(false);
 }
 
+void ChatWidget::setControlsTop(int top)
+{
+    m_chatView->setControlsTop(top);
+}
+
 void ChatWidget::showStatus(const QString& text)
 {
     m_connectionLabel->setText(text);
