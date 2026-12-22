@@ -18,7 +18,8 @@ SettingsManager* SettingsManager::instance()
 
 SettingsManager::SettingsManager(QObject* parent)
     : QObject(parent)
-    , m_settings("StreamChat", "StreamChat")
+    // The native format, unless the tests move it away from the user's settings
+    , m_settings(QSettings::defaultFormat(), QSettings::UserScope, "StreamChat", "StreamChat")
 {
 }
 

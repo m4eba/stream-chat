@@ -32,17 +32,31 @@ endif()
 # Build curl-impersonate as external project
 set(CURL_IMPERSONATE_LIBRARY "" CACHE FILEPATH "Prebuilt curl-impersonate shared library")
 set(CURL_IMPERSONATE_INCLUDE_DIR "" CACHE PATH "Directory containing curl/curl.h")
+set(CURL_IMPERSONATE_IMPLIB "" CACHE FILEPATH "Import library of CURL_IMPERSONATE_LIBRARY (Windows)")
 if(CURL_IMPERSONATE_LIBRARY AND CURL_IMPERSONATE_INCLUDE_DIR)
     add_library(curl-impersonate-lib SHARED IMPORTED)
     set_target_properties(curl-impersonate-lib PROPERTIES
         IMPORTED_LOCATION "${CURL_IMPERSONATE_LIBRARY}"
+        IMPORTED_IMPLIB "${CURL_IMPERSONATE_IMPLIB}"
         INTERFACE_INCLUDE_DIRECTORIES "${CURL_IMPERSONATE_INCLUDE_DIR}"
     )
+    if(WIN32)
+        # Next to the programs, where Windows looks for it
+        file(COPY ${CURL_IMPERSONATE_LIBRARY} DESTINATION ${CMAKE_BINARY_DIR})
+    endif()
     set(CURL_INCLUDE_DIR "${CURL_IMPERSONATE_INCLUDE_DIR}")
 else()
     include(ExternalProject)
 
     set(CURL_IMPERSONATE_INSTALL_DIR ${CMAKE_BINARY_DIR}/curl-impersonate-install)
+    if(WIN32)
+        # MinGW, like the rest of the Windows build. Both files are installed to lib/
+        set(CURL_IMPERSONATE_BUILT_LIBRARY ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.dll)
+        set(CURL_IMPERSONATE_BUILT_IMPLIB ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.dll.a)
+    else()
+        set(CURL_IMPERSONATE_BUILT_LIBRARY ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so)
+        set(CURL_IMPERSONATE_BUILT_IMPLIB "")
+    endif()
 
     ExternalProject_Add(curl-impersonate
         SOURCE_DIR ${CMAKE_SOURCE_DIR}/deps/curl-impersonate
@@ -54,8 +68,15 @@ else()
             -DSUBJOBS=2
             -DUSE_LIBIDN2=OFF
         BUILD_COMMAND ${LIBRARIES_ENVIRONMENT} ${CMAKE_COMMAND} --build <BINARY_DIR> --parallel 1
-        BUILD_BYPRODUCTS ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+        BUILD_BYPRODUCTS ${CURL_IMPERSONATE_BUILT_LIBRARY} ${CURL_IMPERSONATE_BUILT_IMPLIB}
     )
+    if(WIN32)
+        # Next to the programs, where Windows looks for it
+        ExternalProject_Add_Step(curl-impersonate copy-dll
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CURL_IMPERSONATE_BUILT_LIBRARY} ${CMAKE_BINARY_DIR}
+            DEPENDEES install
+        )
+    endif()
 
     set(CURL_INCLUDE_DIR ${CURL_IMPERSONATE_INSTALL_DIR}/include)
     file(MAKE_DIRECTORY ${CURL_INCLUDE_DIR})
@@ -63,7 +84,8 @@ else()
     # Create imported target for curl-impersonate
     add_library(curl-impersonate-lib SHARED IMPORTED)
     set_target_properties(curl-impersonate-lib PROPERTIES
-        IMPORTED_LOCATION ${CURL_IMPERSONATE_INSTALL_DIR}/lib/libcurl-impersonate.so
+        IMPORTED_LOCATION ${CURL_IMPERSONATE_BUILT_LIBRARY}
+        IMPORTED_IMPLIB "${CURL_IMPERSONATE_BUILT_IMPLIB}"
         INTERFACE_INCLUDE_DIRECTORIES ${CURL_INCLUDE_DIR}
     )
     add_dependencies(curl-impersonate-lib curl-impersonate)
@@ -86,6 +108,14 @@ find_package(PkgConfig QUIET)
 if(PKG_CONFIG_FOUND)
     pkg_check_modules(PLAYER_LIBRARIES IMPORTED_TARGET QUIET
         mpv>=2.0 libavformat>=59.27 libavcodec>=59.37 libswresample>=4.7 libavutil>=57.28)
+endif()
+if(WIN32 AND PLAYER_LIBRARIES_FOUND)
+    # MSYS2's FFmpeg also names its include directory in MSYS form (/ucrt64/include),
+    # which only its shell knows; the Windows form is in the list as well
+    get_target_property(PLAYER_INCLUDE_DIRS PkgConfig::PLAYER_LIBRARIES INTERFACE_INCLUDE_DIRECTORIES)
+    list(FILTER PLAYER_INCLUDE_DIRS EXCLUDE REGEX "^/")
+    set_target_properties(PkgConfig::PLAYER_LIBRARIES PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${PLAYER_INCLUDE_DIRS}")
 endif()
 if(Qt6OpenGLWidgets_FOUND AND PLAYER_LIBRARIES_FOUND)
     set(HAVE_MULTIMEDIA TRUE)
