@@ -313,8 +313,9 @@ and those of the open channel.
 ## API proxy
 
 Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:
-`http://localhost:8688`). The endpoint is read when requests are made, so local
-workflow tests can use an isolated proxy on an allocated port.
+`http://localhost:8688`, or the CMake option `DEFAULT_PROXY_URL` of the build).
+The endpoint is read when requests are made, so local workflow tests can use an
+isolated proxy on an allocated port.
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node
 24 LTS, or Node 22.12+ within the 22.x series (CI uses 24). Configure credentials locally; do not commit them.

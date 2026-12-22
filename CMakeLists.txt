@@ -19,6 +19,10 @@ set(LIBRARIES_ENVIRONMENT ${CMAKE_COMMAND} -E env
     CMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
 )
 
+# For released builds: people who unpack the app can't easily set STREAMCHAT_PROXY_URL
+set(DEFAULT_PROXY_URL "http://localhost:8688" CACHE STRING "API proxy the app uses unless STREAMCHAT_PROXY_URL is set")
+add_compile_definitions(STREAMCHAT_DEFAULT_PROXY_URL="${DEFAULT_PROXY_URL}")
+
 option(ENABLE_COVERAGE "Instrument host C++ code for coverage with GCC" OFF)
 if(ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
