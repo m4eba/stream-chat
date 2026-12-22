@@ -166,6 +166,7 @@ private slots:
             dialog.findChild<QComboBox*>("speechStreaming")->setCurrentIndex(1);
             dialog.findChild<QComboBox*>("captionSize")->setCurrentIndex(2);
             dialog.findChild<QDoubleSpinBox*>("captionLinger")->setValue(2.5);
+            dialog.findChild<QSlider*>("captionOpacity")->setValue(30);
             dialog.findChild<QComboBox*>("speechLanguage")->setCurrentIndex(0);
             DesktopTestHarness::button(&dialog, "Apply")->click();
         }
@@ -175,6 +176,7 @@ private slots:
         QCOMPARE(settings->translationModel(TranslationBackend::OpenAiApi), QString("own-model"));
         QCOMPARE(settings->captionSize(), CaptionSize::Large);
         QCOMPARE(settings->captionLinger(), 2.5);
+        QCOMPARE(settings->captionOpacity(), 30);
         QCOMPARE(settings->speechLanguage(), QString("auto"));
         QVERIFY(!settings->speechStreaming());
     }

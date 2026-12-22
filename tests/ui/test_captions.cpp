@@ -436,6 +436,21 @@ private slots:
         QCOMPARE(enabled(), all);
         settings->setTranslationBackend(TranslationBackend::ClaudeCodeCli);
     }
+
+    void theBackgroundsOpacityLeavesTheTextAsItIs() {
+        auto* settings = SettingsManager::instance();
+        settings->setCaptionBackground(Qt::red);
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Original);
+        overlay.addCaption("a", "Hola a todos");
+        QVERIFY(shows(overlay, Qt::red));
+        settings->setCaptionOpacity(40);
+        QCOMPARE(settings->captionOpacity(), 40);
+        QCOMPARE(settings->captionBackground().rgb(), QColor(Qt::red).rgb());
+        QVERIFY(!shows(overlay, Qt::red));
+        QVERIFY(shows(overlay, Qt::green));
+    }
 };
 
 QTEST_MAIN(TestCaptions)

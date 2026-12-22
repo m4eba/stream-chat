@@ -85,6 +85,18 @@ void SettingsManager::setCaptionBackground(const QColor& color)
     emit settingsChanged();
 }
 
+int SettingsManager::captionOpacity() const
+{
+    return qRound(captionBackground().alphaF() * 100);
+}
+
+void SettingsManager::setCaptionOpacity(int percent)
+{
+    QColor color = captionBackground();
+    color.setAlphaF(qBound(0, percent, 100) / 100.0);
+    setCaptionBackground(color);
+}
+
 QString SettingsManager::speechModel() const
 {
     return m_settings.value("captions/speechModel", "base").toString();

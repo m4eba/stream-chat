@@ -227,7 +227,8 @@ VODs older than the newest 100 need `api_proxy` with the route `/twitch/videos`.
 
 The **CC** button of a player shows what is said in the stream: transcribed,
 translated, or both. **Settings → Captions & Translation** has the size, the
-colors, what new players show, and how long captions stay after they were spoken.
+colors, the opacity of the background, what new players show, and how long captions
+stay after they were spoken.
 
 Speech is recognized on your computer, without Python, in a process of its own:
 `StreamChatWhisper`, which StreamChat starts with the first captions and stops a
