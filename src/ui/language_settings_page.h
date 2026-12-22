@@ -12,6 +12,7 @@ class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QSlider;
 class ModelDownloadWidget;
 
 // Settings for captions and translation
@@ -38,7 +39,8 @@ private:
     QWidget* createStatusGroup();
 
     void addColorChoice(QFormLayout* layout, const QString& label, const QString& name, ColorChoice& choice,
-                        bool transparent);
+                        QWidget* beside = nullptr);
+    QWidget* createOpacitySlider();
     void setColor(ColorChoice& choice, const QColor& color);
     void showSpeechModel();
     void showBackend(TranslationBackend backend);
@@ -50,6 +52,7 @@ private:
     ColorChoice m_color;
     ColorChoice m_translationColor;
     ColorChoice m_background;
+    QSlider* m_opacitySlider;
 
     QComboBox* m_speechModelCombo;
     ModelDownloadWidget* m_speechDownload;

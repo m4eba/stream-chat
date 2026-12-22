@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
+#include <QSlider>
 #include <QVBoxLayout>
 #include "local_models/local_model.h"
 #include "model_download_widget.h"
@@ -104,9 +105,9 @@ QWidget* LanguageSettingsPage::createCaptionGroup()
                              "Late ones always stay long enough to read them.");
     layout->addRow("Hide After Speech:", m_lingerSpin);
 
-    addColorChoice(layout, "Transcribed Text:", "captionColor", m_color, false);
-    addColorChoice(layout, "Translated Text:", "captionTranslationColor", m_translationColor, false);
-    addColorChoice(layout, "Background:", "captionBackground", m_background, true);
+    addColorChoice(layout, "Transcribed Text:", "captionColor", m_color);
+    addColorChoice(layout, "Translated Text:", "captionTranslationColor", m_translationColor);
+    addColorChoice(layout, "Background:", "captionBackground", m_background, createOpacitySlider());
     return group;
 }
 
@@ -245,24 +246,50 @@ QWidget* LanguageSettingsPage::createStatusGroup()
 }
 
 void LanguageSettingsPage::addColorChoice(QFormLayout* layout, const QString& label, const QString& name,
-                                          ColorChoice& choice, bool transparent)
+                                          ColorChoice& choice, QWidget* beside)
 {
     choice.button = new QPushButton();
     choice.button->setObjectName(name);
     choice.button->setFixedSize(60, 22);
-    layout->addRow(label, choice.button);
-    connect(choice.button, &QPushButton::clicked, this, [this, &choice, transparent] {
-        const auto options = transparent ? QColorDialog::ShowAlphaChannel : QColorDialog::ColorDialogOptions();
-        const QColor color = QColorDialog::getColor(choice.color, this, "Choose Color", options);
+    auto* row = new QHBoxLayout();
+    row->addWidget(choice.button);
+    if (beside) row->addWidget(beside);
+    row->addStretch();
+    layout->addRow(label, row);
+    connect(choice.button, &QPushButton::clicked, this, [this, &choice] {
+        const QColor color = QColorDialog::getColor(choice.color, this, "Choose Color");
         if (color.isValid()) setColor(choice, color);
     });
+}
+
+QWidget* LanguageSettingsPage::createOpacitySlider()
+{
+    auto* widget = new QWidget();
+    widget->setToolTip("Opacity of the background");
+    widget->setStyleSheet(
+        "QWidget { background: transparent; }"
+        "QSlider::groove:horizontal { background: #808088; height: 4px; border-radius: 2px; }"
+        "QSlider::sub-page:horizontal { background: #9147ff; border-radius: 2px; }"
+        "QSlider::handle:horizontal { background: white; border: 1px solid #888; width: 12px; margin: -5px 0; border-radius: 7px; }");
+    auto* layout = new QHBoxLayout(widget);
+    layout->setContentsMargins(0, 0, 0, 0);
+    m_opacitySlider = new QSlider(Qt::Horizontal);
+    m_opacitySlider->setObjectName("captionOpacity");
+    m_opacitySlider->setRange(0, 100);
+    m_opacitySlider->setPageStep(10);
+    m_opacitySlider->setFixedWidth(160);
+    layout->addWidget(m_opacitySlider);
+    auto* percent = new QLabel("0% opaque");
+    connect(m_opacitySlider, &QSlider::valueChanged, percent,
+            [percent](int value) { percent->setText(QString("%1% opaque").arg(value)); });
+    layout->addWidget(percent);
+    return widget;
 }
 
 void LanguageSettingsPage::setColor(ColorChoice& choice, const QColor& color)
 {
     choice.color = color;
-    choice.button->setStyleSheet(QString("background-color: rgba(%1, %2, %3, %4); border: 1px solid #888; border-radius: 4px;")
-                                     .arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha()));
+    choice.button->setStyleSheet(QString("background-color: %1; border: 1px solid #888; border-radius: 4px;").arg(color.name()));
 }
 
 void LanguageSettingsPage::showSpeechModel()
@@ -310,6 +337,7 @@ void LanguageSettingsPage::load()
     setColor(m_color, settings->captionColor());
     setColor(m_translationColor, settings->captionTranslationColor());
     setColor(m_background, settings->captionBackground());
+    m_opacitySlider->setValue(settings->captionOpacity());
 
     select(m_speechModelCombo, settings->speechModel());
     select(m_speechLanguageCombo, settings->speechLanguage());
@@ -342,6 +370,7 @@ void LanguageSettingsPage::save()
     settings->setCaptionColor(m_color.color);
     settings->setCaptionTranslationColor(m_translationColor.color);
     settings->setCaptionBackground(m_background.color);
+    settings->setCaptionOpacity(m_opacitySlider->value());
 
     settings->setSpeechModel(m_speechModelCombo->currentData().toString());
     settings->setSpeechLanguage(m_speechLanguageCombo->currentData().toString());
