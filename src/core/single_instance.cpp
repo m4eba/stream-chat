@@ -1,5 +1,6 @@
 #include "single_instance.h"
 #include <QDataStream>
+#include <QDebug>
 
 SingleInstance::SingleInstance(const QString& serverName, QObject* parent)
     : QObject(parent)

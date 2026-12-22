@@ -18,7 +18,7 @@ private slots:
         manager->setChatFontSize(14);
         QCOMPARE(manager->chatFontSize(), 14);
         QVERIFY(changed.size() >= 1);
-        QSettings persisted("StreamChat", "StreamChat");
+        QSettings persisted(QSettings::defaultFormat(), QSettings::UserScope, "StreamChat", "StreamChat");
         persisted.sync();
         QCOMPARE(persisted.value("appearance/chatFontSize").toInt(), 14);
     }
@@ -55,7 +55,7 @@ private slots:
         QVERIFY(manager->translationApiKey(TranslationBackend::ClaudeApi).isEmpty());
     }
     void guardsInvalidPersistedValues() {
-        QSettings persisted("StreamChat", "StreamChat");
+        QSettings persisted(QSettings::defaultFormat(), QSettings::UserScope, "StreamChat", "StreamChat");
         persisted.setValue("chat/messageHistoryLimit", -50);
         persisted.setValue("connection/maxConcurrent", 0);
         persisted.sync();

@@ -201,7 +201,7 @@ QFile* ChatLogger::getLogFile(const QString& basePath, PlatformType platform,
 
     // Open file in append mode
     QFile* file = new QFile(filePath);
-    if (!file->open(QIODevice::Append | QIODevice::Text)) {
+    if (!file->open(QIODevice::Append)) {
         qCWarning(lcChat) << "[ChatLogger] Failed to open log file:" << filePath;
         delete file;
         return nullptr;

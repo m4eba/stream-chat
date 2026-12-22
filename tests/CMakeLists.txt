@@ -78,6 +78,12 @@ function(use_translation_server test_name)
     target_compile_definitions(${test_name} PRIVATE TRANSLATION_SERVER="$<TARGET_FILE:StreamChatTranslator>")
 endfunction()
 
+if(WIN32)
+    # An object library, because nothing calls it: it registers itself with Qt
+    add_library(windows_test_isolation OBJECT helpers/windows_test_isolation.cpp)
+    target_link_libraries(windows_test_isolation PRIVATE Qt6::Core)
+endif()
+
 # Function to create test executables
 function(add_streamchat_test test_name source_file)
     add_executable(${test_name} ${source_file} ${ARGN})
@@ -104,6 +110,12 @@ function(add_streamchat_test test_name source_file)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data"
         TIMEOUT 60
     )
+    if(WIN32)
+        target_link_libraries(${test_name} PRIVATE windows_test_isolation)
+        # Windows looks for libcurl-impersonate.dll next to the program or in PATH
+        set_tests_properties(${test_name} PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
+    endif()
 endfunction()
 
 # Unit tests
@@ -112,9 +124,13 @@ add_subdirectory(unit)
 # Integration tests
 add_subdirectory(integration)
 
-# GUI tests
-include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
+# GUI and E2E tests run on private Xvfb displays, so only on Linux (see GUI_TESTS.md)
+set(DESKTOP_TESTS OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(DESKTOP_TESTS ON)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/desktop_tests.cmake)
+endif()
 add_subdirectory(ui)
-
-# E2E tests
-add_subdirectory(e2e)
+if(DESKTOP_TESTS)
+    add_subdirectory(e2e)
+endif()

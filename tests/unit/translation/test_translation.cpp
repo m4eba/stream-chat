@@ -41,6 +41,13 @@ const QStringList EXPECTED = {"Hello everyone", ""};  // The second one already 
 
 }  // namespace
 
+// The fake agents are shell scripts
+#ifdef Q_OS_WIN
+#define SKIP_WITHOUT_SHELL() QSKIP("The fake agents are shell scripts")
+#else
+#define SKIP_WITHOUT_SHELL()
+#endif
+
 class TestTranslation : public QObject {
     Q_OBJECT
     QTemporaryDir m_dir;
@@ -127,6 +134,7 @@ private slots:
         QCOMPARE(server.requestCount, 0);
     }
     void claudeCode() {
+        SKIP_WITHOUT_SHELL();
         const QString input = m_dir.filePath("input");
         ClaudeCodeTranslator translator("claude-opus-5-6", nullptr, script(
             "cat > '" + input + "'\necho '{\"is_error\": false, \"usage\": {\"output_tokens\": 12}, "
@@ -140,6 +148,7 @@ private slots:
         QVERIFY(file.readAll().contains("Hola a todos"));
     }
     void codex() {
+        SKIP_WITHOUT_SHELL();
         CodexCliTranslator translator("gpt-6-luna", nullptr, script(
             "while [ $# -gt 1 ]; do [ \"$1\" = --output-last-message ] && out=$2; shift; done\n"
             "cat > /dev/null\necho '" + ANSWER + "' > \"$out\"\n"));
@@ -148,10 +157,11 @@ private slots:
         QCOMPARE(result.translations, EXPECTED);
     }
     void failingAgentsAreReported() {
-        CodexCliTranslator failing("gpt-6-luna", nullptr, script("cat > /dev/null\necho 'Not signed in' >&2\nexit 1\n"));
-        QCOMPARE(translate(failing).error, QString("Codex: Not signed in"));
         ClaudeCodeTranslator missing("claude-opus-5-6", nullptr, "streamchat-no-such-program");
         QVERIFY(translate(missing).error.contains("not installed"));
+        SKIP_WITHOUT_SHELL();
+        CodexCliTranslator failing("gpt-6-luna", nullptr, script("cat > /dev/null\necho 'Not signed in' >&2\nexit 1\n"));
+        QCOMPARE(translate(failing).error, QString("Codex: Not signed in"));
     }
 
     void servicesAreUsedByTheServer() {
@@ -165,6 +175,7 @@ private slots:
         QVERIFY(stats.problem.contains("API key"));
         QCOMPARE(stats.device(), "OpenAI API");
 
+        SKIP_WITHOUT_SHELL();
         QDir().mkpath(m_dir.filePath("bin"));
         const QString program = m_dir.filePath("bin/claude");
         QVERIFY(QFile::rename(script("cat > /dev/null\necho '{\"structured_output\": " + ANSWER + "}'\n"), program));
