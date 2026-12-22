@@ -72,6 +72,23 @@ Outside that shell, put `C:\msys64\ucrt64\bin` in `PATH` first: the Qt, mpv and
 FFmpeg libraries are there. The desktop UI and workflow suites need Xvfb and run
 only on Linux; the other tests run on Windows too.
 
+### Portable zip
+
+`scripts/package-windows.sh` puts a build into one folder with the Qt, MinGW, mpv
+and FFmpeg libraries it uses and zips it to
+`build/package/StreamChat-<version>-windows-x64.zip`; it runs without MSYS2. The
+servers for local models go next to `StreamChat.exe`, where Windows finds the same
+libraries. GPU support needs the Vulkan driver of the graphics card.
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEFAULT_PROXY_URL=http://proxy.example:8688
+cmake --build build --parallel 4
+scripts/package-windows.sh build
+```
+
+The workflow `windows-package.yml` attaches the zip to the release of each
+`v*.*.*` tag, with the repository variable `DEFAULT_PROXY_URL` as the proxy.
+
 ## Tests
 
 ```bash
@@ -337,8 +354,9 @@ and those of the open channel.
 ## API proxy
 
 Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:
-`http://localhost:8688`). The endpoint is read when requests are made, so local
-workflow tests can use an isolated proxy on an allocated port.
+`http://localhost:8688`, or the CMake option `DEFAULT_PROXY_URL` of the build).
+The endpoint is read when requests are made, so local workflow tests can use an
+isolated proxy on an allocated port.
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node
 24 LTS, or Node 22.12+ within the 22.x series (CI uses 24). Configure credentials locally; do not commit them.

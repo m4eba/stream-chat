@@ -1,0 +1,62 @@
+name: Windows package
+
+# The portable zip, attached to the release of a tag. Changes to the packaging
+# itself build it too, as an artifact of the run
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  pull_request:
+    paths:
+      - .github/workflows/windows-package.yml
+      - scripts/package-windows.sh
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Portable zip
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Allow long paths  # llama.cpp has paths longer than Windows allows by default
+        shell: pwsh
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0  # For the version from git describe
+      - uses: msys2/setup-msys2@v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: git patch
+          pacboy: >-
+            gcc:p cmake:p ninja:p pkgconf:p nasm:p
+            qt6-base:p qt6-websockets:p qt6-svg:p qt6-imageformats:p
+            mpv:p ffmpeg:p vulkan-headers:p vulkan-loader:p shaderc:p
+      - name: Configure
+        env:
+          DEFAULT_PROXY_URL: ${{ vars.DEFAULT_PROXY_URL }}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            ${DEFAULT_PROXY_URL:+"-DDEFAULT_PROXY_URL=$DEFAULT_PROXY_URL"}
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Package
+        id: package
+        run: echo "zip=$(scripts/package-windows.sh build | tail -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false  # Already a zip, named after it
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3.1.0
+        with:
+          files: ${{ steps.package.outputs.zip }}

@@ -19,6 +19,10 @@ set(LIBRARIES_ENVIRONMENT ${CMAKE_COMMAND} -E env
     CMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
 )
 
+# For released builds: people who unpack the app can't easily set STREAMCHAT_PROXY_URL
+set(DEFAULT_PROXY_URL "http://localhost:8688" CACHE STRING "API proxy the app uses unless STREAMCHAT_PROXY_URL is set")
+add_compile_definitions(STREAMCHAT_DEFAULT_PROXY_URL="${DEFAULT_PROXY_URL}")
+
 option(ENABLE_COVERAGE "Instrument host C++ code for coverage with GCC" OFF)
 if(ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -243,8 +247,12 @@ if(WIN32)
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
-# Install rules
+# Install rules. On Windows all programs share one folder, the only place besides
+# PATH where Windows looks for their libraries (see scripts/package-windows.sh)
 install(TARGETS ${PROJECT_NAME}
     BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    RUNTIME DESTINATION $<IF:$<PLATFORM_ID:Windows>,.,${CMAKE_INSTALL_BINDIR}>
 )
+if(WIN32)
+    install(FILES $<TARGET_FILE:curl-impersonate-lib> DESTINATION .)
+endif()
