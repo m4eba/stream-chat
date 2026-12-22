@@ -108,6 +108,7 @@ int runModelServer(int argc, char* argv[], const QString& description, const Mod
         {"model", "The model to use.", "file or name"},
         {"service", "Use this service instead of a model on this computer. "
                     "Its API key is taken from $STREAMCHAT_API_KEY.", "name"},
+        {"speakers", "Speech: also tell the speakers apart with this model.", "file"},
         {"cpu", "Don't use the GPU."},
         {"threads", "Number of CPU threads.", "count", QString::number(qBound(1, QThread::idealThreadCount() / 2, 8))},
     });
@@ -118,6 +119,7 @@ int runModelServer(int argc, char* argv[], const QString& description, const Mod
     options.model = parser.value("model");
     options.service = parser.value("service");
     options.apiKey = qEnvironmentVariable("STREAMCHAT_API_KEY");
+    options.speakerModel = parser.value("speakers");
     options.gpu = options.service.isEmpty() && !parser.isSet("cpu");
     options.threads = qMax(1, parser.value("threads").toInt());
     if (options.service.isEmpty()) loadLibraries();

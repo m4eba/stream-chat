@@ -265,6 +265,13 @@ the player's buffer. Until a phrase is finished its words may still be corrected
 most of all the faint ones. Translations need a finished sentence, so long ones may
 come late. A larger buffer helps.
 
+**Give each speaker a color** tells up to eight voices apart with
+[Nemotron Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization), a 109 MB
+download that needs a GPU. Transcribed and translated text of a
+speaker have the same color; the first speaker's is the one set for transcribed text.
+It works best with few people who take turns; those who shout or talk at the same time
+get mixed up. Captions that are turned on again start again with the first speaker.
+
 The translate button in a chat's header translates that chat; translations appear
 below the messages. These services can translate:
 
@@ -275,9 +282,19 @@ below the messages. These services can translate:
 | Codex | `codex` command line program, signed in |
 | Claude Code | `claude` command line program, signed in |
 | Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
+| Whisper | Whisper Medium, Small, Base or Tiny as the speech model |
 
-The process `StreamChatTranslator` does this, while there is something to translate.
+While something is missing, such as the model, the key or the program, the entries of
+the CC menu and the translate button that need it are disabled, and their tooltips say why.
+
+Whisper translates the speech of streams itself, but only to English, and not chats. It
+makes more mistakes than the others, and is meant for computers that can't run Hy-MT3.
+For the others, the process `StreamChatTranslator` does this, while there is something to translate or
+players show translated captions.
 The command line programs use your subscription, but take some seconds longer.
+The settings ask ChatGPT, Claude and Codex which models they have, and offer the newest
+of each kind; others can be typed in. `opus`, `sonnet` and `haiku` of Claude Code
+always are the newest ones that the installed version knows.
 [Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
 less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
 slowly for captions. To the other services, what is translated is sent over the
@@ -296,11 +313,18 @@ a stream are on. With chat logging on, translated chat messages are saved next t
 chat log `<date>.txt` as `<date>-german.txt`. Each language has its own file, and lines
 that belong together have the same time. In the files of streams that is the local time
 when it was broadcast, in milliseconds, or when it arrived if the stream doesn't tell. Speech that already is in the language you
-translate to is in both files.
+translate to is in both files. If speakers are told apart, the lines of streams begin with
+`Speaker 1:`, `Speaker 2:` and so on.
 
 `STREAMCHAT_WHISPER_SERVER` and `STREAMCHAT_TRANSLATION_SERVER` select other servers
 for speech recognition and translation. Their protocols are described in
 `src/whisper/whisper_protocol.h` and `src/translation_server/translation_protocol.h`.
+
+To find out why a caption was wrong or late, set `STREAMCHAT_CAPTION_TRACE` to a file. It
+gets a line for everything that happens to captions: what was heard, what the translator
+was asked and answered, and what was on screen at which position of the video. The
+`caption_replay` target (not built by default) plays a sound file to the captions without
+a window, to try the same again.
 
 ## Emotes
 

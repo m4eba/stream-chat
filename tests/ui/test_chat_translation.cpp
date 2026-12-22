@@ -103,6 +103,43 @@ private slots:
         app->publish("alpha", "Hola a todos");
         QTRY_VERIFY(translateButton()->toolTip().contains("incomplete"));
     }
+    void whisperCannotTranslateChats() {
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::Whisper);
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        QVERIFY(translateButton()->toolTip().contains("Choose another service"));
+    }
+    void theButtonIsDisabledWithoutAKeyButCanBeTurnedOff() {
+        qunsetenv("OPENAI_API_KEY");
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationBackend(TranslationBackend::OpenAiApi);
+        app->open("alpha");
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        QVERIFY(translateButton()->toolTip().contains("API key"));
+        settings->setTranslationApiKey(TranslationBackend::OpenAiApi, "key");
+        QVERIFY(translateButton()->isEnabled());
+
+        settings->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        settings->setTranslationApiKey(TranslationBackend::OpenAiApi, {});
+        QVERIFY(translateButton()->isEnabled());
+        QTest::mouseClick(translateButton(), Qt::LeftButton);
+        QVERIFY(!settings->translatesChat(PlatformType::Twitch, "alpha"));
+        QVERIFY(!translateButton()->isEnabled());
+    }
+    void theButtonNoticesWhatNobodyTellsItWhenHovered() {
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::OpenAiApi);
+        app->open("alpha");
+        QTRY_VERIFY(translateButton());
+        QVERIFY(!translateButton()->isEnabled());
+        qputenv("OPENAI_API_KEY", "key");  // Like a program that was installed
+        QEnterEvent event({1, 1}, {1, 1}, {1, 1});
+        QCoreApplication::sendEvent(translateButton(), &event);
+        qunsetenv("OPENAI_API_KEY");
+        QVERIFY(translateButton()->isEnabled());
+    }
     void theSettingsKeepAModelAndKeyForEachService() {
         auto* settings = SettingsManager::instance();
         {
@@ -120,7 +157,11 @@ private slots:
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Local)));
             auto* download = dialog.findChild<QWidget*>("translationModelDownload");
             QVERIFY(!download->isHidden() && key->isHidden() && model->isHidden());
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::Whisper)));
+            auto* language = dialog.findChild<QWidget*>("translationLanguage");
+            QVERIFY(download->isHidden() && key->isHidden() && model->isHidden() && language->isHidden());
             backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::ClaudeApi)));
+            QVERIFY(!language->isHidden());
             QVERIFY(download->isHidden() && !key->isHidden() && !model->isHidden());
             dialog.findChild<QComboBox*>("speechStreaming")->setCurrentIndex(1);
             dialog.findChild<QComboBox*>("captionSize")->setCurrentIndex(2);
@@ -138,6 +179,42 @@ private slots:
         QCOMPARE(settings->captionOpacity(), 30);
         QCOMPARE(settings->speechLanguage(), QString("auto"));
         QVERIFY(!settings->speechStreaming());
+    }
+    void theSettingsOfferNewModels() {
+        const QString program = app->root() + "/bin/codex";
+        QVERIFY(QDir().mkpath(app->root() + "/bin"));
+        QFile file(program);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n[ \"$*\" = 'debug models' ] && echo '{\"models\": ["
+                   "{\"slug\": \"gpt-8-sol\", \"visibility\": \"list\"}, "
+                   "{\"slug\": \"gpt-9-sol\", \"visibility\": \"hide\"}, "
+                   "{\"slug\": \"gpt-8-luna\", \"visibility\": \"list\"}]}'\n");
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        file.close();
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", (app->root() + "/bin:").toUtf8() + path);
+        {
+            SettingsDialog dialog;
+            auto* backend = dialog.findChild<QComboBox*>("translationBackend");
+            auto* model = dialog.findChild<QComboBox*>("translationModel");
+            backend->setCurrentIndex(backend->findData(static_cast<int>(TranslationBackend::CodexCli)));
+            model->setCurrentText("my-choice");
+            QTRY_VERIFY(model->findText("gpt-8-sol") >= 0);
+            QCOMPARE(model->count(), 2);
+            QCOMPARE(model->currentText(), QString("my-choice"));
+        }
+        qputenv("PATH", path);
+    }
+    void onlyKnownLanguagesCanBeChosen() {
+        auto* settings = SettingsManager::instance();
+        settings->setTranslationLanguage("hrtmq");
+        SettingsDialog dialog;
+        auto* language = dialog.findChild<QComboBox*>("translationLanguage");
+        QVERIFY(!language->isEditable());
+        QCOMPARE(language->currentText(), QString("English"));
+        language->setCurrentText("Japanese");
+        DesktopTestHarness::button(&dialog, "Apply")->click();
+        QCOMPARE(settings->translationLanguage(), QString("Japanese"));
     }
 };
 

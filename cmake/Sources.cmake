@@ -1,6 +1,7 @@
 # Core source files
 set(CORE_SOURCES
     # Core
+    src/core/caption_trace.cpp
     src/core/logging.cpp
 
     # Core models
@@ -76,6 +77,7 @@ set(CORE_SOURCES
 
     # Translation
     src/translation/translation_client.cpp
+    src/translation/translation_models.cpp
     src/translation/translation_queue.cpp
     src/translation/chat_translator.cpp
 
@@ -102,6 +104,7 @@ set(CORE_SOURCES
 
 set(CORE_HEADERS
     # Core
+    src/core/caption_trace.h
     src/core/logging.h
     src/core/network_urls.h
 
@@ -169,6 +172,7 @@ set(CORE_HEADERS
     # Translation
     src/translation/translator.h
     src/translation/translation_client.h
+    src/translation/translation_models.h
     src/translation/translation_queue.h
     src/translation/chat_translator.h
 
@@ -302,6 +306,7 @@ set(DESKTOP_HEADERS
     src/ui/search/filter_view.h
     src/ui/search/filter_window.h
     src/ui/elided_label.h
+    src/ui/state_icon.h
     src/ui/app_menu.h
     src/ui/play_button.h
     src/ui/translate_button.h

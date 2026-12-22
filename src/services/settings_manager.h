@@ -46,7 +46,8 @@ enum class TranslationBackend {
     ClaudeApi,
     CodexCli,
     ClaudeCodeCli,
-    Local
+    Local,
+    Whisper  // The speech model itself, only what is said in streams and only to English
 };
 
 enum class ReplaySource {
@@ -158,6 +159,8 @@ public:
     void setSpeechUsesGpu(bool gpu);
     bool speechStreaming() const;  // Show words while somebody speaks, not only finished phrases
     void setSpeechStreaming(bool streaming);
+    bool speakerColors() const;  // Tell the speakers apart, which needs a GPU and LocalModel::speakers()
+    void setSpeakerColors(bool enable);
 
     // Translation, in settings_manager_language.cpp
     TranslationBackend translationBackend() const;
@@ -167,9 +170,12 @@ public:
     static QString translationBackendName(TranslationBackend backend);  // Also for the translation server
     QString translationModel(TranslationBackend backend) const;
     void setTranslationModel(TranslationBackend backend, const QString& model);
-    static QStringList suggestedTranslationModels(TranslationBackend backend);  // The default is first
+    QStringList suggestedTranslationModels(TranslationBackend backend) const;  // The default is first
+    void setSuggestedTranslationModels(TranslationBackend backend, const QStringList& models);
     QString translationApiKey(TranslationBackend backend) const;
     void setTranslationApiKey(TranslationBackend backend, const QString& key);
+    // Environment variable with the key if the settings have none. Empty for services without keys
+    static QByteArray translationKeyVariable(TranslationBackend backend);
     bool translationUsesGpu() const;  // For the local one
     void setTranslationUsesGpu(bool gpu);
 

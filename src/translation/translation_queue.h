@@ -51,6 +51,8 @@ private:
     const TranslatorFactory m_factory;
     QList<Item> m_waiting;
     QStringList m_context;
+    QStringList m_contextTranslations;
+    QString m_contextLanguage;
     QTimer m_timer;
     Translator* m_translator = nullptr;  // While a request is running
     int m_retryDelay = 0;                // Grows while requests fail

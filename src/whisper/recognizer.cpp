@@ -1,5 +1,6 @@
 #include "recognizer.h"
 #include <QFile>
+#include <QJsonArray>
 #include "nemotron_recognizer.h"
 #include "whisper_recognizer.h"
 
@@ -44,6 +45,7 @@ void Recognizer::handle(const Frames::Frame& frame)
     const QJsonObject message = frame.json();
     const auto id = quint32(message["stream"].toInteger());
     if (message["command"] == "open") open(id, message["language"].toString("auto"), message["streaming"].toBool(true));
+    else if (message["command"] == "translate") addTranslation(message);
     else if (message["command"] == "close") close(id);
 }
 
@@ -78,9 +80,38 @@ void Recognizer::addAudio(quint32 id, const QByteArray& samples)
     m_audioArrived.notify_all();
 }
 
+void Recognizer::addTranslation(const QJsonObject& message)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        const auto stream = m_streams.value(quint32(message["stream"].toInteger()));
+        if (!stream) return;
+        m_translations.append({stream, message["id"].toString(), message["language"].toString().toUtf8(),
+                               message["start"].toInteger() * SAMPLE_RATE / 1000,
+                               message["end"].toInteger() * SAMPLE_RATE / 1000});
+    }
+    m_audioArrived.notify_all();
+}
+
+Recognizer::Translation Recognizer::nextTranslation()
+{
+    std::lock_guard lock(m_mutex);
+    while (!m_translations.isEmpty()) {
+        Translation next = m_translations.takeFirst();
+        if (!next.stream->closed) return next;
+    }
+    return {};
+}
+
 void Recognizer::run()
 {
-    if (!load()) return;
+    ggml_backend_dev_t device = m_options.gpu ? gpu() : nullptr;
+    if (!load(device)) return;
+    // It would take half of a CPU
+    if (device && !m_options.speakerModel.isEmpty()) m_speakers = SpeakerTracker::load(m_options.speakerModel);
+    m_onEvent({{"event", "ready"},
+               {"device", device ? QString::fromUtf8(ggml_backend_dev_description(device)) : QString("CPU")},
+               {"gpuShare", device ? 1.0 : 0.0}});
 
     std::vector<float> audio;
     qint64 skipped = 0;
@@ -88,7 +119,9 @@ void Recognizer::run()
         if (const auto stream = nextStream(audio, skipped)) {
             if (skipped > 0) m_onEvent({{"event", "slow"}, {"stream", qint64(stream->id)}});
             m_workTime.begin();
+            if (m_speakers && !stream->speakers.stream) trackSpeakers(*stream, {}, 0);  // So that the app waits for them
             hear(*stream, audio, skipped);
+            if (m_speakers) trackSpeakers(*stream, audio, skipped);
             m_workTime.end();
             m_heard += qint64(audio.size());
         } else {
@@ -97,6 +130,14 @@ void Recognizer::run()
             m_workTime.end();
         }
     }
+}
+
+void Recognizer::trackSpeakers(Stream& stream, const std::vector<float>& audio, qint64 skipped)
+{
+    QJsonObject event = m_speakers->hear(stream.speakers, audio, skipped);
+    if (event.isEmpty() || stream.closed) return;
+    event["stream"] = qint64(stream.id);
+    m_onEvent(event);
 }
 
 // Waits a moment for audio. Null if there is none
@@ -151,8 +192,11 @@ void Recognizer::fail(const QString& error)
 void Recognizer::sendText(const Stream& stream, const Text& text)
 {
     if (text.text.isEmpty() || stream.closed) return;
+    QJsonArray sentences;
+    for (const Sentence& sentence : text.sentences)
+        sentences.append(QJsonObject{{"length", sentence.length}, {"end", sentence.end * 1000 / SAMPLE_RATE}});
     m_onEvent({{"event", "text"}, {"stream", qint64(stream.id)}, {"text", text.text},
-               {"language", QString::fromUtf8(text.language)},
+               {"language", QString::fromUtf8(text.language)}, {"sentences", sentences},
                {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
 }
 
@@ -160,5 +204,13 @@ void Recognizer::sendPreview(const Stream& stream, const Text& text, int certain
 {
     if (text.text.isEmpty() || stream.closed) return;
     m_onEvent({{"event", "preview"}, {"stream", qint64(stream.id)}, {"text", text.text}, {"certain", certain},
+               {"language", QString::fromUtf8(text.language)},
                {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
+}
+
+void Recognizer::sendTranslation(const Translation& translation, const QString& text)
+{
+    if (translation.stream->closed) return;
+    m_onEvent({{"event", "translated"}, {"stream", qint64(translation.stream->id)}, {"id", translation.id},
+               {"text", text}});
 }

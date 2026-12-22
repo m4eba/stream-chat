@@ -187,6 +187,8 @@ if(HAVE_MULTIMEDIA)
         src/player/sound_decoder.h
         src/player/stream_player.cpp
         src/player/stream_player.h
+        src/captions/speaker_turns.cpp
+        src/captions/speaker_turns.h
         src/captions/whisper_client.cpp
         src/captions/whisper_client.h
         src/captions/caption_service.cpp

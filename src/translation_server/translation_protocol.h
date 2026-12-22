@@ -10,7 +10,8 @@
  *
  * To the server:
  *   {"command": "translate", "id": 1, "language": "English", "texts": ["...", "..."],
- *    "context": ["..."]}                        Context: what was said before, isn't translated
+ *    "context": ["..."],                        What was said before, isn't translated again
+ *    "contextTranslations": ["..."]}            One for each of them, empty if there is none
  *   {"command": "cancel", "id": 1}
  * From the server, besides those in frames.h:
  *   {"event": "translated", "id": 1,

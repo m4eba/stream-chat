@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
+#include <QRegularExpression>
 #include <QTimer>
 
 ApiTranslator::ApiTranslator(const QString& name, const QString& apiKey, const QString& model, const QUrl& url,
@@ -109,8 +110,8 @@ ClaudeTranslator::ClaudeTranslator(const QString& apiKey, const QString& model, 
 // rude chat messages. Only these models accept the option
 bool ClaudeTranslator::hasRefusalFallback() const
 {
-    return m_model.startsWith("claude-opus-5") || m_model == "claude-sonnet-5-5"
-        || m_model.startsWith("claude-fable-5-");
+    static const QRegularExpression since5("^claude-(opus|sonnet|fable)-([5-9]|\\d\\d)");
+    return since5.match(m_model).hasMatch() && m_model != "claude-sonnet-5";
 }
 
 void ClaudeTranslator::prepare(QNetworkRequest& request) const

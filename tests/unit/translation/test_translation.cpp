@@ -99,13 +99,19 @@ private slots:
         server.responseBody = json({{"stop_reason", "end_turn"}, {"content", QJsonArray{
             QJsonObject{{"type", "thinking"}, {"thinking", ""}},
             QJsonObject{{"type", "text"}, {"text", ANSWER}}}}});
-        ClaudeTranslator translator("secret", "claude-opus-5-5", nullptr, server.url());
+        ClaudeTranslator translator("secret", "claude-opus-5-6", nullptr, server.url());
         const auto result = translate(translator);
         QCOMPARE(result.error, QString());
         QCOMPARE(result.translations, EXPECTED);
         QVERIFY(sentHeaders(server).contains("x-api-key: secret"));
         QVERIFY(sentHeaders(server).contains("anthropic-version:"));
         QCOMPARE(sentBody(server)["fallbacks"].toString(), QString("default"));
+
+        for (const char* model : {"claude-sonnet-5-6", "claude-opus-6", "claude-sonnet-10-1", "claude-opus-4-8"}) {
+            ClaudeTranslator other("secret", model, nullptr, server.url());
+            QCOMPARE(translate(other).translations, EXPECTED);
+            QCOMPARE(sentBody(server).contains("fallbacks"), qstrcmp(model, "claude-opus-4-8") != 0);
+        }
     }
     void aClaudeRefusalIsAnError() {
         HttpTestServer server;
@@ -123,14 +129,14 @@ private slots:
     }
     void aMissingKeyIsReportedWithoutARequest() {
         HttpTestServer server;
-        ClaudeTranslator translator("", "claude-opus-5-5", nullptr, server.url());
+        ClaudeTranslator translator("", "claude-opus-5-6", nullptr, server.url());
         QVERIFY(translate(translator).error.contains("API key"));
         QCOMPARE(server.requestCount, 0);
     }
     void claudeCode() {
         SKIP_WITHOUT_SHELL();
         const QString input = m_dir.filePath("input");
-        ClaudeCodeTranslator translator("claude-opus-5-5", nullptr, script(
+        ClaudeCodeTranslator translator("claude-opus-5-6", nullptr, script(
             "cat > '" + input + "'\necho '{\"is_error\": false, \"usage\": {\"output_tokens\": 12}, "
             "\"structured_output\": " + ANSWER + "}'\n"));
         const auto result = translate(translator);
@@ -151,7 +157,7 @@ private slots:
         QCOMPARE(result.translations, EXPECTED);
     }
     void failingAgentsAreReported() {
-        ClaudeCodeTranslator missing("claude-opus-5-5", nullptr, "streamchat-no-such-program");
+        ClaudeCodeTranslator missing("claude-opus-5-6", nullptr, "streamchat-no-such-program");
         QVERIFY(translate(missing).error.contains("not installed"));
         SKIP_WITHOUT_SHELL();
         CodexCliTranslator failing("gpt-6-luna", nullptr, script("cat > /dev/null\necho 'Not signed in' >&2\nexit 1\n"));
@@ -200,7 +206,7 @@ private slots:
         SettingsManager::instance()->setTranslationBackend(TranslationBackend::Local);
         QFile::remove(LocalModel::translation().path());
         ServerTranslator first(TranslationClient::instance(), nullptr);
-        QVERIFY(translate(first).error.contains("Download the translation model"));
+        QVERIFY(translate(first).error.contains("translation model isn't downloaded"));
 
         QDir().mkpath(QFileInfo(LocalModel::translation().path()).path());
         QFile model(LocalModel::translation().path());
@@ -230,9 +236,12 @@ private slots:
         QTRY_COMPARE(FakeTranslator::requests.size(), 2);
         QCOMPARE(FakeTranslator::requests[1].texts, QStringList({"dos", "tres"}));
         QCOMPARE(FakeTranslator::requests[1].context, QStringList({"uno"}));
+        QCOMPARE(FakeTranslator::requests[1].contextTranslations, QStringList({"one"}));
         FakeTranslator::answer({{"two", "three"}, {}});
         QTRY_COMPARE(FakeTranslator::requests.size(), 3);
         QCOMPARE(FakeTranslator::requests[2].texts, QStringList({"cuatro"}));
+        QCOMPARE(FakeTranslator::requests[2].context, QStringList({"tres"}));
+        QCOMPARE(FakeTranslator::requests[2].contextTranslations, QStringList({"three"}));
         QCOMPARE(translated.count(), 2);
     }
     void tooManyWaitingTextsFail() {

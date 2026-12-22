@@ -19,6 +19,7 @@ public:
         QString model;    // File, or the service's name for it
         QString service;  // Empty for models on this computer
         QString apiKey;
+        QString speakerModel;  // File, empty if speakers don't need to be told apart
         bool gpu = true;
         int threads = 4;
     };

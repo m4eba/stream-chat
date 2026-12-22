@@ -20,3 +20,9 @@ endfunction()
 
 add_executable(desktop_session_probe helpers/desktop_session_probe.cpp)
 target_link_libraries(desktop_session_probe PRIVATE desktop_test_support)
+
+# Not a test: plays a sound file to the captions
+if(HAVE_MULTIMEDIA)
+    add_executable(caption_replay EXCLUDE_FROM_ALL tools/caption_replay.cpp)
+    target_link_libraries(caption_replay PRIVATE StreamChatDesktop)
+endif()
