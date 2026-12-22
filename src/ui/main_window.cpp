@@ -7,6 +7,7 @@
 #include "join_channel_dialog.h"
 #include "add_account_dialog.h"
 #include "settings_dialog.h"
+#include "full_screen.h"
 #ifdef HAVE_MULTIMEDIA
 #include "player/stream_player_window.h"
 #include "vod/chat_replay.h"
@@ -99,6 +100,8 @@ void MainWindow::setupUi()
     mainLayout->addWidget(m_splitter);
     central->setLayout(mainLayout);
     setCentralWidget(central);
+
+    new FullScreen(this, m_tabChatWidget->splitContainer(), {m_sidebar, m_tabChatWidget->tabBar()});
 }
 
 void MainWindow::setupConnections()
@@ -453,6 +456,7 @@ void MainWindow::loadWindowState()
 
     if (!geometry.isEmpty()) {
         restoreGeometry(geometry);
+        FullScreen::leave(this);
     }
     if (!state.isEmpty()) {
         restoreState(state);

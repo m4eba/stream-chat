@@ -57,6 +57,11 @@ QList<QWidget*> ReplayChatPane::headerActions()
     return {new TranslateButton(m_view.channel.platform, m_channelName), new ReplaySettingsButton(m_replay)};
 }
 
+void ReplayChatPane::showControls(bool, int top)
+{
+    m_chat->setControlsTop(top);
+}
+
 void ReplayChatPane::updateStatus()
 {
     m_chat->showStatus(m_replay->status());

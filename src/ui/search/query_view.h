@@ -23,6 +23,7 @@ public:
     const MessageQuery& query() const { return m_query; }
     void setQuery(const MessageQuery& query);
     void setDropsEnabled(bool enabled);
+    bool hasControlsAtTop() const override { return true; }
 
 protected:
     QueryView(const MessageQuery& query, int typingPauseMs, QWidget* parent);

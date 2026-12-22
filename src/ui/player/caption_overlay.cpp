@@ -139,7 +139,7 @@ void CaptionOverlay::addCaption(const QString& id, const QString& text, int spea
     Caption& caption = captionFor(id);
     caption.text = text;
     caption.finished = true;
-    caption.spokenAt = QDateTime::currentDateTime().addMSecs(speaking);
+    caption.spokenAt = QDateTime::currentDateTime().addMSecs(qRound(speaking / m_speed));
     caption.translating = translates();
     caption.translatingEnd = caption.spokenAt.addMSecs(TRANSLATION_TIMEOUT);
     show(caption, text);

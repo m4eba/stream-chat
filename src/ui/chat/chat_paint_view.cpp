@@ -838,6 +838,13 @@ void ChatPaintView::setFound(const QString& text, const QString& currentId)
     update();
 }
 
+void ChatPaintView::setControlsTop(int top)
+{
+    if (top == m_controlsTop) return;
+    m_controlsTop = top;
+    emit controlsTopChanged();
+}
+
 void ChatPaintView::bringIntoView(const QString& messageId, int top)
 {
     const int index = findMessageIndex(messageId);

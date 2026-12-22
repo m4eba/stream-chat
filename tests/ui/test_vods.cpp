@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QMenu>
 #include <QMimeData>
 #include <QDoubleSpinBox>
 #include <QRadioButton>
@@ -21,6 +22,7 @@
 #include "ui/vod/vod_thumbnail.h"
 #include "ui/vod/vod_timeline.h"
 #include "vod/chat_replay.h"
+#include "vod/vod_session.h"
 #include "vod/vod_views.h"
 
 // The VODs are 6 seconds long, see test_stream_player.cpp
@@ -375,6 +377,28 @@ private slots:
         QCOMPARE(stream->state(), state);  // The same player, so it didn't load again
         QVERIFY(stream->recordingPosition() >= dockedPosition);
         QCOMPARE(manager->tab(tab)->splitTree.allLeaves().size(), 1);
+    }
+    void theSpeedStaysWithTheVod()
+    {
+        openBrowser();
+        auto* cell = play("1", 0);
+        cell->findChild<QPushButton*>("playerSettings")->click();
+        auto* speeds = cell->findChild<QMenu*>("playerSpeeds");
+        QVERIFY(speeds);
+        QCOMPARE(speeds->title(), QString("Speed: 1\u00d7"));
+        QCOMPARE(speeds->actions().last()->text(), QString("4\u00d7"));
+        speeds->actions().last()->trigger();
+        cell->findChild<QMenu*>("playerSettingsMenu")->close();
+        QCOMPARE(VodSession::get(PlatformType::Twitch, "1")->speed(), 4.0);
+
+        // Another player of it, e.g. after it was dragged into a tab
+        PlayerCellWidget moved({Channel("alpha", "alpha", "alpha", PlatformType::Twitch), "1"}, PlatformType::Twitch, nullptr);
+        moved.findChild<QPushButton*>("playerSettings")->click();
+        QCOMPARE(moved.findChild<QMenu*>("playerSpeeds")->title(), QString("Speed: 4\u00d7"));
+
+        PlayerCellWidget live(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
+        live.findChild<QPushButton*>("playerSettings")->click();
+        QVERIFY(live.findChild<QMenu*>("playerSettingsMenu") && !live.findChild<QMenu*>("playerSpeeds"));
     }
     void vodsStayVodsWhenTheyAreDropped_data()
     {

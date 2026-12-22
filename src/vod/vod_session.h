@@ -31,6 +31,10 @@ public:
     // Continues there, also before there is a player
     void seek(double seconds);
 
+    // Stays when the player moves or starts again
+    double speed() const { return m_speed; }
+    void setSpeed(double speed) { m_speed = speed; }
+
     // The player that was attached last is the one that counts
     QObject* player() const { return m_player; }
     void attach(QObject* player);
@@ -51,6 +55,7 @@ private:
     bool m_isLoading = false;
     State m_state = State::Closed;
     double m_position = 0;
+    double m_speed = 1;
     QPointer<QObject> m_player;
 };
 

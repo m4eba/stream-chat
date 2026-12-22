@@ -1,9 +1,11 @@
 #include <QtTest>
+#include <QDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMenu>
 #include <QTimer>
+#include <QWindow>
 #include "helpers/desktop_test_harness.h"
 #include "player/stream_player.h"
 #include "ui/player/stream_player_window.h"
@@ -45,41 +47,46 @@ private slots:
         auto* secondWindow = player("linkSecond", {500, 20});
         auto* second = secondWindow->cellAt(0, 0);
         auto* third = player("linkThird", {1000, 20})->cellAt(0, 0);
-        const auto click = [](PlayerCellWidget* cell, const char* button) {
-            cell->findChild<QPushButton*>(button)->click();
+        // In the settings menu; returns whether it was linked before
+        const auto toggleLink = [](PlayerCellWidget* cell) {
+            cell->findChild<QPushButton*>("playerSettings")->click();
+            auto* menu = cell->findChild<QMenu*>("playerSettingsMenu");
+            auto* link = menu->findChild<QAction*>("playerAutoMute");
+            const bool wasLinked = link->isChecked();
+            link->trigger();
+            delete menu;
+            return wasLinked;
         };
-        for (auto* cell : {first, second, third}) {
-            QVERIFY(!cell->isInAutoMuteGroup());
-            QVERIFY(!cell->findChild<QPushButton*>("autoMuteButton")->isChecked());
-        }
+        for (auto* cell : {first, second, third}) QVERIFY(!cell->isInAutoMuteGroup());
 
-        click(first, "autoMuteButton");
+        QVERIFY(!toggleLink(first));
         QVERIFY(first->isInAutoMuteGroup());
         QVERIFY(!first->isMuted());  // Nothing else is linked
-        click(second, "autoMuteButton");
+        QVERIFY(!toggleLink(second));
         QVERIFY(second->isMuted());
         QVERIFY(!first->isMuted());
 
-        click(second, "persistentMuteIndicator");
+        second->findChild<QPushButton*>("persistentMuteIndicator")->click();
         QVERIFY(!second->isMuted());
         QVERIFY(first->isMuted());
         QVERIFY(!third->isMuted());  // Not linked
 
         second->setMuted(true);
-        click(third, "autoMuteButton");
+        QVERIFY(!toggleLink(third));
         QVERIFY(!third->isMuted());  // No other linked one has sound
 
         // A new player of a linked channel, as after a tab switch, is linked too
         delete secondWindow;
         second = player("linkSecond", {500, 20})->cellAt(0, 0);
         QVERIFY(second->isInAutoMuteGroup());
-        QVERIFY(second->findChild<QPushButton*>("autoMuteButton")->isChecked());
         QVERIFY(second->isMuted());  // The third one has sound
+        QVERIFY(toggleLink(second));
+        QVERIFY(!second->isInAutoMuteGroup());
 
         // An offline stream has no sound to give way to
         emit third->findChild<KickVideoApi*>()->errorOccurred("Stream is offline");
         auto* fourth = player("linkFourth", {20, 400})->cellAt(0, 0);
-        click(fourth, "autoMuteButton");
+        QVERIFY(!toggleLink(fourth));
         QVERIFY(!fourth->isMuted());
     }
     void aPlayerInATabCanMoveToAWindow() {
@@ -128,6 +135,19 @@ private slots:
         moving->findChild<QPushButton*>("closeButton")->click();
         QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
         QTRY_VERIFY(!moving);
+    }
+    void playersAreNotOnTopOfDialogs() {
+        auto* window = player("covering", {100, 100});
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto isOnTop = [window] { return window->windowHandle()->flags().testFlag(Qt::WindowStaysOnTopHint); };
+        QVERIFY(isOnTop());
+        QDialog dialog(app->window());
+        dialog.setModal(true);
+        dialog.show();
+        QTRY_VERIFY(!isOnTop());
+        QVERIFY(window->isVisible());
+        dialog.close();
+        QTRY_VERIFY(isOnTop());
     }
     void muteIndicatorLeavesTheCloseButtonFree() {
         auto* window = player("muted", {100, 100});
@@ -264,7 +284,18 @@ private slots:
     void reconnectingKeepsTheChosenQuality() {
         auto* cell = player("target", {1100, 30})->cellAt(0, 0);
         auto* api = cell->findChild<KickVideoApi*>();
-        auto* quality = cell->findChild<QComboBox*>();
+        // What the menu says
+        auto choose = [cell](const QString& name) {
+            cell->findChild<QPushButton*>("playerSettings")->click();
+            auto* menu = cell->findChild<QMenu*>("playerSettingsMenu");
+            QString checked;
+            for (auto* action : menu->findChild<QMenu*>("playerQualities")->actions()) {
+                if (action->isChecked()) checked = action->text();
+                if (action->text() == name) action->trigger();
+            }
+            delete menu;
+            return checked;
+        };
         auto stream = [](const QString& name) {
             StreamQuality q;
             q.quality = name;
@@ -272,12 +303,11 @@ private slots:
             return q;
         };
         emit api->streamPlaylistReceived("target", {stream("1080p"), stream("480p")});
-        QCOMPARE(quality->currentIndex(), 0);
-        quality->setCurrentIndex(1);
+        QCOMPARE(choose("480p"), QString("1080p"));
         emit api->streamPlaylistReceived("target", {stream("1080p"), stream("720p"), stream("480p")});
-        QCOMPARE(quality->currentText(), QString("480p"));
+        QCOMPARE(choose({}), QString("480p"));
         emit api->streamPlaylistReceived("target", {stream("1080p")});
-        QCOMPARE(quality->currentText(), QString("1080p"));
+        QCOMPARE(choose({}), QString("1080p"));
     }
     void paneHeaderDropKeepsBothSourcePanes() {
         const int id = app->open("alpha");

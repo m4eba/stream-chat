@@ -326,6 +326,31 @@ private slots:
         QVERIFY(positions.first() >= 0.45);
         QVERIFY(positions.last() > 5.5 && positions.last() < 6.1);
     }
+    void aRecordingCanPlayFaster() {
+        Server server;
+        server.setPlaylist(0, {"green0.ts", "green1.ts", "green2.ts", "green3.ts", "#EXT-X-ENDLIST"});
+        MpvWidget video;
+        video.show();
+        StreamPlayer player(&video);
+        player.setMuted(true);
+        QSignalSpy ended(&player, &StreamPlayer::ended);
+        // Seconds it takes to get from 0.5 to 3.5
+        const auto playingTime = [&] {
+            ended.clear();
+            player.playRecording(server.playlist(), 0);
+            if (!QTest::qWaitFor([&] { return player.recordingPosition() > 0.5; }, 10000)) return 100.0;
+            QElapsedTimer timer;
+            timer.start();
+            if (!QTest::qWaitFor([&] { return player.recordingPosition() > 3.5; }, 10000)) return 100.0;
+            return timer.elapsed() / 1000.0;
+        };
+        player.setRecordingSpeed(4);  // Before it plays, and it stays
+        const double fast = playingTime();
+        QVERIFY2(fast < 1.5, qPrintable(QString::number(fast)));
+        player.setRecordingSpeed(1);
+        const double normal = playingTime();
+        QVERIFY2(normal > 2.5 && normal < 4, qPrintable(QString::number(normal)));
+    }
     void aRecordingIsNotDownloadedTooEarly() {
         Server server;
         QByteArrayList segments;

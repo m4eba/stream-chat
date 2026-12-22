@@ -331,7 +331,7 @@ void StreamPlayerWindow::removeRow(int row)
     }
 
     // Shrink window height
-    resize(width(), qMax(newHeight, m_rows * MIN_CELL_SIZE));
+    if (!isFullScreen()) resize(width(), qMax(newHeight, m_rows * MIN_CELL_SIZE));
 
     updateLayout();
 }
@@ -371,7 +371,7 @@ void StreamPlayerWindow::removeColumn(int col)
     }
 
     // Shrink window width
-    resize(qMax(newWidth, m_cols * MIN_CELL_SIZE), height());
+    if (!isFullScreen()) resize(qMax(newWidth, m_cols * MIN_CELL_SIZE), height());
 
     updateLayout();
 }
