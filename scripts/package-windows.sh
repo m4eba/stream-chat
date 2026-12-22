@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 build="${1:-build}"
-version="${2:-$(git describe --tags --always --dirty)}"
+version="${2:-$(git describe --tags --always)}"
 package="$build/package"
 dir="$package/StreamChat"
 
