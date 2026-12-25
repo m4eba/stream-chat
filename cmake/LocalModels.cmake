@@ -52,10 +52,12 @@ add_model_server(StreamChatTranslator
     src/translation_server/translation_protocol.h
 )
 
-install(DIRECTORY ${LOCAL_MODELS_DIR}/ DESTINATION lib/streamchat USE_SOURCE_PERMISSIONS
+# On Windows next to the app, whose libraries they use
+install(DIRECTORY ${LOCAL_MODELS_DIR}/ DESTINATION $<IF:$<PLATFORM_ID:Windows>,.,lib/streamchat> USE_SOURCE_PERMISSIONS
     PATTERN "include" EXCLUDE
     PATTERN "cmake" EXCLUDE
     PATTERN "pkgconfig" EXCLUDE
+    PATTERN "*.dll.a" EXCLUDE
 )
 
 if(NOT ENABLE_LOCAL_MODELS)

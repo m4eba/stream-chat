@@ -247,8 +247,12 @@ if(WIN32)
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
-# Install rules
+# Install rules. On Windows all programs share one folder, the only place besides
+# PATH where Windows looks for their libraries (see scripts/package-windows.sh)
 install(TARGETS ${PROJECT_NAME}
     BUNDLE DESTINATION .
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    RUNTIME DESTINATION $<IF:$<PLATFORM_ID:Windows>,.,${CMAKE_INSTALL_BINDIR}>
 )
+if(WIN32)
+    install(FILES $<TARGET_FILE:curl-impersonate-lib> DESTINATION .)
+endif()
