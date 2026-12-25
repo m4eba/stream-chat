@@ -9,7 +9,10 @@
 #include <QLabel>
 #include <QTimer>
 #include <QNetworkAccessManager>
+#include <functional>
 #include "core/models/platform_type.h"
+
+class LoginCallbackServer;
 
 class AddAccountDialog : public QDialog {
     Q_OBJECT
@@ -25,13 +28,18 @@ private slots:
     void onConnectClicked();
     void onCopyUrlClicked();
     void onBackClicked();
-    void checkOAuthStatus();
 
 private:
     void setupUi();
     void setupPlatformPage();
     void setupOAuthPage();
-    void startOAuth();
+    void showStatus(const QString& text, const QString& color);
+    void startLogin(const std::function<void()>& urlReady);
+    void endLogin();
+    void failLogin(const QString& message);
+    QNetworkReply* post(const QString& path, const QJsonObject& body);  // To the proxy's routes of the platform
+    void redeemCode(const QString& code);
+    void saveAccount(const QJsonObject& authData);
 
     QStackedWidget* m_stackedWidget;
 
@@ -51,11 +59,10 @@ private:
     QPushButton* m_backButton;
 
     PlatformType m_selectedPlatform;
-    QString m_pendingState;
     QString m_authUrl;
-    QTimer* m_pollTimer;
+    QString m_state;
+    LoginCallbackServer* m_callbackServer = nullptr;  // While a login is running
     QNetworkAccessManager* m_networkManager;
-
 };
 
 #endif // ADD_ACCOUNT_DIALOG_H

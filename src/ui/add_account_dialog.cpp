@@ -1,6 +1,7 @@
 #include "core/network_urls.h"
 #include "add_account_dialog.h"
 #include "services/account_manager.h"
+#include "services/login_callback_server.h"
 #include "core/color_utils.h"
 #include <QDesktopServices>
 #include <QClipboard>
@@ -10,17 +11,16 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrl>
-#include <QMessageBox>
 
+namespace {
+constexpr int LoginTimeoutMs = 10 * 60 * 1000;  // As long as the proxy keeps a login
+}
 
 AddAccountDialog::AddAccountDialog(QWidget* parent)
     : QDialog(parent)
     , m_networkManager(new QNetworkAccessManager(this))
-    , m_pollTimer(new QTimer(this))
 {
     setupUi();
-
-    connect(m_pollTimer, &QTimer::timeout, this, &AddAccountDialog::checkOAuthStatus);
 }
 
 void AddAccountDialog::setupUi()
@@ -247,217 +247,146 @@ void AddAccountDialog::onPlatformSelected(PlatformType platform)
 
 void AddAccountDialog::onConnectClicked()
 {
-    m_connectButton->setEnabled(false);
     m_connectButton->setText("Connecting...");
-    m_statusLabel->setText("Opening browser...");
-    m_statusLabel->setStyleSheet("font-size: 12px; color: #fbbf24;");
+    showStatus("Opening browser...", "#fbbf24");
 
-    startOAuth();
+    startLogin([this] {
+        QDesktopServices::openUrl(QUrl(m_authUrl));
+        showStatus("Waiting for authentication...\nComplete login in browser, then return here.", "#fbbf24");
+    });
 }
 
 void AddAccountDialog::onCopyUrlClicked()
 {
-    if (m_authUrl.isEmpty()) {
-        // Need to fetch auth URL first
-        m_copyUrlButton->setEnabled(false);
-        m_statusLabel->setText("Getting auth URL...");
-
-        QString endpoint;
-        switch (m_selectedPlatform) {
-            case PlatformType::Twitch:
-                endpoint = "/twitch/auth/url";
-                break;
-            case PlatformType::Kick:
-                endpoint = "/kick/auth/url";
-                break;
-            default:
-                m_statusLabel->setText("OAuth not implemented for this platform");
-                m_statusLabel->setStyleSheet("font-size: 12px; color: #ef4444;");
-                m_copyUrlButton->setEnabled(true);
-                return;
-        }
-
-        QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
-        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
-
-        connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-            reply->deleteLater();
-
-            if (reply->error() != QNetworkReply::NoError) {
-                m_statusLabel->setText("Failed to get auth URL: " + reply->errorString());
-                m_statusLabel->setStyleSheet("font-size: 12px; color: #ef4444;");
-                m_copyUrlButton->setEnabled(true);
-                return;
-            }
-
-            QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            QJsonObject obj = doc.object();
-
-            m_authUrl = obj["url"].toString();
-            m_pendingState = obj["state"].toString();
-
-            QClipboard* clipboard = QGuiApplication::clipboard();
-            clipboard->setText(m_authUrl);
-
-            m_statusLabel->setText("URL copied! Complete login in browser, then return here.");
-            m_statusLabel->setStyleSheet("font-size: 12px; color: #22c55e;");
-            m_copyUrlButton->setEnabled(true);
-
-            // Start polling
-            m_pollTimer->start(2000);
-        });
-    } else {
-        // Already have URL, just copy it
-        QClipboard* clipboard = QGuiApplication::clipboard();
-        clipboard->setText(m_authUrl);
-        m_statusLabel->setText("URL copied! Complete login in browser, then return here.");
-        m_statusLabel->setStyleSheet("font-size: 12px; color: #22c55e;");
+    const auto copyUrl = [this] {
+        QGuiApplication::clipboard()->setText(m_authUrl);
+        showStatus("URL copied! Open it in a browser on this computer, then return here.", "#22c55e");
+        m_copyUrlButton->setEnabled(true);
+    };
+    if (!m_authUrl.isEmpty()) {
+        copyUrl();
+        return;
     }
+    showStatus("Getting auth URL...", "#71717a");
+    startLogin(copyUrl);
 }
 
 void AddAccountDialog::onBackClicked()
 {
-    m_pollTimer->stop();
-    m_pendingState.clear();
-    m_authUrl.clear();
-    m_connectButton->setText("Connect Account");
-    m_connectButton->setEnabled(true);
+    endLogin();
     m_stackedWidget->setCurrentWidget(m_platformPage);
 }
 
-void AddAccountDialog::startOAuth()
+void AddAccountDialog::showStatus(const QString& text, const QString& color)
 {
-    QString endpoint;
-    switch (m_selectedPlatform) {
-        case PlatformType::Twitch:
-            endpoint = "/twitch/auth/url";
-            break;
-        case PlatformType::Kick:
-            endpoint = "/kick/auth/url";
-            break;
-        default:
-            m_statusLabel->setText("OAuth not implemented for this platform yet");
-            m_statusLabel->setStyleSheet("font-size: 12px; color: #ef4444;");
-            m_connectButton->setEnabled(true);
-            m_connectButton->setText("Connect Account");
-            return;
+    m_statusLabel->setText(text);
+    m_statusLabel->setStyleSheet(QString("font-size: 12px; color: %1;").arg(color));
+}
+
+void AddAccountDialog::startLogin(const std::function<void()>& urlReady)
+{
+    endLogin();
+    m_connectButton->setEnabled(false);
+    m_copyUrlButton->setEnabled(false);
+
+    m_callbackServer = new LoginCallbackServer(this);
+    if (!m_callbackServer->listen()) {
+        failLogin("Cannot receive the login: no free local port.");
+        return;
     }
+    connect(m_callbackServer, &LoginCallbackServer::codeReceived, this, &AddAccountDialog::redeemCode);
+    connect(m_callbackServer, &LoginCallbackServer::failed, this, [this](const QString& error) {
+        failLogin(error == "access_denied" ? "The login was declined." : "Login failed. Please try again.");
+    });
+    QTimer::singleShot(LoginTimeoutMs, m_callbackServer, [this] {
+        failLogin("Authentication session expired. Please try again.");
+    });
 
-    QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QNetworkReply* reply = m_networkManager->post(request, QByteArray("{}"));
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-
+    auto* reply = post("/auth/url", {{"app_port", m_callbackServer->port()}});
+    // Going back deletes the server, and with it this connection
+    connect(reply, &QNetworkReply::finished, m_callbackServer, [this, reply, urlReady] {
+        const QJsonObject login = QJsonDocument::fromJson(reply->readAll()).object();
         if (reply->error() != QNetworkReply::NoError) {
-            m_statusLabel->setText("Failed to start OAuth: " + reply->errorString());
-            m_statusLabel->setStyleSheet("font-size: 12px; color: #ef4444;");
-            m_connectButton->setEnabled(true);
-            m_connectButton->setText("Connect Account");
+            failLogin("Failed to start the login: " + reply->errorString());
             return;
         }
-
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonObject obj = doc.object();
-
-        m_authUrl = obj["url"].toString();
-        m_pendingState = obj["state"].toString();
-
-        // Open browser
-        QDesktopServices::openUrl(QUrl(m_authUrl));
-
-        m_statusLabel->setText("Waiting for authentication...\nComplete login in browser, then return here.");
-        m_statusLabel->setStyleSheet("font-size: 12px; color: #fbbf24;");
-
-        // Start polling
-        m_pollTimer->start(2000);
+        m_authUrl = login["url"].toString();
+        m_state = login["state"].toString();
+        m_callbackServer->setState(m_state);
+        urlReady();
     });
 }
 
-void AddAccountDialog::checkOAuthStatus()
+void AddAccountDialog::endLogin()
 {
-    if (m_pendingState.isEmpty()) {
-        m_pollTimer->stop();
-        return;
+    if (m_callbackServer) {
+        m_callbackServer->disconnect();
+        m_callbackServer->deleteLater();
+        m_callbackServer = nullptr;
     }
+    m_authUrl.clear();
+    m_state.clear();
+    m_connectButton->setText("Connect Account");
+    m_connectButton->setEnabled(true);
+    m_copyUrlButton->setEnabled(true);
+}
 
-    QString endpoint;
-    switch (m_selectedPlatform) {
-        case PlatformType::Twitch:
-            endpoint = QString("/twitch/auth/status/%1").arg(m_pendingState);
-            break;
-        case PlatformType::Kick:
-            endpoint = QString("/kick/auth/status/%1").arg(m_pendingState);
-            break;
-        default:
-            m_pollTimer->stop();
-            return;
-    }
+void AddAccountDialog::failLogin(const QString& message)
+{
+    endLogin();
+    showStatus(message, "#ef4444");
+}
 
-    QNetworkRequest request{QUrl(apiProxyBaseUrl() + endpoint)};
-    QNetworkReply* reply = m_networkManager->get(request);
+QNetworkReply* AddAccountDialog::post(const QString& path, const QJsonObject& body)
+{
+    const QString platform = m_selectedPlatform == PlatformType::Kick ? "/kick" : "/twitch";
+    QNetworkRequest request{QUrl(apiProxyBaseUrl() + platform + path)};
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    auto* reply = m_networkManager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    return reply;
+}
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-
-        if (reply->error() == QNetworkReply::ContentNotFoundError) {
-            // State expired
-            m_pollTimer->stop();
-            m_statusLabel->setText("Authentication session expired. Please try again.");
-            m_statusLabel->setStyleSheet("font-size: 12px; color: #ef4444;");
-            m_connectButton->setEnabled(true);
-            m_connectButton->setText("Connect Account");
-            m_pendingState.clear();
-            m_authUrl.clear();
-            return;
-        }
-
-        if (reply->error() != QNetworkReply::NoError) {
-            // Other error, keep polling
+void AddAccountDialog::redeemCode(const QString& code)
+{
+    auto* reply = post("/auth/token", {{"state", m_state}, {"code", code}});
+    connect(reply, &QNetworkReply::finished, m_callbackServer, [this, reply] {
+        const QJsonObject authData = QJsonDocument::fromJson(reply->readAll()).object();
+        if (reply->error() != QNetworkReply::NoError || authData["access_token"].toString().isEmpty()) {
+            failLogin("Login failed. Please try again.");
             return;
         }
-
-        QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        QJsonObject obj = doc.object();
-
-        if (obj["status"].toString() == "success") {
-            m_pollTimer->stop();
-
-            QJsonObject authData = obj["data"].toObject();
-
-            // Save account
-            AccountRecord account;
-            account.platform = m_selectedPlatform;
-            account.userId = authData["user_id"].toString();
-            account.username = authData["login"].toString();
-            account.displayName = authData["display_name"].toString();
-            account.accessToken = authData["access_token"].toString();
-            account.refreshToken = authData["refresh_token"].toString();
-            account.profileImageUrl = QUrl(authData["profile_image_url"].toString());
-
-            int expiresIn = authData["expires_in"].toInt(3600);
-            account.expiresAt = QDateTime::currentDateTime().addSecs(expiresIn);
-
-            // Generate a distinctive bright color for the account
-            QList<QColor> existingColors;
-            for (const AccountRecord& existing : AccountManager::instance()->getAllAccounts()) {
-                if (existing.color.isValid()) {
-                    existingColors.append(existing.color);
-                }
-            }
-            account.color = ColorUtils::generateDistinctiveColor(existingColors);
-
-            AccountManager::instance()->saveAccount(account);
-
-            m_statusLabel->setText("Account connected successfully!");
-            m_statusLabel->setStyleSheet("font-size: 12px; color: #22c55e;");
-
-            emit accountAdded();
-
-            // Close dialog after brief delay
-            QTimer::singleShot(1500, this, &AddAccountDialog::accept);
-        }
+        endLogin();
+        saveAccount(authData);
     });
+}
+
+void AddAccountDialog::saveAccount(const QJsonObject& authData)
+{
+    AccountRecord account;
+    account.platform = m_selectedPlatform;
+    account.userId = authData["user_id"].toString();
+    account.username = authData["login"].toString();
+    account.displayName = authData["display_name"].toString();
+    account.accessToken = authData["access_token"].toString();
+    account.refreshToken = authData["refresh_token"].toString();
+    account.profileImageUrl = QUrl(authData["profile_image_url"].toString());
+    account.expiresAt = QDateTime::currentDateTime().addSecs(authData["expires_in"].toInt(3600));
+
+    // Generate a distinctive bright color for the account
+    QList<QColor> existingColors;
+    for (const AccountRecord& existing : AccountManager::instance()->getAllAccounts()) {
+        if (existing.color.isValid()) existingColors.append(existing.color);
+    }
+    account.color = ColorUtils::generateDistinctiveColor(existingColors);
+
+    AccountManager::instance()->saveAccount(account);
+
+    m_connectButton->setEnabled(false);
+    m_copyUrlButton->setEnabled(false);
+    showStatus("Account connected successfully!", "#22c55e");
+    emit accountAdded();
+
+    // Close dialog after brief delay
+    QTimer::singleShot(1500, this, &AddAccountDialog::accept);
 }

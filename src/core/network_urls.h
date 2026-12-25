@@ -6,7 +6,7 @@
 inline QString apiProxyBaseUrl()
 {
     auto url = qEnvironmentVariable("STREAMCHAT_PROXY_URL");
-    if (url.isEmpty()) return QStringLiteral("http://localhost:8688");
+    if (url.isEmpty()) return QStringLiteral(STREAMCHAT_DEFAULT_PROXY_URL);
     while (url.endsWith('/')) url.chop(1);
     return url;
 }

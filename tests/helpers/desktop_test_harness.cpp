@@ -207,6 +207,7 @@ void DesktopTestHarness::serveHttp()
             httpRequests.append(first);
             const bool tunnel = first.startsWith("CONNECT ");
             const QUrl url(first.section(' ', 1, 1));
+            httpBodies[url.path()] = bytes->mid(bodyBegin);
             QJsonObject result{{"data", QJsonArray()}};
             if (url.path().endsWith("/streams")) {
                 QJsonObject streams;

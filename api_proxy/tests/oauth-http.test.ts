@@ -49,10 +49,19 @@ afterEach(async () => {
 });
 
 for (const platform of ['twitch', 'kick'] as const) {
-  const callback = platform === 'kick' ? '/kick/callback' : '/callback';
+  const callback = `/${platform}/callback`;
   const authorize = async () =>
-    (await request(proxy.app).post(`/${platform}/auth/url`).expect(200)).body;
-  const poll = (state: string) => request(proxy.app).get(`/${platform}/auth/status/${state}`);
+    (await request(proxy.app).post(`/${platform}/auth/url`).send({ app_port: 45678 }).expect(200))
+      .body;
+  const redeem = (body: object) => request(proxy.app).post(`/${platform}/auth/token`).send(body);
+  // Where the browser goes after the login
+  const finish = async (query: Record<string, string>) => {
+    const result = await request(proxy.app).get(callback).query(query).expect(302);
+    const url = new URL(result.headers.location);
+    expect(url.origin + url.pathname).toBe('http://127.0.0.1:45678/oauth');
+    expect(result.headers['cache-control']).toBe('no-store');
+    return url.searchParams;
+  };
 
   describe(`${platform} OAuth over HTTP`, () => {
     it('generates unique states and keeps PKCE verifiers on the server', async () => {
@@ -73,20 +82,27 @@ for (const platform of ['twitch', 'kick'] as const) {
         );
         expect(url).not.toContain(session.codeVerifier);
       }
-      expect((await poll(state).expect(200)).body).toEqual({ status: 'pending' });
       expect(fetcher).not.toHaveBeenCalled();
     });
 
+    it.each([undefined, 80, 65536, 4567.8, '45678', '45678@evil.example'])(
+      'rejects the app port %j',
+      async (app_port) => {
+        const result = await request(proxy.app)
+          .post(`/${platform}/auth/url`)
+          .send({ app_port })
+          .expect(400);
+        expect(result.body.error).toBe('INVALID_APP_PORT');
+      }
+    );
+
     it('exchanges the code, returns credentials to the app once, and rejects callback replay', async () => {
       const { state } = await authorize();
-      const result = await request(proxy.app)
-        .get(callback)
-        .query({ code: 'test-code', state })
-        .expect(200);
-      expect(result.headers['content-type']).toContain('text/html');
-      expect(result.text).toContain('Authorization successful');
-      expect(result.text).not.toContain(tokens.access_token);
-      expect(result.text).not.toContain(tokens.refresh_token);
+      const result = await finish({ code: 'test-code', state });
+      expect([...result.keys()].sort()).toEqual(['code', 'state']);
+      expect(result.get('state')).toBe(state);
+      const code = result.get('code')!;
+      expect(code).toMatch(/^[a-f0-9]{64}$/);
       if (platform === 'kick') {
         const [url, options] = fetcher.mock.calls[0];
         expect(String(url)).toBe('https://id.kick.com/oauth/token');
@@ -99,27 +115,55 @@ for (const platform of ['twitch', 'kick'] as const) {
           'test-client',
           'test-secret',
           'test-code',
-          expect.stringContaining('/callback')
+          expect.stringContaining('/twitch/callback')
         );
       }
       const calls = fetcher.mock.calls.length;
-      await request(proxy.app).get(callback).query({ code: 'test-code', state }).expect(500);
+      await request(proxy.app).get(callback).query({ code: 'test-code', state }).expect(400);
       expect(fetcher).toHaveBeenCalledTimes(calls);
-      expect((await poll(state).expect(200)).body).toMatchObject({
-        status: 'success',
-        data: { ...tokens, user_id: '42', login: 'example' },
+
+      // Whoever only started the login knows the state, but not the code
+      await redeem({ state }).expect(400);
+      await redeem({ state, code: 'f'.repeat(64) }).expect(400);
+      await redeem({ state: 'other', code }).expect(400);
+      const other = platform === 'kick' ? 'twitch' : 'kick';
+      await request(proxy.app).post(`/${other}/auth/token`).send({ state, code }).expect(400);
+      await request(proxy.app).get(`/${platform}/auth/status/${state}`).expect(404);
+
+      expect((await redeem({ state, code }).expect(200)).body).toMatchObject({
+        ...tokens,
+        user_id: '42',
+        login: 'example',
       });
-      expect((await poll(state).expect(200)).body.status).toBe('expired');
+      await redeem({ state, code }).expect(400);
     });
 
-    it.each(['denied', 'missing', 'unknown', 'cross-platform', 'expired'])(
+    it('expires a login code after a minute', async () => {
+      const { state } = await authorize();
+      const code = (await finish({ code: 'test-code', state })).get('code');
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 60001);
+      await redeem({ state, code }).expect(400);
+    });
+
+    it.each(['declined', 'without a code'])('tells the app about a login %s', async (scenario) => {
+      const { state } = await authorize();
+      const query: Record<string, string> = { state };
+      if (scenario === 'declined') query.error = 'access_denied';
+      expect(Object.fromEntries(await finish(query))).toEqual({
+        state,
+        error: scenario === 'declined' ? 'access_denied' : 'login_failed',
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(exchange).not.toHaveBeenCalled();
+    });
+
+    it.each(['missing', 'unknown', 'cross-platform', 'expired'])(
       'rejects %s callbacks without token exchange',
       async (scenario) => {
         const { state } = await authorize();
         const query: Record<string, string> = { code: 'test-code', state };
-        if (scenario === 'denied')
-          Object.assign(query, { error: 'access_denied', error_description: 'User declined' });
-        if (scenario === 'missing') delete query.code;
+        if (scenario === 'missing') delete query.state;
         if (scenario === 'unknown') query.state = 'unknown';
         if (scenario === 'cross-platform')
           proxy.cache.set(`oauth:${state}`, { platform: platform === 'kick' ? 'twitch' : 'kick' });
@@ -127,10 +171,7 @@ for (const platform of ['twitch', 'kick'] as const) {
           const now = Date.now();
           vi.spyOn(Date, 'now').mockReturnValue(now + 600000);
         }
-        await request(proxy.app)
-          .get(callback)
-          .query(query)
-          .expect(['denied', 'missing'].includes(scenario) ? 400 : 500);
+        await request(proxy.app).get(callback).query(query).expect(400);
         expect(fetcher).not.toHaveBeenCalled();
         expect(exchange).not.toHaveBeenCalled();
       }
@@ -145,10 +186,11 @@ for (const platform of ['twitch', 'kick'] as const) {
           if (failure === 'network-error') throw new Error('offline');
           return json({ error: 'unavailable' }, 503);
         });
-        await request(proxy.app).get(callback).query({ code: 'test-code', state }).expect(200);
-        expect((await poll(state).expect(200)).body).toMatchObject({
-          status: 'success',
-          data: { ...tokens, user_id: '', login: '' },
+        const code = (await finish({ code: 'test-code', state })).get('code');
+        expect((await redeem({ state, code }).expect(200)).body).toMatchObject({
+          ...tokens,
+          user_id: '',
+          login: '',
         });
       }
     );
@@ -157,13 +199,12 @@ for (const platform of ['twitch', 'kick'] as const) {
       const { state } = await authorize();
       exchange.mockRejectedValue(new Error('invalid code'));
       fetcher.mockResolvedValue(json({ error: 'invalid_grant' }, 400));
-      const result = await request(proxy.app)
-        .get(callback)
-        .query({ code: 'bad-code', state })
-        .expect(500);
-      expect(result.text).not.toContain('invalid_grant');
-      expect((await poll(state).expect(200)).body.status).toBe('expired');
-      expect((await poll((await authorize()).state).expect(200)).body.status).toBe('pending');
+      expect(Object.fromEntries(await finish({ code: 'bad-code', state }))).toEqual({
+        state,
+        error: 'login_failed',
+      });
+      await request(proxy.app).get(callback).query({ code: 'bad-code', state }).expect(400);
+      expect((await authorize()).state).not.toBe(state);
     });
 
     it('refreshes tokens and preserves a refresh token when the provider omits it', async () => {

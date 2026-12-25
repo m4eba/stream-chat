@@ -34,7 +34,7 @@ AccountManager::AccountManager(AccountDao* accounts, AuthProvider* twitchAuth,
     if (auto* twitch = qobject_cast<TwitchAuthProvider*>(m_twitchAuth)) {
         twitch->setClientId(SettingsManager::instance()->twitchClientId());
         twitch->setClientSecret(SettingsManager::instance()->twitchClientSecret());
-        twitch->setRedirectUri(apiProxyBaseUrl() + "/callback");
+        twitch->setRedirectUri(apiProxyBaseUrl() + "/twitch/callback");
     }
 
     connect(m_twitchAuth, &TwitchAuthProvider::tokenRefreshed,
