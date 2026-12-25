@@ -10,6 +10,7 @@
 #include <memory>
 #include "core/models/platform_type.h"
 #include "player/play_position.h"
+#include "translation/translation_client.h"
 #include "translation/translation_queue.h"
 #include "whisper_client.h"
 
@@ -37,9 +38,9 @@ public:
 
 signals:
     // Somebody is still saying it, until captionAdded with the same id. Certain: characters that stayed the same
-    void captionPreviewed(const QString& id, const QString& text, int certain);
-    // Speaking: ms until it was said completely, 0 if it already was
-    void captionAdded(const QString& id, const QString& text, int speaking);
+    void captionPreviewed(const QString& id, const QString& text, int certain, int speaker);
+    // Speaking: ms until it was said completely, 0 if it already was. Speaker: from 0, -1 if unknown
+    void captionAdded(const QString& id, const QString& text, int speaking, int speaker);
     // An empty translation means that the text already is in the language, or couldn't be translated
     void captionTranslated(const QString& id, const QString& translation);
     void statusChanged();
@@ -59,12 +60,16 @@ private:
         PlayPosition position;
         QDateTime time;
         QString text;
+        int speaker = -1;
     };
 
-    void onTextPreviewed(quint32 stream, const QString& text, int certain, qint64 start);
-    void onTextRecognized(quint32 stream, const QString& text, const QString& language, qint64 start, qint64 end);
+    // Shows texts as soon as it is known who said them. All: doesn't wait for that
+    void addTexts(bool all = false);
+    void addPreview(const RecognizedText& text);
+    void addCaption(const RecognizedText& text);
     void onTranslated(const QString& id, const QString& translation, const QString& language);
     void showSlow();
+    void loadTranslation();
     // When the player reaches the position
     void showAt(const PlayPosition& position, std::function<void()> show);
     void showTranslation(const PlayPosition& position, const QString& id, const QString& translation);
@@ -76,6 +81,9 @@ private:
     QDateTime timeOf(qint64 milliseconds) const;
     const Mark* markOf(qint64 sample) const;
 
+    void log(const QDateTime& time, const QString& language, int speaker, const QString& text) const;
+
+    static constexpr int MAX_SPEAKER_DELAY = 1500;
     static constexpr int SLOW_SHOWN = 15 * 1000;
     static constexpr double LEAD_IN = 0.2;  // Phrases begin shortly before the speech in them
     static constexpr int KEPT_MARKS = 50;
@@ -88,8 +96,12 @@ private:
     QList<Mark> m_marks;  // Where the position doesn't follow from the one before
     PlayPosition m_position;
     QList<Event> m_waiting;  // For the player to reach them
+    QList<RecognizedText> m_texts;  // For their speakers
+    SpeakerTurns m_speakers;
+    QTimer m_speakerTimer;
     TranslationQueue m_translations;
     bool m_translated = false;
+    QPointer<TranslationClient> m_translator;  // Once it is loaded for this
     QHash<QString, Phrase> m_translating;
     QString m_translationError;
     QTimer m_slowTimer;
@@ -103,6 +115,8 @@ public:
     static CaptionService* instance();
     // Stops the speech recognition server. Must run before QApplication is destroyed
     static void shutdown();
+    // Why the settings don't allow captions, or translated ones. Empty if nothing is missing
+    static QString problem(bool translated);
 
     std::unique_ptr<CaptionStream> createStream(PlatformType platform, const QString& channelName, bool isLogged = true);
 

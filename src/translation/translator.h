@@ -9,6 +9,7 @@ struct TranslationRequest {
     QStringList texts;
     QStringList context;  // What was said before, to understand the texts
     QString language;     // English name of the language to translate into
+    QStringList contextTranslations = {};  // One for each context, empty if there is none
 };
 
 struct TranslationResult {

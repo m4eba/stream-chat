@@ -14,6 +14,7 @@ class QLineEdit;
 class QPushButton;
 class QSlider;
 class ModelDownloadWidget;
+class TranslationModels;
 
 // Settings for captions and translation
 class LanguageSettingsPage : public QScrollArea {
@@ -43,7 +44,10 @@ private:
     QWidget* createOpacitySlider();
     void setColor(ColorChoice& choice, const QColor& color);
     void showSpeechModel();
+    void showSpeakers();
     void showBackend(TranslationBackend backend);
+    void showModels(const QString& chosen);
+    void showHint();
     void rememberBackend();
 
     QComboBox* m_modeCombo;
@@ -59,10 +63,13 @@ private:
     QComboBox* m_streamingCombo;
     QComboBox* m_speechLanguageCombo;
     QCheckBox* m_gpuCheck;
+    QCheckBox* m_speakersCheck;
+    ModelDownloadWidget* m_speakersDownload;
 
     QComboBox* m_backendCombo;
     QFormLayout* m_translationLayout;
     QComboBox* m_modelCombo;
+    TranslationModels* m_translationModels;
     ModelDownloadWidget* m_translationDownload;
     QCheckBox* m_translationGpuCheck;
     QLineEdit* m_keyEdit;

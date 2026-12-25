@@ -67,6 +67,17 @@ StreamedPhrase::Phrase StreamedPhrase::firstPart(int length) const
     if (!m_words.isEmpty()) phrase.start = m_words.first().start;
     if (words <= m_words.size()) phrase.end = m_words[words - 1].end;
     phrase.end = std::max(phrase.start, phrase.end);
+
+    static const QRegularExpression sentence(R"([.?!。？！]["”»')]?(?=\s|$))");
+    int begin = 0;
+    for (auto ends = sentence.globalMatch(phrase.text); ends.hasNext();) {
+        const int end = int(ends.next().capturedEnd());
+        const int last = int(phrase.text.left(end).count(' '));
+        if (end == phrase.text.size()) break;
+        phrase.sentences.append({end - begin, last < m_words.size() ? m_words[last].end : phrase.end});
+        begin = end;
+    }
+    phrase.sentences.append({int(phrase.text.size()) - begin, phrase.end});
     return phrase;
 }
 

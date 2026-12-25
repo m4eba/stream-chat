@@ -18,7 +18,7 @@ private:
     struct ContextDeleter { void operator()(parakeet_ctx* context) const; };
     struct SessionDeleter { void operator()(parakeet_stream* session) const; };
 
-    bool load() override;
+    bool load(ggml_backend_dev_t& device) override;
     std::shared_ptr<Stream> createStream() const override;
     void hear(Stream& stream, const std::vector<float>& audio, qint64 skipped) override;
 

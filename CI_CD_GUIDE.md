@@ -25,9 +25,16 @@ running the containerized environment locally.
 
 ### release.yml - Release
 
-Runs on tags matching `v*.*.*` and on manual trigger. Builds the test-runner and
-mock server images, pushes them to GitHub Container Registry, and creates a
-GitHub release.
+Runs on tags matching `v*.*.*`, which must match the version in `CMakeLists.txt`, on
+pull requests that change the packaging, and on manual trigger.
+
+- Linux: builds the AppImage and the `.tar.gz` with `scripts/package-linux.sh` and starts
+  them in containers with Ubuntu, Debian, Fedora and Arch.
+- Windows: builds the zip and the installer with `scripts/package-windows.sh`, starts the
+  app from both, and also updates and uninstalls it.
+
+For tags it attaches the packages to a draft GitHub release, which you publish by hand.
+They use the API proxy in `PROXY_URL` at the top of the workflow.
 
 ## Usage
 

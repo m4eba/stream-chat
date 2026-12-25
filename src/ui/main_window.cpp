@@ -811,7 +811,7 @@ void MainWindow::applyTheme()
                 color: #efeff1;
                 border: 1px solid #3d3d3d;
                 border-radius: 4px;
-                padding: 6px 10px;
+                padding: 2px 4px;  /* Qt adds it twice */
             }
 
             /* Stacked widget */

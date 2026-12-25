@@ -8,6 +8,7 @@
 #include "history_chart.h"
 #include "local_models/local_model.h"
 #include "local_models/model_server.h"
+#include "services/settings_manager.h"
 #include "translation/translation_client.h"
 #ifdef HAVE_MULTIMEDIA
 #include "captions/caption_service.h"
@@ -297,6 +298,8 @@ void ModelStatusView::refresh()
     ModelServer& translator = TranslationClient::instance()->server();
     QList<ModelServer*> servers{&translator};
     m_translation->refresh(translator);
+    // Then it is a part of speech recognition
+    m_translation->setVisible(SettingsManager::instance()->translationBackend() != TranslationBackend::Whisper);
 
 #ifdef HAVE_MULTIMEDIA
     CaptionService* captions = CaptionService::instance();

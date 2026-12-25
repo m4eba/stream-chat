@@ -32,6 +32,7 @@ void TranslationQueue::clear()
     m_timer.stop();
     m_waiting.clear();
     m_context.clear();
+    m_contextTranslations.clear();
     delete m_translator;
     m_translator = nullptr;
 }
@@ -45,11 +46,10 @@ void TranslationQueue::sendNext()
 
     TranslationRequest request;
     request.language = SettingsManager::instance()->translationLanguage();
+    if (std::exchange(m_contextLanguage, request.language) != request.language) m_contextTranslations.fill({});
     request.context = m_context;
+    request.contextTranslations = m_contextTranslations;
     for (const Item& item : batch) request.texts.append(item.text);
-
-    m_context += request.texts;
-    while (m_context.size() > m_limits.context) m_context.removeFirst();
 
     m_translator = m_factory(this);
     m_translator->translate(request, [this, batch, language = request.language](const TranslationResult& result) {
@@ -61,6 +61,14 @@ void TranslationQueue::finish(const QList<Item>& batch, const QString& language,
 {
     m_translator->deleteLater();  // It is calling this
     m_translator = nullptr;
+
+    for (int i = 0; i < batch.size(); ++i) {
+        m_context.append(batch[i].text);
+        m_contextTranslations.append(result.translations.value(i));
+    }
+    const qsizetype tooMany = qMax(0, m_context.size() - m_limits.context);
+    m_context.remove(0, tooMany);
+    m_contextTranslations.remove(0, tooMany);
 
     m_retryDelay = result.error.isEmpty() ? 0 : qBound(FIRST_RETRY_DELAY, 2 * m_retryDelay, MAX_RETRY_DELAY);
     if (!m_waiting.isEmpty() || m_retryDelay > 0) m_timer.start(qMax(m_limits.delay, m_retryDelay));

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Starts StreamChat in the AppImage and in the archive
+dir=$(dirname "$(readlink -f "$0")")
+
+# Only the X11 plugin of Qt is included; Qt falls back to it unless Wayland is forced
+case "${QT_QPA_PLATFORM:-}" in wayland*) unset QT_QPA_PLATFORM ;; esac
+
+# Libraries that should be those of the system, because they belong to its drivers or
+# services. Each has a directory with a copy, for systems without it
+system=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null)
+for fallback in "$dir"/usr/lib/fallback/*; do
+    case "$system" in
+        *"	${fallback##*/} (libc6,x86-64"*) ;;
+        *) export LD_LIBRARY_PATH="$fallback${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+done
+
+exec "$dir/usr/bin/StreamChat" "$@"

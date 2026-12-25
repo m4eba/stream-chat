@@ -11,6 +11,9 @@ class TranslateButton : public QPushButton {
 public:
     TranslateButton(PlatformType platform, const QString& channelName, QWidget* parent = nullptr);
 
+protected:
+    void enterEvent(QEnterEvent* event) override;
+
 private:
     void updateState();
 
