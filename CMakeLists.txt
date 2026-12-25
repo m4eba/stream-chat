@@ -19,6 +19,10 @@ set(LIBRARIES_ENVIRONMENT ${CMAKE_COMMAND} -E env
     CMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
 )
 
+set(STREAMCHAT_DEFAULT_PROXY_URL "http://localhost:8688" CACHE STRING
+    "API proxy to use when STREAMCHAT_PROXY_URL isn't set in the environment")
+add_compile_definitions(STREAMCHAT_DEFAULT_PROXY_URL="${STREAMCHAT_DEFAULT_PROXY_URL}")
+
 option(ENABLE_COVERAGE "Instrument host C++ code for coverage with GCC" OFF)
 if(ENABLE_COVERAGE)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -225,6 +229,7 @@ if(HAVE_MULTIMEDIA)
 endif()
 add_executable(${PROJECT_NAME} src/main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE StreamChatDesktop)
+target_compile_definitions(${PROJECT_NAME} PRIVATE STREAMCHAT_VERSION="${PROJECT_VERSION}")
 
 # Testing configuration
 option(BUILD_TESTING "Build the testing tree" ON)
@@ -245,6 +250,8 @@ endif()
 # Platform-specific settings
 if(WIN32)
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+    enable_language(RC)
+    target_sources(${PROJECT_NAME} PRIVATE packaging/windows/streamchat.rc)
 endif()
 
 # Install rules. On Windows all programs share one folder, the only place besides
@@ -255,4 +262,19 @@ install(TARGETS ${PROJECT_NAME}
 )
 if(WIN32)
     install(FILES $<TARGET_FILE:curl-impersonate-lib> DESTINATION .)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(${PROJECT_NAME} PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    get_target_property(CURL_IMPERSONATE_FILE curl-impersonate-lib IMPORTED_LOCATION)
+    get_filename_component(CURL_IMPERSONATE_LIB_DIR ${CURL_IMPERSONATE_FILE} DIRECTORY)
+    install(DIRECTORY ${CURL_IMPERSONATE_LIB_DIR}/ DESTINATION lib
+        FILES_MATCHING PATTERN "libcurl-impersonate.so.*"
+        PATTERN "curl-impersonate" EXCLUDE
+        PATTERN "pkgconfig" EXCLUDE)
+
+    set(APP_ID io.github.m4eba.StreamChat)
+    install(FILES packaging/linux/${APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/linux/${APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+    install(FILES resources/streamchat.png RENAME ${APP_ID}.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps)
 endif()

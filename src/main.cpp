@@ -32,7 +32,9 @@ int main(int argc, char *argv[])
     // Set application metadata
     QCoreApplication::setOrganizationName("");
     QCoreApplication::setApplicationName("StreamChat");
-    QCoreApplication::setApplicationVersion("1.0.0");
+    QCoreApplication::setApplicationVersion(STREAMCHAT_VERSION);
+    QApplication::setWindowIcon(QIcon(":/streamchat.png"));
+    QApplication::setDesktopFileName("io.github.m4eba.StreamChat");  // Wayland takes the icon from there
 
     // Check for single instance
     SingleInstance instance("StreamChat");

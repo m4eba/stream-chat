@@ -8,6 +8,31 @@ With logging enabled in the settings, a chat starts with its last 100 messages f
 the log. The raw log brings back emotes, badges, and colors; the plain chat log only
 times, names, and text.
 
+## Install
+
+[Releases](https://github.com/m4eba/stream-chat/releases) have packages for x86-64 computers.
+
+### Windows 10 and 11
+
+- `StreamChat-<version>-windows-x64-setup.exe` installs the app for your user, without
+  administrator rights. Windows warns about it, because it isn't signed: **More info → Run
+  anyway**. Uninstalling keeps your settings, accounts and logs.
+- `StreamChat-<version>-windows-x64.zip`: unpack it and start `StreamChat.exe`.
+
+Its libraries have their own licenses, some of them the GPL; the folder `licenses` lists them.
+
+### Linux
+
+Both packages have the same content, for distributions with glibc 2.39 or newer: Ubuntu
+24.04, Debian 13, Fedora 40, or Arch.
+
+- `StreamChat-<version>-x86_64.AppImage`: make it executable (`chmod +x`) and start it.
+- `StreamChat-<version>-x86_64.tar.gz`: unpack it and start `StreamChat` in its directory.
+
+Only the graphics drivers come from the system. On Wayland they run through XWayland. The
+libraries in them have their own licenses, some of them the GPL; `usr/share/doc` in the
+package lists them and their sources.
+
 ## Desktop build (Ubuntu 24.04)
 
 ```bash
@@ -55,6 +80,15 @@ ccache --set-config=base_dir=$HOME
 ccache --set-config=hash_dir=false  # debug info can name another worktree's path
 ```
 
+### Linux packages
+
+`scripts/package-linux.sh` builds the AppImage and the archive in `build-package`. It needs
+Ubuntu 24.04 and the packages above, and downloads the tools for the AppImage. Its arguments
+go to CMake. `scripts/test-package-linux.sh build-package fedora:latest` starts both in a
+container with another distribution (needs Docker).
+
+`-DSTREAMCHAT_DEFAULT_PROXY_URL=https://...` sets the [API proxy](#api-proxy) the packages use.
+
 ## Desktop build (Windows)
 
 With [MSYS2](https://www.msys2.org/), in its UCRT64 shell:
@@ -72,22 +106,25 @@ Outside that shell, put `C:\msys64\ucrt64\bin` in `PATH` first: the Qt, mpv and
 FFmpeg libraries are there. The desktop UI and workflow suites need Xvfb and run
 only on Linux; the other tests run on Windows too.
 
-### Portable zip
+### Windows packages
 
-`scripts/package-windows.sh` puts a build into one folder with the Qt, MinGW, mpv
-and FFmpeg libraries it uses and zips it to
-`build/package/StreamChat-<version>-windows-x64.zip`; it runs without MSYS2. The
-servers for local models go next to `StreamChat.exe`, where Windows finds the same
-libraries. GPU support needs the Vulkan driver of the graphics card.
+`scripts/package-windows.sh` puts a build into one folder with the Qt, MinGW, mpv and
+FFmpeg libraries it uses, and makes the zip and the installer in `build/package` from it;
+they run without MSYS2. The servers for local models go next to `StreamChat.exe`, where
+Windows finds the same libraries. GPU support needs the Vulkan driver of the graphics
+card. The installer needs `pacman -S mingw-w64-ucrt-x86_64-nsis`.
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEFAULT_PROXY_URL=http://proxy.example:8688
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTREAMCHAT_DEFAULT_PROXY_URL=https://sc.m4eba.com
 cmake --build build --parallel 4
 scripts/package-windows.sh build
 ```
 
-The workflow `windows-package.yml` attaches the zip to the release of each
-`v*.*.*` tag, with the repository variable `DEFAULT_PROXY_URL` as the proxy.
+## Release
+
+Set the version in `CMakeLists.txt` and push it as a tag, for example `v1.0.0`. GitHub
+Actions then builds and tests the Linux and Windows packages, with `https://sc.m4eba.com`
+as their proxy, and adds them to a draft release. Publish it by hand.
 
 ## Tests
 
@@ -406,8 +443,8 @@ built-in endpoint.
 - Proxy type checking, tests with coverage, compilation, and dependency audit.
 
 Builds and test results are attached to workflow runs as downloadable artifacts.
-The Linux binary requires compatible system Qt/runtime libraries; it is not a
-self-contained AppImage.
+Their Linux binary requires compatible system Qt/runtime libraries;
+[release packages](#install) don't.
 
 ## License
 

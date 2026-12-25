@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.m4eba.StreamChat</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Stream Chat</name>
+  <summary>Twitch and Kick chat with emotes, video and captions</summary>
+  <description>
+    <p>
+      Chat client for Twitch and Kick with third-party emotes, several accounts, split
+      layouts and chat logs. It also plays streams and VODs with their chat, and can show
+      live captions and translations.
+    </p>
+  </description>
+  <developer id="io.github.m4eba">
+    <name>m4eba</name>
+  </developer>
+  <launchable type="desktop-id">io.github.m4eba.StreamChat.desktop</launchable>
+  <url type="homepage">https://github.com/m4eba/stream-chat</url>
+  <url type="bugtracker">https://github.com/m4eba/stream-chat/issues</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+</component>
