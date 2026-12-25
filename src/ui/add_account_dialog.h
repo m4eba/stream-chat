@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <functional>
 #include "core/models/platform_type.h"
+#include "database/account_dao.h"
 
 class LoginCallbackServer;
 
@@ -19,6 +20,7 @@ class AddAccountDialog : public QDialog {
 
 public:
     explicit AddAccountDialog(QWidget* parent = nullptr);
+    AddAccountDialog(const AccountRecord& account, QWidget* parent);  // Signs in to this account again
 
 signals:
     void accountAdded();
@@ -58,6 +60,7 @@ private:
     QPushButton* m_copyUrlButton;
     QPushButton* m_backButton;
 
+    AccountRecord m_reauthenticate;  // Without an ID when adding an account
     PlatformType m_selectedPlatform;
     QString m_authUrl;
     QString m_state;
