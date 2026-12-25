@@ -102,6 +102,56 @@ private slots:
         QVERIFY(app->httpBodies.contains("/kick/auth/token"));
         QCOMPARE(AccountManager::instance()->getAllAccounts().first().platform, PlatformType::Kick);
     }
+    void theUrlCanStillBeCopiedAfterTheBrowserOpened() {
+        QGuiApplication::clipboard()->clear();
+        AddAccountDialog dialog;
+        openPlatform(dialog, 0);
+        DesktopTestHarness::button(&dialog, "Connect Account")->click();
+        QTRY_COMPARE(openedUrls.size(), 1);
+        const QByteArray login = app->httpBodies.value("/twitch/auth/url");
+        app->httpBodies.remove("/twitch/auth/url");
+        DesktopTestHarness::button(&dialog, "Copy Authentication URL")->click();
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("https://login.example/"));
+        QVERIFY(!app->httpBodies.contains("/twitch/auth/url"));  // Still the same login
+        app->httpBodies["/twitch/auth/url"] = login;
+        QCOMPARE(visit(callback("state=state-1&code=one-time")), 200);
+        QTRY_COMPARE(AccountManager::instance()->getAllAccounts().size(), 1);
+    }
+    void reauthenticatingKeepsTheAccountAndUpdatesOpenChats() {
+        const int id = app->addAccount("bob");
+        app->files["/twitch/auth/token"].replace("\"42\"", "\"bob\"");
+        AddAccountDialog dialog(AccountDao().getAccountById(id), nullptr);
+        dialog.show();
+        QVERIFY(!DesktopTestHarness::button(&dialog, "< Back")->isVisible());
+        QSignalSpy authChanged(AccountManager::instance(), &AccountManager::authStateChanged);
+        DesktopTestHarness::button(&dialog, "Connect Account")->click();
+        QTRY_COMPARE(openedUrls.size(), 1);
+        QCOMPARE(visit(callback("state=state-1&code=one-time")), 200);
+        QTRY_COMPARE(authChanged.count(), 1);
+        const auto accounts = AccountManager::instance()->getAllAccounts();
+        QCOMPARE(accounts.size(), 1);
+        QCOMPARE(accounts.first().id, id);
+        QCOMPARE(accounts.first().accessToken, QString("access"));
+        QCOMPARE(accounts.first().color, QColor("#aabbcc"));
+        QVERIFY(accounts.first().isActive);
+        const auto auth = std::dynamic_pointer_cast<AuthenticatedAuthState>(
+            AccountManager::instance()->getAuthState(PlatformType::Twitch));
+        QVERIFY(auth);
+        QCOMPARE(auth->accessToken(), QString("access"));
+    }
+    void reauthenticatingAsSomeoneElseChangesNothing() {
+        const int id = app->addAccount("alice");
+        AddAccountDialog dialog(AccountDao().getAccountById(id), nullptr);
+        dialog.show();
+        DesktopTestHarness::button(&dialog, "Connect Account")->click();
+        QTRY_COMPARE(openedUrls.size(), 1);
+        QCOMPARE(visit(callback("state=state-1&code=one-time")), 200);
+        QTRY_VERIFY(hasLabel(dialog, "You signed in as bob instead of alice."));
+        const auto accounts = AccountManager::instance()->getAllAccounts();
+        QCOMPARE(accounts.size(), 1);
+        QCOMPARE(accounts.first().accessToken, QString("local-fixture-token"));
+        QVERIFY(DesktopTestHarness::button(&dialog, "Connect Account")->isEnabled());
+    }
     void aDeclinedLoginCanBeTriedAgain() {
         AddAccountDialog dialog;
         openPlatform(dialog, 0);
@@ -123,6 +173,16 @@ private slots:
         DesktopTestHarness::button(&dialog, "Connect Account")->click();
         QTRY_COMPARE(openedUrls.size(), 1);
         QCOMPARE(visit(callback("state=state-1&code=old")), 200);
+        QTRY_VERIFY(hasLabel(dialog, "Login failed."));
+        QVERIFY(AccountManager::instance()->getAllAccounts().isEmpty());
+    }
+    void aLoginWithoutAUserAddsNoAccount() {
+        app->files["/twitch/auth/token"] = R"({"access_token": "access", "user_id": "", "login": ""})";
+        AddAccountDialog dialog;
+        openPlatform(dialog, 0);
+        DesktopTestHarness::button(&dialog, "Connect Account")->click();
+        QTRY_COMPARE(openedUrls.size(), 1);
+        QCOMPARE(visit(callback("state=state-1&code=one-time")), 200);
         QTRY_VERIFY(hasLabel(dialog, "Login failed."));
         QVERIFY(AccountManager::instance()->getAllAccounts().isEmpty());
     }

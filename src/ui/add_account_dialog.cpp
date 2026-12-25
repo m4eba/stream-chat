@@ -23,6 +23,17 @@ AddAccountDialog::AddAccountDialog(QWidget* parent)
     setupUi();
 }
 
+AddAccountDialog::AddAccountDialog(const AccountRecord& account, QWidget* parent)
+    : AddAccountDialog(parent)
+{
+    m_reauthenticate = account;
+    setWindowTitle("Reauthenticate Account");
+    onPlatformSelected(account.platform);
+    m_descriptionLabel->setText(QString("Sign in as %1 again. The account keeps its settings and channels.")
+                                    .arg(account.username));
+    m_backButton->hide();
+}
+
 void AddAccountDialog::setupUi()
 {
     setWindowTitle("Add Account");
@@ -253,6 +264,7 @@ void AddAccountDialog::onConnectClicked()
     startLogin([this] {
         QDesktopServices::openUrl(QUrl(m_authUrl));
         showStatus("Waiting for authentication...\nComplete login in browser, then return here.", "#fbbf24");
+        m_copyUrlButton->setEnabled(true);  // For another browser than the one that opened
     });
 }
 
@@ -352,8 +364,14 @@ void AddAccountDialog::redeemCode(const QString& code)
     auto* reply = post("/auth/token", {{"state", m_state}, {"code", code}});
     connect(reply, &QNetworkReply::finished, m_callbackServer, [this, reply] {
         const QJsonObject authData = QJsonDocument::fromJson(reply->readAll()).object();
-        if (reply->error() != QNetworkReply::NoError || authData["access_token"].toString().isEmpty()) {
+        if (reply->error() != QNetworkReply::NoError || authData["access_token"].toString().isEmpty() ||
+            authData["user_id"].toString().isEmpty()) {
             failLogin("Login failed. Please try again.");
+            return;
+        }
+        if (m_reauthenticate.id > 0 && authData["user_id"].toString() != m_reauthenticate.userId) {
+            failLogin(QString("You signed in as %1 instead of %2. Switch accounts in the browser, or copy the URL "
+                              "to another browser.").arg(authData["login"].toString(), m_reauthenticate.username));
             return;
         }
         endLogin();
@@ -373,12 +391,18 @@ void AddAccountDialog::saveAccount(const QJsonObject& authData)
     account.profileImageUrl = QUrl(authData["profile_image_url"].toString());
     account.expiresAt = QDateTime::currentDateTime().addSecs(authData["expires_in"].toInt(3600));
 
-    // Generate a distinctive bright color for the account
-    QList<QColor> existingColors;
-    for (const AccountRecord& existing : AccountManager::instance()->getAllAccounts()) {
-        if (existing.color.isValid()) existingColors.append(existing.color);
+    const AccountRecord known = AccountDao().getAccountByUserId(account.platform, account.userId);
+    if (known.id > 0) {
+        account.isActive = known.isActive;
+        account.color = known.color;
+    } else {
+        // Generate a distinctive bright color for the account
+        QList<QColor> existingColors;
+        for (const AccountRecord& existing : AccountManager::instance()->getAllAccounts()) {
+            if (existing.color.isValid()) existingColors.append(existing.color);
+        }
+        account.color = ColorUtils::generateDistinctiveColor(existingColors);
     }
-    account.color = ColorUtils::generateDistinctiveColor(existingColors);
 
     AccountManager::instance()->saveAccount(account);
 
