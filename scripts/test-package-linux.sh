@@ -25,6 +25,7 @@ fi
 useradd -m user 2>/dev/null || true
 mkdir /work && cd /work
 cp /packages/StreamChat-*.AppImage /packages/StreamChat-*.tar.gz .
+chmod +x StreamChat-*.AppImage  # Downloads lose it
 tar -xzf StreamChat-*.tar.gz
 rm StreamChat-*.tar.gz
 chown -R user /work
