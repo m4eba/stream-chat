@@ -49,8 +49,7 @@ public:
     // Raw logging (verbatim protocol data)
     void logRaw(PlatformType platform, const QString& channelName, const QString& rawData);
 
-    // Captions of a stream. Translations have a file for each language
-    void logCaption(PlatformType platform, const QString& channelName, const QDateTime& time, const QString& text);
+    // Captions of a stream. Each language has a file, and the original, whose language is empty
     void logCaptionTranslation(PlatformType platform, const QString& channelName, const QDateTime& time,
                                const QString& language, const QString& translation);
     // Next to the chat log with the original

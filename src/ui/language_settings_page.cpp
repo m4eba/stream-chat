@@ -15,24 +15,20 @@
 #include "local_models/local_model.h"
 #include "model_download_widget.h"
 #include "services/chat_tab_manager.h"
+#include "translation/translation_models.h"
 #include "views/model_status_view.h"
 
 namespace {
 
 constexpr TranslationBackend BACKENDS[] = {TranslationBackend::OpenAiApi, TranslationBackend::ClaudeApi,
                                            TranslationBackend::CodexCli, TranslationBackend::ClaudeCodeCli,
-                                           TranslationBackend::Local};
+                                           TranslationBackend::Local, TranslationBackend::Whisper};
 
 // Common languages that the models know
 const QStringList SPEECH_LANGUAGES = {"ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he",
                                       "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no",
                                       "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "th", "tl", "tr", "uk",
                                       "vi", "zh"};
-
-bool usesApiKey(TranslationBackend backend)
-{
-    return backend == TranslationBackend::OpenAiApi || backend == TranslationBackend::ClaudeApi;
-}
 
 QString hintFor(TranslationBackend backend)
 {
@@ -45,7 +41,10 @@ QString hintFor(TranslationBackend backend)
         case TranslationBackend::ClaudeCodeCli:
             return "Runs \"claude -p\" with your Claude Code login. Takes some seconds longer than the API.";
         case TranslationBackend::Local:
-            return "Free, and nothing leaves this computer. Knows less slang than the others.";
+            break;
+        case TranslationBackend::Whisper:
+            return "Free, and needs no other model. Translates only to English and only what is said in streams, "
+                   "not chats. Makes more mistakes than the others.";
     }
     return {};
 }
@@ -143,6 +142,19 @@ QWidget* LanguageSettingsPage::createSpeechGroup()
     m_gpuCheck->setObjectName("speechUsesGpu");
     layout->addRow("", m_gpuCheck);
 
+    m_speakersCheck = new QCheckBox("Give each speaker a color (needs the GPU)");
+    m_speakersCheck->setObjectName("speakerColors");
+    m_speakersCheck->setToolTip("Translations have the color of their speaker too. The first one has that of transcribed text.\n"
+                                "Saved captions get \"Speaker 1:\" and so on.\n"
+                                "Works best with few people who don't talk at the same time.");
+    layout->addRow("", m_speakersCheck);
+    m_speakersDownload = new ModelDownloadWidget();
+    m_speakersDownload->setObjectName("speakersDownload");
+    m_speakersDownload->setModel(LocalModel::speakers());
+    layout->addRow("", m_speakersDownload);
+
+    connect(m_gpuCheck, &QCheckBox::toggled, this, &LanguageSettingsPage::showSpeakers);
+    connect(m_speakersCheck, &QCheckBox::toggled, this, &LanguageSettingsPage::showSpeakers);
     connect(m_speechModelCombo, &QComboBox::currentIndexChanged, this, &LanguageSettingsPage::showSpeechModel);
     return group;
 }
@@ -155,7 +167,6 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
 
     m_languageCombo = new QComboBox();
     m_languageCombo->setObjectName("translationLanguage");
-    m_languageCombo->setEditable(true);
     QStringList languages;
     for (const QString& code : SPEECH_LANGUAGES) languages.append(QLocale::languageToString(QLocale(code).language()));
     languages.sort();
@@ -169,6 +180,7 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
     m_backendCombo->addItem("Codex (command line)", static_cast<int>(TranslationBackend::CodexCli));
     m_backendCombo->addItem("Claude Code (command line)", static_cast<int>(TranslationBackend::ClaudeCodeCli));
     m_backendCombo->addItem("Hy-MT3 (on this computer)", static_cast<int>(TranslationBackend::Local));
+    m_backendCombo->addItem("Whisper (speech to English only)", static_cast<int>(TranslationBackend::Whisper));
     layout->addRow("Service:", m_backendCombo);
 
     m_modelCombo = new QComboBox();
@@ -197,6 +209,12 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
     connect(m_backendCombo, &QComboBox::currentIndexChanged, this, [this] {
         rememberBackend();
         showBackend(static_cast<TranslationBackend>(m_backendCombo->currentData().toInt()));
+    });
+    m_translationModels = new TranslationModels(this);
+    connect(m_keyEdit, &QLineEdit::editingFinished, this,
+            [this] { m_translationModels->update(m_shownBackend, m_keyEdit->text()); });
+    connect(m_translationModels, &TranslationModels::updated, this, [this](TranslationBackend backend) {
+        if (backend == m_shownBackend) showModels(m_modelCombo->currentText());
     });
     return group;
 }
@@ -298,6 +316,23 @@ void LanguageSettingsPage::showSpeechModel()
     m_speechDownload->setModel(model);
     m_streamingCombo->setEnabled(!model.isStreaming());
     m_streamingCombo->setToolTip(model.isStreaming() ? "This model always recognizes word by word" : "");
+    showHint();
+}
+
+void LanguageSettingsPage::showHint()
+{
+    const LocalModel model = LocalModel::speech(m_speechModelCombo->currentData().toString());
+    if (m_shownBackend == TranslationBackend::Whisper && !model.translates())
+        m_backendHint->setText(model.title() + " can't translate. Choose Whisper Medium or a smaller one as the "
+                                               "model for speech recognition, or another service.");
+    else m_backendHint->setText(hintFor(m_shownBackend));
+    m_backendHint->setVisible(!m_backendHint->text().isEmpty());
+}
+
+void LanguageSettingsPage::showSpeakers()
+{
+    m_speakersCheck->setEnabled(m_gpuCheck->isChecked());
+    m_speakersDownload->setVisible(m_gpuCheck->isChecked() && m_speakersCheck->isChecked());
 }
 
 void LanguageSettingsPage::rememberBackend()
@@ -306,26 +341,34 @@ void LanguageSettingsPage::rememberBackend()
     m_keys[m_shownBackend] = m_keyEdit->text();
 }
 
+void LanguageSettingsPage::showModels(const QString& chosen)
+{
+    m_modelCombo->clear();
+    m_modelCombo->addItems(SettingsManager::instance()->suggestedTranslationModels(m_shownBackend));
+    m_modelCombo->setCurrentText(chosen);
+}
+
 void LanguageSettingsPage::showBackend(TranslationBackend backend)
 {
     m_shownBackend = backend;
-    m_modelCombo->clear();
-    m_modelCombo->addItems(SettingsManager::suggestedTranslationModels(backend));
-    m_modelCombo->setCurrentText(m_models.value(backend));
+    showModels(m_models.value(backend));
+    const QString keyVariable = SettingsManager::translationKeyVariable(backend);
     m_keyEdit->setText(m_keys.value(backend));
-    m_keyEdit->setPlaceholderText(backend == TranslationBackend::OpenAiApi ? "From $OPENAI_API_KEY if empty"
-                                                                          : "From $ANTHROPIC_API_KEY if empty");
+    m_keyEdit->setPlaceholderText("From $" + keyVariable + " if empty");
+    m_translationModels->update(backend, m_keys.value(backend));
 
     const bool local = backend == TranslationBackend::Local;
     const auto setRowVisible = [this](QWidget* field, bool visible) {
         if (QWidget* label = m_translationLayout->labelForField(field)) label->setVisible(visible);
         field->setVisible(visible);
     };
-    setRowVisible(m_modelCombo, !local);
-    setRowVisible(m_keyEdit, usesApiKey(backend));
+    const bool whisper = backend == TranslationBackend::Whisper;
+    setRowVisible(m_languageCombo, !whisper);
+    setRowVisible(m_modelCombo, !local && !whisper);
+    setRowVisible(m_keyEdit, !keyVariable.isEmpty());
     setRowVisible(m_translationDownload, local);
     setRowVisible(m_translationGpuCheck, local);
-    m_backendHint->setText(hintFor(backend));
+    showHint();
 }
 
 void LanguageSettingsPage::load()
@@ -343,9 +386,12 @@ void LanguageSettingsPage::load()
     select(m_speechLanguageCombo, settings->speechLanguage());
     m_gpuCheck->setChecked(settings->speechUsesGpu());
     select(m_streamingCombo, settings->speechStreaming());
+    m_speakersCheck->setChecked(settings->speakerColors());
+    showSpeakers();
     showSpeechModel();
 
-    m_languageCombo->setCurrentText(settings->translationLanguage());
+    const int language = m_languageCombo->findText(settings->translationLanguage());
+    m_languageCombo->setCurrentIndex(language >= 0 ? language : m_languageCombo->findText("English"));
     for (TranslationBackend backend : BACKENDS) {
         m_models[backend] = settings->translationModel(backend);
         m_keys[backend] = settings->translationApiKey(backend);
@@ -376,6 +422,7 @@ void LanguageSettingsPage::save()
     settings->setSpeechLanguage(m_speechLanguageCombo->currentData().toString());
     settings->setSpeechUsesGpu(m_gpuCheck->isChecked());
     settings->setSpeechStreaming(m_streamingCombo->currentData().toBool());
+    settings->setSpeakerColors(m_speakersCheck->isChecked());
 
     rememberBackend();
     for (TranslationBackend backend : BACKENDS) {
@@ -384,7 +431,7 @@ void LanguageSettingsPage::save()
     }
     settings->setTranslationBackend(m_shownBackend);
     settings->setTranslationUsesGpu(m_translationGpuCheck->isChecked());
-    settings->setTranslationLanguage(m_languageCombo->currentText().trimmed());
+    settings->setTranslationLanguage(m_languageCombo->currentText());
 
     settings->setEnableTranscriptLogging(m_logCheck->isChecked());
     settings->setTranscriptLogPath(m_logPathEdit->text().trimmed());

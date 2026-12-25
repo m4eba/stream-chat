@@ -36,7 +36,7 @@ NemotronRecognizer::~NemotronRecognizer()
     stopThread();
 }
 
-bool NemotronRecognizer::load()
+bool NemotronRecognizer::load(ggml_backend_dev_t&)
 {
     m_context.reset(parakeet_capi_load(m_options.model.toUtf8().constData()));
     if (!m_context) {
@@ -53,11 +53,6 @@ bool NemotronRecognizer::load()
         return false;
     }
     parakeet_capi_free_string(json);
-
-    const ggml_backend_dev_t device = m_options.gpu ? gpu() : nullptr;
-    m_onEvent({{"event", "ready"},
-               {"device", device ? QString::fromUtf8(ggml_backend_dev_description(device)) : QString("CPU")},
-               {"gpuShare", device ? 1.0 : 0.0}});
     return true;
 }
 
@@ -109,8 +104,10 @@ void NemotronRecognizer::hear(Stream& base, const std::vector<float>& audio, qin
 Recognizer::Text NemotronRecognizer::textOf(const NemotronStream& stream, const StreamedPhrase::Phrase& phrase)
 {
     const QByteArray language = stream.language == "auto" ? phrase.language : stream.language.toUtf8();
-    return {phrase.text, language, stream.sessionStart + qint64(phrase.start * SAMPLE_RATE),
-            stream.sessionStart + qint64(phrase.end * SAMPLE_RATE)};
+    const auto sample = [&stream](double seconds) { return stream.sessionStart + qint64(seconds * SAMPLE_RATE); };
+    Text text{phrase.text, language, sample(phrase.start), sample(phrase.end), {}};
+    for (const auto& sentence : phrase.sentences) text.sentences.append({sentence.length, sample(sentence.end)});
+    return text;
 }
 
 void NemotronRecognizer::add(NemotronStream& stream, char* json)

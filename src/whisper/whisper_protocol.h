@@ -9,15 +9,22 @@
  * Json frames to the server:
  *   {"command": "open", "stream": 1, "language": "auto",   Language code, or "auto"
  *    "streaming": true}                                    Whisper: also unfinished phrases
+ *   {"command": "translate", "stream": 1, "id": "7",       Whisper: says in English what was said then.
+ *    "language": "ja", "start": 61000, "end": 62500}       Only possible for the last minute
  *   {"command": "close", "stream": 1}
  * Audio frames to the server: quint32 stream, then 16 kHz mono 16-bit samples
  *
  * Json frames from the server, besides those in frames.h:
  *   {"event": "text", "stream": 1, "text": "...", "language": "en",
- *    "start": 61000, "end": 62500}                         Its place in the stream's audio, in ms
- *   {"event": "preview", "stream": 1, "text": "...", "certain": 12,
+ *    "start": 61000, "end": 62500,                         Its place in the stream's audio, in ms
+ *    "sentences": [{"length": 12, "end": 61700}, ...]}     Characters and end of each one in the text
+ *   {"event": "preview", "stream": 1, "text": "...", "language": "en", "certain": 12,
  *    "start": 61000, "end": 62000}                         The phrase so far, until its "text".
  *                                                          certain: characters that stayed the same
+ *   {"event": "translated", "stream": 1, "id": "7", "text": "..."}   Empty if it wasn't possible
+ *   {"event": "speakers", "stream": 1, "until": 63000,     Who spoke until then, if it was started with a
+ *    "turns": [{"speaker": 0, "start": 61000,              model for that. The last turns are sent again
+ *               "end": 62000}, ...]}                       with another end while somebody still speaks
  *   {"event": "slow", "stream": 1}                         Audio was skipped to catch up
  */
 namespace WhisperProtocol {

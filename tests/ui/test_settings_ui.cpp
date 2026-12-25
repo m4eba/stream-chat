@@ -57,6 +57,22 @@ private slots:
         QCOMPARE(SettingsManager::instance()->chatFontSize(), 16);
         QCOMPARE(changed.count(), 1);
     }
+    void speakerColorsNeedTheGpuAndAModel() {
+        SettingsDialog dialog;
+        auto* gpu = dialog.findChild<QCheckBox*>("speechUsesGpu");
+        auto* speakers = dialog.findChild<QCheckBox*>("speakerColors");
+        auto* download = dialog.findChild<QWidget*>("speakersDownload");
+        QVERIFY(gpu && speakers && download);
+        QVERIFY(gpu->isChecked() && !speakers->isChecked() && download->isHidden());
+        speakers->setChecked(true);
+        QVERIFY(!download->isHidden());
+        gpu->setChecked(false);
+        QVERIFY(!speakers->isEnabled() && download->isHidden());
+        gpu->setChecked(true);
+        QTest::mouseClick(DesktopTestHarness::button(&dialog, "Apply"), Qt::LeftButton);
+        QVERIFY(SettingsManager::instance()->speakerColors());
+        SettingsManager::instance()->setSpeakerColors(false);
+    }
     void theChatHeaderOptionsAreStored() {
         auto* settings = SettingsManager::instance();
         QCOMPARE(settings->paneAccountIcon(), PaneAccountIcon::CombinedTabs);

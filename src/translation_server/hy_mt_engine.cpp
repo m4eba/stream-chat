@@ -23,6 +23,12 @@ double sharedWords(const QString& text, const QString& translation)
     return double(shared) / std::max<qsizetype>(words.size(), 1);
 }
 
+QString numbered(QStringList lines)
+{
+    for (int i = 0; i < lines.size(); ++i) lines[i].prepend(QString("%1. ").arg(i + 1));
+    return lines.join('\n');
+}
+
 }  // namespace
 
 void HyMtEngine::ModelDeleter::operator()(llama_model* model) const { llama_model_free(model); }
@@ -68,8 +74,17 @@ void HyMtEngine::handle(const Frames::Frame& frame)
         const QJsonArray texts = message["texts"].toArray();
         for (const QJsonValue& text : texts) request->texts.append(text.toString().simplified().left(MAX_TEXT));
         const QJsonArray context = message["context"].toArray();
-        for (const QJsonValue& text : context) request->context += text.toString().simplified() + '\n';
-        request->context = request->context.trimmed().right(MAX_CONTEXT);
+        const QJsonArray contextTranslations = message["contextTranslations"].toArray();
+        int size = 0;
+        for (int i = int(context.size()) - 1; i >= 0; --i) {
+            const QString text = context[i].toString().simplified();
+            const QString translation = contextTranslations.at(i).toString().simplified();
+            if (text.isEmpty() || translation.isEmpty()) continue;
+            size += int(text.size() + translation.size());
+            if (size > MAX_CONTEXT) break;
+            request->context.prepend(text);
+            request->contextTranslations.prepend(translation);
+        }
         request->translations.resize(request->texts.size());
         if (request->texts.isEmpty()) {
             m_onEvent({{"event", "translated"}, {"id", id}, {"translations", QJsonArray()}});
@@ -178,15 +193,23 @@ bool HyMtEngine::fillSlots()
                 finish(i--, {});
                 continue;
             }
-            // The model's own prompts
-            const QString prompt = slot.request->context.isEmpty()
-                ? QString("Translate the following text into %1. Note that you should only output the translated "
-                          "result without any additional explanation:\n\n%2").arg(slot.request->language, text)
-                : QString("[Background Information]\n%1\n\nPlease translate the following text into %2, taking the "
-                          "provided background information into consideration.\n\n[Source Text]\n%3")
-                      .arg(slot.request->context, slot.request->language, text);
+            // The model's own prompt. It has another one for context, but then often translates that
+            // too. With the translations that it has already written, it only adds the missing line.
+            // Without the numbers, it sometimes translates the line before
+            const auto prompt = [&slot](const QString& lines) {
+                return QString("Translate the following text into %1. Note that you should only output the translated "
+                               "result without any additional explanation:\n\n%2")
+                    .arg(slot.request->language, lines);
+            };
             slot.translation.clear();
-            start(i, prompt, 32 + 3 * int(tokenize(text, false).size()));
+            const int length = int(tokenize(text, false).size());
+            const bool hasContext = !slot.request->context.isEmpty() && length <= MAX_TOKENS_WITH_CONTEXT;
+            if (hasContext)
+                start(i, prompt(numbered(slot.request->context + QStringList(text))), 32 + 3 * length,
+                      numbered(slot.request->contextTranslations)
+                          + QString("\n%1.").arg(slot.request->context.size() + 1));
+            else
+                start(i, prompt(text), 32 + 3 * length);
         }
         working = true;
     }
@@ -207,7 +230,7 @@ std::shared_ptr<HyMtEngine::Request> HyMtEngine::nextRequest()
     return next;
 }
 
-void HyMtEngine::start(int index, const QString& prompt, int maxTokens)
+void HyMtEngine::start(int index, const QString& prompt, int maxTokens, const QString& answer)
 {
     Slot& slot = m_slots[index];
     slot.tokens = tokenize("<｜hy_begin▁of▁sentence｜><｜hy_User｜>", true);
@@ -216,6 +239,8 @@ void HyMtEngine::start(int index, const QString& prompt, int maxTokens)
     slot.tokens.insert(slot.tokens.end(), content.begin(), content.end());
     const std::vector<int> end = tokenize("<｜hy_Assistant｜>", true);
     slot.tokens.insert(slot.tokens.end(), end.begin(), end.end());
+    const std::vector<int> begun = tokenize(answer, false);
+    slot.tokens.insert(slot.tokens.end(), begun.begin(), begun.end());
 
     slot.position = 0;
     slot.tokensLeft = std::min(maxTokens, SLOT_TOKENS - int(slot.tokens.size()));
@@ -263,7 +288,10 @@ void HyMtEngine::sample(int index)
     } else {
         ++m_tokens;
         slot.output += piece(token);
-        slot.tokens = {token};
+        if (slot.output.trimmed().isEmpty()) slot.output.clear();
+        // Texts are single lines, more would be about something else
+        if (slot.output.contains('\n')) checkTranslation(index);
+        else slot.tokens = {token};
     }
 }
 

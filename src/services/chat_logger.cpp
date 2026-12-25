@@ -133,12 +133,6 @@ void ChatLogger::logRaw(PlatformType platform, const QString& channelName,
 
 // --- Captions and translations ---
 
-void ChatLogger::logCaption(PlatformType platform, const QString& channelName, const QDateTime& time,
-                            const QString& text)
-{
-    logCaptionTranslation(platform, channelName, time, {}, text);
-}
-
 void ChatLogger::logCaptionTranslation(PlatformType platform, const QString& channelName, const QDateTime& time,
                                        const QString& language, const QString& translation)
 {

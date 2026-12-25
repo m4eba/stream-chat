@@ -148,7 +148,7 @@ private slots:
         openPage();
         const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
         QTRY_VERIFY(text("speech", "state").contains("Failed"));
-        QVERIFY(text("speech", "problem").contains("Download a speech model"));
+        QVERIFY(text("speech", "problem").contains("speech model isn't downloaded"));
     }
 };
 

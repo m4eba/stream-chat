@@ -59,7 +59,7 @@ private slots:
             logger->logMessage(PlatformType::Twitch, "Alpha", message);
             logger->logChatTranslation(PlatformType::Twitch, "Alpha", message, "English (US)", "Good evening");
         }
-        logger->logCaption(PlatformType::Twitch, "Alpha", time, "Hola a todos");
+        logger->logCaptionTranslation(PlatformType::Twitch, "Alpha", time, {}, "Hola a todos");
         logger->logCaptionTranslation(PlatformType::Twitch, "Alpha", time, "English (US)", "Hello everyone");
         settings->setEnableChatLogging(false);
         settings->setEnableTranscriptLogging(false);

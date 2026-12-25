@@ -24,11 +24,13 @@ public:
         bool gpu = true;
         QString service;  // Empty for models on this computer
         QString apiKey;
+        QString speakerModel;  // For speech recognition, empty if speakers don't need to be told apart
 
         bool operator==(const Config& other) const
         {
             return model == other.model && options == other.options && gpu == other.gpu
-                && service == other.service && apiKey == other.apiKey;
+                && service == other.service && apiKey == other.apiKey
+                && speakerModel == other.speakerModel;
         }
     };
     struct Kind {
@@ -67,6 +69,7 @@ private:
     QString program() const;
     void start();
     void stop();
+    void applySettings();
     void onOutput();
     void onFinished();
     void onFramesArrived();

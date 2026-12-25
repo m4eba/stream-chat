@@ -16,11 +16,16 @@ public:
         double start = 0;
         double end = 0;
     };
+    struct Sentence {
+        int length = 0;  // Characters in the phrase
+        double end = 0;
+    };
     struct Phrase {
         QString text;
         QByteArray language;  // Code, empty if it isn't known
         double start = 0;
         double end = 0;
+        QList<Sentence> sentences;
     };
 
     // Text: what is new, as it comes from the model. May be empty and end within a word; <de-DE> marks
