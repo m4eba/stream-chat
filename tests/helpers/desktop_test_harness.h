@@ -31,6 +31,7 @@ public:
     void setLive(const QString& channel, bool live);
     QStringList frames;
     QStringList httpRequests;
+    QHash<QString, QByteArray> httpBodies;  // The last one by path
     // What /twitch/emotes/user answers, keyed by access token; a token that is
     // in signInAgain lacks the permission
     QHash<QString, QJsonArray> userEmotes;

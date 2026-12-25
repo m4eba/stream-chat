@@ -8,6 +8,8 @@ beforeEach(() => {
   for (const key of [
     'PORT',
     'NODE_ENV',
+    'PUBLIC_URL',
+    'TRUSTED_PROXIES',
     'TWITCH_SCOPES',
     'KICK_CLIENT_ID',
     'KICK_CLIENT_SECRET',
@@ -40,13 +42,14 @@ describe('environment configuration', () => {
     expect(config).toMatchObject({
       port: 8688,
       nodeEnv: 'development',
+      trustedProxies: 0,
       twitch: { clientId: 'test-client', scopes: ['chat:read', 'chat:edit', 'user:read:email', 'user:read:emotes'] },
       cache: { defaultTtl: 3600000, persistInterval: 300000, persistPath: './cache/cache.json' },
       rateLimiting: { enabled: true, globalMax: 100, oauthMax: 10, apiMax: 200 },
     });
     expect(config.kick).toBeUndefined();
     expect(getConfig()).toBe(config);
-    expect(getConfigWithRedirectUris().twitch.redirectUri).toBe('http://localhost:8688/callback');
+    expect(getConfigWithRedirectUris().twitch.redirectUri).toBe('http://localhost:8688/twitch/callback');
     expect(getConfigWithRedirectUris().kick).toBeUndefined();
   });
 
@@ -87,12 +90,26 @@ describe('environment configuration', () => {
       },
     });
     expect(getConfigWithRedirectUris()).toMatchObject({
-      twitch: { redirectUri: 'http://localhost:9876/callback' },
+      twitch: { redirectUri: 'http://localhost:9876/twitch/callback' },
       kick: { redirectUri: 'http://localhost:9876/kick/callback' },
     });
   });
 
+  it('derives the callback URIs from the public URL', async () => {
+    vi.stubEnv('PUBLIC_URL', 'https://proxy.example/');
+    vi.stubEnv('KICK_CLIENT_ID', 'kick-client');
+    vi.stubEnv('TRUSTED_PROXIES', '1');
+    const { loadConfig, getConfigWithRedirectUris } = await import('../src/config/index.js');
+    expect(loadConfig()).toMatchObject({ port: 8688, trustedProxies: 1 });
+    expect(getConfigWithRedirectUris()).toMatchObject({
+      twitch: { redirectUri: 'https://proxy.example/twitch/callback' },
+      kick: { redirectUri: 'https://proxy.example/kick/callback' },
+    });
+  });
+
   it.each([
+    ['PUBLIC_URL', 'proxy.example'],
+    ['TRUSTED_PROXIES', 'all'],
     ['TWITCH_CLIENT_ID', ''],
     ['TWITCH_CLIENT_SECRET', ''],
     ['PORT', 'invalid'],

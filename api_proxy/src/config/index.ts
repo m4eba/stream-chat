@@ -12,6 +12,10 @@ dotenv.config();
 const configSchema = z.object({
   port: z.coerce.number().positive().default(8688),
   nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
+  // Where browsers reach this server, for the redirect URIs
+  publicUrl: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, '')),
+  // Reverse proxies in front of this server, which add the client to X-Forwarded-For
+  trustedProxies: z.coerce.number().int().nonnegative(),
 
   twitch: z.object({
     clientId: z.string().min(1, 'TWITCH_CLIENT_ID is required'),
@@ -55,17 +59,16 @@ export type Config = z.infer<typeof configSchema>;
 
 function buildConfig(): Config {
   const port = parseInt(process.env.PORT || '8688', 10);
-  const twitchRedirectUri = `http://localhost:${port}/callback`;
-  const kickRedirectUri = `http://localhost:${port}/kick/callback`;
 
   const rawConfig = {
     port,
     nodeEnv: process.env.NODE_ENV || 'development',
+    publicUrl: process.env.PUBLIC_URL || `http://localhost:${port}`,
+    trustedProxies: process.env.TRUSTED_PROXIES || '0',
 
     twitch: {
       clientId: process.env.TWITCH_CLIENT_ID,
       clientSecret: process.env.TWITCH_CLIENT_SECRET,
-      redirectUri: twitchRedirectUri,
       scopes: (process.env.TWITCH_SCOPES || 'chat:read,chat:edit,user:read:email,user:read:emotes').split(','),
     },
 
@@ -73,7 +76,6 @@ function buildConfig(): Config {
       ? {
           clientId: process.env.KICK_CLIENT_ID,
           clientSecret: process.env.KICK_CLIENT_SECRET,
-          redirectUri: kickRedirectUri,
           scopes: (process.env.KICK_SCOPES || 'user:read,channel:read').split(','),
         }
       : undefined,
@@ -163,7 +165,6 @@ export interface ConfigWithRedirectUris {
 
 export function getConfigWithRedirectUris(): ConfigWithRedirectUris {
   const cfg = getConfig();
-  const port = cfg.port;
 
   const result: ConfigWithRedirectUris = {
     port: cfg.port,
@@ -172,7 +173,7 @@ export function getConfigWithRedirectUris(): ConfigWithRedirectUris {
       clientId: cfg.twitch.clientId,
       clientSecret: cfg.twitch.clientSecret,
       scopes: cfg.twitch.scopes,
-      redirectUri: `http://localhost:${port}/callback`,
+      redirectUri: `${cfg.publicUrl}/twitch/callback`,
     },
     cache: cfg.cache,
     logging: cfg.logging,
@@ -184,7 +185,7 @@ export function getConfigWithRedirectUris(): ConfigWithRedirectUris {
       clientId: cfg.kick.clientId,
       clientSecret: cfg.kick.clientSecret,
       scopes: cfg.kick.scopes,
-      redirectUri: `http://localhost:${port}/kick/callback`,
+      redirectUri: `${cfg.publicUrl}/kick/callback`,
     };
   }
 

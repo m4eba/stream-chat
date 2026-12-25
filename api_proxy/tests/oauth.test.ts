@@ -20,8 +20,7 @@ import KickController from '../src/controllers/kick/auth-controller.js';
 import TwitchController from '../src/controllers/twitch/auth-controller.js';
 
 function response() {
-  return { status: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(),
-    send: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() };
+  return { set: vi.fn().mockReturnThis(), redirect: vi.fn() };
 }
 
 beforeEach(() => {
@@ -33,33 +32,19 @@ afterEach(() => vi.unstubAllGlobals());
 
 for (const [platform, Controller] of [['kick', KickController], ['twitch', TwitchController]] as const) {
   describe(`${platform} OAuth`, () => {
-    it('does not disclose credentials to the browser and consumes the polling result once', async () => {
-      const controller = new Controller();
-      mocks.cache.set('oauth:state', { state: 'state', platform, timestamp: Date.now(), codeVerifier: 'verifier' });
-      const res = response();
-      await controller.handleCallback({ query: { code: 'code', state: 'state' } } as unknown as Request, res as unknown as Response);
-      expect(mocks.exchangeCode).toHaveBeenCalledTimes(1);
-      const html = res.send.mock.calls[0][0] as string;
-      expect(html).not.toContain('secret-access');
-      expect(html).not.toContain('secret-refresh');
-      expect(html).not.toContain('postMessage');
-      const poll = response();
-      await controller.getAuthStatus({ params: { state: 'state' } } as unknown as Request, poll as unknown as Response);
-      expect(poll.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'success' }));
-      expect(mocks.cache.has('oauth:state')).toBe(false);
-      const second = response();
-      await controller.getAuthStatus({ params: { state: 'state' } } as unknown as Request, second as unknown as Response);
-      expect(second.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
-    });
-    it('rejects cross-platform states and callback replays', async () => {
+    it('exchanges the code once for simultaneous callbacks and keeps tokens from the browser', async () => {
       const controller = new Controller();
       const req = { query: { code: 'code', state: 'state' } } as unknown as Request;
-      mocks.cache.set('oauth:state', { platform: platform === 'kick' ? 'twitch' : 'kick', codeVerifier: 'verifier' });
-      await controller.handleCallback(req, response() as unknown as Response);
-      expect(mocks.exchangeCode).not.toHaveBeenCalled();
-      mocks.cache.set('oauth:state', { platform, codeVerifier: 'verifier' });
-      await Promise.all([controller.handleCallback(req, response() as unknown as Response), controller.handleCallback(req, response() as unknown as Response)]);
+      mocks.cache.set('oauth:state', { state: 'state', platform, appPort: 45678, codeVerifier: 'verifier' });
+      const res = response();
+      const callback = () => controller.handleCallback(req, res as unknown as Response);
+      const results = await Promise.allSettled([callback(), callback()]);
+      expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
       expect(mocks.exchangeCode).toHaveBeenCalledTimes(1);
+      expect(res.redirect).toHaveBeenCalledTimes(1);
+      const url = res.redirect.mock.calls[0][0] as string;
+      expect(url).toMatch(/^http:\/\/127\.0\.0\.1:45678\/oauth\?/);
+      expect(url).not.toContain('secret-');
     });
   });
 }

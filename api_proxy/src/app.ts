@@ -9,10 +9,12 @@ import { requestLoggerMiddleware } from './middleware/request-logger.js';
 import { errorHandlerMiddleware } from './middleware/error-handler.js';
 import { globalRateLimiter, oauthRateLimiter, apiRateLimiter } from './middleware/rate-limiter.js';
 import { metricsMiddleware } from './middleware/metrics.js';
+import { redeemLoginCode } from './services/oauth-handoff.js';
 
 export async function createApp(config: Config, cacheManager: ICacheManager): Promise<Express> {
   // Create Express app
   const app = express();
+  app.set('trust proxy', config.trustedProxies);
 
   // Middleware
   app.use(cors());
@@ -67,7 +69,7 @@ export async function createApp(config: Config, cacheManager: ICacheManager): Pr
     }
   });
 
-  app.get('/callback', async (req: Request, res: Response, next) => {
+  app.get('/twitch/callback', async (req: Request, res: Response, next) => {
     try {
       return await twitchAuthController.handleCallback(req, res);
     } catch (err) {
@@ -75,9 +77,9 @@ export async function createApp(config: Config, cacheManager: ICacheManager): Pr
     }
   });
 
-  app.get('/twitch/auth/status/:state', async (req: Request, res: Response, next) => {
+  app.post('/twitch/auth/token', async (req: Request, res: Response, next) => {
     try {
-      return await twitchAuthController.getAuthStatus(req, res);
+      return redeemLoginCode('twitch', req, res);
     } catch (err) {
       next(err);
     }
@@ -246,9 +248,9 @@ export async function createApp(config: Config, cacheManager: ICacheManager): Pr
       }
     });
 
-    app.get('/kick/auth/status/:state', async (req: Request, res: Response, next) => {
+    app.post('/kick/auth/token', async (req: Request, res: Response, next) => {
       try {
-        return await kickAuthController.getAuthStatus(req, res);
+        return redeemLoginCode('kick', req, res);
       } catch (err) {
         next(err);
       }

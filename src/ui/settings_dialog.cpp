@@ -237,10 +237,13 @@ QWidget* SettingsDialog::createAccountsTab()
     // Account buttons
     QHBoxLayout* accountButtonsLayout = new QHBoxLayout();
     m_addAccountButton = new QPushButton("Add Account...", accountsGroup);
+    m_reauthenticateButton = new QPushButton("Reauthenticate...", accountsGroup);
+    m_reauthenticateButton->setEnabled(false);
     m_removeAccountButton = new QPushButton("Remove", accountsGroup);
     m_removeAccountButton->setEnabled(false);
 
     accountButtonsLayout->addWidget(m_addAccountButton);
+    accountButtonsLayout->addWidget(m_reauthenticateButton);
     accountButtonsLayout->addWidget(m_removeAccountButton);
     accountButtonsLayout->addStretch();
     accountsLayout->addLayout(accountButtonsLayout);
@@ -295,6 +298,8 @@ QWidget* SettingsDialog::createAccountsTab()
             this, &SettingsDialog::onAccountSelected);
     connect(m_addAccountButton, &QPushButton::clicked,
             this, &SettingsDialog::onAddAccount);
+    connect(m_reauthenticateButton, &QPushButton::clicked,
+            this, &SettingsDialog::onReauthenticateAccount);
     connect(m_removeAccountButton, &QPushButton::clicked,
             this, &SettingsDialog::onRemoveAccount);
     connect(m_colorButton, &QPushButton::clicked,
@@ -337,6 +342,7 @@ void SettingsDialog::refreshAccountList()
     const int rowHeight = qMax(m_accountList->sizeHintForRow(0), m_accountList->fontMetrics().height() + 8);
     m_accountList->setFixedHeight(rows * rowHeight + 2 * m_accountList->frameWidth() + 8);
 
+    m_reauthenticateButton->setEnabled(false);
     m_removeAccountButton->setEnabled(false);
     m_colorButton->setEnabled(false);
 }
@@ -346,6 +352,7 @@ void SettingsDialog::onAccountSelected()
     QListWidgetItem* item = m_accountList->currentItem();
     bool hasSelection = (item != nullptr);
 
+    m_reauthenticateButton->setEnabled(hasSelection);
     m_removeAccountButton->setEnabled(hasSelection);
     m_colorButton->setEnabled(hasSelection);
 
@@ -380,6 +387,15 @@ void SettingsDialog::updateAccountColorButton(const QColor& color)
 void SettingsDialog::onAddAccount()
 {
     AddAccountDialog dialog(this);
+    connect(&dialog, &AddAccountDialog::accountAdded, this, &SettingsDialog::refreshAccountList);
+    dialog.exec();
+}
+
+void SettingsDialog::onReauthenticateAccount()
+{
+    const AccountRecord account = AccountDao().getAccountById(m_selectedAccountId);
+    if (account.id <= 0) return;
+    AddAccountDialog dialog(account, this);
     connect(&dialog, &AddAccountDialog::accountAdded, this, &SettingsDialog::refreshAccountList);
     dialog.exec();
 }

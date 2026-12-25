@@ -34,7 +34,7 @@ AccountManager::AccountManager(AccountDao* accounts, AuthProvider* twitchAuth,
     if (auto* twitch = qobject_cast<TwitchAuthProvider*>(m_twitchAuth)) {
         twitch->setClientId(SettingsManager::instance()->twitchClientId());
         twitch->setClientSecret(SettingsManager::instance()->twitchClientSecret());
-        twitch->setRedirectUri(apiProxyBaseUrl() + "/callback");
+        twitch->setRedirectUri(apiProxyBaseUrl() + "/twitch/callback");
     }
 
     connect(m_twitchAuth, &TwitchAuthProvider::tokenRefreshed,
@@ -121,7 +121,12 @@ bool AccountManager::saveAccount(const AccountRecord& account)
     if (existing.id > 0) {
         AccountRecord updated = account;
         updated.id = existing.id;
-        return m_accountDao->updateAccount(updated);
+        if (!m_accountDao->updateAccount(updated)) return false;
+        if (updated.accessToken != existing.accessToken) {
+            if (updated.isActive) m_authStates[updated.platform] = m_accountDao->toAuthState(updated);
+            emit authStateChanged(updated.platform);  // Open chats take over the new token
+        }
+        return true;
     } else {
         return m_accountDao->insertAccount(account) > 0;
     }
