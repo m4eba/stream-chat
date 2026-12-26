@@ -11,7 +11,7 @@ export interface OAuthState {
 
 export interface TokenData {
   access_token: string;
-  refresh_token: string;
+  refresh_token?: string;
   expires_in: number;
 }
 
@@ -28,6 +28,7 @@ export interface OAuthSession {
   state: string;
   platform: 'twitch' | 'kick';
   timestamp: number;
+  appPort: number; // Loopback port of the app that wants to log in
   codeVerifier?: string;
 }
 

@@ -69,6 +69,10 @@ add_desktop_test(test_input_translation
 )
 use_translation_server(test_input_translation)
 
+add_desktop_test(test_add_account
+    test_add_account.cpp
+)
+
 add_desktop_test(test_subscriber_emotes
     test_subscriber_emotes.cpp
 )
