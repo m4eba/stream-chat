@@ -26,7 +26,7 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
     , m_chat(new ChatWidget(m_subscriberId, this))
 {
     m_chat->setChannelName(channelName);
-    m_chat->setChannelId(key.channelId);
+    m_chat->setChannelId(ChatTabManager::instance()->emoteChannelId(key));
     m_chat->setAccountId(key.accountId);
     m_chat->setPlatform(key.platform);
     m_chat->setAnonymous(key.accountId == 0);

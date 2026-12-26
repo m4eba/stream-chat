@@ -166,3 +166,15 @@ std::vector<MessageFragment> parseLiveFragments(const ChatMessage& message, cons
     // Twitch marks the emotes in all other messages
     return parseMessageFragments(message, chat.channelId, true, message.isSentFromHere() ? chat.accountId : 0);
 }
+
+QString withEmoteTags(const QString& message, PlatformType platform, const QString& emoteChannelId)
+{
+    if (platform != PlatformType::Kick) return message;
+    QStringList words = message.split(' ');
+    for (QString& word : words) {
+        const Emote emote = EmoteCache::instance()->findEmote(word, emoteChannelId);
+        if (emote.isValid() && emote.provider() == EmoteProvider::Kick)
+            word = QString("[emote:%1:%2]").arg(emote.id(), emote.code());
+    }
+    return words.join(' ');
+}

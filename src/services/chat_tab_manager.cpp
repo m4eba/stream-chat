@@ -523,13 +523,13 @@ void ChatTabManager::refreshChannelInfo(int dbId)
 
 void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& message)
 {
-    ChatConnectionManager::instance()->sendMessage(key, message);
+    ChatConnectionManager::instance()->sendMessage(key, withEmoteTags(message, key.platform, emoteChannelId(key)));
     echoOwnMessage(key, message);
 }
 
 void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
-    ChatConnectionManager::instance()->sendReply(key, message, replyToId);
+    ChatConnectionManager::instance()->sendReply(key, withEmoteTags(message, key.platform, emoteChannelId(key)), replyToId);
     echoOwnMessage(key, message, replyToId);
 }
 
@@ -682,7 +682,7 @@ void ChatTabManager::onChannelIdResolved(const ConnectionKey& oldKey, const QStr
     }
 
     // Now load channel emotes with the correct numeric ID
-    EmoteCache::instance()->loadChannelEmotes(newChannelId, oldKey.platform);
+    loadEmotes(newKey);
 
     // Builds the panes anew, which still have the old key
     for (int id : std::as_const(tabIds)) emit tabSplitChanged(id);
