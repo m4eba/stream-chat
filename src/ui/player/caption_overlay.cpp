@@ -2,6 +2,7 @@
 #include <QPainter>
 #include <QTextLayout>
 #include <QtMath>
+#include <algorithm>
 #include <list>
 #include "captions/caption_service.h"
 #include "core/caption_trace.h"
@@ -214,6 +215,25 @@ QList<CaptionOverlay::Paragraph> CaptionOverlay::paragraphs(const Caption& capti
     return {original, translation};
 }
 
+QList<CaptionOverlay::Block> CaptionOverlay::shownCaptions() const
+{
+    QList<Block> waiting;
+    QList<Block> complete;
+    for (int i = m_captions.size() - 1; i >= 0; --i) {
+        const Caption& caption = m_captions[i];
+        const QList<Paragraph> text = paragraphs(caption);
+        if (text.isEmpty()) continue;
+        const bool waits = m_mode == CaptionMode::Both && (caption.translating || !caption.finished);
+        (waits ? waiting : complete).append({i, text});
+    }
+    // Translations come late. What is said meanwhile must not replace them before they are read
+    complete.resize(qMin<qsizetype>(complete.size(), SHOWN_CAPTIONS));
+    waiting.resize(qMin<qsizetype>(waiting.size(), complete.isEmpty() ? SHOWN_CAPTIONS : 1));
+    QList<Block> shown = waiting + complete;
+    std::sort(shown.begin(), shown.end(), [](const Block& a, const Block& b) { return a.index > b.index; });
+    return shown;
+}
+
 QFont CaptionOverlay::captionFont() const
 {
     double share = 0.04;
@@ -279,19 +299,18 @@ void CaptionOverlay::paintEvent(QPaintEvent*)
     }
 
     painter.setFont(captionFont());
-    int shown = 0;
+    bool isFirst = true;
     QJsonArray traced;
-    for (int i = m_captions.size() - 1; i >= 0 && shown < SHOWN_CAPTIONS; --i) {
-        const QList<Paragraph> text = paragraphs(m_captions[i]);
-        if (text.isEmpty()) continue;
-        if (shown > 0 && bottom < height() / 2) break;  // Leave most of the picture free
-        bottom = drawBlock(painter, text, bottom);
-        ++shown;
+    for (const Block& block : shownCaptions()) {
+        if (!isFirst && bottom < height() / 2) break;  // Leave most of the picture free
+        isFirst = false;
+        bottom = drawBlock(painter, block.text, bottom);
         if (!CaptionTrace::isOn()) continue;
+        const Caption& caption = m_captions[block.index];
         QJsonArray lines;
-        for (const Paragraph& paragraph : text) lines.append(paragraph.text);
-        traced.prepend(QJsonObject{{"id", m_captions[i].id}, {"lines", lines}, {"finished", m_captions[i].finished},
-                                   {"speaker", m_captions[i].speaker}});
+        for (const Paragraph& paragraph : block.text) lines.append(paragraph.text);
+        traced.prepend(QJsonObject{{"id", caption.id}, {"lines", lines}, {"finished", caption.finished},
+                                   {"speaker", caption.speaker}});
     }
     if (traced == m_traced) return;
     m_traced = traced;
