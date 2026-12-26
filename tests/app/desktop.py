@@ -143,9 +143,15 @@ class Control:
     def checked(self):
         return self.has(Atspi.StateType.CHECKED)
 
-    def click(self):
+    def point(self):
+        """Moves the mouse here from slightly to the left."""
         left, top, right, bottom = self.box
-        xdotool("mousemove", (left + right) // 2, (top + bottom) // 2, "sleep", 0.1, "click", 1)
+        x, y = (left + right) // 2, (top + bottom) // 2
+        xdotool("mousemove", x - 20, y, "sleep", 0.05, "mousemove", x, y, "sleep", 0.1)
+
+    def click(self):
+        self.point()
+        xdotool("click", 1)
 
 
 class StreamChat(Program):
@@ -171,11 +177,19 @@ class StreamChat(Program):
         self.wait(BUTTON, "+ Add Channel", timeout=40)
         return self
 
-    def close(self):
-        """Like a user, so that it saves its state."""
+    def _window(self):
         window = subprocess.run(["xdotool", "search", "--name", "^Stream Chat$"],
                                 capture_output=True, text=True).stdout.split()
-        subprocess.run(["wmctrl", "-i", "-c", hex(int(window[-1]))], check=True)
+        return hex(int(window[-1]))
+
+    def show(self):
+        """In front of the browser."""
+        subprocess.run(["wmctrl", "-i", "-a", self._window()], check=True)
+        time.sleep(0.5)
+
+    def close(self):
+        """Like a user, so that it saves its state."""
+        subprocess.run(["wmctrl", "-i", "-c", self._window()], check=True)
         assert self.process.wait(20) == 0
         self.process = None
 
@@ -201,6 +215,13 @@ class StreamChat(Program):
 
     def can_chat(self):
         return any(button.has(Atspi.StateType.ENABLED) for button in self.find(BUTTON, "Chat"))
+
+    def send(self, message):
+        """In the chat that is open."""
+        left, top, _, bottom = self.wait(BUTTON, "Emotes").box
+        xdotool("mousemove", left - 60, (top + bottom) // 2, "click", 1)  # The input has no name
+        type_text(message)
+        self.click("Chat")
 
     def open_settings(self, tab):
         self.click("Settings")

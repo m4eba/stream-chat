@@ -37,8 +37,12 @@ From then on this logs in to the app, and clicks "Authorize" by itself:
 scripts/test-app.sh --login StreamChat-1.0.0-x86_64.AppImage
 ```
 
-It sends no chat messages. The app's copy of the login is deleted afterwards. The browser
-profile stays in `~/.local/share/stream-chat-test-browser`: whoever has it is logged in as you.
+For Twitch and for Kick, it adds the account, signs in to it again, sends "Stream Chat test"
+and a random number to the account's own channel, and checks that this arrives in the
+browser. These messages are public.
+
+The app's copy of the login is deleted afterwards. The browser profile stays in
+`~/.local/share/stream-chat-test-browser`: whoever has it is logged in as you.
 
 ## Results
 
