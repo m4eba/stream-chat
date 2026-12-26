@@ -1,5 +1,6 @@
 #include "chat_input.h"
 #include "emote_picker.h"
+#include "input_translation.h"
 #include "emotes/emote_cache.h"
 #include "services/image_cache.h"
 #include "database/emote_usage_dao.h"
@@ -17,6 +18,8 @@
 #include <algorithm>
 
 static constexpr int EMOTE_DISPLAY_HEIGHT = 22;
+static constexpr int INPUT_HEIGHT = 40;
+static constexpr int TOGGLE_SPACE = 28;
 
 // --- EmoteObjectInterface ---
 // Custom text object that reports font-matching metrics to the layout engine
@@ -88,9 +91,9 @@ EmoteTextEdit::EmoteTextEdit(QWidget* parent)
     setLineWrapMode(QTextEdit::NoWrap);
     setTabChangesFocus(false);
     setAcceptRichText(false);
-    setFixedHeight(40);
+    setFixedHeight(INPUT_HEIGHT);
     document()->setDocumentMargin(4);
-    setViewportMargins(0, 0, 28, 0);
+    setViewportMargins(0, 0, TOGGLE_SPACE, 0);
 
     // Register custom emote object handler
     auto* handler = new EmoteObjectInterface(this);
@@ -307,6 +310,28 @@ void EmoteTextEdit::resizeEvent(QResizeEvent* event)
 {
     QTextEdit::resizeEvent(event);
     positionToggleButton();
+    if (event->size().width() != event->oldSize().width()) updateFooter();
+    else placeFooter();
+}
+
+void EmoteTextEdit::setFooter(QWidget* footer)
+{
+    m_footer = footer;
+    if (footer) footer->show();
+    updateFooter();
+}
+
+void EmoteTextEdit::updateFooter()
+{
+    const int height = m_footer ? m_footer->layout()->totalHeightForWidth(width()) : 0;
+    setViewportMargins(0, 0, TOGGLE_SPACE, height);
+    setFixedHeight(INPUT_HEIGHT + height);
+    placeFooter();
+}
+
+void EmoteTextEdit::placeFooter()
+{
+    if (m_footer) m_footer->setGeometry(0, INPUT_HEIGHT, width(), height() - INPUT_HEIGHT);
 }
 
 bool EmoteTextEdit::canInsertFromMimeData(const QMimeData* source) const
@@ -331,7 +356,7 @@ void EmoteTextEdit::positionToggleButton()
 {
     int btnSize = 24;
     int x = width() - btnSize - 6;
-    int y = (height() - btnSize) / 2;
+    int y = (INPUT_HEIGHT - btnSize) / 2;
     m_toggleButton->setGeometry(x, y, btnSize, btnSize);
 }
 
@@ -519,11 +544,15 @@ ChatInput::ChatInput(QWidget* parent)
         }
     )");
 
+    m_translation = new InputTranslation(this, m_input, mainLayout);
     m_layout->addWidget(m_input, 1);
-    m_layout->addWidget(m_emoteButton);
-    m_layout->addWidget(m_sendButton);
+    m_layout->addWidget(m_translation->button(), 0, Qt::AlignTop);
+    m_layout->addWidget(m_emoteButton, 0, Qt::AlignTop);
+    m_layout->addWidget(m_sendButton, 0, Qt::AlignTop);
 
     QWidget* inputRow = new QWidget(this);
+    inputRow->setObjectName("chatInputRow");
+    inputRow->setStyleSheet("#chatInputRow { background: transparent; }");
     inputRow->setLayout(m_layout);
     mainLayout->addWidget(inputRow);
 
@@ -538,6 +567,9 @@ ChatInput::ChatInput(QWidget* parent)
         onEmoteSelected(code);
         m_input->setFocus();
     });
+
+    connect(m_translation, &InputTranslation::send, this, &ChatInput::send);
+    connect(m_translation, &InputTranslation::sendLabelChanged, m_sendButton, &QPushButton::setText);
 
     // Emote autocomplete
     connect(m_input, &EmoteTextEdit::textEdited, this, &ChatInput::updateCompletions);
@@ -558,6 +590,7 @@ void ChatInput::setEnabled(bool enabled)
     m_input->setEnabled(enabled);
     m_emoteButton->setEnabled(enabled);
     m_sendButton->setEnabled(enabled);
+    m_translation->updateButton();
 
     if (!enabled) {
         m_input->setPlaceholderText("Connect to chat to send messages");
@@ -572,6 +605,7 @@ void ChatInput::setAnonymous(bool anonymous)
     m_input->setEnabled(!anonymous);
     m_emoteButton->setEnabled(!anonymous);
     m_sendButton->setEnabled(!anonymous);
+    m_translation->updateButton();
 
     if (anonymous) {
         m_input->setPlaceholderText("Anonymous connection - log in to chat");
@@ -597,6 +631,11 @@ void ChatInput::setAccountId(int accountId)
 void ChatInput::setPlatform(PlatformType platform)
 {
     m_emotePicker->setPlatform(platform);
+}
+
+void ChatInput::setChannel(const ChannelKey& channel, const QString& channelName)
+{
+    m_translation->setChannel(channel, channelName);
 }
 
 void ChatInput::setReplyTo(const QString& messageId, const QString& username)
@@ -631,8 +670,24 @@ QString ChatInput::text() const
     return m_input->toMessageText();
 }
 
+void ChatInput::setText(const QString& text)
+{
+    m_suppressUpdate = true;
+    m_input->setPlainText(text);
+    if (m_input->richMode()) m_input->replaceEmoteTextWithImages(m_channelId, m_accountId);
+    m_input->moveCursor(QTextCursor::End);
+    m_suppressUpdate = false;
+    clearCompletionState();
+}
+
+bool ChatInput::isEmote(const QString& word) const
+{
+    return EmoteCache::instance()->findEmote(word, m_channelId, m_accountId).isValid();
+}
+
 void ChatInput::clear()
 {
+    m_translation->clear();
     m_input->clear();
     clearReply();
     clearCompletionState();
@@ -649,7 +704,12 @@ void ChatInput::onSendClicked()
     if (message.isEmpty()) {
         return;
     }
+    if (m_translation->isOn()) m_translation->submit();
+    else send(message);
+}
 
+void ChatInput::send(const QString& message)
+{
     trackEmoteUsage(message);
 
     if (!m_replyToId.isEmpty()) {
@@ -954,12 +1014,21 @@ bool ChatInput::eventFilter(QObject* obj, QEvent* event)
             return true;  // Always consume Tab — no tab characters in chat input
         }
 
+        // Ctrl+Enter: send the text as it is
+        const bool isEnter = keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter;
+        if (isEnter && keyEvent->modifiers().testFlag(Qt::ControlModifier) && m_translation->isOn()) {
+            const QString message = m_input->toMessageText().trimmed();
+            if (!message.isEmpty()) send(message);
+            return true;
+        }
+
         // Escape: clear completion
         if (keyEvent->key() == Qt::Key_Escape) {
             if (!m_input->ghostText().isEmpty() || !m_completionMatches.isEmpty()) {
                 clearCompletionState();
                 return true;
             }
+            if (m_translation->cancel()) return true;
         }
     }
 

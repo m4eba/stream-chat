@@ -736,7 +736,8 @@ void ChannelSidebar::fetchStreamStatuses(PlatformType platform, const QString& p
             const int viewers = stream["viewer_count"].toInt();
             // Update ChannelStore (persists to DB)
             ChannelStore::instance()->setLiveStatus(it.key(), isLive, viewers, stream["game_name"].toString(),
-                                                    stream["title"].toString(), stream["thumbnail_url"].toString());
+                                                    stream["title"].toString(), stream["thumbnail_url"].toString(),
+                                                    stream["language"].toString());
             it.value()->setLiveStatus(isLive, viewers);
         }
 

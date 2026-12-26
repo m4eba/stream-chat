@@ -8,7 +8,6 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocale>
 #include <QPushButton>
 #include <QSlider>
 #include <QVBoxLayout>
@@ -23,12 +22,6 @@ namespace {
 constexpr TranslationBackend BACKENDS[] = {TranslationBackend::OpenAiApi, TranslationBackend::ClaudeApi,
                                            TranslationBackend::CodexCli, TranslationBackend::ClaudeCodeCli,
                                            TranslationBackend::Local, TranslationBackend::Whisper};
-
-// Common languages that the models know
-const QStringList SPEECH_LANGUAGES = {"ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he",
-                                      "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no",
-                                      "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "th", "tl", "tr", "uk",
-                                      "vi", "zh"};
 
 QString hintFor(TranslationBackend backend)
 {
@@ -132,8 +125,8 @@ QWidget* LanguageSettingsPage::createSpeechGroup()
 
     m_speechLanguageCombo = new QComboBox();
     m_speechLanguageCombo->setObjectName("speechLanguage");
-    for (const QString& code : SPEECH_LANGUAGES)
-        m_speechLanguageCombo->addItem(QLocale::languageToString(QLocale(code).language()), code);
+    for (const QString& code : SettingsManager::languageCodes())
+        m_speechLanguageCombo->addItem(SettingsManager::languageName(code), code);
     m_speechLanguageCombo->model()->sort(0);
     m_speechLanguageCombo->insertItem(0, "Detect automatically", "auto");
     layout->addRow("Spoken Language:", m_speechLanguageCombo);
@@ -167,10 +160,7 @@ QWidget* LanguageSettingsPage::createTranslationGroup()
 
     m_languageCombo = new QComboBox();
     m_languageCombo->setObjectName("translationLanguage");
-    QStringList languages;
-    for (const QString& code : SPEECH_LANGUAGES) languages.append(QLocale::languageToString(QLocale(code).language()));
-    languages.sort();
-    m_languageCombo->addItems(languages);
+    m_languageCombo->addItems(SettingsManager::languageNames());
     layout->addRow("Translate To:", m_languageCombo);
 
     m_backendCombo = new QComboBox();

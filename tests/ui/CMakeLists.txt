@@ -64,6 +64,11 @@ add_desktop_test(test_chat_translation
 )
 use_translation_server(test_chat_translation)
 
+add_desktop_test(test_input_translation
+    test_input_translation.cpp
+)
+use_translation_server(test_input_translation)
+
 add_desktop_test(test_subscriber_emotes
     test_subscriber_emotes.cpp
 )
