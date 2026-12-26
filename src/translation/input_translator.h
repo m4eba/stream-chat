@@ -27,8 +27,9 @@ public:
 
     static Parts split(const QString& message, const KeptWord& isKept);
 
-    // Does nothing while it is translating the same message, and uses the translation that is already there
-    void translate(const QString& message, const QString& language, const KeptWord& isKept);
+    // The parts of the message must have a text. Does nothing while it is translating the same
+    // message, and uses the translation that is already there
+    void translate(const QString& message, const Parts& parts, const QString& language);
     void clear();
 
     State state() const { return m_state; }

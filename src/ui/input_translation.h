@@ -14,7 +14,7 @@ class LanguageChip;
 
 /**
  * Translates what is written in a ChatInput before it is sent: the first Enter replaces the
- * text with its translation, the second one sends it.
+ * text with its translation, the second one sends it. Without text to translate the first one sends it.
  */
 class InputTranslation : public QObject {
     Q_OBJECT
@@ -36,6 +36,9 @@ signals:
     void send(const QString& message);
     void sendLabelChanged(const QString& label);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     void rebuild();
     void onTextEdited();
@@ -43,6 +46,7 @@ private:
     void updateView();
     void replaceText(const QString& text);
     QString language() const;
+    bool isUnchanged() const;  // The translation is the same as the text
 
     ChatInput* const m_input;
     EmoteTextEdit* const m_edit;

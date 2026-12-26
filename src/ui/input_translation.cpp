@@ -6,6 +6,7 @@
 #include "services/settings_manager.h"
 #include "state_icon.h"
 #include "translation/translation_client.h"
+#include <QEvent>
 #include <QHBoxLayout>
 
 InputTranslation::InputTranslation(ChatInput* input, EmoteTextEdit* edit, QVBoxLayout* layout)
@@ -26,6 +27,7 @@ InputTranslation::InputTranslation(ChatInput* input, EmoteTextEdit* edit, QVBoxL
         "QPushButton { background-color: transparent; border: 2px solid transparent; border-radius: 6px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-color: #3d3d3d; }"
         "QPushButton:checked { background-color: rgba(145, 71, 255, 0.25); border-color: #9147ff; }");
+    m_button->installEventFilter(this);
     m_button->hide();
 
     auto* settings = SettingsManager::instance();
@@ -37,16 +39,21 @@ InputTranslation::InputTranslation(ChatInput* input, EmoteTextEdit* edit, QVBoxL
             [this](PlatformType platform, const QString& channelName) {
         if (platform != m_channel.platform || channelName.compare(m_channelName, Qt::CaseInsensitive) != 0) return;
         if (isOn() == m_view.isNull()) rebuild();
-        else if (language() != m_shownLanguage) cancel();  // To translate it again
+        else if (language() != m_shownLanguage) {  // To translate it again
+            cancel();
+            m_translator.clear();
+        }
         updateButton();
         updateView();
     });
     connect(settings, &SettingsManager::settingsChanged, this, &InputTranslation::updateButton);
     connect(ModelDownload::shared(), &ModelDownload::finished, this, &InputTranslation::updateButton);
     connect(ChannelStore::instance(), &ChannelStore::liveStatusChanged, this, [this](const ChannelKey& key) {
-        if (key == m_channel && language() != m_shownLanguage) updateView();
+        if (key != m_channel || language() == m_shownLanguage) return;
+        if (m_original.isEmpty()) m_translator.clear();
+        updateView();
     });
-    connect(m_edit, &QTextEdit::textChanged, this, &InputTranslation::onTextEdited);
+    connect(m_edit, &EmoteTextEdit::textEdited, this, &InputTranslation::onTextEdited);
     connect(&m_translator, &InputTranslator::changed, this, &InputTranslation::onTranslatorChanged);
 }
 
@@ -67,6 +74,13 @@ bool InputTranslation::isOn() const
 QString InputTranslation::language() const
 {
     return LanguageChip::language(m_channel, m_channelName);
+}
+
+// Nothing tells when a missing program was installed
+bool InputTranslation::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::Enter) updateButton();
+    return QObject::eventFilter(watched, event);
 }
 
 void InputTranslation::updateButton()
@@ -100,8 +114,8 @@ void InputTranslation::rebuild()
         m_undo->setCursor(Qt::PointingHandCursor);
         m_undo->setFocusPolicy(Qt::NoFocus);
         m_undo->setToolTip("Back to your text (Esc)");
-        m_undo->setStyleSheet("QPushButton { background: transparent; border: none; padding: 0; color: #bf94ff; font-size: 12px; "
-                              "font-weight: 600; } QPushButton:hover { color: white; }");
+        m_undo->setStyleSheet("QPushButton { background: transparent; border: none; padding: 0; color: #bf94ff; "
+                              "font-size: 12px; font-weight: 600; } QPushButton:hover { color: white; }");
         connect(m_undo, &QPushButton::clicked, this, &InputTranslation::cancel);
         row->addWidget(m_chip);
         row->addWidget(m_status, 1);
@@ -131,21 +145,23 @@ void InputTranslation::submit()
 {
     const QString message = m_edit->toMessageText().trimmed();
     if (message.isEmpty()) return;
-    if (!m_original.isEmpty()) emit send(message);
+    const auto parts = InputTranslator::split(message, [this](const QString& word) { return m_input->isEmote(word); });
+    if (!m_original.isEmpty() || isUnchanged() || parts.text.isEmpty()) emit send(message);
     else if (language().isEmpty()) m_chip->openMenu();
-    else m_translator.translate(message, language(), [this](const QString& word) { return m_input->isEmote(word); });
+    else m_translator.translate(message, parts, language());
+}
+
+bool InputTranslation::isUnchanged() const
+{
+    return m_translator.state() == InputTranslator::State::Ready
+        && m_translator.translation() == m_translator.message();
 }
 
 void InputTranslation::onTranslatorChanged()
 {
-    if (m_translator.state() == InputTranslator::State::Ready) {
-        const QString translation = m_translator.translation();
-        if (translation == m_translator.message()) {
-            emit send(translation);  // Nothing to check: only emotes, a command, or already in that language
-            return;
-        }
+    if (m_translator.state() == InputTranslator::State::Ready && !isUnchanged()) {
         m_original = m_translator.message();
-        replaceText(translation);
+        replaceText(m_translator.translation());
     }
     updateView();
 }
@@ -161,7 +177,7 @@ bool InputTranslation::cancel()
 
 void InputTranslation::updateView()
 {
-    emit sendLabelChanged(m_view && m_original.isEmpty() ? "Translate" : "Chat");
+    emit sendLabelChanged(m_view && m_original.isEmpty() && !isUnchanged() ? "Translate" : "Chat");
     if (!m_view) return;
     m_shownLanguage = language();
     m_undo->setVisible(!m_original.isEmpty());
@@ -170,6 +186,8 @@ void InputTranslation::updateView()
     m_status->setStyleSheet(QString("color: %1; font-size: 12px; background: transparent;")
                                 .arg(isFailed ? "#ff6b6b" : "#7d7d87"));
     if (!m_original.isEmpty()) m_status->setText("You wrote: " + m_original);
+    else if (isUnchanged()) m_status->setText("Not translated, it seems to be in " + m_shownLanguage
+                                              + ". Enter sends it");
     else if (m_shownLanguage.isEmpty()) m_status->setText("Choose the language of the chat");
     else if (isFailed) m_status->setText("Can't translate: " + m_translator.error()
                                          + ". Enter tries it again, Ctrl+Enter sends your text");

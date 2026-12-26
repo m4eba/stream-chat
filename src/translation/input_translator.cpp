@@ -27,7 +27,7 @@ InputTranslator::Parts InputTranslator::split(const QString& message, const Kept
             last == words.end() ? QString() : ' ' + join(last, words.end())};
 }
 
-void InputTranslator::translate(const QString& message, const QString& language, const KeptWord& isKept)
+void InputTranslator::translate(const QString& message, const Parts& parts, const QString& language)
 {
     if (message == m_message && language == m_language) {
         if (m_state == State::Waiting) return;
@@ -36,11 +36,7 @@ void InputTranslator::translate(const QString& message, const QString& language,
     cancel();
     m_message = message;
     m_language = language;
-    m_parts = split(message, isKept);
-    if (m_parts.text.isEmpty()) {
-        m_translation = message;
-        return setState(State::Ready);
-    }
+    m_parts = parts;
     setState(State::Waiting);
     m_translator = m_factory(this);
     m_translator->translate({{m_parts.text}, {}, m_language},
@@ -54,7 +50,7 @@ void InputTranslator::finish(const TranslationResult& result)
     m_error = result.error;
     if (!m_error.isEmpty()) return setState(State::Failed);
     const QString translation = result.translations.value(0);
-    // Empty: it already is in that language
+    // Empty: it already is in that language, or the model on this computer failed
     m_translation = m_parts.before + (translation.isEmpty() ? m_parts.text : translation) + m_parts.after;
     setState(State::Ready);
 }

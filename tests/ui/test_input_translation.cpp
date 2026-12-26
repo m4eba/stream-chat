@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
+#include "emotes/emote_cache.h"
 #include "services/channel_store.h"
 #include "translation/input_translator.h"
 #include "ui/chat_input.h"
@@ -125,6 +126,58 @@ private slots:
         QTest::qWait(1000);
         QCOMPARE(edit()->toMessageText(), QString("hello"));
     }
+    void escapeStopsTheTranslationWithACompletion() {
+        QVERIFY(QMetaObject::invokeMethod(EmoteCache::instance(), "on7TVEmoteAdded", Qt::DirectConnection,
+            Q_ARG(QString, "alpha"),
+            Q_ARG(Emote, Emote("e1", "helloCat", EmoteProvider::SevenTV, QUrl("https://emotes.test/1")))));
+        QTest::keyClicks(edit(), "hello");
+        QCOMPARE(edit()->ghostText(), QString("Cat"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QCOMPARE(edit()->ghostText(), QString());
+        QTest::keyClick(edit(), Qt::Key_Escape);
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+    }
+    void showingEmotesAsTextKeepsTheOriginal() {
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        for (int i = 0; i < 2; ++i) edit()->setRichMode(!edit()->richMode());
+        QCOMPARE(status(), QString("You wrote: hello"));
+        QTest::keyClick(edit(), Qt::Key_Escape);
+        QCOMPARE(edit()->toMessageText(), QString("hello"));
+    }
+    void anUnchangedTextIsOnlySentWithTheNextEnter() {
+        useFakeClaude(app->root(), R"([""])");
+        write("hello");
+        QTRY_COMPARE(status(), QString("Not translated, it seems to be in Japanese. Enter sends it"));
+        QCOMPARE(sent(), QStringList());
+        QTest::keyClicks(edit(), "!");  // Has to be translated again
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_VERIFY(status().startsWith("Not translated"));
+        SettingsManager::instance()->setInputLanguage(PlatformType::Twitch, "alpha", "French");
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_VERIFY(status().startsWith("Not translated"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_COMPARE(sent(), QStringList({"hello!"}));
+    }
+    void theButtonNoticesWhatNothingSignals() {  // Such as an installed program
+        SettingsManager::instance()->setTranslatesInput(PlatformType::Twitch, "alpha", false);
+        const QByteArray key = qgetenv("OPENAI_API_KEY");
+        const auto guard = qScopeGuard([key] {
+            if (key.isEmpty()) qunsetenv("OPENAI_API_KEY");
+            else qputenv("OPENAI_API_KEY", key);
+        });
+        qunsetenv("OPENAI_API_KEY");
+        SettingsManager::instance()->setTranslationBackend(TranslationBackend::OpenAiApi);
+        auto* button = find<QPushButton>("inputTranslate");
+        QTRY_VERIFY(!button->isEnabled());
+        qputenv("OPENAI_API_KEY", "key");
+        QVERIFY(!button->isEnabled());
+        QEvent enter(QEvent::Enter);
+        QApplication::sendEvent(button, &enter);
+        QVERIFY(button->isEnabled());
+    }
     void anotherLanguageBringsTheTextBack() {
         write("hello");
         QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
@@ -135,6 +188,7 @@ private slots:
         QTRY_COMPARE(edit()->toMessageText(), QString("bonjour"));
     }
     void whatHasNoTextIsSentAtOnce() {
+        ChannelStore::instance()->channel({PlatformType::Twitch, "alpha"})->language.clear();  // Doesn't need it
         write("@bob :)");
         QTRY_COMPARE(sent(), QStringList({"@bob :)"}));
         QCOMPARE(edit()->toMessageText(), QString());

@@ -678,6 +678,7 @@ void ChatInput::onSendClicked()
     if (message.isEmpty()) {
         return;
     }
+    clearCompletionState();
     if (m_translation->isOn()) m_translation->submit();
     else send(message);
 }
