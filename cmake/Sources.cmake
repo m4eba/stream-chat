@@ -218,7 +218,6 @@ set(DESKTOP_SOURCES
     src/ui/chat_widget.cpp
     src/ui/chat_input.cpp
     src/ui/input_translation.cpp
-    src/ui/input_translation_switcher.cpp
     src/ui/language_chip.cpp
     src/ui/channel_sidebar.cpp
     src/ui/add_account_dialog.cpp
@@ -288,7 +287,6 @@ set(DESKTOP_HEADERS
     src/ui/chat_widget.h
     src/ui/chat_input.h
     src/ui/input_translation.h
-    src/ui/input_translation_switcher.h
     src/ui/language_chip.h
     src/ui/channel_sidebar.h
     src/ui/add_account_dialog.h

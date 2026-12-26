@@ -1,12 +1,12 @@
 #ifndef INPUT_TRANSLATOR_H
 #define INPUT_TRANSLATOR_H
 
-#include <QTimer>
+#include <QObject>
 #include <functional>
 #include "translation_client.h"
 
 /**
- * Translates the message that is being written, again after each change.
+ * Translates a message before it is sent.
  */
 class InputTranslator : public QObject {
     Q_OBJECT
@@ -27,14 +27,13 @@ public:
 
     static Parts split(const QString& message, const KeptWord& isKept);
 
-    // Translates it after a pause, in which nothing else was written
-    void setMessage(const QString& message, const QString& language, const KeptWord& isKept);
-    void translateNow();
+    // Does nothing while it is translating the same message, and uses the translation that is already there
+    void translate(const QString& message, const QString& language, const KeptWord& isKept);
     void clear();
 
     State state() const { return m_state; }
     QString message() const { return m_message; }
-    QString translation() const { return m_translation; }  // While waiting: the one before
+    QString translation() const { return m_translation; }
     QString error() const { return m_error; }
 
 signals:
@@ -45,10 +44,7 @@ private:
     void cancel();
     void setState(State state);
 
-    static constexpr int TYPING_PAUSE = 600;
-
     const TranslatorFactory m_factory;
-    QTimer m_timer;
     Translator* m_translator = nullptr;  // While a request is running
     State m_state = State::Empty;
     QString m_message;

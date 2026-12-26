@@ -4,13 +4,12 @@
 #include "services/channel_store.h"
 #include "translation/input_translator.h"
 #include "ui/chat_input.h"
-#include "ui/input_translation.h"
 #include "ui/language_chip.h"
-
-using Layout = InputTranslationLayout;
 
 class TestInputTranslation : public QObject {
     Q_OBJECT
+    const QString TRANSLATION = "こんにちは、みなさん";
+    const QString TRANSLATION_FOR_BOB = "@bob " + TRANSLATION;
     std::unique_ptr<DesktopTestHarness> app;
     int m_account = 0;
 
@@ -20,6 +19,11 @@ class TestInputTranslation : public QObject {
         return nullptr;
     }
     EmoteTextEdit* edit() { return find<EmoteTextEdit>("chatMessageInput"); }
+    QString status() { return find<QLabel>("inputTranslation")->text(); }
+    void write(const QString& message) {
+        QTest::keyClicks(edit(), message);
+        QTest::keyClick(edit(), Qt::Key_Return);
+    }
     QStringList sent() const {
         QStringList messages;
         for (const QString& frame : app->frames)
@@ -75,66 +79,70 @@ private slots:
         QCOMPARE(LanguageChip::language(channel, "alpha"), QString("French"));
         QCOMPARE(SettingsManager::languageName("other"), QString());
     }
-    void theTranslationIsSent_data() {
-        QTest::addColumn<int>("kind");
-        for (int kind = 0; kind < Layout::COUNT; ++kind)
-            QTest::newRow(qPrintable(Layout::name(Layout::Kind(kind)))) << kind;
-    }
-    void theTranslationIsSent() {
-        QFETCH(int, kind);
-        Layout::instance()->setKind(Layout::Kind(kind));
-        picture(QString("%1-empty").arg(kind));
-        QTest::keyClicks(edit(), "@bob hello everyone");
-        const QString translation = "@bob こんにちは、みなさん";
-        if (kind == Layout::ReplaceText) {
-            QTest::keyClick(edit(), Qt::Key_Return);
-            QTRY_COMPARE(edit()->toMessageText(), translation);
-            QCOMPARE(sent(), QStringList());
-            picture(QString("%1-ready").arg(kind));
-            QTest::keyClick(edit(), Qt::Key_Escape);
-            QCOMPARE(edit()->toMessageText(), QString("@bob hello everyone"));
-            QTest::keyClick(edit(), Qt::Key_Return);
-            QTRY_COMPARE(edit()->toMessageText(), translation);
-        } else if (kind == Layout::TwoFields) {
-            QTRY_COMPARE(find<QLineEdit>("inputTranslationField")->text(), translation);
-            picture(QString("%1-ready").arg(kind));
-        } else {
-            QTRY_VERIFY(find<QLabel>("inputTranslation") && find<QLabel>("inputTranslation")->text() == translation);
-            picture(QString("%1-ready").arg(kind));
-        }
+    void enterTranslatesAndEnterAgainSends() {
+        picture("empty");
+        QCOMPARE(find<QPushButton>("chatSend")->text(), QString("Translate"));
+        const int top = edit()->mapTo(app->window(), QPoint()).y() - find<QLabel>("inputTranslation")->parentWidget()->height();
+        write("@bob hello everyone");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION_FOR_BOB);
+        QCOMPARE(sent(), QStringList());
+        QCOMPARE(status(), QString("You wrote: @bob hello everyone"));
+        QCOMPARE(find<QPushButton>("chatSend")->text(), QString("Chat"));
+        QTest::qWait(50);  // For the layout
+        QCOMPARE(edit()->mapTo(app->window(), QPoint()).y() - find<QLabel>("inputTranslation")->parentWidget()->height(), top);
+        picture("translated");
         QTest::keyClick(edit(), Qt::Key_Return);
-        QTRY_COMPARE(sent(), QStringList({translation}));
+        QTRY_COMPARE(sent(), QStringList({TRANSLATION_FOR_BOB}));
+        QCOMPARE(edit()->toMessageText(), QString());
+        QCOMPARE(find<QPushButton>("chatSend")->text(), QString("Translate"));
+        QVERIFY(!find<QPushButton>("inputTranslationUndo"));
+    }
+    void theTranslationCanBeEdited() {
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        QTest::keyClicks(edit(), "!");
+        QCOMPARE(status(), QString("You wrote: hello"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_COMPARE(sent(), QStringList({TRANSLATION + "!"}));
+    }
+    void undoBringsTheTextBackAndKeepsTheTranslation() {
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        QTest::keyClick(edit(), Qt::Key_Escape);
+        QCOMPARE(edit()->toMessageText(), QString("hello"));
+        useFakeClaude(app->root(), "[]");  // Isn't asked again
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QCOMPARE(edit()->toMessageText(), TRANSLATION);
+        QTest::mouseClick(find<QPushButton>("inputTranslationUndo"), Qt::LeftButton);
+        QCOMPARE(edit()->toMessageText(), QString("hello"));
+        QCOMPARE(sent(), QStringList());
+    }
+    void escapeStopsTheTranslation() {
+        write("hello");
+        QCOMPARE(status(), QString("Translating… Esc stops it"));
+        QTest::keyClick(edit(), Qt::Key_Escape);
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+        QTest::qWait(1000);
+        QCOMPARE(edit()->toMessageText(), QString("hello"));
+    }
+    void anotherLanguageBringsTheTextBack() {
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        SettingsManager::instance()->setInputLanguage(PlatformType::Twitch, "alpha", "French");
+        QCOMPARE(edit()->toMessageText(), QString("hello"));
+        useFakeClaude(app->root(), R"(["bonjour"])");
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_COMPARE(edit()->toMessageText(), QString("bonjour"));
+    }
+    void whatHasNoTextIsSentAtOnce() {
+        write("@bob :)");
+        QTRY_COMPARE(sent(), QStringList({"@bob :)"}));
         QCOMPARE(edit()->toMessageText(), QString());
     }
-    void enterBeforeTheTranslationIsReadySendsItLater() {
-        Layout::instance()->setKind(Layout::InTheBox);
-        QTest::keyClicks(edit(), "hello");
-        QTest::keyClick(edit(), Qt::Key_Return);
-        QCOMPARE(sent(), QStringList());
-        ChannelStore::instance()->setLiveStatus({PlatformType::Twitch, "alpha"}, true, 6);  // Doesn't stop it
-        QTRY_COMPARE(sent(), QStringList({"こんにちは、みなさん"}));
-
-        QTest::keyClicks(edit(), "hello");
-        QTest::keyClick(edit(), Qt::Key_Return);
-        QTest::keyClick(edit(), Qt::Key_Escape);
-        QTRY_COMPARE(find<QLabel>("inputTranslation")->text(), QString("こんにちは、みなさん"));
-        QCOMPARE(sent().size(), 1);
-    }
-    void theSecondFieldCanBeEdited() {
-        Layout::instance()->setKind(Layout::TwoFields);
-        QTest::keyClicks(edit(), "hello");
-        auto* second = find<QLineEdit>("inputTranslationField");
-        QTRY_COMPARE(second->text(), QString("こんにちは、みなさん"));
-        QTest::keyClicks(second, "!");
-        QTest::keyClick(edit(), Qt::Key_Return);
-        QTRY_COMPARE(sent(), QStringList({"こんにちは、みなさん!"}));
-    }
     void theOriginalCanBeSentAndErrorsSendNothing() {
-        Layout::instance()->setKind(Layout::InTheBox);
         useFakeClaude(app->root(), "[]");
-        QTest::keyClicks(edit(), "hello");
-        QTest::keyClick(edit(), Qt::Key_Return);
-        QTRY_VERIFY(find<QLabel>("inputTranslation")->text().startsWith("Can't translate"));
+        write("hello");
+        QTRY_VERIFY(status().startsWith("Can't translate"));
         QCOMPARE(sent(), QStringList());
         QCOMPARE(edit()->toMessageText(), QString("hello"));
         picture("error");
@@ -143,22 +151,11 @@ private slots:
     }
     void withoutTranslationTheInputIsAsBefore() {
         SettingsManager::instance()->setTranslatesInput(PlatformType::Twitch, "alpha", false);
-        QCOMPARE(edit()->height(), 40);
-        QTest::keyClicks(edit(), "hello");
-        QTest::keyClick(edit(), Qt::Key_Return);
+        QVERIFY(!find<QLabel>("inputTranslation"));
+        QCOMPARE(find<QPushButton>("chatSend")->text(), QString("Chat"));
+        write("hello");
         QTRY_COMPARE(sent(), QStringList({"hello"}));
         picture("off");
-    }
-    void theSwitcherChangesTheLayout() {
-        Layout::instance()->setKind(Layout::InTheBox);
-        QVERIFY(edit()->height() > 40);
-        QTest::mouseClick(find<QPushButton>("nextLayout"), Qt::LeftButton);
-        QCOMPARE(Layout::instance()->kind(), Layout::CardAbove);
-        QCOMPARE(edit()->height(), 40);
-        QTest::mouseClick(find<QPushButton>("previousLayout"), Qt::LeftButton);
-        QTest::mouseClick(find<QPushButton>("previousLayout"), Qt::LeftButton);
-        QCOMPARE(Layout::instance()->kind(), Layout::TwoFields);
-        QVERIFY(find<QLineEdit>("inputTranslationField"));
     }
 };
 QTEST_MAIN(TestInputTranslation)

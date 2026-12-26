@@ -1,6 +1,5 @@
 #include "core/network_urls.h"
 #include "main_window.h"
-#include "input_translation_switcher.h"
 #include "app_font.h"
 #include "chat/find_bar.h"
 #include "core/logging.h"
@@ -103,7 +102,6 @@ void MainWindow::setupUi()
     setCentralWidget(central);
 
     new FullScreen(this, m_tabChatWidget->splitContainer(), {m_sidebar, m_tabChatWidget->tabBar()});
-    new InputTranslationSwitcher(m_tabChatWidget->splitContainer(), central);
 }
 
 void MainWindow::setupConnections()

@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMimeData>
-#include <QPointer>
 #include <QTextObjectInterface>
 #include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
@@ -63,10 +62,6 @@ public:
     // Extract plain text with emote codes restored (for sending)
     QString toMessageText() const;
 
-    // Below the text, inside the border. The box grows by its height. Null: none
-    void setFooter(QWidget* footer);
-    void updateFooter();
-
     int cursorPosition() const;
     int emoteDisplayHeight() const;
 
@@ -84,14 +79,12 @@ protected:
 
 private:
     void positionToggleButton();
-    void placeFooter();
     void updateToggleIcon();
 
     QString m_ghostText;
     bool m_richMode = true;
     QPushButton* m_toggleButton;
     bool m_suppressTextEdited = false;
-    QPointer<QWidget> m_footer;
 };
 
 class ChatInput : public QWidget {

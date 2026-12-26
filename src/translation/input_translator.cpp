@@ -5,9 +5,6 @@ InputTranslator::InputTranslator(QObject* parent, TranslatorFactory factory)
     : QObject(parent)
     , m_factory(std::move(factory))
 {
-    m_timer.setSingleShot(true);
-    m_timer.setInterval(TYPING_PAUSE);
-    connect(&m_timer, &QTimer::timeout, this, &InputTranslator::translateNow);
 }
 
 InputTranslator::Parts InputTranslator::split(const QString& message, const KeptWord& isKept)
@@ -30,10 +27,12 @@ InputTranslator::Parts InputTranslator::split(const QString& message, const Kept
             last == words.end() ? QString() : ' ' + join(last, words.end())};
 }
 
-void InputTranslator::setMessage(const QString& message, const QString& language, const KeptWord& isKept)
+void InputTranslator::translate(const QString& message, const QString& language, const KeptWord& isKept)
 {
-    if (message == m_message && language == m_language && m_state != State::Empty) return;
-    if (message.isEmpty() || language.isEmpty()) return clear();
+    if (message == m_message && language == m_language) {
+        if (m_state == State::Waiting) return;
+        if (m_state == State::Ready) return setState(State::Ready);
+    }
     cancel();
     m_message = message;
     m_language = language;
@@ -42,15 +41,7 @@ void InputTranslator::setMessage(const QString& message, const QString& language
         m_translation = message;
         return setState(State::Ready);
     }
-    m_timer.start();
     setState(State::Waiting);
-}
-
-void InputTranslator::translateNow()
-{
-    if (m_state == State::Failed) setState(State::Waiting);
-    if (m_state != State::Waiting || m_translator) return;
-    m_timer.stop();
     m_translator = m_factory(this);
     m_translator->translate({{m_parts.text}, {}, m_language},
                             [this](const TranslationResult& result) { finish(result); });
@@ -78,7 +69,6 @@ void InputTranslator::clear()
 
 void InputTranslator::cancel()
 {
-    m_timer.stop();
     delete std::exchange(m_translator, nullptr);
     m_error.clear();
 }

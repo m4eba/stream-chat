@@ -18,8 +18,6 @@
 #include <algorithm>
 
 static constexpr int EMOTE_DISPLAY_HEIGHT = 22;
-static constexpr int INPUT_HEIGHT = 40;
-static constexpr int TOGGLE_SPACE = 28;
 
 // --- EmoteObjectInterface ---
 // Custom text object that reports font-matching metrics to the layout engine
@@ -91,9 +89,9 @@ EmoteTextEdit::EmoteTextEdit(QWidget* parent)
     setLineWrapMode(QTextEdit::NoWrap);
     setTabChangesFocus(false);
     setAcceptRichText(false);
-    setFixedHeight(INPUT_HEIGHT);
+    setFixedHeight(40);
     document()->setDocumentMargin(4);
-    setViewportMargins(0, 0, TOGGLE_SPACE, 0);
+    setViewportMargins(0, 0, 28, 0);
 
     // Register custom emote object handler
     auto* handler = new EmoteObjectInterface(this);
@@ -310,28 +308,6 @@ void EmoteTextEdit::resizeEvent(QResizeEvent* event)
 {
     QTextEdit::resizeEvent(event);
     positionToggleButton();
-    if (event->size().width() != event->oldSize().width()) updateFooter();
-    else placeFooter();
-}
-
-void EmoteTextEdit::setFooter(QWidget* footer)
-{
-    m_footer = footer;
-    if (footer) footer->show();
-    updateFooter();
-}
-
-void EmoteTextEdit::updateFooter()
-{
-    const int height = m_footer ? m_footer->layout()->totalHeightForWidth(width()) : 0;
-    setViewportMargins(0, 0, TOGGLE_SPACE, height);
-    setFixedHeight(INPUT_HEIGHT + height);
-    placeFooter();
-}
-
-void EmoteTextEdit::placeFooter()
-{
-    if (m_footer) m_footer->setGeometry(0, INPUT_HEIGHT, width(), height() - INPUT_HEIGHT);
 }
 
 bool EmoteTextEdit::canInsertFromMimeData(const QMimeData* source) const
@@ -356,7 +332,7 @@ void EmoteTextEdit::positionToggleButton()
 {
     int btnSize = 24;
     int x = width() - btnSize - 6;
-    int y = (INPUT_HEIGHT - btnSize) / 2;
+    int y = (height() - btnSize) / 2;
     m_toggleButton->setGeometry(x, y, btnSize, btnSize);
 }
 
@@ -495,6 +471,7 @@ ChatInput::ChatInput(QWidget* parent)
     );
 
     // Modern send button
+    m_sendButton->setObjectName("chatSend");
     m_sendButton->setMinimumHeight(40);
     m_sendButton->setMinimumWidth(70);
     m_sendButton->setStyleSheet(
@@ -546,13 +523,11 @@ ChatInput::ChatInput(QWidget* parent)
 
     m_translation = new InputTranslation(this, m_input, mainLayout);
     m_layout->addWidget(m_input, 1);
-    m_layout->addWidget(m_translation->button(), 0, Qt::AlignTop);
-    m_layout->addWidget(m_emoteButton, 0, Qt::AlignTop);
-    m_layout->addWidget(m_sendButton, 0, Qt::AlignTop);
+    m_layout->addWidget(m_translation->button());
+    m_layout->addWidget(m_emoteButton);
+    m_layout->addWidget(m_sendButton);
 
     QWidget* inputRow = new QWidget(this);
-    inputRow->setObjectName("chatInputRow");
-    inputRow->setStyleSheet("#chatInputRow { background: transparent; }");
     inputRow->setLayout(m_layout);
     mainLayout->addWidget(inputRow);
 
@@ -687,7 +662,6 @@ bool ChatInput::isEmote(const QString& word) const
 
 void ChatInput::clear()
 {
-    m_translation->clear();
     m_input->clear();
     clearReply();
     clearCompletionState();
