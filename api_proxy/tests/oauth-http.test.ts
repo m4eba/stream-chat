@@ -29,14 +29,9 @@ beforeEach(async () => {
       ? json(tokens)
       : json({
           data: [
-            {
-              id: '42',
-              user_id: 42,
-              login: 'example',
-              slug: 'example',
-              display_name: 'Example',
-              name: 'Example',
-            },
+            String(input).includes('kick.com')
+              ? { user_id: 42, name: 'example', profile_picture: '' }
+              : { id: '42', login: 'example', display_name: 'Example' },
           ],
         })
   );
