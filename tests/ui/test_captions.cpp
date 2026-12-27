@@ -173,11 +173,11 @@ private slots:
         for (const QString id : {"a", "b", "c"}) overlay.addCaption(id, "Hola");
         QCOMPARE(shown(), QStringList({"b", "c"}));  // Nothing is translated yet
         overlay.setTranslation("a", "Hello");
-        QCOMPARE(shown(), QStringList({"a", "c"}));
+        QCOMPARE(shown(), QStringList({"a", "b", "c"}));
         overlay.previewCaption("d", "Buenos", 0);
-        QCOMPARE(shown(), QStringList({"a", "d"}));
+        QCOMPARE(shown(), QStringList({"a", "c", "d"}));  // c has just finished, and stays
         overlay.setTranslation("b", "Hello");
-        QCOMPARE(shown(), QStringList({"a", "b", "d"}));
+        QCOMPARE(shown(), QStringList({"a", "b", "c", "d"}));
         overlay.setTranslation("c", "Hello");
         QCOMPARE(shown(), QStringList({"b", "c", "d"}));
         QTRY_COMPARE(shown(), QStringList());  // Each only for its time

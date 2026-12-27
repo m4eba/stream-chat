@@ -90,7 +90,7 @@ private:
 
     bool translates() const { return m_mode == CaptionMode::Translation || m_mode == CaptionMode::Both; }
 
-    static constexpr int SHOWN_CAPTIONS = 2;  // And one that waits for its translation
+    static constexpr int SHOWN_CAPTIONS = 2;  // And as many that wait for their translation
     static constexpr int KEPT_CAPTIONS = 10;  // Some may wait for their translation
     static constexpr int TRANSLATION_TIMEOUT = 10 * 1000;
 
