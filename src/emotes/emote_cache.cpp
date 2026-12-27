@@ -209,7 +209,7 @@ Emote EmoteCache::findEmote(const QString& code, const QString& channelId, int a
     // Check channel-specific emotes first
     if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
         const auto& channelMap = m_channelEmotes[channelId];
-        if (channelMap.contains(code)) {
+        if (channelMap.contains(code) && !isLocked(channelMap[code], channelId, accountId)) {
             Emote e = channelMap[code];
             if (e.provider() == EmoteProvider::SevenTV) {
                 qCDebug(lcEmotes) << "[7TV:13] findEmote FOUND:" << code << "url:" << e.url1x().toString().left(50);

@@ -2,6 +2,7 @@
 #include "core/find_program.h"
 #include "core/logging.h"
 #include "core/network_urls.h"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -13,10 +14,23 @@ namespace {
 constexpr int POLL_MS = 1000;
 constexpr int MAX_POLLS_TO_CONNECT = 30;
 constexpr int EXIT_MS = 3000;
+
+QString profileTemplate()
+{
+#ifdef Q_OS_LINUX
+    // Chromium from a snap has a /tmp of its own. This folder is the same for both
+    const bool isChromium = QFileInfo(KickBrowserLogin::findBrowser()).fileName().startsWith("chromium");
+    const QString shared = QDir::homePath() + "/snap/chromium/common";
+    if (isChromium && QFileInfo::exists("/snap/bin/chromium") && QDir().mkpath(shared))
+        return shared + "/streamchat-XXXXXX";
+#endif
+    return QDir::tempPath() + "/streamchat-XXXXXX";
+}
 }
 
 KickBrowserLogin::KickBrowserLogin(QObject* parent)
     : QObject(parent)
+    , m_profile(profileTemplate())
 {
     m_process.setStandardOutputFile(QProcess::nullDevice());
     m_process.setStandardErrorFile(QProcess::nullDevice());
@@ -56,13 +70,14 @@ QString KickBrowserLogin::findBrowser()
 #if defined(Q_OS_WIN)
     for (const char* root : {"PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"}) {
         for (const char* path : {"/Google/Chrome/Application/chrome.exe", "/Microsoft/Edge/Application/msedge.exe",
-                                 "/BraveSoftware/Brave-Browser/Application/brave.exe"}) {
+                                 "/BraveSoftware/Brave-Browser/Application/brave.exe",
+                                 "/Vivaldi/Application/vivaldi.exe", "/Chromium/Application/chrome.exe"}) {
             const QString program = qEnvironmentVariable(root) + path;
             if (QFileInfo(program).isExecutable()) return program;
         }
     }
 #elif defined(Q_OS_MACOS)
-    for (const char* name : {"Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"}) {
+    for (const char* name : {"Google Chrome", "Microsoft Edge", "Brave Browser", "Vivaldi", "Chromium"}) {
         const QString program = QString("/Applications/%1.app/Contents/MacOS/%1").arg(name);
         if (QFileInfo(program).isExecutable()) return program;
     }

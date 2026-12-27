@@ -20,12 +20,13 @@ void EmoteCache::setAccounts(const QList<AccountRecord>& accounts)
         QMutexLocker locker(&m_mutex);
         const bool isNew = !m_accountEmotes.contains(account.id);
         auto& entry = m_accountEmotes[account.id];
-        if (!isNew && entry.accessToken == token) continue;
+        const QString kickName = account.username.isEmpty() ? account.displayName : account.username;
+        if (!isNew && entry.accessToken == token && (!isKick || entry.username == kickName)) continue;
         entry.platform = account.platform;
         entry.userId = account.userId;
         entry.accessToken = token;
         if (isKick) {
-            entry.username = account.username.isEmpty() ? account.displayName : account.username;
+            entry.username = kickName;
             entry.needsSignIn = true;  // Until the login has worked
             entry.loadedAt = {};
         }

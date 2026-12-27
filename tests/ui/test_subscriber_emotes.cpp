@@ -180,7 +180,8 @@ private slots:
             };
             return QJsonDocument(QJsonArray{
                 QJsonObject{{"id", 9}, {"slug", channel}, {"emotes", QJsonArray{
-                    emote(id, channel + "Sub", true), emote(id + 1, channel + "Free", false)}}},
+                    emote(id, channel + "Sub", true), emote(id + 1, channel + "Free", false),
+                    emote(id + 2, "sharedSub", true)}}},
                 QJsonObject{{"id", "Global"}, {"name", "Global"}, {"emotes", QJsonArray{emote(1, "KEKW", false)}}},
             }).toJson();
         };
@@ -190,7 +191,7 @@ private slots:
         ChannelStore::instance()->addChannel({PlatformType::Kick, "125"}, "nana", "Nana");
         QTRY_COMPARE(cache->accountEmotes(account).size(), 1);
         QCOMPARE(cache->accountEmotes(account)[0].title, QString("nana"));
-        QCOMPARE(cache->accountEmotes(account)[0].emotes.size(), 1);  // The other one only works in its chat
+        QCOMPARE(cache->accountEmotes(account)[0].emotes.size(), 2);  // nanaFree only works in its chat
         QCOMPARE(cache->accountEmotes(account)[0].emotes[0].code(), QString("nanaSub"));
         QTRY_VERIFY(asked.contains("other/some_viewer"));
         QVERIFY2(asked.size() == 2, qPrintable(asked.join(", ")));
@@ -200,12 +201,15 @@ private slots:
         QTRY_VERIFY(!cache->mayUse(cache->findEmote("otherSub", "other"), "other", account));
         QVERIFY(cache->mayUse(cache->findEmote("otherFree", "other"), "other", account));
         QVERIFY(cache->mayUse(cache->findEmote("nanaSub", "other", account), "other", account));
-        QCOMPARE(cache->searchEmotes("Sub", "other", 50, account).size(), 1);
+        QCOMPARE(cache->searchEmotes("Sub", "other", 50, account).size(), 2);
+        QVERIFY(!cache->findEmote("otherSub", "other", account).isValid());
+        QCOMPARE(withEmoteTags("otherSub otherFree sharedSub", PlatformType::Kick, "other", account),
+                 QString("otherSub [emote:21:otherFree] [emote:12:sharedSub]"));
         EmotePicker* emotes = nullptr;
         QTRY_VERIFY(emotes = picker(account));
         emotes->show();
         showTab(emotes, "Kick");
-        QVERIFY(hasLabel(emotes, "3 emotes"));  // otherFree, nanaSub and KEKW
+        QVERIFY(hasLabel(emotes, "4 emotes"));  // otherFree, nanaSub, its sharedSub and KEKW
         emotes->hide();
         QCOMPARE(asked.size(), 2);  // Not asked for again so soon
 
@@ -216,6 +220,11 @@ private slots:
         QCOMPARE(cache->accountEmotes(account).size(), 1);
         ChannelStore::instance()->removeChannel({PlatformType::Kick, "125"});
         QTRY_VERIFY(cache->accountEmotes(account).isEmpty());
+
+        auto renamed = AccountDao().getAccountById(account);
+        renamed.username = "renamed";
+        QVERIFY(AccountManager::instance()->saveAccount(renamed));
+        QTRY_VERIFY(asked.contains("other/renamed"));
     }
     void kickLoginIsTakenFromABrowser() {
         QWebSocketServer browser("Browser", QWebSocketServer::NonSecureMode);
