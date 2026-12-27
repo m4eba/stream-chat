@@ -278,6 +278,9 @@ private slots:
         bar(tabView())->setText("secret words");
         QTest::keyClick(bar(tabView()), Qt::Key_Return);
         QTest::qWait(200);
+        app->httpRequests.removeIf([](const QString& request) {
+            return request.startsWith("CONNECT events.7tv.io");  // Retried every 5 seconds
+        });
         QVERIFY2(app->httpRequests.isEmpty(), qPrintable(app->httpRequests.join('\n')));
     }
     void filterTabCanBeDraggedNextToAChat() {
