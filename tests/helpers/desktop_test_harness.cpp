@@ -55,6 +55,7 @@ DesktopTestHarness::DesktopTestHarness(const QString& persistentRoot)
     QNetworkProxyFactory::setApplicationProxyFactory(new FixtureProxy(m_http.serverPort(), m_chat.serverPort()));
     qputenv("STREAMCHAT_PROXY_URL", QString("http://127.0.0.1:%1/").arg(m_http.serverPort()).toUtf8());
     qputenv("STREAMCHAT_TWITCH_GQL_URL", QString("http://127.0.0.1:%1/gql").arg(m_http.serverPort()).toUtf8());
+    qputenv("STREAMCHAT_KICK_WEB_URL", QString("http://127.0.0.1:%1/kick.com").arg(m_http.serverPort()).toUtf8());
     const auto proxy = QString("http://127.0.0.1:%1").arg(m_http.serverPort()).toUtf8();
     for (const auto* key : {"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"})
         qputenv(key, proxy);
@@ -222,13 +223,15 @@ void DesktopTestHarness::serveHttp()
             }
             auto body = QJsonDocument(result).toJson(QJsonDocument::Compact);
             QByteArray status = tunnel ? "502 Blocked" : "200 OK";
+            const int bearer = bytes->indexOf("Bearer ");
+            const QString token = bearer < 0 ? QString()
+                : bytes->mid(bearer + 7, bytes->indexOf("\r\n", bearer) - bearer - 7);
             if (url.path().contains("/twitch/emotes/user/")) {
-                const int start = bytes->indexOf("Bearer ") + 7;
-                const QString token = bytes->mid(start, bytes->indexOf("\r\n", start) - start);
                 if (signInAgain.contains(token)) status = "403 Forbidden";
                 else body = QJsonDocument(userEmotes.value(token)).toJson(QJsonDocument::Compact);
             }
             if (url.path() == "/gql" && twitchGql) body = twitchGql(bytes->mid(bodyBegin));
+            if (url.path().startsWith("/kick.com/") && kickWeb) body = kickWeb(url.path().mid(9), token);
             if (files.contains(url.path())) body = files.value(url.path());
             socket->write(QByteArray("HTTP/1.1 ") + status +
                 "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +

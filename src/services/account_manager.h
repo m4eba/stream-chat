@@ -30,6 +30,7 @@ public:
 
     bool saveAccount(const AccountRecord& account);
     bool setProfileImageUrl(int accountId, const QUrl& url);
+    bool setKickSession(int accountId, const QString& token);
     bool deleteAccount(int accountId);
     bool setActiveAccount(PlatformType platform, int accountId);
 

@@ -13,6 +13,7 @@
 #include "ffz_provider.h"
 #include "twitch_emote_provider.h"
 #include "kick_emote_provider.h"
+#include "kick_subscriptions.h"
 #include <memory>
 
 class EmoteCache : public QObject {
@@ -33,14 +34,20 @@ public:
     // because the chats of the channel are closed
     std::shared_ptr<void> keepChannelEmotes(const QString& channelId, PlatformType platform);
 
-    // Emotes Twitch accounts may use in any channel. Loads new accounts and
-    // those whose token changed, and forgets accounts that are gone.
+    // Emotes accounts may use in any channel. Loads new accounts and those
+    // whose token changed, and forgets accounts that are gone. Kick only lists
+    // them for a login of kick.com (AccountDao::kickSession). Without one, they
+    // are those of the subscribed channels among setKickChannels().
     void setAccounts(const QList<AccountRecord>& accounts);
+    void setKickChannels(const QStringList& names);
     // Loads an account's emotes again if the last attempt failed or is old
-    void refreshAccountEmotes(int accountId);
+    void refreshAccountEmotes(int accountId, const QString& openChannel = {});
     // One section per channel; emotes without a channel have an empty title
     QList<EmoteSection> accountEmotes(int accountId) const;
     bool accountNeedsSignIn(int accountId) const;
+    // False for subscriber emotes of a Kick channel the account is known not to be subscribed to
+    bool mayUse(const Emote& emote, const QString& channelId, int accountId) const;
+    bool isGlobalKickEmote(const Emote& emote) const { return m_kickProvider->isGlobal(emote); }
 
     // Disk cache management
     void loadFromDisk();
@@ -75,14 +82,20 @@ private slots:
 
 private:
     struct AccountEmotes {
+        PlatformType platform = PlatformType::Twitch;
         QString userId;
-        QString accessToken;
+        QString username;     // Only for Kick
+        QString accessToken;  // The session of kick.com for Kick
         QList<EmoteSection> sections;
         QDateTime loadedAt;
         bool loading = false;
         bool needsSignIn = false;
+        bool isRejected = false;  // Kick doesn't accept the session, so it isn't tried again
     };
     void fetchAccountEmotes(AccountEmotes& account);
+    void checkKickSubscriptions(const QString& openChannel = {});
+    void onKickSubscriptionsChanged(const QString& username);
+    bool isLocked(const Emote& emote, const QString& channelId, int accountId) const;  // With m_mutex held
     void onUserEmotesLoaded(const QString& accessToken, const QList<EmoteSection>& sections);
     void onUserEmotesFailed(const QString& accessToken, bool needsSignIn);
 
@@ -115,6 +128,8 @@ private:
     FFZProvider* m_ffzProvider;
     TwitchEmoteProvider* m_twitchProvider;
     KickEmoteProvider* m_kickProvider;
+    KickSubscriptions* m_kickSubscriptions;
+    QStringList m_kickChannels;
 
     // Loading state
     bool m_globalLoaded = false;

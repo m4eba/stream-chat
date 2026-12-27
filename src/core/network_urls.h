@@ -11,4 +11,9 @@ inline QString apiProxyBaseUrl()
     return url;
 }
 
+inline QString kickWebBaseUrl()
+{
+    return qEnvironmentVariable("STREAMCHAT_KICK_WEB_URL", QStringLiteral("https://kick.com"));
+}
+
 #endif

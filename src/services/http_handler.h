@@ -35,6 +35,8 @@ public:
                          const QString& target = "chrome116");
     void getImpersonated(const QString& url, QObject* context, Callback callback,
                          const QString& target = "chrome116");
+    // The same with a login, sent as bearer token
+    void getImpersonatedAs(const QString& bearerToken, const QString& url, QObject* context, Callback callback);
 
 private:
     explicit HttpHandler(QObject* parent = nullptr);

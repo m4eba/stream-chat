@@ -1,5 +1,6 @@
 #include "settings_dialog.h"
 #include "add_account_dialog.h"
+#include "kick_session_dialog.h"
 #include "form_labels.h"
 #include "language_settings_page.h"
 #include "services/settings_manager.h"
@@ -239,11 +240,15 @@ QWidget* SettingsDialog::createAccountsTab()
     m_addAccountButton = new QPushButton("Add Account...", accountsGroup);
     m_reauthenticateButton = new QPushButton("Reauthenticate...", accountsGroup);
     m_reauthenticateButton->setEnabled(false);
+    m_kickSessionButton = new QPushButton("Kick Emotes...", accountsGroup);
+    m_kickSessionButton->setEnabled(false);
+    m_kickSessionButton->setToolTip("Load the emotes of channels a Kick account is subscribed to");
     m_removeAccountButton = new QPushButton("Remove", accountsGroup);
     m_removeAccountButton->setEnabled(false);
 
     accountButtonsLayout->addWidget(m_addAccountButton);
     accountButtonsLayout->addWidget(m_reauthenticateButton);
+    accountButtonsLayout->addWidget(m_kickSessionButton);
     accountButtonsLayout->addWidget(m_removeAccountButton);
     accountButtonsLayout->addStretch();
     accountsLayout->addLayout(accountButtonsLayout);
@@ -300,6 +305,8 @@ QWidget* SettingsDialog::createAccountsTab()
             this, &SettingsDialog::onAddAccount);
     connect(m_reauthenticateButton, &QPushButton::clicked,
             this, &SettingsDialog::onReauthenticateAccount);
+    connect(m_kickSessionButton, &QPushButton::clicked,
+            this, &SettingsDialog::onKickSession);
     connect(m_removeAccountButton, &QPushButton::clicked,
             this, &SettingsDialog::onRemoveAccount);
     connect(m_colorButton, &QPushButton::clicked,
@@ -343,6 +350,7 @@ void SettingsDialog::refreshAccountList()
     m_accountList->setFixedHeight(rows * rowHeight + 2 * m_accountList->frameWidth() + 8);
 
     m_reauthenticateButton->setEnabled(false);
+    m_kickSessionButton->setEnabled(false);
     m_removeAccountButton->setEnabled(false);
     m_colorButton->setEnabled(false);
 }
@@ -353,6 +361,8 @@ void SettingsDialog::onAccountSelected()
     bool hasSelection = (item != nullptr);
 
     m_reauthenticateButton->setEnabled(hasSelection);
+    m_kickSessionButton->setEnabled(hasSelection &&
+        AccountDao().getAccountById(item->data(Qt::UserRole).toInt()).platform == PlatformType::Kick);
     m_removeAccountButton->setEnabled(hasSelection);
     m_colorButton->setEnabled(hasSelection);
 
@@ -389,6 +399,11 @@ void SettingsDialog::onAddAccount()
     AddAccountDialog dialog(this);
     connect(&dialog, &AddAccountDialog::accountAdded, this, &SettingsDialog::refreshAccountList);
     dialog.exec();
+}
+
+void SettingsDialog::onKickSession()
+{
+    KickSessionDialog(m_selectedAccountId, this).exec();
 }
 
 void SettingsDialog::onReauthenticateAccount()

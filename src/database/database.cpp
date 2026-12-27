@@ -254,6 +254,27 @@ bool Database::createTables()
         return false;
     }
 
+    // Logins of kick.com, which are not the OAuth tokens. A table of its own needs no new schema version
+    if (!query.exec(R"(
+        CREATE TABLE IF NOT EXISTS kick_sessions (
+            account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+            token TEXT NOT NULL
+        )
+    )")) {
+        qCritical() << "Failed to create Kick sessions table:" << query.lastError().text();
+        return false;
+    }
+
+    // Used emotes of Kick channels were stored by the channel's ID instead of its name
+    if (!query.exec(R"(
+        UPDATE OR IGNORE emote_usage SET channel_id = (
+            SELECT name FROM channels WHERE platform = 'kick' AND channels.channel_id = emote_usage.channel_id)
+        WHERE account_id IN (SELECT id FROM accounts WHERE platform = 'kick')
+          AND channel_id IN (SELECT channel_id FROM channels WHERE platform = 'kick' AND name != '')
+    )")) {
+        qWarning() << "Failed to keep the used emotes of Kick channels:" << query.lastError().text();
+    }
+
     // Tabs table - stores open tabs with their split tree
     if (!query.exec(R"(
         CREATE TABLE IF NOT EXISTS tabs (

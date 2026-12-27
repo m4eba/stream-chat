@@ -2,6 +2,7 @@
 #include "add_account_dialog.h"
 #include "app_menu.h"
 #include "emote_grid_widget.h"
+#include "kick_session_dialog.h"
 #include "emotes/emote_cache.h"
 #include "emotes/twemoji.h"
 #include "database/emote_usage_dao.h"
@@ -174,7 +175,7 @@ void EmotePicker::setupUi()
     connect(m_gridWidget, &EmoteGridWidget::emoteHovered, this, &EmotePicker::onEmoteHovered);
     connect(m_gridWidget, &EmoteGridWidget::emoteContextMenu, this, &EmotePicker::onEmoteContextMenu);
 
-    m_signInButton = new QPushButton("Sign in to Twitch again to load your subscriber emotes", this);
+    m_signInButton = new QPushButton(this);
     m_signInButton->setObjectName("emoteSignIn");
     m_signInButton->setCursor(Qt::PointingHandCursor);
     m_signInButton->setStyleSheet(R"(
@@ -321,7 +322,7 @@ void EmotePicker::showEvent(QShowEvent* event)
     m_searchInput->clear();
     m_searchInput->setFocus();
     m_isSearching = false;
-    emoteCache()->refreshAccountEmotes(m_accountId);
+    emoteCache()->refreshAccountEmotes(m_accountId, m_channelId);
 
     // Update emote size from settings
     m_gridWidget->setEmoteSize(SettingsManager::instance()->emoteSizePixels());
@@ -377,7 +378,9 @@ void EmotePicker::onTabChanged(int index)
 
 void EmotePicker::populateGrid(Tab tab)
 {
-    m_signInButton->setVisible(tab == Tab::Twitch && emoteCache()->accountNeedsSignIn(m_accountId));
+    m_signInButton->setText(m_platform == PlatformType::Kick
+        ? "Log in to kick.com to load all your subscriber emotes" : "Sign in to Twitch again to load your subscriber emotes");
+    m_signInButton->setVisible((tab == Tab::Twitch || tab == Tab::Kick) && emoteCache()->accountNeedsSignIn(m_accountId));
     switch (tab) {
         case Tab::Frequent:
             populateFrequent();
@@ -479,8 +482,8 @@ void EmotePicker::populateProvider(EmoteProvider provider)
     QList<Emote> globalEmotes;
 
     for (const Emote& emote : emoteCache()->getChannelEmotes(m_channelId)) {
-        if (emote.provider() == provider) {
-            channelEmotes.append(emote);
+        if (emote.provider() == provider && emoteCache()->mayUse(emote, m_channelId, m_accountId)) {
+            (emoteCache()->isGlobalKickEmote(emote) ? globalEmotes : channelEmotes).append(emote);
         }
     }
 
@@ -496,7 +499,7 @@ void EmotePicker::populateProvider(EmoteProvider provider)
     for (const Emote& emote : channelEmotes + globalEmotes) shown.insert(emote.id());
 
     QList<EmoteSection> sections{{QString(), channelEmotes}};
-    if (provider == EmoteProvider::Twitch) {
+    if (provider == EmoteProvider::Twitch || provider == EmoteProvider::Kick) {
         for (auto section : emoteCache()->accountEmotes(m_accountId)) {
             section.emotes.removeIf([&shown](const Emote& emote) { return shown.contains(emote.id()); });
             if (section.title.isEmpty()) section.title = "Other";
@@ -523,7 +526,8 @@ void EmotePicker::signInAgain()
     // The chat, and this picker with it, may be replaced while the dialog is open
     auto* owner = parentWidget()->window();
     QTimer::singleShot(0, owner, [owner, account = AccountDao().getAccountById(m_accountId)] {
-        AddAccountDialog(account, owner).exec();
+        if (account.platform == PlatformType::Kick) KickSessionDialog(account.id, owner).exec();
+        else AddAccountDialog(account, owner).exec();
     });
 }
 

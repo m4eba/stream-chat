@@ -44,6 +44,7 @@ add_streamchat_test(test_emote_cache
     ${CMAKE_SOURCE_DIR}/src/emotes/ffz_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/twitch_emote_provider.cpp
     ${CMAKE_SOURCE_DIR}/src/emotes/kick_emote_provider.cpp
+    ${CMAKE_SOURCE_DIR}/src/emotes/kick_subscriptions.cpp
     ${CMAKE_SOURCE_DIR}/src/services/http_handler.cpp
 )
 target_compile_definitions(test_emote_cache PRIVATE MOBILE_BUILD)

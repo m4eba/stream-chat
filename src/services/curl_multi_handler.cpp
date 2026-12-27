@@ -85,7 +85,7 @@ void CurlMultiHandler::get(const QString& url, std::function<void(CURLcode, cons
 }
 
 void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CURLcode, const std::string&)> callback,
-                                        const QString& target)
+                                        const QString& target, const QString& bearerToken)
 {
     CURL* easy = curl_easy_init();
     if (!easy) {
@@ -103,6 +103,10 @@ void CurlMultiHandler::getImpersonated(const QString& url, std::function<void(CU
     curl_easy_setopt(easy, CURLOPT_IMPERSONATE, target.toStdString().c_str());
 
     setupEasyHandle(easy, request);
+    if (!bearerToken.isEmpty()) {
+        curl_easy_setopt(easy, CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
+        curl_easy_setopt(easy, CURLOPT_XOAUTH2_BEARER, bearerToken.toStdString().c_str());
+    }
     curl_easy_setopt(easy, CURLOPT_URL, url.toStdString().c_str());
 
     m_requests.insert(easy, request);

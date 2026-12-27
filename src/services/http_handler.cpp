@@ -26,7 +26,8 @@ public:
         delete nam;
     }
 
-    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString()) {
+    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString(),
+             const QString& bearerToken = QString()) {
         Q_UNUSED(target)
         QNetworkRequest request(url);
         request.setTransferTimeout(30000);
@@ -51,6 +52,8 @@ public:
         } else {
             request.setRawHeader("User-Agent", "StreamChat/1.0");
         }
+
+        if (!bearerToken.isEmpty()) request.setRawHeader("Authorization", "Bearer " + bearerToken.toUtf8());
 
         QNetworkReply* reply = nam->get(request);
 
@@ -92,7 +95,8 @@ public:
 
     ~Impl() {}
 
-    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString()) {
+    void get(const QString& url, HttpHandler::Callback callback, bool impersonated, const QString& target = QString(),
+             const QString& bearerToken = QString()) {
         auto curlCallback = [callback](CURLcode result, const std::string& response) {
             Result httpResult = Result::Success;
 
@@ -120,7 +124,7 @@ public:
         };
 
         if (impersonated) {
-            CurlMultiHandler::instance()->getImpersonated(url, curlCallback, target);
+            CurlMultiHandler::instance()->getImpersonated(url, curlCallback, target, bearerToken);
         } else {
             CurlMultiHandler::instance()->get(url, curlCallback);
         }
@@ -173,4 +177,12 @@ void HttpHandler::getImpersonated(const QString& url, QObject* context,
     getImpersonated(url, [guard, callback](Result result, const QByteArray& data) {
         if (guard && callback) callback(result, data);
     }, target);
+}
+
+void HttpHandler::getImpersonatedAs(const QString& bearerToken, const QString& url, QObject* context, Callback callback)
+{
+    QPointer<QObject> guard(context);
+    d->get(url, [guard, callback](Result result, const QByteArray& data) {
+        if (guard && callback) callback(result, data);
+    }, true, "chrome116", bearerToken);
 }

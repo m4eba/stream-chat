@@ -32,6 +32,7 @@ private slots:
     // Account management slots
     void onAddAccount();
     void onReauthenticateAccount();
+    void onKickSession();
     void onRemoveAccount();
     void onAccountSelected();
     void onChangeAccountColor();
@@ -79,6 +80,7 @@ private:
     QListWidget* m_accountList;
     QPushButton* m_addAccountButton;
     QPushButton* m_reauthenticateButton;
+    QPushButton* m_kickSessionButton;
     QPushButton* m_removeAccountButton;
     QPushButton* m_colorButton;
     QColor m_selectedAccountColor;

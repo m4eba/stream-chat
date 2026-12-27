@@ -281,6 +281,31 @@ bool AccountDao::updateTokens(int id, const QString& accessToken, const QString&
     return true;
 }
 
+QString AccountDao::kickSession(int id)
+{
+    QSqlQuery query(Database::instance()->db());
+    query.prepare("SELECT token FROM kick_sessions WHERE account_id = ?");
+    query.addBindValue(id);
+    return query.exec() && query.next() ? query.value(0).toString() : QString();
+}
+
+bool AccountDao::setKickSession(int id, const QString& token)
+{
+    QSqlQuery query(Database::instance()->db());
+    query.prepare(token.isEmpty() ? "DELETE FROM kick_sessions WHERE account_id = ?"
+                                  : "INSERT OR REPLACE INTO kick_sessions (account_id, token) VALUES (?, ?)");
+    query.addBindValue(id);
+    if (!token.isEmpty()) query.addBindValue(token);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to update the Kick session:" << query.lastError().text();
+        return false;
+    }
+
+    emit accountsChanged();
+    return true;
+}
+
 AuthenticatedAuthStatePtr AccountDao::toAuthState(const AccountRecord& record)
 {
     return std::make_shared<AuthenticatedAuthState>(

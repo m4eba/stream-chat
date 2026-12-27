@@ -55,6 +55,22 @@ private slots:
         QCOMPARE(restored.value(2).toString(), QString("456"));
         QVERIFY(restored.value(3).isNull());
     }
+    void keepsUsedEmotesOfKickChannels() {
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("INSERT INTO accounts (id, platform, user_id, username) VALUES (1, 'kick', '5', 'a'), (2, 'twitch', '6', 'b')"));
+        QVERIFY(query.exec("INSERT INTO channels (platform, channel_id, name) VALUES ('kick', '668', 'example')"));
+        QVERIFY(query.exec("INSERT INTO emote_usage (emote_code, emote_id, provider, channel_id, account_id) VALUES "
+                           "('A', '1', '7tv', '668', 1), ('B', '2', '7tv', '668', 1), ('B', '2', '7tv', 'example', 1), "
+                           "('A', '1', '7tv', '668', 2)"));
+        QVERIFY(Database::instance()->initialize(database.dbPath()));
+        QSqlQuery used(Database::instance()->db());
+        QVERIFY(used.exec("SELECT group_concat(emote_code || account_id, ' ') FROM "
+                          "(SELECT * FROM emote_usage WHERE channel_id = 'example' ORDER BY emote_code)"));
+        QVERIFY(used.next());
+        QCOMPARE(used.value(0).toString(), QString("A1 B1"));
+        QVERIFY(used.exec("SELECT 1 FROM emote_usage WHERE channel_id = '668' AND account_id = 2"));
+        QVERIFY(used.next());
+    }
     void refusesFutureSchema() {
         {
             QSqlQuery query(Database::instance()->db());
