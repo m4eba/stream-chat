@@ -5,28 +5,40 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QUuid>
+
+// The input is already empty by now, so the chat has to tell that the message is lost
+void KickChatProvider::failSending(const QString& reason)
+{
+    const QString text = "Message not sent: " + reason;
+    ChatMessage notice(QUuid::createUuid().toString(), m_channelId, ChatUser("system", "system", "System", PlatformType::Kick),
+                       text, PlatformType::Kick);
+    notice.setMessageType(MessageType::System);
+    emit errorOccurred(text);
+    emit messageReceived(notice);
+}
 
 void KickChatProvider::sendChatRequest(const QString& message, const QString& replyToId)
 {
     if (!m_authState || !m_authState->isAuthenticated()) {
-        emit errorOccurred("Sending messages requires authentication");
+        failSending("Sending messages requires authentication");
         return;
     }
 
     if (m_broadcasterUserId.isEmpty()) {
-        emit errorOccurred("No broadcaster ID - channel not connected");
+        failSending("No broadcaster ID - channel not connected");
         return;
     }
 
     auto authState = std::dynamic_pointer_cast<AuthenticatedAuthState>(m_authState);
     if (!authState) {
-        emit errorOccurred("Invalid authentication state");
+        failSending("Invalid authentication state");
         return;
     }
 
     QString accessToken = authState->accessToken();
     if (accessToken.isEmpty() || authState->isExpired()) {
-        emit errorOccurred("Access token missing or expired");
+        failSending("Access token missing or expired");
         return;
     }
 
@@ -63,7 +75,8 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
 
         if (reply->error() != QNetworkReply::NoError) {
             qCDebug(lcKick) << "[Kick] Send message failed:" << reply->errorString();
-            emit errorOccurred("Failed to send message: " + reply->errorString());
+            const QString reason = QJsonDocument::fromJson(responseData).object()["message"].toString();
+            failSending(reason.isEmpty() ? reply->errorString() : reason);
             return;
         }
 
@@ -74,7 +87,7 @@ void KickChatProvider::sendChatRequest(const QString& message, const QString& re
         QJsonObject data = obj["data"].toObject();
         if (!doc.isObject() || !data["is_sent"].toBool(false)) {
             qCDebug(lcKick) << "[Kick] Send message rejected:" << obj["message"].toString();
-            emit errorOccurred("Message rejected: " + obj["message"].toString());
+            failSending(obj["message"].toString());
             return;
         }
 
