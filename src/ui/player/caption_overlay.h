@@ -70,6 +70,11 @@ private:
         int certain = -1;  // The text after it is drawn fainter. -1: none
     };
 
+    struct Block {
+        int index;  // In m_captions
+        QList<Paragraph> text;
+    };
+
     void updateStream();
     void closeStream();
     void removeOld();
@@ -77,13 +82,15 @@ private:
     // From now on, until it was said and can be read
     static void show(Caption& caption, const QString& text);
     QList<Paragraph> paragraphs(const Caption& caption) const;
+    // The newest first
+    QList<Block> shownCaptions() const;
     QFont captionFont() const;
     // Draws above bottom, and returns where the next one can go
     int drawBlock(QPainter& painter, const QList<Paragraph>& paragraphs, int bottom) const;
 
     bool translates() const { return m_mode == CaptionMode::Translation || m_mode == CaptionMode::Both; }
 
-    static constexpr int SHOWN_CAPTIONS = 2;
+    static constexpr int SHOWN_CAPTIONS = 2;  // And one that waits for its translation
     static constexpr int KEPT_CAPTIONS = 10;  // Some may wait for their translation
     static constexpr int TRANSLATION_TIMEOUT = 10 * 1000;
 
