@@ -37,6 +37,7 @@ signals:
     void tokenRefreshed(const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt);
     void tokenValidated(bool valid, const QString& userId, const QString& username);
     void tokenRevoked();
+    void refreshRejected();  // The login itself is no good any more. Followed by errorOccurred
     void errorOccurred(const QString& error);
 };
 

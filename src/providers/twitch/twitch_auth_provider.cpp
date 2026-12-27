@@ -121,6 +121,8 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
         if (reply->error() != QNetworkReply::NoError) {
             qCDebug(lcAuth) << "[TwitchAuth] Refresh failed:" << reply->errorString();
             qCDebug(lcAuth) << "[TwitchAuth] Response:" << responseData;
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 400 || status == 401) emit refreshRejected();
             emit errorOccurred(reply->errorString());
             return;
         }
@@ -130,6 +132,7 @@ void TwitchAuthProvider::refreshAccessToken(const QString& refreshToken)
 
         if (obj.contains("error")) {
             qCDebug(lcAuth) << "[TwitchAuth] Refresh error:" << obj["error"].toString();
+            emit refreshRejected();
             emit errorOccurred(obj["error"].toString());
             return;
         }

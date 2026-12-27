@@ -406,6 +406,11 @@ Brave or Vivaldi; `STREAMCHAT_BROWSER` sets another program), or paste the
 access to your Kick account: StreamChat keeps it unencrypted in its local
 database, which only your user can read, and sends it only to kick.com.
 
+The smiley next to each account in the sidebar shows how many emotes are loaded.
+A `!` means that some are missing: point at it for the reason, click it to log in
+or try again. If the login of the chat no longer works, the account shows
+**Login expired**; click it to log in again.
+
 ## API proxy
 
 Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:

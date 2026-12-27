@@ -59,6 +59,24 @@ private slots:
         twitch->tokenRefreshed("new-second", "new-refresh2", QDateTime::currentDateTime().addSecs(3600));
         QCOMPARE(AccountDao().getAccountById(second).accessToken, QString("new-second"));
     }
+    void onlyRejectedLoginsAreExpired() {
+        const int first = addAccount("1", true);
+        const int second = addAccount("2", true);
+        auto* twitch = new FakeAuthProvider(PlatformType::Twitch);
+        AccountManager manager(new AccountDao(), twitch, new FakeAuthProvider(PlatformType::Kick));
+        QSignalSpy changed(&manager, &AccountManager::authStateChanged);
+        twitch->refreshRejected();
+        twitch->errorOccurred("rejected");
+        QCOMPARE(changed.count(), 1);
+        twitch->errorOccurred("no network");
+        QVERIFY(manager.isLoginExpired(first));
+        QVERIFY(!manager.isLoginExpired(second));
+
+        auto account = AccountDao().getAccountById(first);
+        account.accessToken = "signed in again";
+        QVERIFY(manager.saveAccount(account));
+        QVERIFY(!manager.isLoginExpired(first));
+    }
     void changingActiveAccountDuringRefreshPreservesIdentity() {
         addAccount("1", true);
         const int second = addAccount("2", false);

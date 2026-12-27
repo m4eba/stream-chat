@@ -24,10 +24,12 @@ private:
     void save(const QString& token);
     void showStatus(const QString& text, bool isBusy);
     void openBrowser();
+    void updateEmotesStatus();
 
     int m_accountId;
     QString m_name;  // Of the account
     QString m_userId;
+    QLabel* m_emotesStatus;
     QPushButton* m_browserButton;
     QLabel* m_status;
     QLineEdit* m_tokenEdit;

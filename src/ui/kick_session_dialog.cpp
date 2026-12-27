@@ -1,5 +1,6 @@
 #include "kick_session_dialog.h"
 #include "core/network_urls.h"
+#include "emotes/emote_cache.h"
 #include "services/account_manager.h"
 #include "services/http_handler.h"
 #include "services/kick_browser_login.h"
@@ -16,6 +17,7 @@
 KickSessionDialog::KickSessionDialog(int accountId, QWidget* parent)
     : QDialog(parent)
     , m_accountId(accountId)
+    , m_emotesStatus(new QLabel(this))
     , m_browserButton(new QPushButton("Log in with a browser window", this))
     , m_status(new QLabel(this))
     , m_tokenEdit(new QLineEdit(this))
@@ -71,12 +73,40 @@ KickSessionDialog::KickSessionDialog(int accountId, QWidget* parent)
     }
 
     auto* layout = new QVBoxLayout(this);
+    layout->addWidget(m_emotesStatus);
     layout->addWidget(help);
     layout->addWidget(m_browserButton);
     layout->addWidget(m_status);
     layout->addWidget(pasteHelp);
     layout->addWidget(m_tokenEdit);
     layout->addWidget(buttons);
+
+    m_emotesStatus->setObjectName("kickEmotesStatus");
+    m_emotesStatus->setWordWrap(true);
+    m_emotesStatus->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    connect(EmoteCache::instance(), &EmoteCache::accountEmotesChanged, this, &KickSessionDialog::updateEmotesStatus);
+    updateEmotesStatus();
+}
+
+void KickSessionDialog::updateEmotesStatus()
+{
+    using State = AccountEmoteStatus::State;
+    const auto status = EmoteCache::instance()->accountEmoteStatus(m_accountId);
+    QString text, color = "#fbbf24";
+    switch (status.state) {
+        case State::Loading: text = "Loading emotes..."; color = "#adadb8"; break;
+        case State::Loaded:
+            text = QString("✓ Logged in to kick.com. Emotes loaded: %1").arg(status.count);
+            color = "#4ade80";
+            break;
+        case State::NoLogin:
+            text = QString("Not logged in to kick.com. Emotes found in your channels: %1").arg(status.count);
+            break;
+        case State::Rejected: text = "The login of kick.com has expired. Log in again."; color = "#f87171"; break;
+        case State::Failed: text = "kick.com could not be reached, so the emotes are not loaded. The login is saved."; break;
+    }
+    m_emotesStatus->setText(text);
+    m_emotesStatus->setStyleSheet(QString("color: %1; font-weight: bold;").arg(color));
 }
 
 QString KickSessionDialog::tokenFrom(const QString& text)

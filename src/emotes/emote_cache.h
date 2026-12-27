@@ -16,6 +16,18 @@
 #include "kick_subscriptions.h"
 #include <memory>
 
+struct AccountEmoteStatus {
+    enum class State {
+        Loading,
+        Loaded,
+        NoLogin,   // Kick only: no login of kick.com, so only subscriptions among setKickChannels() are found
+        Rejected,  // The login is not accepted, or lacks the permission
+        Failed,    // For now
+    };
+    State state = State::Loading;
+    int count = 0;
+};
+
 class EmoteCache : public QObject {
     Q_OBJECT
 
@@ -45,6 +57,7 @@ public:
     // One section per channel; emotes without a channel have an empty title
     QList<EmoteSection> accountEmotes(int accountId) const;
     bool accountNeedsSignIn(int accountId) const;
+    AccountEmoteStatus accountEmoteStatus(int accountId) const;
     // False for subscriber emotes of a Kick channel the account is known not to be subscribed to
     bool mayUse(const Emote& emote, const QString& channelId, int accountId) const;
     bool isGlobalKickEmote(const Emote& emote) const { return m_kickProvider->isGlobal(emote); }
@@ -90,7 +103,7 @@ private:
         QDateTime loadedAt;
         bool loading = false;
         bool needsSignIn = false;
-        bool isRejected = false;  // Kick doesn't accept the session, so it isn't tried again
+        bool isRejected = false;  // The login isn't accepted. That of kick.com isn't tried again
     };
     void fetchAccountEmotes(AccountEmotes& account);
     void checkKickSubscriptions(const QString& openChannel = {});

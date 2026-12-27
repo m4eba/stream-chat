@@ -1,8 +1,10 @@
 #include "settings_dialog.h"
+#include "account_status.h"
 #include "add_account_dialog.h"
 #include "kick_session_dialog.h"
 #include "form_labels.h"
 #include "language_settings_page.h"
+#include "emotes/emote_cache.h"
 #include "services/settings_manager.h"
 #include "services/account_manager.h"
 #include "services/chat_tab_manager.h"
@@ -16,6 +18,8 @@
 #include <QColorDialog>
 #include <QMessageBox>
 #include <QScrollArea>
+
+static constexpr int NAME_ROLE = Qt::UserRole + 2;  // Without the status that the row also shows
 
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent)
@@ -312,6 +316,9 @@ QWidget* SettingsDialog::createAccountsTab()
     connect(m_colorButton, &QPushButton::clicked,
             this, &SettingsDialog::onChangeAccountColor);
 
+    connect(EmoteCache::instance(), &EmoteCache::accountEmotesChanged, this, &SettingsDialog::updateAccountStatus);
+    connect(AccountManager::instance(), &AccountManager::authStateChanged, this, &SettingsDialog::updateAccountStatus);
+
     // Populate account list
     refreshAccountList();
 
@@ -326,11 +333,9 @@ void SettingsDialog::refreshAccountList()
     QList<AccountRecord> accounts = AccountManager::instance()->getAllAccounts();
 
     for (const AccountRecord& account : accounts) {
-        QString displayText = account.displayName.isEmpty() ? account.username : account.displayName;
-        QString platformText = platformTypeToString(account.platform);
-        QString itemText = QString("%1 (%2)").arg(displayText, platformText);
-
-        QListWidgetItem* item = new QListWidgetItem(itemText);
+        const QString displayText = account.displayName.isEmpty() ? account.username : account.displayName;
+        auto* item = new QListWidgetItem();
+        item->setData(NAME_ROLE, QString("%1 (%2)").arg(displayText, platformTypeToString(account.platform)));
         item->setData(Qt::UserRole, account.id);
         item->setData(Qt::UserRole + 1, account.color.rgba());
 
@@ -343,6 +348,7 @@ void SettingsDialog::refreshAccountList()
 
         m_accountList->addItem(item);
     }
+    updateAccountStatus();
 
     // Only as tall as its rows; longer lists scroll
     const int rows = qBound(1, m_accountList->count(), 8);
@@ -353,6 +359,19 @@ void SettingsDialog::refreshAccountList()
     m_kickSessionButton->setEnabled(false);
     m_removeAccountButton->setEnabled(false);
     m_colorButton->setEnabled(false);
+}
+
+void SettingsDialog::updateAccountStatus()
+{
+    for (int i = 0; i < m_accountList->count(); ++i) {
+        auto* item = m_accountList->item(i);
+        const int id = item->data(Qt::UserRole).toInt();
+        QStringList parts{item->data(NAME_ROLE).toString()};
+        if (AccountManager::instance()->isLoginExpired(id)) parts << "Login expired";
+        parts << accountEmotesText(id);
+        item->setText(parts.join("  ·  "));
+        item->setToolTip(item->text());
+    }
 }
 
 void SettingsDialog::onAccountSelected()
@@ -422,7 +441,7 @@ void SettingsDialog::onRemoveAccount()
     QListWidgetItem* item = m_accountList->currentItem();
     if (!item) return;
 
-    QString accountName = item->text();
+    const QString accountName = item->data(NAME_ROLE).toString();
 
     // Check if any channels are using this account
     QList<int> affectedTabs = ChatTabManager::instance()->getTabsUsingAccount(m_selectedAccountId);

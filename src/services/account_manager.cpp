@@ -50,6 +50,9 @@ AccountManager::AccountManager(AccountDao* accounts, AuthProvider* twitchAuth,
     connect(m_kickAuth, &KickAuthProvider::errorOccurred,
             this, &AccountManager::onTokenRefreshError);
 
+    for (auto* provider : {m_twitchAuth, m_kickAuth})
+        connect(provider, &AuthProvider::refreshRejected, this, &AccountManager::onRefreshRejected);
+
     connect(m_accountDao, &AccountDao::accountsChanged,
             this, &AccountManager::accountsChanged);
     connect(m_accountDao, &AccountDao::activeAccountChanged,
@@ -122,6 +125,7 @@ bool AccountManager::saveAccount(const AccountRecord& account)
         AccountRecord updated = account;
         updated.id = existing.id;
         if (!m_accountDao->updateAccount(updated)) return false;
+        m_rejectedLogins.remove(updated.id);
         if (updated.accessToken != existing.accessToken) {
             if (updated.isActive) m_authStates[updated.platform] = m_accountDao->toAuthState(updated);
             emit authStateChanged(updated.platform);  // Open chats take over the new token
@@ -150,6 +154,7 @@ bool AccountManager::deleteAccount(int accountId)
     }
 
     bool result = m_accountDao->deleteAccount(accountId);
+    if (result) m_rejectedLogins.remove(accountId);
 
     if (result && account.isActive) {
         m_authStates[account.platform] = std::make_shared<AnonymousAuthState>(account.platform);
@@ -246,6 +251,7 @@ void AccountManager::onTokenRefreshed(const QString& accessToken, const QString&
         const QString newRefreshToken = refreshToken.isEmpty() ? account.refreshToken : refreshToken;
         if (!accessToken.isEmpty() && expiresAt.isValid() && account.id > 0 &&
             m_accountDao->updateTokens(accountId, accessToken, newRefreshToken, expiresAt)) {
+            m_rejectedLogins.remove(accountId);
             if (getActiveAccount(platform).id == accountId)
                 m_authStates[platform] = m_accountDao->toAuthState(m_accountDao->getAccountById(accountId));
             emit authStateChanged(platform);
@@ -260,6 +266,21 @@ void AccountManager::onTokenValidated(bool valid, const QString& userId, const Q
     Q_UNUSED(userId)
     Q_UNUSED(username)
     // Token validation response - can be used for initial login flow
+}
+
+bool AccountManager::isLoginExpired(int accountId) const
+{
+    if (m_rejectedLogins.contains(accountId)) return true;
+    const auto account = m_accountDao->getAccountById(accountId);
+    return account.id > 0 && account.refreshToken.isEmpty() && account.expiresAt.toSecsSinceEpoch() > 0 &&
+           account.expiresAt < QDateTime::currentDateTime();
+}
+
+void AccountManager::onRefreshRejected()
+{
+    const auto* provider = qobject_cast<AuthProvider*>(sender());
+    const int accountId = provider ? m_pendingRefresh.value(provider->platform()) : 0;
+    if (accountId > 0) m_rejectedLogins.insert(accountId);
 }
 
 void AccountManager::onTokenRefreshError(const QString& error)
