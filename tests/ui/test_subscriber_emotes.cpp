@@ -1,3 +1,5 @@
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 #include <QDialogButtonBox>
 #include <QTimer>
@@ -286,10 +288,8 @@ private slots:
         QTemporaryDir directory;
         QFile program(directory.filePath("browser"));
         QVERIFY(program.open(QIODevice::WriteOnly));
-        program.write(QString("#!/bin/sh\nfor a; do case $a in --user-data-dir=*) d=${a#*=};; esac; done\n"
-                              "echo \"$@\" > '%1/arguments'\n[ -e '%1/closed' ] && exit 0\n"
-                              "printf '%2\\n/devtools/browser/1' > \"$d/DevToolsActivePort\"\nexec sleep 30\n")
-                          .arg(directory.path()).arg(browser.serverPort()).toUtf8());
+        program.write(QString("#!/bin/sh\necho \"$@\" > '%1/arguments'\n[ -e '%1/closed' ] && exit 0\nexec sleep 30\n")
+                          .arg(directory.path()).toUtf8());
         program.close();
         QVERIFY(program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("STREAMCHAT_BROWSER", program.fileName().toUtf8());
@@ -306,14 +306,32 @@ private slots:
         QVERIFY(button->isEnabled());
         QVERIFY(closed.remove());
 
+        QFile arguments(directory.filePath("arguments"));
+        QVERIFY(arguments.remove());
+        QTcpServer taken;  // By another program
+        QVERIFY(taken.listen(QHostAddress::LocalHost, 29417));
         button->click();
         QVERIFY(!button->isEnabled());
-        QTRY_VERIFY(methods.contains("Storage.getCookies"));
-        QVERIFY(AccountDao().kickSession(account).isEmpty());
-        QFile arguments(directory.filePath("arguments"));
+        QTRY_VERIFY(arguments.size() > 0);
         QVERIFY(arguments.open(QIODevice::ReadOnly));
         const QString line = arguments.readAll();
-        QVERIFY(line.contains("--remote-debugging-port=0"));
+        const int port = line.section("--remote-debugging-port=", 1).section(' ', 0, 0).toInt();
+        QCOMPARE(port, 29418);  // Never 0, which websites notice
+        QTcpServer http;
+        connect(&http, &QTcpServer::newConnection, &http, [&] {
+            auto* socket = http.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                if (!socket->readAll().startsWith("GET /json/version ")) return;
+                const QByteArray body = QJsonDocument(QJsonObject{
+                    {"webSocketDebuggerUrl", browser.serverUrl().toString() + "/devtools/browser/1"}}).toJson();
+                socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                              QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        QVERIFY(http.listen(QHostAddress::LocalHost, port));
+        QTRY_VERIFY(methods.contains("Storage.getCookies"));
+        QVERIFY(AccountDao().kickSession(account).isEmpty());
         const QString profile = line.section("--user-data-dir=", 1).section(' ', 0, 0);
         QVERIFY(QFileInfo::exists(profile));
 
