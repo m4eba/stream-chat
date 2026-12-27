@@ -35,6 +35,7 @@ private slots:
     void onKickSession();
     void onRemoveAccount();
     void onAccountSelected();
+    void updateAccountStatus();
     void onChangeAccountColor();
 
 private:

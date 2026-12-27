@@ -1,8 +1,7 @@
 #include "emote_picker.h"
-#include "add_account_dialog.h"
+#include "account_status.h"
 #include "app_menu.h"
 #include "emote_grid_widget.h"
-#include "kick_session_dialog.h"
 #include "emotes/emote_cache.h"
 #include "emotes/twemoji.h"
 #include "database/emote_usage_dao.h"
@@ -523,12 +522,7 @@ void EmotePicker::populateProvider(EmoteProvider provider)
 void EmotePicker::signInAgain()
 {
     hide();
-    // The chat, and this picker with it, may be replaced while the dialog is open
-    auto* owner = parentWidget()->window();
-    QTimer::singleShot(0, owner, [owner, account = AccountDao().getAccountById(m_accountId)] {
-        if (account.platform == PlatformType::Kick) KickSessionDialog(account.id, owner).exec();
-        else AddAccountDialog(account, owner).exec();
-    });
+    signInLater(m_accountId, true, parentWidget()->window());
 }
 
 void EmotePicker::populateEmoji()

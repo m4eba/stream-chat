@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QHash>
 #include <QQueue>
+#include <QSet>
 #include "core/models/auth_state.h"
 #include "core/models/platform_type.h"
 #include "database/account_dao.h"
@@ -33,6 +34,8 @@ public:
     bool setKickSession(int accountId, const QString& token);
     bool deleteAccount(int accountId);
     bool setActiveAccount(PlatformType platform, int accountId);
+    // The user has to log in again. authStateChanged tells when this changes
+    bool isLoginExpired(int accountId) const;
 
     // Auth state
     AuthStatePtr getAuthState(PlatformType platform);
@@ -53,6 +56,7 @@ private slots:
     void onTokenRefreshed(const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt);
     void onTokenValidated(bool valid, const QString& userId, const QString& username);
     void onTokenRefreshError(const QString& error);
+    void onRefreshRejected();
 
 private:
     explicit AccountManager(QObject* parent = nullptr);
@@ -69,6 +73,7 @@ private:
     QHash<PlatformType, AuthStatePtr> m_authStates;
     QHash<PlatformType, int> m_pendingRefresh;
     QHash<PlatformType, QQueue<int>> m_refreshQueue;
+    QSet<int> m_rejectedLogins;
 };
 
 #endif // ACCOUNT_MANAGER_H

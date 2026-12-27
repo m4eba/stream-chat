@@ -51,6 +51,8 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
         if (reply->error() != QNetworkReply::NoError) {
             qCDebug(lcAuth) << "[KickAuth] Refresh failed:" << reply->errorString();
             qCDebug(lcAuth) << "[KickAuth] Response:" << responseData;
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 400 || status == 401) emit refreshRejected();
             emit errorOccurred(reply->errorString());
             return;
         }
@@ -60,6 +62,7 @@ void KickAuthProvider::refreshAccessToken(const QString& refreshToken)
 
         if (obj.contains("error")) {
             qCDebug(lcAuth) << "[KickAuth] Refresh error:" << obj["error"].toString();
+            emit refreshRejected();
             emit errorOccurred(obj["error"].toString());
             return;
         }

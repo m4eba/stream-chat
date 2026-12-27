@@ -217,6 +217,8 @@ set(DESKTOP_SOURCES
     src/ui/tab_chat_widget.cpp
     src/ui/tab_underline.cpp
     src/ui/account_icon.cpp
+    src/ui/account_status.cpp
+    src/ui/account_tile.cpp
     src/ui/app_font.cpp
     src/ui/chat_widget.cpp
     src/ui/chat_input.cpp
@@ -288,6 +290,8 @@ set(DESKTOP_HEADERS
     src/ui/tab_chat_widget.h
     src/ui/tab_underline.h
     src/ui/account_icon.h
+    src/ui/account_status.h
+    src/ui/account_tile.h
     src/ui/app_font.h
     src/ui/chat_widget.h
     src/ui/chat_input.h

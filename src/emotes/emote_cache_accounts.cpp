@@ -8,7 +8,7 @@ constexpr int ACCOUNT_EMOTES_MAX_AGE_SECONDS = 600;
 void EmoteCache::setAccounts(const QList<AccountRecord>& accounts)
 {
     QSet<int> known;
-    QList<int> signedOut;
+    QList<int> changed;
     bool needsCheck = false;
     for (const auto& account : accounts) {
         const bool isKick = account.platform == PlatformType::Kick;
@@ -35,10 +35,10 @@ void EmoteCache::setAccounts(const QList<AccountRecord>& accounts)
             entry.sections = m_kickSubscriptions->sections(entry.username);
             entry.loading = false;
             needsCheck = true;
-            signedOut.append(account.id);
         } else {
             fetchAccountEmotes(entry);
         }
+        changed.append(account.id);
     }
 
     {
@@ -50,7 +50,7 @@ void EmoteCache::setAccounts(const QList<AccountRecord>& accounts)
         m_kickSubscriptions->keepUsers(kickUsers);
     }
     if (needsCheck) checkKickSubscriptions();
-    for (const int accountId : signedOut) emit accountEmotesChanged(accountId);
+    for (const int accountId : std::as_const(changed)) emit accountEmotesChanged(accountId);
 }
 
 void EmoteCache::setKickChannels(const QStringList& names)
@@ -133,6 +133,21 @@ bool EmoteCache::accountNeedsSignIn(int accountId) const
     return account.needsSignIn && !account.loading;
 }
 
+AccountEmoteStatus EmoteCache::accountEmoteStatus(int accountId) const
+{
+    using State = AccountEmoteStatus::State;
+    QMutexLocker locker(&m_mutex);
+    const auto entry = m_accountEmotes.constFind(accountId);
+    if (entry == m_accountEmotes.constEnd()) return {State::Rejected, 0};  // Has no usable login
+    int count = 0;
+    for (const auto& section : entry->sections) count += section.emotes.size();
+    const bool hasLoaded = entry->loadedAt.isValid() && !entry->needsSignIn;
+    if (entry->loading && !hasLoaded) return {State::Loading, count};
+    if (entry->platform == PlatformType::Kick && entry->accessToken.isEmpty()) return {State::NoLogin, count};
+    if (entry->isRejected) return {State::Rejected, count};
+    return {hasLoaded ? State::Loaded : State::Failed, count};
+}
+
 void EmoteCache::fetchAccountEmotes(AccountEmotes& account)
 {
     account.loading = true;
@@ -153,6 +168,7 @@ void EmoteCache::onUserEmotesLoaded(const QString& accessToken, const QList<Emot
             it->loadedAt = QDateTime::currentDateTimeUtc();
             it->loading = false;
             it->needsSignIn = false;
+            it->isRejected = false;
             changed.append(it.key());
         }
     }

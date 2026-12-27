@@ -12,6 +12,7 @@
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/message_fragments.h"
+#include "ui/account_tile.h"
 #include "ui/add_account_dialog.h"
 #include "ui/emote_grid_widget.h"
 #include "ui/emote_picker.h"
@@ -198,6 +199,75 @@ private slots:
         paste("mine");
         QTRY_COMPARE(AccountDao().kickSession(account), QString("mine"));
         QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    }
+    void accountsShowTheirLoginAndEmotes() {
+        app->userEmotes["subscribed"] = {emote("1", "bobHype", "Bob"), emote("2", "zoeWave", "Zoe")};
+        app->signInAgain = {"old"};
+        app->kickWeb = [](const QString& path, const QString& token) -> QByteArray {
+            if (path == "/api/v1/user") return token == "good" ? R"({"id": 5})" : "{}";
+            return token == "good" ? R"([{"id": 9, "slug": "nana", "user": {"username": "Nana"}, "emotes": [{"id": 2, "name": "nanaHi"}]}])" : "[]";
+        };
+        const int twitch = app->addAccount("viewer");
+        const int kick = app->addAccount("kickviewer", PlatformType::Kick);
+        const auto tile = [this](int account) -> AccountTileWidget* {
+            AccountTileWidget* newest = nullptr;  // Replaced ones go a little later
+            for (auto* tile : app->window()->findChildren<AccountTileWidget*>())
+                if (tile->accountId() == account) newest = tile;
+            return newest;
+        };
+        const auto emotes = [&](int account) { return tile(account)->findChild<QPushButton*>("accountEmotes"); };
+        SettingsDialog settings;
+        auto* list = settings.findChild<QListWidget*>("linkedAccounts");
+        const auto row = [&](const QString& name) { return list->findItems(name, Qt::MatchStartsWith).first()->text(); };
+
+        signIn(twitch, "old");
+        QTRY_COMPARE(emotes(twitch)->text(), QString("!"));
+        QVERIFY(row("viewer").endsWith("log in once more to allow it"));
+        signIn(twitch, "subscribed");
+        QTRY_COMPARE(emotes(twitch)->text(), QString("2"));
+        QVERIFY(row("viewer").endsWith("2 emotes loaded"));
+        QVERIFY(tile(twitch)->findChild<QPushButton*>("accountLogin")->isHidden());
+
+        QCOMPARE(emotes(kick)->text(), QString("!"));
+        QVERIFY(row("kickviewer").contains("log in to kick.com for all"));
+        KickSessionDialog dialog(kick);
+        auto* status = dialog.findChild<QLabel*>("kickEmotesStatus");
+        QVERIFY(status->text().startsWith("Not logged in"));
+        QVERIFY(AccountManager::instance()->setKickSession(kick, "expired"));
+        QCOMPARE(emotes(kick)->text(), QString("…"));
+        QTRY_VERIFY(status->text().contains("expired"));
+        QCOMPARE(emotes(kick)->text(), QString("!"));
+        QVERIFY(row("kickviewer").contains("kick.com login has expired"));
+        QVERIFY(AccountManager::instance()->setKickSession(kick, "good"));
+        QTRY_COMPARE(emotes(kick)->text(), QString("1"));
+        QCOMPARE(status->text(), QString("✓ Logged in to kick.com. Emotes loaded: 1"));
+        QVERIFY(row("kickviewer").endsWith("1 emote loaded"));
+
+        // The login of the chat has expired, that of the website still works
+        auto* auth = AccountManager::instance()->getAuthProvider(PlatformType::Kick);
+        auto account = AccountDao().getAccountById(kick);
+        QVERIFY(AccountDao().updateTokens(kick, account.accessToken, {}, QDateTime::currentDateTime().addSecs(-60)));
+        emit auth->errorOccurred("rejected");
+        auto* logIn = tile(kick)->findChild<QPushButton*>("accountLogin");
+        QVERIFY(!logIn->isHidden());
+        QCOMPARE(emotes(kick)->text(), QString("1"));
+        QVERIFY(row("kickviewer").contains("Login expired"));
+        bool isAsked = false;
+        QTimer::singleShot(300, this, [&isAsked] {
+            auto* login = qobject_cast<AddAccountDialog*>(QApplication::activeModalWidget());
+            isAsked = login;
+            if (login) login->reject();
+        });
+        logIn->click();
+        QTRY_VERIFY(isAsked);
+        bool isEmoteLogin = false;
+        QTimer::singleShot(300, this, [&isEmoteLogin] {
+            auto* login = qobject_cast<KickSessionDialog*>(QApplication::activeModalWidget());
+            isEmoteLogin = login;
+            if (login) login->reject();
+        });
+        emotes(kick)->click();
+        QTRY_VERIFY(isEmoteLogin);
     }
     void kickSubscriptionsAreFoundWithoutALogin() {
         QSet<QString> subscribed{"nana"};
