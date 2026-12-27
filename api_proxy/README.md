@@ -48,6 +48,9 @@ Copy `.env.example` to `.env` and fill in your credentials:
 # Server
 PORT=8688
 NODE_ENV=development
+# On a public server, see Deployment
+# PUBLIC_URL=https://sc.m4eba.com
+# TRUSTED_PROXIES=1
 
 # Twitch (required)
 TWITCH_CLIENT_ID=your_id
@@ -103,9 +106,9 @@ npm run format
 
 ### Twitch OAuth
 
-- `POST /twitch/auth/url` - Get authorization URL
-- `GET /callback` - OAuth callback handler
-- `GET /twitch/auth/status/:state` - Poll OAuth status
+- `POST /twitch/auth/url` - Get authorization URL. Body: `{"app_port": 45678}`, the port of `127.0.0.1` the app listens on
+- `GET /twitch/callback` - OAuth callback handler. Redirects to `http://127.0.0.1:<app_port>/oauth` with `state` and `code`, or `state` and `error`
+- `POST /twitch/auth/token` - Exchange that `{"state", "code"}` for the tokens, once and within a minute
 - `POST /twitch/auth/refresh` - Refresh user token
 
 ### Twitch API
@@ -124,9 +127,9 @@ npm run format
 
 ### Kick OAuth
 
-- `POST /kick/auth/url` - Get authorization URL with PKCE
-- `GET /kick/callback` - OAuth callback handler
-- `GET /kick/auth/status/:state` - Poll OAuth status
+- `POST /kick/auth/url` - Get authorization URL with PKCE, body as for Twitch
+- `GET /kick/callback` - OAuth callback handler, redirects like Twitch's
+- `POST /kick/auth/token` - Exchange `{"state", "code"}` for the tokens, as for Twitch
 - `POST /kick/auth/refresh` - Refresh user token
 
 ### Kick API
@@ -161,15 +164,22 @@ src/
 └── types/                   # TypeScript type definitions
 ```
 
-## Backward Compatibility
+## Deployment
 
-This rewrite is 100% backward compatible with the Qt application. No changes are required:
+The public proxy is https://sc.m4eba.com, in the Flux repository under
+`apps/stream-chat-proxy`. Build and push an image, then change its tag there:
 
-- Same endpoint paths
-- Same response JSON structure
-- Same OAuth flow from client perspective
-- Same port (8688)
-- Same error response formats
+```bash
+docker buildx build --builder kube --platform linux/amd64,linux/arm64 \
+  -t registry.m4eba.com/stream-chat/api-proxy:v0.1.0 --push .
+```
+
+- `PUBLIC_URL`: where browsers reach the proxy. Register `<PUBLIC_URL>/twitch/callback` with
+  Twitch and `<PUBLIC_URL>/kick/callback` with Kick.
+- `TRUSTED_PROXIES`: how many reverse proxies are in front (default 0). Without it
+  all users share the rate limits of the reverse proxy's address.
+- Run one instance only, because logins are kept in memory.
+- Don't expose `/metrics`.
 
 ## Performance
 

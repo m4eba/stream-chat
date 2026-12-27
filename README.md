@@ -338,7 +338,9 @@ and those of the open channel.
 
 Set `STREAMCHAT_PROXY_URL` to use a custom API proxy (default:
 `http://localhost:8688`). The endpoint is read when requests are made, so local
-workflow tests can use an isolated proxy on an allocated port.
+workflow tests can use an isolated proxy on an allocated port. For builds to pass
+on, change the default to the public proxy:
+`cmake -S . -B build -DSTREAMCHAT_DEFAULT_PROXY_URL=https://sc.m4eba.com`.
 
 The TypeScript proxy handles OAuth and cached platform API requests. Use Node
 24 LTS, or Node 22.12+ within the 22.x series (CI uses 24). Configure credentials locally; do not commit them.
@@ -363,9 +365,15 @@ real proxy process and verify shutdown. No platform credentials are needed to
 run the tests.
 
 The default port is 8688. Register Twitch's redirect URI as
-`http://localhost:8688/callback` and Kick's as
-`http://localhost:8688/kick/callback`. `PORT` changes both redirect URIs.
-OAuth sessions stay in memory; polling consumes a successful token response once.
+`http://localhost:8688/twitch/callback` and Kick's as
+`http://localhost:8688/kick/callback`. `PORT` changes both redirect URIs, and
+`PUBLIC_URL` replaces `http://localhost:8688` on a public server (see
+[api_proxy/README.md](api_proxy/README.md#deployment)).
+
+For a login the app listens on a free port of `127.0.0.1`. The proxy sends the
+browser there with a one-time code, which the app exchanges for the tokens. So the
+browser must run on the same computer as the app.
+OAuth sessions stay in memory, so run only one instance of the proxy.
 Restarting the proxy cancels pending login sessions. Cached channel data persists
 without OAuth sessions or tokens.
 

@@ -522,7 +522,9 @@ void EmotePicker::signInAgain()
     hide();
     // The chat, and this picker with it, may be replaced while the dialog is open
     auto* owner = parentWidget()->window();
-    QTimer::singleShot(0, owner, [owner] { AddAccountDialog(owner).exec(); });
+    QTimer::singleShot(0, owner, [owner, account = AccountDao().getAccountById(m_accountId)] {
+        AddAccountDialog(account, owner).exec();
+    });
 }
 
 void EmotePicker::populateEmoji()

@@ -8,6 +8,7 @@ import { getKickAuthService } from '../../services/kick/auth.js';
 import { getCacheManager } from '../../services/cache/cache-manager.js';
 import { ApiError } from '../../middleware/error-handler.js';
 import { logger } from '../../services/logger/logger.js';
+import { createLoginCode, parseAppPort, redirectToApp } from '../../services/oauth-handoff.js';
 import type { OAuthSession } from '../../types/common.js';
 
 export default class KickAuthController {
@@ -19,6 +20,8 @@ export default class KickAuthController {
    * Generate OAuth authorization URL with PKCE
    */
   async getAuthUrl(req: Request, res: Response): Promise<void> {
+    const appPort = parseAppPort(req);
+
     try {
       const state = crypto.randomBytes(32).toString('hex');
       const codeVerifier = this.authService.generateCodeVerifier();
@@ -29,6 +32,7 @@ export default class KickAuthController {
         state,
         platform: 'kick',
         timestamp: Date.now(),
+        appPort,
         codeVerifier,
       };
 
@@ -56,33 +60,19 @@ export default class KickAuthController {
   async handleCallback(req: Request, res: Response): Promise<void> {
     const { code, state, error, error_description } = req.query as Record<string, string>;
 
-    if (error) {
-      logger.warn({ error, error_description }, 'Kick OAuth error received');
-      res.status(400).json({
-        error,
-        message: error_description || 'Authorization failed',
-      });
-      return;
+    const session = state ? this.cacheManager.get<OAuthSession>(`oauth:${state}`) : null;
+    if (!session || session.platform !== 'kick' || !session.codeVerifier) {
+      throw new ApiError(400, 'Invalid or expired login. Start again in Stream Chat.', 'INVALID_STATE');
     }
+    this.cacheManager.delete(`oauth:${state}`);
 
-    if (!code || !state) {
-      res.status(400).json({
-        error: 'MISSING_PARAMS',
-        message: 'Missing code or state',
-      });
+    if (error || !code) {
+      logger.warn({ error, error_description }, 'Kick OAuth error received');
+      redirectToApp(res, session, { error: error || 'login_failed' });
       return;
     }
 
     try {
-      // Verify and get session with code verifier
-      const session = this.cacheManager.get<OAuthSession>(`oauth:${state}`);
-
-      if (!session || session.platform !== 'kick' || 'tokenData' in session || !session.codeVerifier) {
-        throw new ApiError(400, 'Invalid or expired state', 'INVALID_STATE');
-      }
-
-      this.cacheManager.delete(`oauth:${state}`);
-
       // Exchange code for tokens
       const tokenData = await this.authService.exchangeCode(code, session.codeVerifier);
 
@@ -121,87 +111,16 @@ export default class KickAuthController {
         logger.warn({ error: userErr }, 'Failed to fetch Kick user info');
       }
 
-      // Update session with tokens and user info
-      const updatedSession = {
-        ...session,
-        tokenData: {
-          ...tokenData,
-          ...userInfo,
-        },
-      };
-
-      this.cacheManager.set(`oauth:${state}`, updatedSession, 600000);
-
-      // Return HTML with success message
-      const html = `
-        <html>
-          <head>
-            <title>Authorization Success</title>
-            <script>
-              window.close();
-            </script>
-          </head>
-          <body>
-            <h1>Authorization successful</h1>
-            <p>You can close this window.</p>
-
-          </body>
-        </html>
-      `;
-
-      res.set('Content-Type', 'text/html').send(html);
+      const loginCode = createLoginCode({
+        platform: 'kick',
+        state,
+        tokenData: { ...tokenData, ...userInfo },
+      });
+      redirectToApp(res, session, { code: loginCode });
     } catch (err) {
       logger.error({ error: err, state }, 'Kick OAuth callback failed');
 
-      const html = `
-        <html>
-          <head>
-            <title>Authorization Failed</title>
-          </head>
-          <body>
-            <h1>Authorization failed</h1>
-            <p>An error occurred during authorization. Please try again.</p>
-            <p><a href="javascript:window.close()">Close</a></p>
-          </body>
-        </html>
-      `;
-
-      res.status(500).set('Content-Type', 'text/html').send(html);
-    }
-  }
-
-  /**
-   * GET /kick/auth/status/:state
-   * Get OAuth authorization status (for polling)
-   */
-  async getAuthStatus(req: Request, res: Response): Promise<void> {
-    const { state } = req.params;
-
-    if (!state) {
-      throw new ApiError(400, 'State parameter is required', 'MISSING_PARAM');
-    }
-
-    try {
-      const session = this.cacheManager.get<any>(`oauth:${state}`);
-
-      if (!session) {
-        res.json({ status: 'expired', message: 'Authorization session expired' });
-        return;
-      }
-
-      if (session.tokenData) {
-        this.cacheManager.delete(`oauth:${state}`);
-        logger.debug({ state }, 'Returning successful Kick OAuth status');
-        res.json({
-          status: 'success',
-          data: session.tokenData,
-        });
-      } else {
-        res.json({ status: 'pending' });
-      }
-    } catch (err) {
-      logger.error({ error: err, state }, 'Failed to get Kick OAuth status');
-      throw new ApiError(500, 'Failed to get authorization status', 'OAUTH_ERROR');
+      redirectToApp(res, session, { error: 'login_failed' });
     }
   }
 

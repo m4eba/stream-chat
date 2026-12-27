@@ -29,6 +29,10 @@ if(ENABLE_COVERAGE)
     add_link_options(--coverage)
 endif()
 
+set(STREAMCHAT_DEFAULT_PROXY_URL "http://localhost:8688" CACHE STRING
+    "API proxy the app uses unless the environment variable STREAMCHAT_PROXY_URL is set")
+add_compile_definitions(STREAMCHAT_DEFAULT_PROXY_URL="${STREAMCHAT_DEFAULT_PROXY_URL}")
+
 # Build curl-impersonate as external project
 set(CURL_IMPERSONATE_LIBRARY "" CACHE FILEPATH "Prebuilt curl-impersonate shared library")
 set(CURL_IMPERSONATE_INCLUDE_DIR "" CACHE PATH "Directory containing curl/curl.h")
