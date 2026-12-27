@@ -222,7 +222,7 @@ private slots:
 
         signIn(twitch, "old");
         QTRY_COMPARE(emotes(twitch)->text(), QString("!"));
-        QVERIFY(row("viewer").endsWith("Log in again to load emotes"));
+        QVERIFY(row("viewer").endsWith("log in once more to allow it"));
         signIn(twitch, "subscribed");
         QTRY_COMPARE(emotes(twitch)->text(), QString("2"));
         QVERIFY(row("viewer").endsWith("2 emotes loaded"));
@@ -237,6 +237,7 @@ private slots:
         QCOMPARE(emotes(kick)->text(), QString("…"));
         QTRY_VERIFY(status->text().contains("expired"));
         QCOMPARE(emotes(kick)->text(), QString("!"));
+        QVERIFY(row("kickviewer").contains("kick.com login has expired"));
         QVERIFY(AccountManager::instance()->setKickSession(kick, "good"));
         QTRY_COMPARE(emotes(kick)->text(), QString("1"));
         QCOMPARE(status->text(), QString("✓ Logged in to kick.com. Emotes loaded: 1"));
