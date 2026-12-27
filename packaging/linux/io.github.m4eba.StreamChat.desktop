@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Stream Chat
+GenericName=Twitch and Kick chat
+Comment=Chat, streams and VODs of Twitch and Kick
+Exec=StreamChat
+Icon=io.github.m4eba.StreamChat
+Terminal=false
+Categories=Network;Chat;
+Keywords=Twitch;Kick;Emotes;Stream;
+StartupWMClass=StreamChat
