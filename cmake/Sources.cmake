@@ -55,6 +55,7 @@ set(CORE_SOURCES
 
     # Services
     src/services/account_manager.cpp
+    src/services/login_callback_server.cpp
     src/services/mention_detector.cpp
     src/services/chat_tab_manager.cpp
     src/services/chat_connection_manager.cpp
@@ -155,6 +156,7 @@ set(CORE_HEADERS
 
     # Services
     src/services/account_manager.h
+    src/services/login_callback_server.h
     src/services/mention_detector.h
     src/services/chat_tab_manager.h
     src/services/chat_connection_manager.h

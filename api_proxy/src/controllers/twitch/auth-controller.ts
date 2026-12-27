@@ -8,6 +8,7 @@ import { getTwitchAuthProvider } from '../../services/twitch/auth-provider.js';
 import { getCacheManager } from '../../services/cache/cache-manager.js';
 import { ApiError } from '../../middleware/error-handler.js';
 import { logger } from '../../services/logger/logger.js';
+import { createLoginCode, parseAppPort, redirectToApp } from '../../services/oauth-handoff.js';
 import type { OAuthSession } from '../../types/common.js';
 
 export default class TwitchAuthController {
@@ -21,6 +22,8 @@ export default class TwitchAuthController {
    * Response: { url: string, state: string }
    */
   async getAuthUrl(req: Request, res: Response): Promise<void> {
+    const appPort = parseAppPort(req);
+
     try {
       // Generate unique state for CSRF protection
       const state = crypto.randomBytes(32).toString('hex');
@@ -30,6 +33,7 @@ export default class TwitchAuthController {
         state,
         platform: 'twitch',
         timestamp: Date.now(),
+        appPort,
       };
 
       this.cacheManager.set(`oauth:${state}`, session, 600000); // 10 minutes
@@ -51,40 +55,26 @@ export default class TwitchAuthController {
 
   /**
    * Handle OAuth callback
-   * GET /callback?code=...&state=...
+   * GET /twitch/callback?code=...&state=...
    *
    * Exchanges authorization code for access token
    */
   async handleCallback(req: Request, res: Response): Promise<void> {
     const { code, state, error, error_description } = req.query as Record<string, string>;
 
-    if (error) {
-      logger.warn({ error, error_description }, 'OAuth error received');
-      res.status(400).json({
-        error,
-        message: error_description || 'Authorization failed',
-      });
-      return;
+    const session = state ? this.cacheManager.get<OAuthSession>(`oauth:${state}`) : null;
+    if (!session || session.platform !== 'twitch') {
+      throw new ApiError(400, 'Invalid or expired login. Start again in Stream Chat.', 'INVALID_STATE');
     }
+    this.cacheManager.delete(`oauth:${state}`);
 
-    if (!code || !state) {
-      res.status(400).json({
-        error: 'MISSING_PARAMS',
-        message: 'Missing code or state',
-      });
+    if (error || !code) {
+      logger.warn({ error, error_description }, 'OAuth error received');
+      redirectToApp(res, session, { error: error || 'login_failed' });
       return;
     }
 
     try {
-      // Verify state matches
-      const session = this.cacheManager.get<OAuthSession>(`oauth:${state}`);
-
-      if (!session || session.platform !== 'twitch' || 'tokenData' in session) {
-        throw new ApiError(400, 'Invalid or expired state', 'INVALID_STATE');
-      }
-
-      this.cacheManager.delete(`oauth:${state}`);
-
       // Exchange code for tokens
       const tokenData = await this.authProvider.exchangeCode(code);
 
@@ -125,90 +115,16 @@ export default class TwitchAuthController {
         logger.warn({ error: userErr }, 'Failed to fetch Twitch user info');
       }
 
-      // Update session with tokens and user info
-      const updatedSession = {
-        ...session,
-        tokenData: {
-          ...tokenData,
-          ...userInfo,
-        },
-      };
-
-      this.cacheManager.set(`oauth:${state}`, updatedSession, 600000);
-
-      // Return HTML page to communicate back to Qt app
-      const html = `
-        <html>
-          <head>
-            <title>Authorization Success</title>
-            <script>
-              window.close();
-            </script>
-          </head>
-          <body>
-            <h1>Authorization successful</h1>
-            <p>You can close this window.</p>
-
-          </body>
-        </html>
-      `;
-
-      res.set('Content-Type', 'text/html').send(html);
+      const loginCode = createLoginCode({
+        platform: 'twitch',
+        state,
+        tokenData: { ...tokenData, ...userInfo },
+      });
+      redirectToApp(res, session, { code: loginCode });
     } catch (err) {
       logger.error({ error: err, state }, 'OAuth callback failed');
 
-      const html = `
-        <html>
-          <head>
-            <title>Authorization Failed</title>
-          </head>
-          <body>
-            <h1>Authorization failed</h1>
-            <p>An error occurred during authorization. Please try again.</p>
-            <p><a href="javascript:window.close()">Close</a></p>
-          </body>
-        </html>
-      `;
-
-      res.status(500).set('Content-Type', 'text/html').send(html);
-    }
-  }
-
-  /**
-   * Get OAuth authorization status (for polling)
-   * GET /twitch/auth/status/:state
-   *
-   * Response: { status: 'pending' | 'success' | 'error', data?: {...} }
-   */
-  async getAuthStatus(req: Request, res: Response): Promise<void> {
-    const { state } = req.params;
-
-    if (!state) {
-      throw new ApiError(400, 'State parameter is required', 'MISSING_PARAM');
-    }
-
-    try {
-      const session = this.cacheManager.get<any>(`oauth:${state}`);
-
-      if (!session) {
-        res.json({ status: 'expired', message: 'Authorization session expired' });
-        return;
-      }
-
-      // Check if tokens are available
-      if (session.tokenData) {
-        this.cacheManager.delete(`oauth:${state}`);
-        logger.debug({ state }, 'Returning successful OAuth status');
-        res.json({
-          status: 'success',
-          data: session.tokenData,
-        });
-      } else {
-        res.json({ status: 'pending' });
-      }
-    } catch (err) {
-      logger.error({ error: err, state }, 'Failed to get OAuth status');
-      throw new ApiError(500, 'Failed to get authorization status', 'OAUTH_ERROR');
+      redirectToApp(res, session, { error: 'login_failed' });
     }
   }
 

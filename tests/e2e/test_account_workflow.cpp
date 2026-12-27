@@ -50,6 +50,27 @@ private slots:
         QCOMPARE(ChatTabManager::instance()->tab(second)->mainView().channel.accountId, secondAccount);
         QCOMPARE(accounts->getActiveAccount(PlatformType::Twitch).id, secondAccount);
     }
+    void settingsReauthenticateTheSelectedAccount() {
+        app->addAccount("first-user");
+        app->addAccount("second-user");
+        SettingsDialog settings;
+        settings.show();
+        auto* button = DesktopTestHarness::button(&settings, "Reauthenticate...");
+        QVERIFY(!button->isEnabled());
+        auto* accounts = settings.findChild<QListWidget*>("linkedAccounts");
+        accounts->setCurrentItem(accounts->findItems("second-user", Qt::MatchStartsWith).first());
+        QVERIFY(button->isEnabled());
+        bool asksForTheAccount = false;
+        QTimer::singleShot(300, this, [&asksForTheAccount] {
+            auto* dialog = QApplication::activeModalWidget();
+            if (!dialog) return;
+            for (auto* label : dialog->findChildren<QLabel*>())
+                asksForTheAccount |= label->text().contains("Sign in as second-user again");
+            dialog->close();
+        });
+        button->click();
+        QVERIFY(asksForTheAccount);
+    }
     void removeAnUnusedAccountThroughSettings() {
         const int id = app->addAccount("remove-user");
         SettingsDialog settings(app->window());

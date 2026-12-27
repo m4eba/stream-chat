@@ -525,9 +525,9 @@ void EmotePicker::signInAgain()
     hide();
     // The chat, and this picker with it, may be replaced while the dialog is open
     auto* owner = parentWidget()->window();
-    QTimer::singleShot(0, owner, [owner, isKick = m_platform == PlatformType::Kick, accountId = m_accountId] {
-        if (isKick) KickSessionDialog(accountId, owner).exec();
-        else AddAccountDialog(owner).exec();
+    QTimer::singleShot(0, owner, [owner, account = AccountDao().getAccountById(m_accountId)] {
+        if (account.platform == PlatformType::Kick) KickSessionDialog(account.id, owner).exec();
+        else AddAccountDialog(account, owner).exec();
     });
 }
 
