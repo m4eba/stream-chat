@@ -157,6 +157,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8.0.1
         with:
+          pattern: '*-packages'  # Not the results of test-app
           path: packages
           merge-multiple: true
       - run: cd packages && sha256sum StreamChat-* > ../SHA256SUMS && mv ../SHA256SUMS .
