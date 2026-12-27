@@ -60,6 +60,46 @@ private slots:
         QTest::qWait(20);
         QVERIFY(received.isEmpty());
     }
+    void aNewTokenLogsInAgainIfTheOldOneFailed() {
+        const auto login = [](const QString& token) {
+            return std::make_shared<AuthenticatedAuthState>(PlatformType::Twitch, "1", "bob", "Bob", token, "refresh",
+                                                            QDateTime::currentDateTime().addSecs(3600));
+        };
+        const QByteArray url = qgetenv("STREAMCHAT_TWITCH_IRC_URL");
+        qputenv("STREAMCHAT_TWITCH_IRC_URL", server.serverUrl().toString().toUtf8());
+        provider = std::make_unique<TwitchChatProvider>();
+        qputenv("STREAMCHAT_TWITCH_IRC_URL", url);
+        provider->setAuthState(login("old"));
+        provider->connectToChannel("1", "example");
+        QTRY_VERIFY(received.contains("PASS oauth:old"));
+
+        // Twitch may keep the connection after it declined the login
+        provider->setAuthState(login("old"));
+        QCOMPARE(provider->connectionState(), ConnectionState::Connecting);
+        provider->setAuthState(login("new"));
+        QTRY_VERIFY(received.contains("PASS oauth:new"));
+
+        // After the last attempt
+        server.pauseAccepting();
+        peer->abort();
+        QTRY_COMPARE(provider->connectionState(), ConnectionState::Reconnecting);
+        for (int i = 0; i < 10 && provider->connectionState() != ConnectionState::Error; ++i) {  // Without the pauses
+            for (auto* timer : provider->findChildren<QTimer*>()) if (timer->isSingleShot()) timer->stop();
+            QVERIFY(QMetaObject::invokeMethod(provider.get(), "onDisconnected"));
+        }
+        QCOMPARE(provider->connectionState(), ConnectionState::Error);
+        server.resumeAccepting();
+        provider->setAuthState(login("newer"));
+        QTRY_VERIFY(received.contains("PASS oauth:newer"));
+        peer->sendTextMessage(":server 001 bob :Welcome");
+        QTRY_COMPARE(provider->connectionState(), ConnectionState::Connected);
+
+        received.clear();
+        provider->setAuthState(login("refreshed"));  // Doesn't interrupt a chat that works
+        QTest::qWait(50);
+        QCOMPARE(provider->connectionState(), ConnectionState::Connected);
+        QCOMPARE(received, QStringList());
+    }
 };
 QTEST_GUILESS_MAIN(TestTwitchProtocol)
 #include "test_twitch_protocol.moc"

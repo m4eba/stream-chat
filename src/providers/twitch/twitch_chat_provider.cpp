@@ -46,10 +46,24 @@ void TwitchChatProvider::setClientId(const QString& clientId)
 
 void TwitchChatProvider::setAuthState(AuthStatePtr authState)
 {
+    const auto before = std::dynamic_pointer_cast<AuthenticatedAuthState>(m_authState);
     m_authState = authState;
     if (auto auth = std::dynamic_pointer_cast<AuthenticatedAuthState>(authState)) {
         m_api->setAccessToken(auth->accessToken());
+        if (before && before->accessToken() != auth->accessToken()) retryLogin();
     }
+}
+
+// With a new token, unless the old one still worked
+void TwitchChatProvider::retryLogin()
+{
+    if (m_channelName.isEmpty() || m_connectionState == ConnectionState::Connected ||
+        m_connectionState == ConnectionState::Disconnected) return;
+    m_shouldReconnect = true;
+    m_reconnectAttempts = 0;
+    m_reconnectTimer->stop();
+    if (m_webSocket->state() == QAbstractSocket::ConnectedState) m_webSocket->abort();  // Used the old one. Reconnects
+    else if (m_webSocket->state() == QAbstractSocket::UnconnectedState) reconnectToChannel();
 }
 
 void TwitchChatProvider::connectToChannel(const QString& channelId, const QString& channelName)
