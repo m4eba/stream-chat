@@ -5,7 +5,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QLabel>
-#include <QPainter>
 #include <QVBoxLayout>
 
 SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& channelName, QWidget* parent)
@@ -129,7 +128,22 @@ void SplitPane::setDropZone(DropZone zone)
 {
     if (zone == m_currentDropZone) return;
     m_currentDropZone = zone;
-    update();
+
+    // A widget on top of all others, because the view covers whatever the pane itself paints
+    if (!m_dropHighlight) {
+        m_dropHighlight = new QWidget(this);
+        m_dropHighlight->setObjectName("paneDropHighlight");
+        m_dropHighlight->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_dropHighlight->setStyleSheet("background-color: rgba(100, 149, 237, 120); border: 2px solid #6495ed;");
+    }
+    QRect area = rect();
+    if (zone == DropZone::Top) area.setHeight(height() / 2);
+    if (zone == DropZone::Bottom) area.setTop(height() / 2);
+    if (zone == DropZone::Left) area.setWidth(width() / 2);
+    if (zone == DropZone::Right) area.setLeft(width() / 2);
+    m_dropHighlight->setGeometry(area);
+    m_dropHighlight->setVisible(zone != DropZone::None);
+    m_dropHighlight->raise();
 }
 
 void SplitPane::dragEnterEvent(QDragEnterEvent* event)
@@ -179,45 +193,4 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
             emit splitRequested(m_nodeId, direction, *dragged, insertFirst);
     }
     event->acceptProposedAction();
-}
-
-void SplitPane::paintEvent(QPaintEvent* event)
-{
-    QWidget::paintEvent(event);
-
-    if (m_currentDropZone == DropZone::None) {
-        return;
-    }
-
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    int w = width();
-    int h = height();
-    QRect zoneRect;
-
-    switch (m_currentDropZone) {
-        case DropZone::Left:
-            zoneRect = QRect(0, 0, w / 2, h);
-            break;
-        case DropZone::Right:
-            zoneRect = QRect(w / 2, 0, w / 2, h);
-            break;
-        case DropZone::Top:
-            zoneRect = QRect(0, 0, w, h / 2);
-            break;
-        case DropZone::Bottom:
-            zoneRect = QRect(0, h / 2, w, h / 2);
-            break;
-        case DropZone::Center:
-            zoneRect = rect();
-            break;
-        default:
-            return;
-    }
-
-    QColor highlightColor(100, 149, 237, 120);
-    painter.fillRect(zoneRect, highlightColor);
-    painter.setPen(QPen(QColor(100, 149, 237), 2));
-    painter.drawRect(zoneRect.adjusted(1, 1, -1, -1));
 }

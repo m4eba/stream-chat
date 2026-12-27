@@ -43,7 +43,6 @@ protected:
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private:
@@ -61,6 +60,7 @@ private:
     PaneView* m_widget = nullptr;
     bool m_headerFloats = false;
 
+    QWidget* m_dropHighlight = nullptr;
     DropZone m_currentDropZone = DropZone::None;
 };
 

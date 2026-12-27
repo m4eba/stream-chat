@@ -85,6 +85,10 @@ add_desktop_test(test_split_pane_advanced
     test_split_pane_advanced.cpp
 )
 
+add_desktop_test(test_drop_preview
+    test_drop_preview.cpp
+)
+
 add_desktop_test(test_vod_data
     test_vod_data.cpp
 )
