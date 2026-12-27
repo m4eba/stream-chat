@@ -31,7 +31,8 @@ def test_chat_arrives(app, home, live_channels, platform):
     turn_on_logging(app)
     for channel in channels:
         app.join(platform, channel)
-    wait_for(lambda: len(logged_messages(home)) >= 3, f"messages from {channels}", 60)
+    # One is enough: at times only a quiet channel of the list is live
+    wait_for(lambda: logged_messages(home), f"messages from {channels}", 120)
     assert not app.can_chat()
 
 
