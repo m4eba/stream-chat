@@ -360,7 +360,9 @@ void PlayerCellWidget::fitControls()
     const bool showsSlider = width() >= VOLUME_SLIDER_FITS || m_isAtVolume;
     m_volumeSlider->setVisible(showsSlider);
     m_rightControls->setVisible(!showsSlider || width() >= OPEN_SLIDER_FITS);
-    m_captionButton->setVisible(width() >= CAPTION_BUTTON_FITS);  // The settings have them too
+    // The settings have these too
+    m_captionButton->setVisible(width() >= CAPTION_BUTTON_FITS);
+    if (m_chatButton) m_chatButton->setVisible(width() >= CHAT_BUTTON_FITS);
 }
 
 void PlayerCellWidget::placeMuteIndicator()

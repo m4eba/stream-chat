@@ -201,6 +201,7 @@ if(HAVE_MULTIMEDIA)
         src/captions/whisper_client.h
         src/captions/caption_service.cpp
         src/captions/caption_service.h
+        src/ui/main_window_vods.cpp
         src/ui/player/caption_overlay.cpp
         src/ui/player/caption_overlay.h
         src/ui/player/stream_player_window.cpp

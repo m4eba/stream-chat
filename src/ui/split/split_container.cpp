@@ -211,6 +211,14 @@ void SplitContainer::onPaneSplitRequested(const QUuid& nodeId, SplitDirection di
     emit splitStructureChanged();
 }
 
+void SplitContainer::openBeside(const QWidget* widget, const ViewKey& view, const QString& channelName)
+{
+    for (const auto* pane : std::as_const(m_panes)) {
+        if (!pane->isAncestorOf(widget)) continue;
+        return onPaneSplitRequested(pane->nodeId(), SplitDirection::Horizontal, {view, channelName}, false);
+    }
+}
+
 void SplitContainer::onPaneReplaceRequested(const QUuid& nodeId, const DraggedView& dragged)
 {
     if (!m_panes.contains(nodeId)) return;

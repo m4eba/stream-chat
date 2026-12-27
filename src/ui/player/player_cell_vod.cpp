@@ -4,8 +4,10 @@
 #include "caption_overlay.h"
 #include "core/vod_text.h"
 #include "player/stream_player.h"
+#include "stream_player_window.h"
 #include "ui/vod/vod_timeline.h"
 #include "vod/vod_session.h"
+#include "vod/vod_views.h"
 
 void PlayerCellWidget::setupVod()
 {
@@ -67,6 +69,27 @@ void PlayerCellWidget::addVodBar()
 
     auto* overlay = static_cast<QVBoxLayout*>(m_controlsOverlay->layout());
     overlay->insertWidget(overlay->count() - 1, bar);
+}
+
+void PlayerCellWidget::addChatButton(QHBoxLayout* layout)
+{
+    m_chatButton = new QPushButton();
+    m_chatButton->setObjectName("vodChatButton");
+    m_chatButton->setToolTip("Show chat");
+    m_chatButton->setFixedSize(28, 28);
+    m_chatButton->setIcon(QIcon(":/icons/chat.svg"));
+    m_chatButton->setIconSize(QSize(18, 18));
+    m_chatButton->setStyleSheet(
+        "QPushButton { background-color: transparent; border: none; }"
+        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 4px; }");
+    connect(m_chatButton, &QPushButton::clicked, this, &PlayerCellWidget::showChat);
+    layout->addWidget(m_chatButton);
+}
+
+void PlayerCellWidget::showChat()
+{
+    emit StreamPlayerManager::instance()->vodChatRequested(
+        this, VodViews::chat(m_platform, m_channel.id(), m_vod->vod().id));
 }
 
 void PlayerCellWidget::updateVodInfo()

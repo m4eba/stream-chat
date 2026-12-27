@@ -54,6 +54,8 @@ void PlayerCellWidget::showSettings()
             action->setChecked(speed == m_vod->speed());
         }
     }
+    if (m_chatButton && m_chatButton->isHidden())
+        menu->addAction("Show chat", this, &PlayerCellWidget::showChat)->setObjectName("playerShowChat");
     if (m_captionButton->isHidden()) menu->addMenu(m_captionButton->menu());
 
     menu->addSeparator();

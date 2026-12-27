@@ -10,7 +10,6 @@
 #include "full_screen.h"
 #ifdef HAVE_MULTIMEDIA
 #include "player/stream_player_window.h"
-#include "vod/chat_replay.h"
 #include "vod/vod_views.h"
 #endif
 #include "services/chat_tab_manager.h"
@@ -165,13 +164,7 @@ void MainWindow::setupConnections()
         if (const auto* channel = ChannelStore::instance()->channel(key))
             ChatTabManager::instance()->openView(VodViews::list(key.platform, key.channelId), channel->name);
     });
-    connect(StreamPlayerManager::instance(), &StreamPlayerManager::vodOpened, this, [](const Vod& vod) {
-        const ViewKey chat = VodViews::chat(vod.platform, vod.channelId, vod.id);
-        auto* manager = ChatTabManager::instance();
-        const bool hasTab = !manager->findVisibleTabs(chat).isEmpty() || manager->showHiddenTab(chat) >= 0;
-        const bool isInAnotherWindow = !hasTab && ChatReplay::find(chat);
-        if (!isInAnotherWindow) manager->openView(chat, vod.channelName);
-    });
+    connectVodChats();
 #endif
 
     // Handle channel removal from sidebar

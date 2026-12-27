@@ -18,6 +18,7 @@
 #include <QSettings>
 #include <QLoggingCategory>
 #include <QShortcut>
+#include <algorithm>
 
 Q_LOGGING_CATEGORY(lcChatWindow, "ui.chatwindow")
 
@@ -140,15 +141,17 @@ void ChatWindow::setupConnections()
 
 void ChatWindow::onSplitTreeChanged()
 {
-    if (m_activeTabId < 0) return;
+    if (m_activeTabId >= 0) changeTree(m_activeTabId, m_tabChatWidget->splitContainer()->splitTree());
+}
 
-    const SplitTree tree = m_tabChatWidget->splitContainer()->splitTree();
-    m_splitTrees[m_activeTabId] = tree;
-    refreshTab(m_activeTabId);
+void ChatWindow::changeTree(int tabId, const SplitTree& tree)
+{
+    m_splitTrees[tabId] = tree;
+    refreshTab(tabId);
 
     for (int i = 0; i < m_tabs.size(); ++i) {
         LocalTab& tab = m_tabs[i];
-        if (tab.id != m_activeTabId) continue;
+        if (tab.id != tabId) continue;
         // Also sync to ChatTabManager database if we have a database tab ID
         if (tab.dbTabId >= 0) ChatTabManager::instance()->setSplitTree(tab.dbTabId, tree);
         // The view was edited, replaced or closed
@@ -221,6 +224,25 @@ bool ChatWindow::activateTabWith(const ViewKey& view)
         return true;
     }
     return false;
+}
+
+bool ChatWindow::hasView(const ViewKey& view) const
+{
+    return std::any_of(m_splitTrees.begin(), m_splitTrees.end(),
+                       [&](const SplitTree& tree) { return tree.views().contains(view); });
+}
+
+void ChatWindow::removeFromOtherTab(const ViewKey& view)
+{
+    for (const auto& tab : std::as_const(m_tabs)) {
+        const int id = tab.id;
+        SplitTree tree = m_splitTrees.value(id);
+        const QUuid leaf = tree.leafWith(view);
+        if (id == m_activeTabId || leaf.isNull()) continue;
+        if (tree.removeLeaf(leaf)) changeTree(id, tree);
+        else onTabCloseRequested(id);
+        return;
+    }
 }
 
 void ChatWindow::addTab(const ViewKey& view, const QString& channelName, int dbTabId, const SplitTree& tree)

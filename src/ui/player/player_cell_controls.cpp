@@ -233,6 +233,7 @@ void PlayerCellWidget::setupUi()
     rightLayout->setSpacing(8);
     bottomLayout->addWidget(m_rightControls);
 
+    if (m_vod) addChatButton(rightLayout);
     addCaptionButton(rightLayout);
     addSettingsButton(rightLayout);
 

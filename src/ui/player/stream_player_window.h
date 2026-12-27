@@ -10,6 +10,7 @@
 #include <QSet>
 #include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
+#include "core/models/view_key.h"
 #include "core/models/vod.h"
 #include "played_video.h"
 #include "ui/full_screen.h"
@@ -57,6 +58,7 @@ public:
 
 signals:
     void vodOpened(const Vod& vod);
+    void vodChatRequested(PlayerCellWidget* player, const ViewKey& chat);
     void windowOpened(StreamPlayerWindow* window);
     void windowClosed(StreamPlayerWindow* window);
 
