@@ -41,6 +41,7 @@ protected:
 
 private:
     void rebuild();
+    void onTextChange(int position, int removed, int added);
     void onTextEdited();
     void onTranslatorChanged();
     void updateView();
@@ -57,6 +58,7 @@ private:
     QString m_shownLanguage;
     InputTranslator m_translator;
     bool m_isReplacing = false;
+    bool m_isNewMessage = false;  // The last edit left nothing of the text before it
     QString m_original;  // What the translation in the input was before. Empty if there is none
 
     QPointer<QWidget> m_view;  // The row above the input, while this is on. The rest is in it

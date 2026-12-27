@@ -179,6 +179,7 @@ void EmoteTextEdit::replaceEmoteImagesWithText()
     QTextCursor cursor = textCursor();
     cursor.insertText(plainText);
     setTextCursor(cursor);
+    document()->clearUndoRedoStacks();  // Undoing it would leave a part of the text, or none
     m_suppressTextEdited = false;
 }
 
@@ -227,6 +228,7 @@ void EmoteTextEdit::replaceEmoteTextWithImages(const QString& channelId, int acc
     }
 
     setTextCursor(cursor);
+    document()->clearUndoRedoStacks();  // As above
     m_suppressTextEdited = false;
 }
 
@@ -276,7 +278,7 @@ int EmoteTextEdit::emoteDisplayHeight() const
 void EmoteTextEdit::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-        emit returnPressed();
+        if (!event->isAutoRepeat()) emit returnPressed();
         return;
     }
     QTextEdit::keyPressEvent(event);
@@ -996,6 +998,10 @@ bool ChatInput::eventFilter(QObject* obj, QEvent* event)
             if (!message.isEmpty()) send(message);
             return true;
         }
+
+        // Undo: after the edits of the translation, the translation itself
+        if (keyEvent->matches(QKeySequence::Undo) && !m_input->document()->isUndoAvailable()
+            && m_translation->cancel()) return true;
 
         // Escape: clear completion
         if (keyEvent->key() == Qt::Key_Escape) {

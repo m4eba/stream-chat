@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QClipboard>
 #include "helpers/desktop_test_harness.h"
 #include "helpers/fake_claude.h"
 #include "emotes/emote_cache.h"
@@ -117,6 +118,58 @@ private slots:
         QTest::mouseClick(find<QPushButton>("inputTranslationUndo"), Qt::LeftButton);
         QCOMPARE(edit()->toMessageText(), QString("hello"));
         QCOMPARE(sent(), QStringList());
+    }
+    void ctrlZUndoesTheEditsAndThenTheTranslation() {
+        write("hello everyone");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        QTest::keyClicks(edit(), "!");
+        QTest::keySequence(edit(), QKeySequence::Undo);
+        QCOMPARE(edit()->toMessageText(), TRANSLATION);
+        QCOMPARE(status(), QString("You wrote: hello everyone"));
+        QTest::keySequence(edit(), QKeySequence::Undo);
+        QCOMPARE(edit()->toMessageText(), QString("hello everyone"));
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+        QTest::keySequence(edit(), QKeySequence::Undo);
+        QCOMPARE(edit()->toMessageText(), QString("hello everyone"));
+        QCOMPARE(sent(), QStringList());
+    }
+    void aNewMessageOverTheTranslationIsTranslated_data() {
+        QTest::addColumn<bool>("isPasted");
+        QTest::newRow("typed") << false;
+        QTest::newRow("pasted") << true;
+    }
+    void aNewMessageOverTheTranslationIsTranslated() {
+        QFETCH(bool, isPasted);
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        // Changing nearly all of it is still an edit
+        edit()->moveCursor(QTextCursor::Start);
+        edit()->moveCursor(QTextCursor::Right);
+        edit()->moveCursor(QTextCursor::End, QTextCursor::KeepAnchor);
+        QTest::keyClicks(edit(), "x");
+        QCOMPARE(status(), QString("You wrote: hello"));
+
+        QTest::keySequence(edit(), QKeySequence::SelectAll);
+        if (isPasted) {
+            QGuiApplication::clipboard()->setText("good morning");
+            QTest::keySequence(edit(), QKeySequence::Paste);
+        } else {
+            QTest::keyClicks(edit(), "good morning");
+        }
+        QCOMPARE(edit()->toMessageText(), QString("good morning"));
+        QCOMPARE(status(), QString("Enter translates, Enter again sends"));
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_COMPARE(status(), QString("You wrote: good morning"));
+        QCOMPARE(sent(), QStringList());
+    }
+    void holdingEnterDoesNotSend() {
+        write("hello");
+        QTRY_COMPARE(edit()->toMessageText(), TRANSLATION);
+        QKeyEvent repeated(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r", true);
+        QApplication::sendEvent(edit(), &repeated);
+        QCOMPARE(edit()->toMessageText(), TRANSLATION);
+        QTest::keyClick(edit(), Qt::Key_Return);
+        QTRY_COMPARE(sent(), QStringList({TRANSLATION}));
     }
     void escapeStopsTheTranslation() {
         write("hello");

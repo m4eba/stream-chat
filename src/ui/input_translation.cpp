@@ -53,6 +53,7 @@ InputTranslation::InputTranslation(ChatInput* input, EmoteTextEdit* edit, QVBoxL
         if (m_original.isEmpty()) m_translator.clear();
         updateView();
     });
+    connect(m_edit->document(), &QTextDocument::contentsChange, this, &InputTranslation::onTextChange);
     connect(m_edit, &EmoteTextEdit::textEdited, this, &InputTranslation::onTextEdited);
     connect(&m_translator, &InputTranslator::changed, this, &InputTranslation::onTranslatorChanged);
 }
@@ -133,10 +134,17 @@ void InputTranslation::replaceText(const QString& text)
     m_isReplacing = false;
 }
 
+// Comes before onTextEdited
+void InputTranslation::onTextChange(int, int removed, int added)
+{
+    const int before = m_edit->document()->characterCount() - 1 - added + removed;  // Without the end of the paragraph
+    m_isNewMessage = removed > 0 && removed >= before;
+}
+
 void InputTranslation::onTextEdited()
 {
     if (!m_view || m_isReplacing) return;
-    if (m_edit->toMessageText().trimmed().isEmpty()) m_original.clear();
+    if (m_isNewMessage || m_edit->toMessageText().trimmed().isEmpty()) m_original.clear();
     m_translator.clear();
     updateView();
 }
