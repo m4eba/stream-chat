@@ -44,6 +44,10 @@ public:
     bool setActiveAccount(PlatformType platform, int accountId);
     bool updateTokens(int id, const QString& accessToken, const QString& refreshToken, const QDateTime& expiresAt);
 
+    // The session_token cookie of kick.com, empty if there is none
+    QString kickSession(int id);
+    bool setKickSession(int id, const QString& token);  // An empty one removes it
+
     AuthenticatedAuthStatePtr toAuthState(const AccountRecord& record);
 
 signals:

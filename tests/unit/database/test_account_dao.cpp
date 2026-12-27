@@ -50,6 +50,19 @@ private slots:
         QVERIFY(dao.setActiveAccount(PlatformType::Twitch, 0));
         QCOMPARE(dao.getActiveAccount(PlatformType::Twitch).id, 0);
     }
+    void kickSessionsGoWithTheirAccount() {
+        AccountDao dao;
+        const int id = dao.insertAccount(account(PlatformType::Kick));
+        QVERIFY(dao.kickSession(id).isEmpty());
+        QVERIFY(dao.setKickSession(id, "old"));
+        QVERIFY(dao.setKickSession(id, "new"));
+        QCOMPARE(dao.kickSession(id), QString("new"));
+        QVERIFY(dao.updateAccount(dao.getAccountById(id)));
+        QCOMPARE(dao.kickSession(id), QString("new"));
+        QVERIFY(dao.deleteAccount(id));
+        QVERIFY(dao.kickSession(id).isEmpty());
+        QVERIFY(!dao.setKickSession(id, "orphan"));
+    }
     void refreshTokens() {
         AccountDao dao;
         const int id = dao.insertAccount(account());

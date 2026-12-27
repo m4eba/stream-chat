@@ -1,15 +1,20 @@
 #include <QtTest>
+#include <QDialogButtonBox>
 #include <QTimer>
 #include "emotes/emote_cache.h"
 #include "emotes/twemoji.h"
 #include "helpers/desktop_test_harness.h"
 #include "services/account_manager.h"
+#include "services/channel_store.h"
+#include "services/kick_browser_login.h"
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
 #include "services/message_fragments.h"
 #include "ui/add_account_dialog.h"
 #include "ui/emote_grid_widget.h"
 #include "ui/emote_picker.h"
+#include "ui/kick_session_dialog.h"
+#include "ui/settings_dialog.h"
 
 class TestSubscriberEmotes : public QObject {
     Q_OBJECT
@@ -44,7 +49,7 @@ class TestSubscriberEmotes : public QObject {
     }
 private slots:
     void initTestCase() { app = std::make_unique<DesktopTestHarness>(); }
-    void cleanup() { app->clear(); }
+    void cleanup() { app->clear(); app->kickWeb = nullptr; }
     void animatedKickEmotesDontVanish() {
         app->files["/kick-emote"] = QByteArray::fromBase64("R0lGODlhCAAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACH/C0ltYWdlTWFnaWNrDmdhbW1hPTAuNDU0NTQ1ACwAAAAACAAIAAACB4SPqcvtXQAAIfkEAAoAAAAh/wtJbWFnZU1hZ2ljaw5nYW1tYT0wLjQ1NDU0NQAsAAAAAAgACACAAP8AAAAAAgeEj6nL7V0AADs=");
         const QUrl url("http://127.0.0.1:1/kick-emote");
@@ -87,6 +92,204 @@ private slots:
         QCOMPARE(withEmoteTags("hi kickDance  kickdance", PlatformType::Kick, "kicker"),
                  QString("hi [emote:7:kickDance]  kickdance"));
         QCOMPARE(withEmoteTags("kickDance", PlatformType::Twitch, "kicker"), QString("kickDance"));
+    }
+    void kickSubscriptionsNeedALoginOfTheWebsite() {
+        QStringList accountRequests;
+        QSet<QString> valid{"good", "unsubscribed"};
+        app->kickWeb = [&](const QString& path, const QString& token) -> QByteArray {
+            if (!token.isEmpty()) accountRequests << path;
+            if (path == "/api/v1/user") return valid.contains(token) ? R"({"id": 5})" : "{}";
+            QByteArray sections = R"({"id": "Global", "name": "Global", "emotes": [{"id": 1, "name": "KEKW"}]})";
+            if (token == "good")
+                sections = R"({"id": 9, "slug": "nana", "user": {"username": "Nana"}, "emotes": [{"id": 2, "name": "nanaHi"}]},)"
+                    + sections + R"(,{"id": "Collectibles", "name": "Collectibles", "emotes": [{"id": 3, "name": "rare"}]})";
+            if (path == "/emotes/streamer")
+                sections = R"({"id": 8, "slug": "streamer", "user": {"username": "Streamer"}, "emotes": [{"id": 4, "name": "kickerYo"}]},)"
+                    + sections;
+            return "[" + sections + "]";
+        };
+        auto* cache = EmoteCache::instance();
+        auto* accounts = AccountManager::instance();
+        const int account = app->addAccount("viewer", PlatformType::Kick);
+        QVERIFY(cache->accountNeedsSignIn(account));
+        QVERIFY(accountRequests.isEmpty());
+        ChatTabManager::instance()->openTab(PlatformType::Kick, "127", "streamer", account);
+        QTRY_VERIFY(cache->findEmote("kickerYo", "streamer").isValid());
+        EmotePicker* emotes = nullptr;
+        QTRY_VERIFY(emotes = picker(account));
+        emotes->show();
+        showTab(emotes, "Kick");
+        QVERIFY(hasLabel(emotes, "2 emotes"));
+        auto* signIn = emotes->findChild<QPushButton*>("emoteSignIn");
+        QVERIFY(signIn->isVisible());
+
+        bool isSaved = false;
+        QTimer::singleShot(300, this, [&isSaved] {
+            auto* dialog = qobject_cast<KickSessionDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* save = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save);
+            const bool wasEnabled = save->isEnabled();
+            dialog->findChild<QLineEdit*>("kickSession")->setText(" good ");
+            isSaved = !wasEnabled && save->isEnabled();
+            save->click();
+        });
+        signIn->click();
+        QTRY_VERIFY(isSaved);
+        QTRY_COMPARE(cache->accountEmotes(account).size(), 2);
+        QCOMPARE(cache->accountEmotes(account)[0].title, QString("Nana"));
+        QCOMPARE(cache->accountEmotes(account)[1].title, QString("Collectibles"));
+        QVERIFY(!cache->accountNeedsSignIn(account));
+        QCOMPARE(accountRequests, QStringList{"/emotes/kick"});
+        emotes->show();
+        showTab(emotes, "Kick");
+        QVERIFY(hasLabel(emotes, "4 emotes"));
+        QVERIFY(!signIn->isVisible());
+        emotes->hide();
+        QCOMPARE(withEmoteTags("nanaHi", PlatformType::Kick, "streamer", account), QString("[emote:2:nanaHi]"));
+        QCOMPARE(withEmoteTags("nanaHi", PlatformType::Kick, "streamer"), QString("nanaHi"));
+
+        QVERIFY(accounts->setKickSession(account, "unsubscribed"));
+        QTRY_VERIFY(cache->accountEmotes(account).isEmpty());
+        QVERIFY(!cache->accountNeedsSignIn(account));
+        QVERIFY(accounts->setKickSession(account, "expired"));
+        QTRY_VERIFY(cache->accountNeedsSignIn(account));
+        QVERIFY(accounts->setKickSession(account, "good"));
+        QTRY_COMPARE(cache->accountEmotes(account).size(), 2);
+        QVERIFY(accounts->setKickSession(account, {}));
+        QVERIFY(cache->accountEmotes(account).isEmpty());
+        QVERIFY(cache->accountNeedsSignIn(account));
+    }
+    void kickSubscriptionsAreFoundWithoutALogin() {
+        QSet<QString> subscribed{"nana"};
+        QStringList asked;
+        bool isDown = false;
+        app->kickWeb = [&](const QString& path, const QString& token) -> QByteArray {
+            if (!token.isEmpty()) return "[]";
+            if (path.startsWith("/api/v2/channels/")) {
+                const QString channel = path.section('/', 4, 4);
+                asked << channel + "/" + path.section('/', 6);
+                if (isDown) return "blocked";
+                // Not shown in the chat, but subscribed all the same
+                return subscribed.contains(channel) ? R"({"badges": [{"type": "subscriber", "active": false}]})"
+                                                    : R"({"badges": [{"type": "sub_gifter", "active": true}]})";
+            }
+            const QString channel = path.section('/', -1);
+            const int id = channel == "nana" ? 10 : 20;
+            const auto emote = [](int id, const QString& name, bool isForSubscribers) {
+                return QJsonObject{{"id", id}, {"name", name}, {"subscribers_only", isForSubscribers}};
+            };
+            return QJsonDocument(QJsonArray{
+                QJsonObject{{"id", 9}, {"slug", channel}, {"emotes", QJsonArray{
+                    emote(id, channel + "Sub", true), emote(id + 1, channel + "Free", false)}}},
+                QJsonObject{{"id", "Global"}, {"name", "Global"}, {"emotes", QJsonArray{emote(1, "KEKW", false)}}},
+            }).toJson();
+        };
+        auto* cache = EmoteCache::instance();
+        const int account = app->addAccount("Some_Viewer", PlatformType::Kick);
+        ChatTabManager::instance()->openTab(PlatformType::Kick, "124", "other", account);
+        ChannelStore::instance()->addChannel({PlatformType::Kick, "125"}, "nana", "Nana");
+        QTRY_COMPARE(cache->accountEmotes(account).size(), 1);
+        QCOMPARE(cache->accountEmotes(account)[0].title, QString("nana"));
+        QCOMPARE(cache->accountEmotes(account)[0].emotes.size(), 1);  // The other one only works in its chat
+        QCOMPARE(cache->accountEmotes(account)[0].emotes[0].code(), QString("nanaSub"));
+        QTRY_VERIFY(asked.contains("other/some_viewer"));
+        QVERIFY2(asked.size() == 2, qPrintable(asked.join(", ")));
+
+        // The open channel's subscriber emotes are not for this account
+        QTRY_VERIFY(cache->findEmote("otherSub", "other").isValid());
+        QTRY_VERIFY(!cache->mayUse(cache->findEmote("otherSub", "other"), "other", account));
+        QVERIFY(cache->mayUse(cache->findEmote("otherFree", "other"), "other", account));
+        QVERIFY(cache->mayUse(cache->findEmote("nanaSub", "other", account), "other", account));
+        QCOMPARE(cache->searchEmotes("Sub", "other", 50, account).size(), 1);
+        EmotePicker* emotes = nullptr;
+        QTRY_VERIFY(emotes = picker(account));
+        emotes->show();
+        showTab(emotes, "Kick");
+        QVERIFY(hasLabel(emotes, "3 emotes"));  // otherFree, nanaSub and KEKW
+        emotes->hide();
+        QCOMPARE(asked.size(), 2);  // Not asked for again so soon
+
+        isDown = true;
+        ChannelStore::instance()->addChannel({PlatformType::Kick, "126"}, "third", "Third");
+        QTRY_COMPARE(asked.size(), 3);
+        QTest::qWait(50);
+        QCOMPARE(cache->accountEmotes(account).size(), 1);
+        ChannelStore::instance()->removeChannel({PlatformType::Kick, "125"});
+        QTRY_VERIFY(cache->accountEmotes(account).isEmpty());
+    }
+    void kickLoginIsTakenFromABrowser() {
+        QWebSocketServer browser("Browser", QWebSocketServer::NonSecureMode);
+        QVERIFY(browser.listen(QHostAddress::LocalHost));
+        bool isLoggedIn = false;
+        QStringList methods;
+        connect(&browser, &QWebSocketServer::newConnection, &browser, [&] {
+            auto* socket = browser.nextPendingConnection();
+            connect(socket, &QWebSocket::textMessageReceived, socket, [&, socket](const QString& message) {
+                methods << QJsonDocument::fromJson(message.toUtf8())["method"].toString();
+                QJsonArray cookies{QJsonObject{{"name", "session_token"}, {"value", "other"}, {"domain", "example.com"}}};
+                if (isLoggedIn)
+                    cookies.append(QJsonObject{{"name", "session_token"}, {"value", "12%7Cabc"}, {"domain", ".127.0.0.1"}});
+                socket->sendTextMessage(QJsonDocument(QJsonObject{{"id", 1},
+                    {"result", QJsonObject{{"cookies", cookies}}}}).toJson());
+            });
+        });
+        QTemporaryDir directory;
+        QFile program(directory.filePath("browser"));
+        QVERIFY(program.open(QIODevice::WriteOnly));
+        program.write(QString("#!/bin/sh\nfor a; do case $a in --user-data-dir=*) d=${a#*=};; esac; done\n"
+                              "echo \"$@\" > '%1/arguments'\n[ -e '%1/closed' ] && exit 0\n"
+                              "printf '%2\\n/devtools/browser/1' > \"$d/DevToolsActivePort\"\nexec sleep 30\n")
+                          .arg(directory.path()).arg(browser.serverPort()).toUtf8());
+        program.close();
+        QVERIFY(program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("STREAMCHAT_BROWSER", program.fileName().toUtf8());
+        const auto restore = qScopeGuard([] { qunsetenv("STREAMCHAT_BROWSER"); });
+
+        const int account = app->addAccount("viewer", PlatformType::Kick);
+        KickSessionDialog dialog(account);
+        dialog.show();
+        auto* button = dialog.findChild<QPushButton*>("kickBrowserLogin");
+        QFile closed(directory.filePath("closed"));
+        QVERIFY(closed.open(QIODevice::WriteOnly));
+        button->click();
+        QTRY_VERIFY(dialog.findChild<QLabel*>("kickBrowserStatus")->text().contains("was closed"));
+        QVERIFY(button->isEnabled());
+        QVERIFY(closed.remove());
+
+        button->click();
+        QVERIFY(!button->isEnabled());
+        QTRY_VERIFY(methods.contains("Storage.getCookies"));
+        QVERIFY(AccountDao().kickSession(account).isEmpty());
+        QFile arguments(directory.filePath("arguments"));
+        QVERIFY(arguments.open(QIODevice::ReadOnly));
+        const QString line = arguments.readAll();
+        QVERIFY(line.contains("--remote-debugging-port=0"));
+        const QString profile = line.section("--user-data-dir=", 1).section(' ', 0, 0);
+        QVERIFY(QFileInfo::exists(profile));
+
+        isLoggedIn = true;
+        QTRY_COMPARE(AccountDao().kickSession(account), QString("12|abc"));
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        delete dialog.findChild<KickBrowserLogin*>();
+        QVERIFY(!QFileInfo::exists(profile));
+    }
+    void kickSessionsAreReadFromWhatBrowsersCopy() {
+        QCOMPARE(KickSessionDialog::tokenFrom("12%7Cabc\n"), QString("12|abc"));
+        QCOMPARE(KickSessionDialog::tokenFrom("session_token=12|abc; other=1"), QString("12|abc"));
+        QVERIFY(KickSessionDialog::tokenFrom("abc%0d%0aX-Header: 1").isEmpty());
+        QVERIFY(KickSessionDialog::tokenFrom("  ").isEmpty());
+    }
+    void onlyKickAccountsHaveAKickSession() {
+        app->addAccount("viewer");
+        app->addAccount("kickviewer", PlatformType::Kick);
+        SettingsDialog settings;
+        auto* list = settings.findChild<QListWidget*>("linkedAccounts");
+        auto* button = DesktopTestHarness::button(&settings, "Kick Emotes...");
+        QVERIFY(button && !button->isEnabled());
+        for (int i = 0; i < list->count(); ++i) {
+            list->setCurrentRow(i);
+            QCOMPARE(button->isEnabled(), list->item(i)->text().startsWith("kickviewer"));
+        }
     }
     void emotesFromOtherChannelsCanBeUsedByTheirAccountOnly() {
         auto* cache = EmoteCache::instance();

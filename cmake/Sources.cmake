@@ -50,6 +50,7 @@ set(CORE_SOURCES
     src/emotes/ffz_provider.cpp
     src/emotes/twitch_emote_provider.cpp
     src/emotes/kick_emote_provider.cpp
+    src/emotes/kick_subscriptions.cpp
     src/emotes/twemoji.cpp
 
     # Services
@@ -149,6 +150,7 @@ set(CORE_HEADERS
     src/emotes/seventv_provider.h
     src/emotes/ffz_provider.h
     src/emotes/twitch_emote_provider.h
+    src/emotes/kick_subscriptions.h
     src/emotes/twemoji.h
 
     # Services
@@ -201,6 +203,7 @@ set(DESKTOP_SOURCES
     src/main.cpp
     src/core/single_instance.cpp
     src/services/curl_multi_handler.cpp
+    src/services/kick_browser_login.cpp
     src/services/window_manager.cpp
 
     # UI - Widgets
@@ -234,6 +237,7 @@ set(DESKTOP_SOURCES
     src/local_models/model_stats.cpp
     src/ui/join_channel_dialog.cpp
     src/ui/emote_picker.cpp
+    src/ui/kick_session_dialog.cpp
     src/ui/emote_grid_widget.cpp
     src/ui/badge_widget.cpp
     src/ui/search/search_bar.cpp
@@ -268,6 +272,7 @@ set(DESKTOP_SOURCES
 set(DESKTOP_HEADERS
     src/core/single_instance.h
     src/services/curl_multi_handler.h
+    src/services/kick_browser_login.h
     src/services/window_manager.h
 
     # UI
@@ -297,6 +302,7 @@ set(DESKTOP_HEADERS
     src/local_models/model_stats.h
     src/ui/join_channel_dialog.h
     src/ui/emote_picker.h
+    src/ui/kick_session_dialog.h
     src/ui/emote_grid_widget.h
     src/ui/badge_widget.h
     src/ui/search/search_bar.h

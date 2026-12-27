@@ -30,7 +30,7 @@ public:
 
     // Start an async request with browser impersonation (for Cloudflare bypass)
     void getImpersonated(const QString& url, std::function<void(CURLcode, const std::string&)> callback,
-                         const QString& target = "chrome116");
+                         const QString& target = "chrome116", const QString& bearerToken = {});
 
 private:
     explicit CurlMultiHandler(QObject* parent = nullptr);

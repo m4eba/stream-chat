@@ -132,6 +132,11 @@ bool AccountManager::setProfileImageUrl(int accountId, const QUrl& url)
     return m_accountDao->setProfileImageUrl(accountId, url);
 }
 
+bool AccountManager::setKickSession(int accountId, const QString& token)
+{
+    return m_accountDao->setKickSession(accountId, token);
+}
+
 bool AccountManager::deleteAccount(int accountId)
 {
     AccountRecord account = m_accountDao->getAccountById(accountId);

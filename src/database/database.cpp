@@ -254,6 +254,17 @@ bool Database::createTables()
         return false;
     }
 
+    // Logins of kick.com, which are not the OAuth tokens. A table of its own needs no new schema version
+    if (!query.exec(R"(
+        CREATE TABLE IF NOT EXISTS kick_sessions (
+            account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+            token TEXT NOT NULL
+        )
+    )")) {
+        qCritical() << "Failed to create Kick sessions table:" << query.lastError().text();
+        return false;
+    }
+
     // Tabs table - stores open tabs with their split tree
     if (!query.exec(R"(
         CREATE TABLE IF NOT EXISTS tabs (

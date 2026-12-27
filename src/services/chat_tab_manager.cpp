@@ -84,6 +84,17 @@ ChatTabManager::ChatTabManager(QObject* parent)
     connect(AccountManager::instance(), &AccountManager::authStateChanged, this, loadAccountEmotes);
     loadAccountEmotes();
 
+    // Without a login of kick.com, only these can be searched for subscriptions
+    auto setKickChannels = [] {
+        QStringList names;
+        for (const auto& channel : ChannelStore::instance()->channels())
+            if (channel.key.platform == PlatformType::Kick) names.append(channel.name);
+        EmoteCache::instance()->setKickChannels(names);
+    };
+    connect(ChannelStore::instance(), &ChannelStore::channelAdded, this, setKickChannels);
+    connect(ChannelStore::instance(), &ChannelStore::channelRemoved, this, setKickChannels);
+    setKickChannels();
+
     // Load saved open tabs
     loadOpenTabs();
 }
@@ -523,13 +534,15 @@ void ChatTabManager::refreshChannelInfo(int dbId)
 
 void ChatTabManager::sendMessage(const ConnectionKey& key, const QString& message)
 {
-    ChatConnectionManager::instance()->sendMessage(key, withEmoteTags(message, key.platform, emoteChannelId(key)));
+    ChatConnectionManager::instance()->sendMessage(
+        key, withEmoteTags(message, key.platform, emoteChannelId(key), key.accountId));
     echoOwnMessage(key, message);
 }
 
 void ChatTabManager::sendReply(const ConnectionKey& key, const QString& message, const QString& replyToId)
 {
-    ChatConnectionManager::instance()->sendReply(key, withEmoteTags(message, key.platform, emoteChannelId(key)), replyToId);
+    ChatConnectionManager::instance()->sendReply(
+        key, withEmoteTags(message, key.platform, emoteChannelId(key), key.accountId), replyToId);
     echoOwnMessage(key, message, replyToId);
 }
 

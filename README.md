@@ -331,8 +331,20 @@ a window, to try the same again.
 The **Twitch** tab of the emote picker lists every emote your account may use,
 grouped by channel, including channels you are subscribed to. Accounts connected
 before this was added have to sign in to Twitch once more; the tab then shows a
-button for it. Kick's API does not offer this, so Kick only shows global emotes
-and those of the open channel.
+button for it.
+
+The **Kick** tab shows the emotes of channels you are subscribed to among the Kick
+channels in your list. StreamChat asks kick.com for each of them whether your
+account has a subscriber badge, which it tells without a login. Subscriber emotes
+of the open channel are hidden if you are not subscribed to it.
+
+To get the emotes of all your subscriptions and your collectibles, log in to
+kick.com: click the button in the tab, or **Settings → Accounts → Kick Emotes...**.
+Either log in with the browser window this opens (needs Chrome, Chromium, Edge,
+Brave or Vivaldi; `STREAMCHAT_BROWSER` sets another program), or paste the
+`session_token` cookie of kick.com from your own browser. This login gives full
+access to your Kick account: StreamChat keeps it unencrypted in its local
+database, which only your user can read, and sends it only to kick.com.
 
 ## API proxy
 

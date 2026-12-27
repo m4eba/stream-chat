@@ -26,6 +26,7 @@ EmoteCache::EmoteCache(QObject* parent)
     , m_ffzProvider(new FFZProvider(this))
     , m_twitchProvider(new TwitchEmoteProvider(this))
     , m_kickProvider(new KickEmoteProvider(this))
+    , m_kickSubscriptions(new KickSubscriptions(m_kickProvider, this))
 {
     // Connect BTTV signals
     connect(m_bttvProvider, &BetterTTVProvider::globalEmotesLoaded,
@@ -61,6 +62,12 @@ EmoteCache::EmoteCache(QObject* parent)
             this, &EmoteCache::onUserEmotesFailed);
 
     // Connect Kick signals
+    connect(m_kickSubscriptions, &KickSubscriptions::changed,
+            this, &EmoteCache::onKickSubscriptionsChanged);
+    connect(m_kickProvider, &KickEmoteProvider::userEmotesLoaded,
+            this, &EmoteCache::onUserEmotesLoaded);
+    connect(m_kickProvider, &KickEmoteProvider::userEmotesFailed,
+            this, &EmoteCache::onUserEmotesFailed);
     connect(m_kickProvider, &KickEmoteProvider::globalEmotesLoaded,
             this, &EmoteCache::onGlobalEmotesLoaded);
     connect(m_kickProvider, &KickEmoteProvider::channelEmotesLoaded,
@@ -280,7 +287,7 @@ QList<Emote> EmoteCache::searchEmotes(const QString& query, const QString& chann
     // Search channel emotes first
     if (!channelId.isEmpty() && m_channelEmotes.contains(channelId)) {
         for (const Emote& emote : m_channelEmotes[channelId]) {
-            if (emote.code().toLower().contains(lowerQuery)) {
+            if (emote.code().toLower().contains(lowerQuery) && !isLocked(emote, channelId, accountId)) {
                 results.append(emote);
                 if (results.size() >= limit) {
                     return results;

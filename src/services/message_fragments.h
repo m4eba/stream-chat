@@ -14,6 +14,7 @@ std::vector<MessageFragment> parseMessageFragments(const ChatMessage& message, c
 std::vector<MessageFragment> parseLiveFragments(const ChatMessage& message, const ConnectionKey& chat);
 
 // The message as it is sent. Kick only shows emotes that are written as [emote:ID:NAME]
-QString withEmoteTags(const QString& message, PlatformType platform, const QString& emoteChannelId);
+QString withEmoteTags(const QString& message, PlatformType platform, const QString& emoteChannelId,
+                      int accountId = 0);
 
 #endif // MESSAGE_FRAGMENTS_H

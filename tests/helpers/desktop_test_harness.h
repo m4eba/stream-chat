@@ -37,6 +37,8 @@ public:
     QHash<QString, QByteArray> files;  // Answers by path, e.g. pictures
     QSet<QString> signInAgain;
     std::function<QByteArray(const QByteArray& body)> twitchGql;
+    // What kick.com answers with the login of the request, empty without one
+    std::function<QByteArray(const QString& path, const QString& sessionToken)> kickWeb;
     QString root() const { return m_root; }
     QJsonObject snapshot() const;
 
