@@ -1,4 +1,5 @@
 #include "vod_timeline.h"
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -24,11 +25,11 @@ public:
         m_text = text;
         resize(isMissing ? QSize(72, 24) : QSize(WIDTH, WIDTH * 9 / 16));
         QPoint corner = above - QPoint(width() / 2, height() + 6);
-        if (const QScreen* screen = this->screen()) {
-            const QRect area = screen->availableGeometry();
-            corner.setX(qBound(area.left(), corner.x(), qMax(area.left(), area.right() - width())));
-            if (corner.y() < area.top()) corner.setY(above.y() + 26);
-        }
+        // Its own screen is the one where it was last shown, but the player may have been moved since then
+        const QScreen* screen = QGuiApplication::screenAt(above);
+        const QRect area = (screen ? screen : parentWidget()->screen())->availableGeometry();
+        corner.setX(qBound(area.left(), corner.x(), qMax(area.left(), area.right() - width())));
+        if (corner.y() < area.top()) corner.setY(above.y() + 26);
         move(corner);
         show();
         update();
