@@ -380,8 +380,10 @@ void LanguageSettingsPage::load()
     showSpeakers();
     showSpeechModel();
 
-    const int language = m_languageCombo->findText(settings->translationLanguage());
-    m_languageCombo->setCurrentIndex(language >= 0 ? language : m_languageCombo->findText("English"));
+    // One that isn't in the list, such as that of the system, stays until another one is chosen
+    const QString language = settings->translationLanguage();
+    if (m_languageCombo->findText(language, Qt::MatchFixedString) < 0) m_languageCombo->insertItem(0, language);
+    m_languageCombo->setCurrentIndex(m_languageCombo->findText(language, Qt::MatchFixedString));
     for (TranslationBackend backend : BACKENDS) {
         m_models[backend] = settings->translationModel(backend);
         m_keys[backend] = settings->translationApiKey(backend);
