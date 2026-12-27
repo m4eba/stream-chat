@@ -27,10 +27,11 @@ AddAccountDialog::AddAccountDialog(const AccountRecord& account, QWidget* parent
     : AddAccountDialog(parent)
 {
     m_reauthenticate = account;
+    if (account.username.isEmpty()) m_reauthenticate.username = account.displayName;  // Kick logins had none
     setWindowTitle("Reauthenticate Account");
     onPlatformSelected(account.platform);
     m_descriptionLabel->setText(QString("Sign in as %1 again. The account keeps its settings and channels.")
-                                    .arg(account.username));
+                                    .arg(m_reauthenticate.username));
     m_backButton->hide();
 }
 

@@ -187,7 +187,7 @@ void DesktopTestHarness::disconnectChat(const QString& channel)
 
 void DesktopTestHarness::setLive(const QString& channel, bool live)
 {
-    if (live) m_live.insert(channel); else m_live.remove(channel);
+    m_live[channel] = live;
 }
 
 void DesktopTestHarness::serveHttp()
@@ -212,8 +212,16 @@ void DesktopTestHarness::serveHttp()
             QJsonObject result{{"data", QJsonArray()}};
             if (url.path().endsWith("/streams")) {
                 QJsonObject streams;
-                for (const auto& name : m_live)
-                    streams.insert(name, QJsonObject{{"viewer_count", 123}, {"game_name", "Fixture"}, {"title", "Live"}});
+                for (const auto& channel : ChannelStore::instance()->channels())
+                    if (channel.isLive)
+                        streams.insert(channel.name.toLower(),
+                                       QJsonObject{{"viewer_count", channel.viewerCount}, {"game_name", channel.gameName},
+                                                   {"title", channel.streamTitle}, {"thumbnail_url", channel.thumbnailUrl}});
+                for (auto it = m_live.cbegin(); it != m_live.cend(); ++it) {
+                    streams.remove(it.key());
+                    if (it.value())
+                        streams.insert(it.key(), QJsonObject{{"viewer_count", 123}, {"game_name", "Fixture"}, {"title", "Live"}});
+                }
                 result.insert("streams", streams);
             } else if (url.path().contains("/users/")) {
                 const auto name = url.path().section('/', -1);

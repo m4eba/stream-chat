@@ -13,7 +13,10 @@
 #include <QLineEdit>
 #include <QUrl>
 #include <QSet>
+#include <QHash>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include "core/models/channel.h"
 #include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
@@ -173,6 +176,7 @@ private:
 
     QSplitter* m_sidebarSplitter;
     QTimer* m_streamStatusTimer;
+    QHash<PlatformType, QPointer<QNetworkReply>> m_streamStatusReplies;
     QNetworkAccessManager* m_networkManager;
     StreamPreview* m_preview;
     QSet<int> m_requestedAccountAvatars;

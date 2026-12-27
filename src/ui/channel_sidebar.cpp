@@ -716,10 +716,15 @@ void ChannelSidebar::updateStreamStatuses()
 
 void ChannelSidebar::fetchStreamStatuses(PlatformType platform, const QString& path)
 {
+    // An older answer must not undo a newer one, and doesn't know channels added since
+    if (QNetworkReply* previous = m_streamStatusReplies.value(platform)) previous->abort();
+
     QNetworkReply* reply = m_networkManager->get(QNetworkRequest{QUrl(apiProxyBaseUrl() + path)});
+    m_streamStatusReplies[platform] = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, platform]() {
         reply->deleteLater();
 
+        if (reply->error() == QNetworkReply::OperationCanceledError) return;
         if (reply->error() != QNetworkReply::NoError) {
             qWarning() << "Failed to fetch stream statuses:" << reply->errorString();
             return;
@@ -983,6 +988,7 @@ void ChannelSidebar::onChannelAdded(const ChannelKey& key)
 
     updateFilterCounts();
     applyFilter();
+    updateStreamStatuses();
 }
 
 void ChannelSidebar::onChannelRemoved(const ChannelKey& key)

@@ -152,6 +152,14 @@ private slots:
         QCOMPARE(accounts.first().accessToken, QString("local-fixture-token"));
         QVERIFY(DesktopTestHarness::button(&dialog, "Connect Account")->isEnabled());
     }
+    void anAccountWithoutAUserNameShowsItsDisplayName() {
+        AccountRecord account;
+        account.id = 1;
+        account.platform = PlatformType::Kick;
+        account.displayName = "Carol";
+        AddAccountDialog dialog(account, nullptr);
+        QVERIFY(hasLabel(dialog, "Sign in as Carol again."));
+    }
     void aDeclinedLoginCanBeTriedAgain() {
         AddAccountDialog dialog;
         openPlatform(dialog, 0);

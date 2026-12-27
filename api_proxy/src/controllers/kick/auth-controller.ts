@@ -99,9 +99,9 @@ export default class KickAuthController {
           const user = userData.data?.[0] || userData.data || userData;
           userInfo = {
             user_id: String(user.user_id || user.id || ''),
-            login: user.slug || user.username || '',
-            display_name: user.name || user.slug || user.username || '',
-            profile_image_url: user.profile_pic || user.profile_picture || '',
+            login: user.name || '',
+            display_name: user.name || '',
+            profile_image_url: user.profile_picture || '',
           };
           logger.info({ userId: userInfo.user_id, login: userInfo.login }, 'Kick user info fetched');
         } else {

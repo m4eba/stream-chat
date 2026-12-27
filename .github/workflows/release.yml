@@ -9,6 +9,8 @@ on:
       - .github/workflows/release.yml
       - packaging/**
       - scripts/*package-*
+      - scripts/test-app.sh
+      - tests/app/**
   workflow_dispatch:
 
 permissions:
@@ -71,6 +73,29 @@ jobs:
           path: packages
       - run: scripts/test-package-linux.sh packages ${{ matrix.image }}
 
+  # Uses the real proxy, Twitch and Kick, so releases don't wait for it
+  test-app:
+    name: Use the app without an account
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: linux-packages
+          path: packages
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $(cat tests/app/packages.txt)
+          chmod +x packages/*.AppImage
+          scripts/test-app.sh packages/*.AppImage
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: app-test-results
+          path: build-package/app-test-results
+
   windows:
     name: Windows packages
     runs-on: windows-latest
@@ -132,6 +157,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8.0.1
         with:
+          pattern: '*-packages'  # Not the results of test-app
           path: packages
           merge-multiple: true
       - run: cd packages && sha256sum StreamChat-* > ../SHA256SUMS && mv ../SHA256SUMS .

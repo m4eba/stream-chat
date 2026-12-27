@@ -58,7 +58,7 @@ private:
     QTcpServer m_http;
     QWebSocketServer m_chat{QStringLiteral("Local IRC fixture"), QWebSocketServer::NonSecureMode};
     QList<QPointer<QWebSocket>> m_clients;
-    QSet<QString> m_live;
+    QHash<QString, bool> m_live;  // Others are live if the app thinks so
     std::unique_ptr<MainWindow> m_window;
     int m_messageSequence = 0;
 };
