@@ -1,5 +1,6 @@
 #include "curl_multi_handler.h"
 #include "core/logging.h"
+#include <QFileInfo>
 #include <climits>
 
 CurlMultiHandler* CurlMultiHandler::s_instance = nullptr;
@@ -130,6 +131,12 @@ void CurlMultiHandler::setupEasyHandle(CURL* easy, CurlRequest* request)
     // SSL settings - use system CA bundle
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 2L);
+#ifdef Q_OS_LINUX
+    // curl was built for the path that most distributions have, but openSUSE has another
+    static const bool isSuse = !QFileInfo::exists("/etc/ssl/certs/ca-certificates.crt")
+                               && QFileInfo::exists("/etc/ssl/ca-bundle.pem");
+    if (isSuse) curl_easy_setopt(easy, CURLOPT_CAINFO, "/etc/ssl/ca-bundle.pem");
+#endif
 }
 
 size_t CurlMultiHandler::writeCallback(char* ptr, size_t size, size_t nmemb, void* userdata)
