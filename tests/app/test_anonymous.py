@@ -67,6 +67,7 @@ def test_a_declined_login_returns_to_the_app(app, home, platform):
 def test_video_plays(app, live_channels):
     app.join("Twitch", live_channels("Twitch")[0])
     app.wait(BUTTON, "Close tab")
+    app.wait(CHECK, "Live 1", timeout=10)
     press("ctrl+p")
     area = wait_for(lambda: [box for title, box in windows() if title != "Stream Chat"], "the player")[0]
 

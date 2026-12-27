@@ -67,6 +67,11 @@ private slots:
         QTRY_VERIFY(secondDot->isHidden());
         QVERIFY(!app->httpRequests.filter("/twitch/streams").isEmpty());
     }
+    void aNewChannelShowsItsLiveStatusWithoutWaitingForThePoll() {
+        app->setLive("bravo", true);
+        app->open("bravo");
+        QTRY_VERIFY(ChannelStore::instance()->channel({PlatformType::Twitch, "bravo"})->isLive);
+    }
     void aCombinedTabShowsTheLiveStatusOfEachChannel() {
         const int id = app->open("bravo");
         auto* manager = ChatTabManager::instance();
