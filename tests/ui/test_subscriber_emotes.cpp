@@ -92,6 +92,12 @@ private slots:
         QCOMPARE(withEmoteTags("hi kickDance  kickdance", PlatformType::Kick, "kicker"),
                  QString("hi [emote:7:kickDance]  kickdance"));
         QCOMPARE(withEmoteTags("kickDance", PlatformType::Twitch, "kicker"), QString("kickDance"));
+
+        const QString many = QStringList(30, "kickDance").join(' ');  // Kick takes 500 characters
+        const QString sent = withEmoteTags(many, PlatformType::Kick, "kicker");
+        QVERIFY(sent.size() <= 500 && sent.size() > 480);
+        QVERIFY(sent.startsWith("[emote:7:kickDance] ") && sent.endsWith(" kickDance"));
+        QCOMPARE(QString(sent).replace("[emote:7:kickDance]", "kickDance"), many);
     }
     void kickSubscriptionsNeedALoginOfTheWebsite() {
         QStringList accountRequests;

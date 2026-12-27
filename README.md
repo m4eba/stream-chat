@@ -354,6 +354,12 @@ less GPU memory a part of it runs on the CPU. It also works without a GPU, but t
 slowly for captions. To the other services, what is translated is sent over the
 internet. Keys are stored unencrypted in StreamChat's settings file.
 
+The translate button next to the message box translates what you write in that chat, with the
+same service. **Enter** replaces your text with the translation, which you can still change, and
+**Enter** again sends it. **Esc** or **Ctrl+Z** brings your text back. **Ctrl+Enter** instead of the first **Enter**
+sends your text untranslated. The language is the one the streamer has set for the stream; click it to choose another one for the
+chat. Emotes, names and links at the start and end of a message stay as they are, and so do commands.
+
 **Model Status** at the end of the same settings opens a tab that shows how speech
 recognition and translation are doing, with any of the services: how long texts take,
 speed and load, whether captions were there in time, and the memory, CPU time, process

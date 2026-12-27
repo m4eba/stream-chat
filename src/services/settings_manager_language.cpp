@@ -271,6 +271,56 @@ void SettingsManager::setTranslatesChat(PlatformType platform, const QString& ch
     emit chatTranslationToggled(platform, channelName);
 }
 
+bool SettingsManager::translatesInput(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("translation/inputs").toStringList().contains(channelEntry(platform, channelName));
+}
+
+void SettingsManager::setTranslatesInput(PlatformType platform, const QString& channelName, bool translate)
+{
+    QStringList inputs = m_settings.value("translation/inputs").toStringList();
+    inputs.removeAll(channelEntry(platform, channelName));
+    if (translate) inputs.append(channelEntry(platform, channelName));
+    m_settings.setValue("translation/inputs", inputs);
+    emit inputTranslationChanged(platform, channelName);
+}
+
+QString SettingsManager::inputLanguage(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("translation/inputLanguage/" + channelEntry(platform, channelName)).toString();
+}
+
+void SettingsManager::setInputLanguage(PlatformType platform, const QString& channelName, const QString& language)
+{
+    const QString key = "translation/inputLanguage/" + channelEntry(platform, channelName);
+    if (language.isEmpty()) m_settings.remove(key);
+    else m_settings.setValue(key, language);
+    emit inputTranslationChanged(platform, channelName);
+}
+
+QStringList SettingsManager::languageCodes()
+{
+    return {"ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he",
+            "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no",
+            "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "th", "tl", "tr", "uk",
+            "vi", "zh"};
+}
+
+QStringList SettingsManager::languageNames()
+{
+    QStringList names;
+    for (const QString& code : languageCodes()) names.append(languageName(code));
+    names.sort();
+    return names;
+}
+
+QString SettingsManager::languageName(const QString& code)
+{
+    const QLocale::Language language = QLocale(code).language();
+    return code.isEmpty() || language == QLocale::C || language == QLocale::AnyLanguage
+        ? QString() : QLocale::languageToString(language);
+}
+
 ReplaySource SettingsManager::replaySource() const
 {
     return readEnum(m_settings, "vods/chatSource", ReplaySource::Platform, ReplaySource::LocalLogs);

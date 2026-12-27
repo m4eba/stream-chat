@@ -228,7 +228,7 @@ QList<CaptionOverlay::Block> CaptionOverlay::shownCaptions() const
     }
     // Translations come late. What is said meanwhile must not replace them before they are read
     complete.resize(qMin<qsizetype>(complete.size(), SHOWN_CAPTIONS));
-    waiting.resize(qMin<qsizetype>(waiting.size(), complete.isEmpty() ? SHOWN_CAPTIONS : 1));
+    waiting.resize(qMin<qsizetype>(waiting.size(), SHOWN_CAPTIONS));
     QList<Block> shown = waiting + complete;
     std::sort(shown.begin(), shown.end(), [](const Block& a, const Block& b) { return a.index > b.index; });
     return shown;

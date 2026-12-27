@@ -45,6 +45,7 @@ private:
     void fetchChannelInfo();
     void subscribeToChatroom();
     void sendChatRequest(const QString& message, const QString& replyToId);
+    void failSending(const QString& reason);
     void parseEvent(const QString& event, const QJsonObject& data);
 
     QWebSocket* m_webSocket;

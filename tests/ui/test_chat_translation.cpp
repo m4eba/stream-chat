@@ -205,13 +205,17 @@ private slots:
         }
         qputenv("PATH", path);
     }
-    void onlyKnownLanguagesCanBeChosen() {
+    void aLanguageThatIsNotInTheListStaysUntilAnotherIsChosen() {
         auto* settings = SettingsManager::instance();
-        settings->setTranslationLanguage("hrtmq");
+        settings->setTranslationLanguage("german");
+        QCOMPARE(SettingsDialog().findChild<QComboBox*>("translationLanguage")->currentText(), QString("German"));
+        settings->setTranslationLanguage("Catalan");
         SettingsDialog dialog;
         auto* language = dialog.findChild<QComboBox*>("translationLanguage");
         QVERIFY(!language->isEditable());
-        QCOMPARE(language->currentText(), QString("English"));
+        QCOMPARE(language->currentText(), QString("Catalan"));
+        DesktopTestHarness::button(&dialog, "Apply")->click();
+        QCOMPARE(settings->translationLanguage(), QString("Catalan"));
         language->setCurrentText("Japanese");
         DesktopTestHarness::button(&dialog, "Apply")->click();
         QCOMPARE(settings->translationLanguage(), QString("Japanese"));

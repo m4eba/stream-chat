@@ -182,6 +182,15 @@ public:
     // By name, because a channel's id can change when the chat connects
     bool translatesChat(PlatformType platform, const QString& channelName) const;
     void setTranslatesChat(PlatformType platform, const QString& channelName, bool translate);
+    // Whether messages that are written in this chat are translated before they are sent
+    bool translatesInput(PlatformType platform, const QString& channelName) const;
+    void setTranslatesInput(PlatformType platform, const QString& channelName, bool translate);
+    QString inputLanguage(PlatformType platform, const QString& channelName) const;  // Name. Empty: that of the stream
+    void setInputLanguage(PlatformType platform, const QString& channelName, const QString& language);
+
+    static QStringList languageCodes();  // Common languages that the models know
+    static QStringList languageNames();  // Sorted
+    static QString languageName(const QString& code);  // Empty if there is no such language
 
     bool enableTranscriptLogging() const;
     void setEnableTranscriptLogging(bool enable);
@@ -226,6 +235,7 @@ signals:
     void emoteSizeChanged(EmoteSize size);
     void fontSizeChanged(int size);
     void chatTranslationToggled(PlatformType platform, const QString& channelName);
+    void inputTranslationChanged(PlatformType platform, const QString& channelName);
 
 private:
     explicit SettingsManager(QObject* parent = nullptr);
