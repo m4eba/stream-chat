@@ -104,6 +104,8 @@ public:
 
     // Emote cache access
     EmoteCache* emoteCache() { return EmoteCache::instance(); }
+    // What the emotes of the channel are stored under
+    QString emoteChannelId(const ConnectionKey& key) const;
 
 signals:
     void tabOpened(int dbId);
@@ -143,7 +145,6 @@ private:
     int findHiddenTab(const ViewKey& view) const;
     void activateLastTab();
     void loadEmotes(const ConnectionKey& key);
-    QString emoteChannelId(const ConnectionKey& key) const;
 
     // Connects and disconnects chats, so that the tab keeps the ones it shows, even while hidden
     void updateChats(int dbId, const QSet<ConnectionKey>& previous, const QSet<ConnectionKey>& current);

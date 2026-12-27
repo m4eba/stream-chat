@@ -6,6 +6,7 @@
 #include "services/account_manager.h"
 #include "services/chat_connection_manager.h"
 #include "services/image_cache.h"
+#include "services/message_fragments.h"
 #include "ui/add_account_dialog.h"
 #include "ui/emote_grid_widget.h"
 #include "ui/emote_picker.h"
@@ -28,10 +29,11 @@ class TestSubscriberEmotes : public QObject {
             if (picker->accountId() == accountId) return picker;
         return nullptr;
     }
-    static void showTwitchTab(EmotePicker* picker) {
+    static void showTab(EmotePicker* picker, const QString& name) {
         auto* bar = picker->findChild<QTabBar*>();
-        for (int i = 0; i < bar->count(); ++i) if (bar->tabText(i) == "Twitch") bar->setCurrentIndex(i);
+        for (int i = 0; i < bar->count(); ++i) if (bar->tabText(i) == name) bar->setCurrentIndex(i);
     }
+    static void showTwitchTab(EmotePicker* picker) { showTab(picker, "Twitch"); }
     static bool hasLabel(QWidget* widget, const QString& text) {
         for (auto* label : widget->findChildren<QLabel*>()) if (label->text() == text) return true;
         return false;
@@ -60,6 +62,31 @@ private slots:
         movie->stop();  // By a chat that no longer shows it
         QVERIFY(drawn(grid));
         QCOMPARE(movie->state(), QMovie::Running);
+    }
+    void kickEmotesCanBePickedAndSent() {
+        const QUrl url("http://127.0.0.1:1/7");
+        const QJsonObject stored{{"timestamp", QDateTime::currentSecsSinceEpoch()},
+                                 {"emotes", QJsonArray{Emote("7", "kickDance", EmoteProvider::Kick, url, url, url).toJson()}}};
+        const QString directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/emotes";
+        QVERIFY(QDir().mkpath(directory));
+        QFile file(directory + "/channel_kicker.json");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(stored).toJson());
+        file.close();
+
+        const int account = app->addAccount("viewer", PlatformType::Kick);
+        ChatTabManager::instance()->openTab(PlatformType::Kick, "123", "kicker", account);  // Stored by name, not ID
+        EmotePicker* emotes = nullptr;
+        QTRY_VERIFY(emotes = picker(account));
+        emotes->show();
+        showTab(emotes, "Kick");
+        QVERIFY(hasLabel(emotes, "1 emotes"));
+        emotes->hide();
+        file.remove();
+
+        QCOMPARE(withEmoteTags("hi kickDance  kickdance", PlatformType::Kick, "kicker"),
+                 QString("hi [emote:7:kickDance]  kickdance"));
+        QCOMPARE(withEmoteTags("kickDance", PlatformType::Twitch, "kicker"), QString("kickDance"));
     }
     void emotesFromOtherChannelsCanBeUsedByTheirAccountOnly() {
         auto* cache = EmoteCache::instance();

@@ -153,6 +153,35 @@ private slots:
         QVERIFY(shows(overlay, Qt::blue));
         settings->setCaptionLinger(1);
     }
+    void newSpeechDoesNotReplaceTranslationsBeforeTheyAreRead() {
+        CaptionOverlay overlay(PlatformType::Twitch, "alpha", true, nullptr);
+        overlay.resize(640, 360);
+        overlay.setMode(CaptionMode::Both);
+        auto shown = [&] {
+            overlay.grab();
+            QFile file(app->root() + "/trace");
+            QStringList ids;
+            if (!file.open(QIODevice::ReadOnly)) return ids;
+            while (!file.atEnd()) {
+                const QJsonObject line = QJsonDocument::fromJson(file.readLine()).object();
+                if (line["step"] != "shown") continue;
+                ids.clear();
+                for (const QJsonValue& caption : line["captions"].toArray()) ids.append(caption["id"].toString());
+            }
+            return ids;
+        };
+        for (const QString id : {"a", "b", "c"}) overlay.addCaption(id, "Hola");
+        QCOMPARE(shown(), QStringList({"b", "c"}));  // Nothing is translated yet
+        overlay.setTranslation("a", "Hello");
+        QCOMPARE(shown(), QStringList({"a", "c"}));
+        overlay.previewCaption("d", "Buenos", 0);
+        QCOMPARE(shown(), QStringList({"a", "d"}));
+        overlay.setTranslation("b", "Hello");
+        QCOMPARE(shown(), QStringList({"a", "b", "d"}));
+        overlay.setTranslation("c", "Hello");
+        QCOMPARE(shown(), QStringList({"b", "c", "d"}));
+        QTRY_COMPARE(shown(), QStringList());  // Each only for its time
+    }
     void aMissingModelIsExplained() {
         SettingsManager::instance()->setSpeechModel("tiny");
         const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
