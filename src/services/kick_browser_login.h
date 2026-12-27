@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWebSocket>
+#include <memory>
 
 // Opens kick.com in a browser of its own, with an empty profile, and waits until the user has logged
 // in there. The login is a cookie, which a browser started with remote debugging gives out
@@ -14,7 +15,7 @@ class KickBrowserLogin : public QObject {
 
 public:
     explicit KickBrowserLogin(QObject* parent = nullptr);
-    ~KickBrowserLogin() override;  // Closes the browser
+    ~KickBrowserLogin() override;  // Closes the browser, without waiting for it
 
     // A Chromium based browser, or empty. STREAMCHAT_BROWSER chooses another one
     static QString findBrowser();
@@ -29,8 +30,8 @@ private:
     void readCookies(const QString& message);
     void fail(const QString& message);
 
-    QTemporaryDir m_profile;
-    QProcess m_process;
+    std::shared_ptr<QTemporaryDir> m_profile;  // Deleted once the browser has ended
+    QProcess* m_process;
     QWebSocket m_socket;
     QTimer m_timer;
     int m_polls = 0;

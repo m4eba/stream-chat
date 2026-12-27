@@ -2,6 +2,7 @@
 #include "core/find_program.h"
 #include "core/logging.h"
 #include "core/network_urls.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -30,36 +31,37 @@ QString profileTemplate()
 
 KickBrowserLogin::KickBrowserLogin(QObject* parent)
     : QObject(parent)
-    , m_profile(profileTemplate())
+    , m_profile(std::make_shared<QTemporaryDir>(profileTemplate()))
+    , m_process(new QProcess(this))
 {
-    m_process.setStandardOutputFile(QProcess::nullDevice());
-    m_process.setStandardErrorFile(QProcess::nullDevice());
+    m_process->setStandardOutputFile(QProcess::nullDevice());
+    m_process->setStandardErrorFile(QProcess::nullDevice());
     m_socket.setProxy(QNetworkProxy::NoProxy);
     m_timer.setInterval(POLL_MS);
     connect(&m_timer, &QTimer::timeout, this, &KickBrowserLogin::poll);
     connect(&m_socket, &QWebSocket::textMessageReceived, this, &KickBrowserLogin::readCookies);
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) fail("The browser could not be started.");
     });
-    connect(&m_process, &QProcess::finished, this, [this] { fail("The browser was closed before you were logged in."); });
+    connect(m_process, &QProcess::finished, this, [this] { fail("The browser was closed before you were logged in."); });
 }
 
 KickBrowserLogin::~KickBrowserLogin()
 {
     m_isDone = true;
-    disconnect(&m_process, nullptr, this, nullptr);
+    disconnect(m_process, nullptr, this, nullptr);
     disconnect(&m_socket, nullptr, this, nullptr);
-    if (m_process.state() == QProcess::NotRunning) return;
-    // The profile can only be deleted once the browser no longer writes to it
+    if (m_process->state() == QProcess::NotRunning) return;
+    // The profile can only be deleted once the browser no longer writes to it. When the app
+    // quits before that, it kills the browser
+    m_process->setParent(QCoreApplication::instance());
+    connect(m_process, &QProcess::finished, m_process, [process = m_process, profile = m_profile] { process->deleteLater(); });
+    QTimer::singleShot(EXIT_MS, m_process, &QProcess::kill);
     if (m_socket.state() == QAbstractSocket::ConnectedState) {
         m_socket.sendTextMessage(R"({"id":2,"method":"Browser.close"})");
         m_socket.flush();
     } else {
-        m_process.terminate();
-    }
-    if (!m_process.waitForFinished(EXIT_MS)) {
-        m_process.kill();
-        m_process.waitForFinished(EXIT_MS);
+        m_process->terminate();
     }
 }
 
@@ -93,12 +95,12 @@ QString KickBrowserLogin::findBrowser()
 
 void KickBrowserLogin::start()
 {
-    if (!m_profile.isValid()) {
+    if (!m_profile->isValid()) {
         fail("No folder for the browser's data could be created.");
         return;
     }
     // Port 0: the browser takes a free one and writes it to its profile
-    m_process.start(findBrowser(), {"--user-data-dir=" + m_profile.path(), "--remote-debugging-port=0",
+    m_process->start(findBrowser(), {"--user-data-dir=" + m_profile->path(), "--remote-debugging-port=0",
                                     "--no-first-run", "--no-default-browser-check", "--disable-sync",
                                     "--new-window", kickWebBaseUrl() + "/login"});
     m_timer.start();
@@ -116,7 +118,7 @@ void KickBrowserLogin::poll()
     }
     if (m_socket.state() != QAbstractSocket::UnconnectedState) return;
 
-    QFile file(m_profile.filePath("DevToolsActivePort"));  // The port, then the path of the socket
+    QFile file(m_profile->filePath("DevToolsActivePort"));  // The port, then the path of the socket
     if (!file.open(QIODevice::ReadOnly)) return;
     const auto lines = QString::fromUtf8(file.readAll()).split('\n');
     if (lines.size() >= 2 && lines[0].toUShort() > 0)

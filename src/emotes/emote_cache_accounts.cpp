@@ -28,6 +28,7 @@ void EmoteCache::setAccounts(const QList<AccountRecord>& accounts)
         if (isKick) {
             entry.username = kickName;
             entry.needsSignIn = true;  // Until the login has worked
+            entry.isRejected = false;
             entry.loadedAt = {};
         }
         if (token.isEmpty()) {
@@ -60,7 +61,7 @@ void EmoteCache::setKickChannels(const QStringList& names)
 }
 
 // For the accounts whose emotes Kick doesn't list
-void EmoteCache::checkKickSubscriptions()
+void EmoteCache::checkKickSubscriptions(const QString& openChannel)
 {
     QStringList usernames;
     {
@@ -69,7 +70,7 @@ void EmoteCache::checkKickSubscriptions()
             if (account.platform == PlatformType::Kick && account.needsSignIn && !account.loading)
                 usernames.append(account.username);
     }
-    for (const QString& username : usernames) m_kickSubscriptions->check(username, m_kickChannels);
+    for (const QString& username : usernames) m_kickSubscriptions->check(username, m_kickChannels, openChannel);
 }
 
 void EmoteCache::onKickSubscriptionsChanged(const QString& username)
@@ -105,14 +106,15 @@ bool EmoteCache::isLocked(const Emote& emote, const QString& channelId, int acco
     return normalized(channelId) != normalized(account->username);
 }
 
-void EmoteCache::refreshAccountEmotes(int accountId)
+void EmoteCache::refreshAccountEmotes(int accountId, const QString& openChannel)
 {
-    checkKickSubscriptions();
+    checkKickSubscriptions(openChannel);
     QMutexLocker locker(&m_mutex);
     const auto entry = m_accountEmotes.find(accountId);
     if (entry == m_accountEmotes.end() || entry->loading) return;
     // A login of kick.com may only have failed for now
-    if (entry->needsSignIn && (entry->platform != PlatformType::Kick || entry->accessToken.isEmpty())) return;
+    if (entry->needsSignIn && (entry->platform != PlatformType::Kick || entry->accessToken.isEmpty() || entry->isRejected))
+        return;
     if (entry->loadedAt.isValid() &&
         entry->loadedAt.secsTo(QDateTime::currentDateTimeUtc()) < ACCOUNT_EMOTES_MAX_AGE_SECONDS) return;
     fetchAccountEmotes(*entry);
@@ -166,6 +168,7 @@ void EmoteCache::onUserEmotesFailed(const QString& accessToken, bool needsSignIn
             if (it->accessToken != accessToken) continue;
             it->loading = false;
             if (it->platform != PlatformType::Kick || needsSignIn) it->needsSignIn = needsSignIn;
+            it->isRejected = needsSignIn;
             if (it->platform == PlatformType::Kick && it->needsSignIn)
                 it->sections = m_kickSubscriptions->sections(it->username);
             changed.append(it.key());

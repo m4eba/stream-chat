@@ -1,10 +1,13 @@
 #include "kick_session_dialog.h"
+#include "core/network_urls.h"
 #include "services/account_manager.h"
+#include "services/http_handler.h"
 #include "services/kick_browser_login.h"
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QUrl>
@@ -19,6 +22,8 @@ KickSessionDialog::KickSessionDialog(int accountId, QWidget* parent)
 {
     const auto account = AccountDao().getAccountById(accountId);
     const bool hasToken = !AccountDao().kickSession(accountId).isEmpty();
+    m_name = account.displayName.isEmpty() ? account.username : account.displayName;
+    m_userId = account.userId;
     setWindowTitle("Kick Subscriber Emotes");
     setMinimumWidth(460);
 
@@ -28,13 +33,14 @@ KickSessionDialog::KickSessionDialog(int accountId, QWidget* parent)
         "and your collectibles.</p>"
         "<p>The login gives full access to your Kick account. StreamChat stores it unencrypted on this "
         "computer and sends it only to kick.com.</p>")
-        .arg((account.displayName.isEmpty() ? account.username : account.displayName).toHtmlEscaped()), this);
+        .arg(m_name.toHtmlEscaped()), this);
     help->setWordWrap(true);
 
     m_browserButton->setObjectName("kickBrowserLogin");
     m_browserButton->setAutoDefault(false);
     connect(m_browserButton, &QPushButton::clicked, this, &KickSessionDialog::openBrowser);
     m_status->setObjectName("kickBrowserStatus");
+    m_status->setTextFormat(Qt::PlainText);
     m_status->setWordWrap(true);
     if (KickBrowserLogin::findBrowser().isEmpty()) {
         m_browserButton->setEnabled(false);
@@ -52,12 +58,12 @@ KickSessionDialog::KickSessionDialog(int accountId, QWidget* parent)
     m_tokenEdit->setPlaceholderText(hasToken ? "Saved. Paste a new session_token to replace it" : "session_token");
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
-    auto* saveButton = buttons->button(QDialogButtonBox::Save);
-    saveButton->setEnabled(false);
-    connect(m_tokenEdit, &QLineEdit::textChanged, saveButton, [saveButton](const QString& text) {
-        saveButton->setEnabled(!tokenFrom(text).isEmpty());
+    m_saveButton = buttons->button(QDialogButtonBox::Save);
+    m_saveButton->setEnabled(false);
+    connect(m_tokenEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
+        m_saveButton->setEnabled(!tokenFrom(text).isEmpty());
     });
-    connect(buttons, &QDialogButtonBox::accepted, this, [this] { save(tokenFrom(m_tokenEdit->text())); });
+    connect(buttons, &QDialogButtonBox::accepted, this, [this] { check(tokenFrom(m_tokenEdit->text())); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     if (hasToken) {
         auto* removeButton = buttons->addButton("Remove", QDialogButtonBox::DestructiveRole);
@@ -84,21 +90,50 @@ QString KickSessionDialog::tokenFrom(const QString& text)
 
 void KickSessionDialog::openBrowser()
 {
-    m_browserButton->setEnabled(false);
-    m_status->setText("Log in to Kick in the window that opens. It closes by itself afterwards.");
-    m_status->show();
+    showStatus("Log in to Kick in the window that opens. It closes by itself afterwards.", true);
     m_login = new KickBrowserLogin(this);
-    connect(m_login, &KickBrowserLogin::loggedIn, this, [this](const QString& token) { save(tokenFrom(token)); });
+    connect(m_login, &KickBrowserLogin::loggedIn, this, [this](const QString& token) { check(tokenFrom(token)); });
     connect(m_login, &KickBrowserLogin::failed, this, [this](const QString& message) {
-        m_login->deleteLater();
-        m_browserButton->setEnabled(true);
-        m_status->setText(message);
+        showStatus(message, false);
     });
     m_login->start();
+}
+
+void KickSessionDialog::showStatus(const QString& text, bool isBusy)
+{
+    if (!isBusy && m_login) {
+        m_login->deleteLater();
+        m_login = nullptr;
+    }
+    m_browserButton->setEnabled(!isBusy && !KickBrowserLogin::findBrowser().isEmpty());
+    m_tokenEdit->setEnabled(!isBusy);
+    m_saveButton->setEnabled(!isBusy && !tokenFrom(m_tokenEdit->text()).isEmpty());
+    m_status->setText(text);
+    m_status->show();
+}
+
+void KickSessionDialog::check(const QString& token)
+{
+    showStatus("Checking the login...", true);
+    HttpHandler::instance()->getImpersonatedAs(token, kickWebBaseUrl() + "/api/v1/user", this,
+        [this, token](HttpHandler::Result result, const QByteArray& response) {
+        const auto document = QJsonDocument::fromJson(response);
+        // Not an answer about the login. The emotes may load all the same
+        if (result != HttpHandler::Result::Success || !document.isObject()) return save(token);
+
+        const auto user = document.object();
+        const QString name = user["username"].toString();
+        if (user.isEmpty())
+            showStatus("Kick doesn't accept this login. It may have expired, or not all of it was copied.", false);
+        else if (!name.isEmpty() && name.compare(m_name, Qt::CaseInsensitive) != 0 && user["id"].toVariant().toString() != m_userId)
+            showStatus(QString("This is the login of %1. Log in to kick.com as %2.").arg(name, m_name), false);
+        else
+            save(token);
+    });
 }
 
 void KickSessionDialog::save(const QString& token)
 {
     if (AccountManager::instance()->setKickSession(m_accountId, token)) accept();
-    else QMessageBox::warning(this, windowTitle(), "The login could not be saved.");
+    else showStatus("The login could not be saved.", false);
 }

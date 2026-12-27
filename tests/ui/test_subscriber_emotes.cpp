@@ -139,7 +139,7 @@ private slots:
         QCOMPARE(cache->accountEmotes(account)[0].title, QString("Nana"));
         QCOMPARE(cache->accountEmotes(account)[1].title, QString("Collectibles"));
         QVERIFY(!cache->accountNeedsSignIn(account));
-        QCOMPARE(accountRequests, QStringList{"/emotes/kick"});
+        QCOMPARE(accountRequests, QStringList({"/api/v1/user", "/emotes/kick"}));
         emotes->show();
         showTab(emotes, "Kick");
         QVERIFY(hasLabel(emotes, "4 emotes"));
@@ -153,11 +153,43 @@ private slots:
         QVERIFY(!cache->accountNeedsSignIn(account));
         QVERIFY(accounts->setKickSession(account, "expired"));
         QTRY_VERIFY(cache->accountNeedsSignIn(account));
+        accountRequests.clear();
+        cache->refreshAccountEmotes(account);  // Doesn't try the same login again
+        QVERIFY(cache->accountNeedsSignIn(account));
+        QTest::qWait(50);
+        QVERIFY(accountRequests.isEmpty());
         QVERIFY(accounts->setKickSession(account, "good"));
         QTRY_COMPARE(cache->accountEmotes(account).size(), 2);
         QVERIFY(accounts->setKickSession(account, {}));
         QVERIFY(cache->accountEmotes(account).isEmpty());
         QVERIFY(cache->accountNeedsSignIn(account));
+    }
+    void loginsOfOtherKickAccountsAreRefused() {
+        const QHash<QString, QByteArray> users{{"mine", R"({"id": 5, "username": "VIEWER"})"},
+                                               {"other", R"({"id": 6, "username": "Somebody"})"}};
+        app->kickWeb = [&](const QString& path, const QString& token) -> QByteArray {
+            return path == "/api/v1/user" ? users.value(token, "{}") : "[]";
+        };
+        const int account = app->addAccount("viewer", PlatformType::Kick);
+        KickSessionDialog dialog(account);
+        dialog.show();
+        auto* status = dialog.findChild<QLabel*>("kickBrowserStatus");
+        auto* save = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save);
+        const auto paste = [&](const QString& token) {
+            dialog.findChild<QLineEdit*>("kickSession")->setText(token);
+            save->click();
+        };
+        paste("expired");
+        QVERIFY(!save->isEnabled());
+        QTRY_VERIFY(status->text().contains("doesn't accept"));
+        QVERIFY(save->isEnabled());
+        paste("other");
+        QTRY_VERIFY(status->text().contains("login of Somebody"));
+        QVERIFY(dialog.isVisible());
+        QVERIFY(AccountDao().kickSession(account).isEmpty());
+        paste("mine");
+        QTRY_COMPARE(AccountDao().kickSession(account), QString("mine"));
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
     }
     void kickSubscriptionsAreFoundWithoutALogin() {
         QSet<QString> subscribed{"nana"};
@@ -227,6 +259,9 @@ private slots:
         QTRY_VERIFY(asked.contains("other/renamed"));
     }
     void kickLoginIsTakenFromABrowser() {
+        app->kickWeb = [](const QString& path, const QString&) -> QByteArray {
+            return path == "/api/v1/user" ? R"({"id": 5, "username": "viewer"})" : "[]";
+        };
         QWebSocketServer browser("Browser", QWebSocketServer::NonSecureMode);
         QVERIFY(browser.listen(QHostAddress::LocalHost));
         bool isLoggedIn = false;
@@ -279,8 +314,11 @@ private slots:
         isLoggedIn = true;
         QTRY_COMPARE(AccountDao().kickSession(account), QString("12|abc"));
         QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QElapsedTimer timer;
+        timer.start();
         delete dialog.findChild<KickBrowserLogin*>();
-        QVERIFY(!QFileInfo::exists(profile));
+        QVERIFY(timer.elapsed() < 1000);  // This browser ignores that it should close
+        QTRY_VERIFY(!QFileInfo::exists(profile));
     }
     void kickSessionsAreReadFromWhatBrowsersCopy() {
         QCOMPARE(KickSessionDialog::tokenFrom("12%7Cabc\n"), QString("12|abc"));

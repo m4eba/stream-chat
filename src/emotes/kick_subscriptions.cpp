@@ -11,6 +11,7 @@
 
 namespace {
 constexpr int MAX_AGE_SECONDS = 1800;
+constexpr int LOCKED_MAX_AGE_SECONDS = 30;  // Of the open channel
 constexpr int PAUSE_MS = 250;  // Between two channels, so that Kick doesn't take it for an attack
 }
 
@@ -20,7 +21,7 @@ KickSubscriptions::KickSubscriptions(KickEmoteProvider* provider, QObject* paren
 {
 }
 
-void KickSubscriptions::check(const QString& username, const QStringList& channels)
+void KickSubscriptions::check(const QString& username, const QStringList& channels, const QString& openChannel)
 {
     if (username.isEmpty()) return;
     QSet<QString> wanted;
@@ -31,7 +32,9 @@ void KickSubscriptions::check(const QString& username, const QStringList& channe
     const auto now = QDateTime::currentDateTimeUtc();
     for (const QString& channel : std::as_const(wanted)) {
         Status& status = known[channel];
-        if (status.checkedAt.isValid() && status.checkedAt.secsTo(now) < MAX_AGE_SECONDS) continue;
+        const bool isOpenAndLocked = channel == openChannel.toLower() && isLocked(username, channel);
+        const int maxAge = isOpenAndLocked ? LOCKED_MAX_AGE_SECONDS : MAX_AGE_SECONDS;
+        if (status.checkedAt.isValid() && status.checkedAt.secsTo(now) < maxAge) continue;
         const Request request{username.toLower(), channel};
         if (m_pending.contains(request.key())) continue;
         m_pending.insert(request.key());

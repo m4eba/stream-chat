@@ -41,7 +41,7 @@ public:
     void setAccounts(const QList<AccountRecord>& accounts);
     void setKickChannels(const QStringList& names);
     // Loads an account's emotes again if the last attempt failed or is old
-    void refreshAccountEmotes(int accountId);
+    void refreshAccountEmotes(int accountId, const QString& openChannel = {});
     // One section per channel; emotes without a channel have an empty title
     QList<EmoteSection> accountEmotes(int accountId) const;
     bool accountNeedsSignIn(int accountId) const;
@@ -90,9 +90,10 @@ private:
         QDateTime loadedAt;
         bool loading = false;
         bool needsSignIn = false;
+        bool isRejected = false;  // Kick doesn't accept the session, so it isn't tried again
     };
     void fetchAccountEmotes(AccountEmotes& account);
-    void checkKickSubscriptions();
+    void checkKickSubscriptions(const QString& openChannel = {});
     void onKickSubscriptionsChanged(const QString& username);
     bool isLocked(const Emote& emote, const QString& channelId, int accountId) const;  // With m_mutex held
     void onUserEmotesLoaded(const QString& accessToken, const QList<EmoteSection>& sections);

@@ -19,13 +19,19 @@ public:
     static QString tokenFrom(const QString& text);
 
 private:
+    // Saves the login unless Kick says that it is no good or somebody else's
+    void check(const QString& token);
     void save(const QString& token);
+    void showStatus(const QString& text, bool isBusy);
     void openBrowser();
 
     int m_accountId;
+    QString m_name;  // Of the account
+    QString m_userId;
     QPushButton* m_browserButton;
     QLabel* m_status;
     QLineEdit* m_tokenEdit;
+    QPushButton* m_saveButton;
     KickBrowserLogin* m_login = nullptr;
 };
 

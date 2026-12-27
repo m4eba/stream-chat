@@ -322,7 +322,7 @@ void EmotePicker::showEvent(QShowEvent* event)
     m_searchInput->clear();
     m_searchInput->setFocus();
     m_isSearching = false;
-    emoteCache()->refreshAccountEmotes(m_accountId);
+    emoteCache()->refreshAccountEmotes(m_accountId, m_channelId);
 
     // Update emote size from settings
     m_gridWidget->setEmoteSize(SettingsManager::instance()->emoteSizePixels());

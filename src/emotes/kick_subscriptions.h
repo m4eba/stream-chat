@@ -19,8 +19,9 @@ class KickSubscriptions : public QObject {
 public:
     KickSubscriptions(KickEmoteProvider* provider, QObject* parent);
 
-    // Asks for the channels not asked for lately and forgets those not in the list
-    void check(const QString& username, const QStringList& channels);
+    // Asks for the channels not asked for lately and forgets those not in the list. The open
+    // channel is asked for sooner while it is locked: the user may just have subscribed
+    void check(const QString& username, const QStringList& channels, const QString& openChannel = {});
     // Forgets all other users
     void keepUsers(const QStringList& usernames);
     // The subscriber emotes of the channels, which can be used in any channel
