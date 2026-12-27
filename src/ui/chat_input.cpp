@@ -1,5 +1,6 @@
 #include "chat_input.h"
 #include "emote_picker.h"
+#include "input_translation.h"
 #include "emotes/emote_cache.h"
 #include "services/image_cache.h"
 #include "database/emote_usage_dao.h"
@@ -178,6 +179,7 @@ void EmoteTextEdit::replaceEmoteImagesWithText()
     QTextCursor cursor = textCursor();
     cursor.insertText(plainText);
     setTextCursor(cursor);
+    document()->clearUndoRedoStacks();  // Undoing it would leave a part of the text, or none
     m_suppressTextEdited = false;
 }
 
@@ -226,6 +228,7 @@ void EmoteTextEdit::replaceEmoteTextWithImages(const QString& channelId, int acc
     }
 
     setTextCursor(cursor);
+    document()->clearUndoRedoStacks();  // As above
     m_suppressTextEdited = false;
 }
 
@@ -275,7 +278,7 @@ int EmoteTextEdit::emoteDisplayHeight() const
 void EmoteTextEdit::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-        emit returnPressed();
+        if (!event->isAutoRepeat()) emit returnPressed();
         return;
     }
     QTextEdit::keyPressEvent(event);
@@ -470,6 +473,7 @@ ChatInput::ChatInput(QWidget* parent)
     );
 
     // Modern send button
+    m_sendButton->setObjectName("chatSend");
     m_sendButton->setMinimumHeight(40);
     m_sendButton->setMinimumWidth(70);
     m_sendButton->setStyleSheet(
@@ -519,7 +523,9 @@ ChatInput::ChatInput(QWidget* parent)
         }
     )");
 
+    m_translation = new InputTranslation(this, m_input, mainLayout);
     m_layout->addWidget(m_input, 1);
+    m_layout->addWidget(m_translation->button());
     m_layout->addWidget(m_emoteButton);
     m_layout->addWidget(m_sendButton);
 
@@ -538,6 +544,9 @@ ChatInput::ChatInput(QWidget* parent)
         onEmoteSelected(code);
         m_input->setFocus();
     });
+
+    connect(m_translation, &InputTranslation::send, this, &ChatInput::send);
+    connect(m_translation, &InputTranslation::sendLabelChanged, m_sendButton, &QPushButton::setText);
 
     // Emote autocomplete
     connect(m_input, &EmoteTextEdit::textEdited, this, &ChatInput::updateCompletions);
@@ -558,6 +567,7 @@ void ChatInput::setEnabled(bool enabled)
     m_input->setEnabled(enabled);
     m_emoteButton->setEnabled(enabled);
     m_sendButton->setEnabled(enabled);
+    m_translation->updateButton();
 
     if (!enabled) {
         m_input->setPlaceholderText("Connect to chat to send messages");
@@ -572,6 +582,7 @@ void ChatInput::setAnonymous(bool anonymous)
     m_input->setEnabled(!anonymous);
     m_emoteButton->setEnabled(!anonymous);
     m_sendButton->setEnabled(!anonymous);
+    m_translation->updateButton();
 
     if (anonymous) {
         m_input->setPlaceholderText("Anonymous connection - log in to chat");
@@ -597,6 +608,11 @@ void ChatInput::setAccountId(int accountId)
 void ChatInput::setPlatform(PlatformType platform)
 {
     m_emotePicker->setPlatform(platform);
+}
+
+void ChatInput::setChannel(const ChannelKey& channel, const QString& channelName)
+{
+    m_translation->setChannel(channel, channelName);
 }
 
 void ChatInput::setReplyTo(const QString& messageId, const QString& username)
@@ -631,6 +647,21 @@ QString ChatInput::text() const
     return m_input->toMessageText();
 }
 
+void ChatInput::setText(const QString& text)
+{
+    m_suppressUpdate = true;
+    m_input->setPlainText(text);
+    if (m_input->richMode()) m_input->replaceEmoteTextWithImages(m_channelId, m_accountId);
+    m_input->moveCursor(QTextCursor::End);
+    m_suppressUpdate = false;
+    clearCompletionState();
+}
+
+bool ChatInput::isEmote(const QString& word) const
+{
+    return EmoteCache::instance()->findEmote(word, m_channelId, m_accountId).isValid();
+}
+
 void ChatInput::clear()
 {
     m_input->clear();
@@ -649,7 +680,13 @@ void ChatInput::onSendClicked()
     if (message.isEmpty()) {
         return;
     }
+    clearCompletionState();
+    if (m_translation->isOn()) m_translation->submit();
+    else send(message);
+}
 
+void ChatInput::send(const QString& message)
+{
     trackEmoteUsage(message);
 
     if (!m_replyToId.isEmpty()) {
@@ -954,12 +991,25 @@ bool ChatInput::eventFilter(QObject* obj, QEvent* event)
             return true;  // Always consume Tab — no tab characters in chat input
         }
 
+        // Ctrl+Enter: send the text as it is
+        const bool isEnter = keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter;
+        if (isEnter && keyEvent->modifiers().testFlag(Qt::ControlModifier) && m_translation->isOn()) {
+            const QString message = m_input->toMessageText().trimmed();
+            if (!message.isEmpty()) send(message);
+            return true;
+        }
+
+        // Undo: after the edits of the translation, the translation itself
+        if (keyEvent->matches(QKeySequence::Undo) && !m_input->document()->isUndoAvailable()
+            && m_translation->cancel()) return true;
+
         // Escape: clear completion
         if (keyEvent->key() == Qt::Key_Escape) {
             if (!m_input->ghostText().isEmpty() || !m_completionMatches.isEmpty()) {
                 clearCompletionState();
                 return true;
             }
+            if (m_translation->cancel()) return true;
         }
     }
 

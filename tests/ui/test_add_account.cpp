@@ -159,9 +159,11 @@ private slots:
         connectButton->click();
         QTRY_COMPARE(openedUrls.size(), 1);
         QVERIFY(!connectButton->isEnabled());
+        QCOMPARE(connectButton->text(), QString("Connecting..."));
         QCOMPARE(visit(callback("state=state-1&error=access_denied")), 200);
         QTRY_VERIFY(hasLabel(dialog, "The login was declined."));
         QVERIFY(connectButton->isEnabled());
+        QCOMPARE(connectButton->text(), QString("Connect Account"));
         connectButton->click();
         QTRY_COMPARE(openedUrls.size(), 2);
         QVERIFY(AccountManager::instance()->getAllAccounts().isEmpty());

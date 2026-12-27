@@ -81,6 +81,7 @@ set(CORE_SOURCES
     src/translation/translation_models.cpp
     src/translation/translation_queue.cpp
     src/translation/chat_translator.cpp
+    src/translation/input_translator.cpp
 
     # VODs
     src/vod/vod_api.cpp
@@ -177,6 +178,7 @@ set(CORE_HEADERS
     src/translation/translation_models.h
     src/translation/translation_queue.h
     src/translation/chat_translator.h
+    src/translation/input_translator.h
 
     # VODs
     src/vod/vod_api.h
@@ -215,6 +217,8 @@ set(DESKTOP_SOURCES
     src/ui/app_font.cpp
     src/ui/chat_widget.cpp
     src/ui/chat_input.cpp
+    src/ui/input_translation.cpp
+    src/ui/language_chip.cpp
     src/ui/channel_sidebar.cpp
     src/ui/add_account_dialog.cpp
     src/ui/chat_tab_bar.cpp
@@ -282,6 +286,8 @@ set(DESKTOP_HEADERS
     src/ui/app_font.h
     src/ui/chat_widget.h
     src/ui/chat_input.h
+    src/ui/input_translation.h
+    src/ui/language_chip.h
     src/ui/channel_sidebar.h
     src/ui/add_account_dialog.h
     src/ui/chat_tab_bar.h

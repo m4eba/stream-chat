@@ -50,6 +50,7 @@ private slots:
 private:
     void setConnectionState(ConnectionState state);
     void authenticate();
+    void retryLogin();
     void joinChannel();
     void parseIrcMessage(const QString& rawMessage);
 

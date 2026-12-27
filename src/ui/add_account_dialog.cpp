@@ -258,7 +258,6 @@ void AddAccountDialog::onPlatformSelected(PlatformType platform)
 
 void AddAccountDialog::onConnectClicked()
 {
-    m_connectButton->setText("Connecting...");
     showStatus("Opening browser...", "#fbbf24");
 
     startLogin([this] {
@@ -266,6 +265,7 @@ void AddAccountDialog::onConnectClicked()
         showStatus("Waiting for authentication...\nComplete login in browser, then return here.", "#fbbf24");
         m_copyUrlButton->setEnabled(true);  // For another browser than the one that opened
     });
+    if (m_callbackServer) m_connectButton->setText("Connecting...");  // Else it already failed
 }
 
 void AddAccountDialog::onCopyUrlClicked()

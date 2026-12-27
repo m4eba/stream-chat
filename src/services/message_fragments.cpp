@@ -170,11 +170,16 @@ std::vector<MessageFragment> parseLiveFragments(const ChatMessage& message, cons
 QString withEmoteTags(const QString& message, PlatformType platform, const QString& emoteChannelId)
 {
     if (platform != PlatformType::Kick) return message;
+    constexpr int KICK_MESSAGE_LIMIT = 500;  // The names of emotes stay names where their tags would exceed it
+    qsizetype length = message.size();
     QStringList words = message.split(' ');
     for (QString& word : words) {
         const Emote emote = EmoteCache::instance()->findEmote(word, emoteChannelId);
-        if (emote.isValid() && emote.provider() == EmoteProvider::Kick)
-            word = QString("[emote:%1:%2]").arg(emote.id(), emote.code());
+        if (!emote.isValid() || emote.provider() != EmoteProvider::Kick) continue;
+        const QString tag = QString("[emote:%1:%2]").arg(emote.id(), emote.code());
+        if (length + tag.size() - word.size() > KICK_MESSAGE_LIMIT) continue;
+        length += tag.size() - word.size();
+        word = tag;
     }
     return words.join(' ');
 }

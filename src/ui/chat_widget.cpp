@@ -114,6 +114,11 @@ void ChatWidget::setPlatform(PlatformType platform)
     m_chatInput->setPlatform(platform);
 }
 
+void ChatWidget::setChannel(const ChannelKey& channel, const QString& channelName)
+{
+    m_chatInput->setChannel(channel, channelName);
+}
+
 void ChatWidget::refreshMessages(const QList<ChatMessage>& messages)
 {
     m_chatView->refreshMessages(messages);

@@ -261,7 +261,7 @@ void ChannelStore::updateChannelId(const ChannelKey& oldKey, const QString& newC
 
 void ChannelStore::setLiveStatus(const ChannelKey& key, bool isLive, int viewerCount,
                                   const QString& gameName, const QString& streamTitle,
-                                  const QString& thumbnailUrl)
+                                  const QString& thumbnailUrl, const QString& language)
 {
     SidebarChannel* ch = channel(key);
     if (!ch) {
@@ -269,6 +269,8 @@ void ChannelStore::setLiveStatus(const ChannelKey& key, bool isLive, int viewerC
     }
 
     ch->thumbnailUrl = thumbnailUrl;
+    const bool languageChanged = !language.isEmpty() && ch->language != language;  // Offline: probably still the same
+    if (languageChanged) ch->language = language;
 
     bool changed = ch->isLive != isLive ||
                    ch->viewerCount != viewerCount ||
@@ -276,6 +278,7 @@ void ChannelStore::setLiveStatus(const ChannelKey& key, bool isLive, int viewerC
                    ch->streamTitle != streamTitle;
 
     if (!changed) {
+        if (languageChanged) emit liveStatusChanged(key);
         return;
     }
 

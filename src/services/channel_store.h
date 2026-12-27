@@ -30,6 +30,7 @@ struct SidebarChannel {
     QString gameName;
     QString streamTitle;
     QString thumbnailUrl;       // May contain {width} and {height}
+    QString language;           // Code, as the streamer has set it. Empty if it was never live
     QSet<int> openAccountIds;   // Which accounts have visible tabs for this channel
     QSet<int> hiddenAccountIds;  // Which accounts have hidden (background) tabs
 };
@@ -72,7 +73,7 @@ public:
     // Live status (runtime only)
     void setLiveStatus(const ChannelKey& key, bool isLive, int viewerCount,
                        const QString& gameName = QString(), const QString& streamTitle = QString(),
-                       const QString& thumbnailUrl = QString());
+                       const QString& thumbnailUrl = QString(), const QString& language = QString());
 
     // Track open tabs (runtime only)
     void markAccountOpen(const ChannelKey& key, int accountId, bool open);

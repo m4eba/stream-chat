@@ -27,6 +27,7 @@ public:
     void setChannelId(const QString& channelId);
     void setAccountId(int accountId);
     void setPlatform(PlatformType platform);
+    void setChannel(const ChannelKey& channel, const QString& channelName);  // To translate messages to it
     void refreshMessages(const QList<ChatMessage>& messages);
     void setAnonymous(bool anonymous);
     void setReadOnly();  // For chats that nobody can write to. They have their own status

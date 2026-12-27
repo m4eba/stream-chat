@@ -8,10 +8,12 @@
 #include <QLabel>
 #include <QMimeData>
 #include <QTextObjectInterface>
+#include "core/models/channel_key.h"
 #include "core/models/platform_type.h"
 #include "core/models/emote.h"
 
 class EmotePicker;
+class InputTranslation;
 
 // Custom object type ID for inline emotes
 enum { EmoteObjectType = QTextFormat::UserObject + 1 };
@@ -99,8 +101,12 @@ public:
     void setChannelId(const QString& channelId);
     void setAccountId(int accountId);
     void setPlatform(PlatformType platform);
+    // Messages can be translated once it is known where they go
+    void setChannel(const ChannelKey& channel, const QString& channelName);
 
     QString text() const;
+    void setText(const QString& text);
+    bool isEmote(const QString& word) const;
     void clear();
     void setFocus();
 
@@ -120,6 +126,7 @@ private slots:
     void updateCompletions();
 
 private:
+    void send(const QString& message);
     void trackEmoteUsage(const QString& message);
     void acceptCompletion();
     void clearCompletionState();
@@ -135,6 +142,7 @@ private:
     QPushButton* m_cancelReplyButton;
 
     EmotePicker* m_emotePicker;
+    InputTranslation* m_translation;
     QString m_channelId;
     int m_accountId = 0;
     QString m_replyToId;

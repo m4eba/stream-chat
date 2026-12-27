@@ -71,6 +71,24 @@ private slots:
         QTRY_COMPARE(received.size(), 2);
         QCOMPARE(QJsonDocument::fromJson(received.last().toUtf8()).object()["event"].toString(), QString("pusher:pong"));
     }
+    void aMessageThatIsNotSentLeavesANotice() {
+        start();
+        provider->setAuthState(std::make_shared<AuthenticatedAuthState>(PlatformType::Kick, "1", "bob", "Bob", "token",
+            "refresh", QDateTime::currentDateTime().addSecs(3600)));
+        QSignalSpy messages(provider.get(), &ChatProvider::messageReceived);
+        http.responseBody = R"({"data": {"is_sent": true, "message_id": "1"}, "message": "OK"})";
+        provider->sendMessage("hello");
+        QTRY_COMPARE(http.requestCount, 2);
+        QTest::qWait(50);
+        QCOMPARE(messages.count(), 0);
+        http.status = 400;
+        http.responseBody = R"({"data": {}, "message": "content is too long"})";
+        provider->sendMessage("hello");
+        QTRY_COMPARE(messages.count(), 1);
+        const auto notice = messages.first().first().value<ChatMessage>();
+        QCOMPARE(notice.messageType(), MessageType::System);
+        QCOMPARE(notice.rawContent(), QString("Message not sent: content is too long"));
+    }
     void staleCacheGetsRefreshed() {
         QSqlQuery query(Database::instance()->db());
         QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id, cached_at) VALUES ('example', '1', '2', '3', 1)"));

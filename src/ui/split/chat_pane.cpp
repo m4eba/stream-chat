@@ -29,6 +29,7 @@ ChatPane::ChatPane(const ConnectionKey& key, const QString& channelName, QWidget
     m_chat->setChannelId(ChatTabManager::instance()->emoteChannelId(key));
     m_chat->setAccountId(key.accountId);
     m_chat->setPlatform(key.platform);
+    m_chat->setChannel({key.platform, key.channelId}, channelName);
     m_chat->setAnonymous(key.accountId == 0);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
