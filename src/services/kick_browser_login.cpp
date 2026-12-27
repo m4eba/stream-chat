@@ -4,17 +4,29 @@
 #include "core/network_urls.h"
 #include <QCoreApplication>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QTcpServer>
 
 namespace {
 constexpr int POLL_MS = 1000;
 constexpr int MAX_POLLS_TO_CONNECT = 30;
 constexpr int EXIT_MS = 3000;
+constexpr int FIRST_PORT = 29417;
+constexpr int PORTS_TO_TRY = 20;
+
+// Not 0, with which the browser would choose one: it then tells websites that a program controls it
+// (navigator.webdriver), and bot protection like that of Kick may refuse the login
+int freePort()
+{
+    for (int port = FIRST_PORT; port < FIRST_PORT + PORTS_TO_TRY; ++port)
+        if (QTcpServer().listen(QHostAddress::LocalHost, port)) return port;
+    return 0;
+}
 
 QString profileTemplate()
 {
@@ -37,6 +49,7 @@ KickBrowserLogin::KickBrowserLogin(QObject* parent)
     m_process->setStandardOutputFile(QProcess::nullDevice());
     m_process->setStandardErrorFile(QProcess::nullDevice());
     m_socket.setProxy(QNetworkProxy::NoProxy);
+    m_network.setProxy(QNetworkProxy::NoProxy);
     m_timer.setInterval(POLL_MS);
     connect(&m_timer, &QTimer::timeout, this, &KickBrowserLogin::poll);
     connect(&m_socket, &QWebSocket::textMessageReceived, this, &KickBrowserLogin::readCookies);
@@ -99,8 +112,13 @@ void KickBrowserLogin::start()
         fail("No folder for the browser's data could be created.");
         return;
     }
-    // Port 0: the browser takes a free one and writes it to its profile
-    m_process->start(findBrowser(), {"--user-data-dir=" + m_profile->path(), "--remote-debugging-port=0",
+    m_port = freePort();
+    if (m_port == 0) {
+        fail("No port for the browser is free.");
+        return;
+    }
+    m_process->start(findBrowser(), {"--user-data-dir=" + m_profile->path(),
+                                    QString("--remote-debugging-port=%1").arg(m_port),
                                     "--no-first-run", "--no-default-browser-check", "--disable-sync",
                                     "--new-window", kickWebBaseUrl() + "/login"});
     m_timer.start();
@@ -116,13 +134,19 @@ void KickBrowserLogin::poll()
         fail("The browser does not answer.");
         return;
     }
-    if (m_socket.state() != QAbstractSocket::UnconnectedState) return;
+    if (m_socket.state() == QAbstractSocket::UnconnectedState) connectToBrowser();
+}
 
-    QFile file(m_profile->filePath("DevToolsActivePort"));  // The port, then the path of the socket
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const auto lines = QString::fromUtf8(file.readAll()).split('\n');
-    if (lines.size() >= 2 && lines[0].toUShort() > 0)
-        m_socket.open(QUrl("ws://127.0.0.1:" + lines[0].trimmed() + lines[1].trimmed()));
+void KickBrowserLogin::connectToBrowser()
+{
+    QNetworkRequest request(QUrl(QString("http://127.0.0.1:%1/json/version").arg(m_port)));
+    request.setTransferTimeout(POLL_MS);
+    QNetworkReply* reply = m_network.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        const QUrl url(QJsonDocument::fromJson(reply->readAll())["webSocketDebuggerUrl"].toString());
+        if (!m_isDone && url.isValid() && m_socket.state() == QAbstractSocket::UnconnectedState) m_socket.open(url);
+    });
 }
 
 void KickBrowserLogin::readCookies(const QString& message)

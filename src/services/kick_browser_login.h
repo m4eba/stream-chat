@@ -1,6 +1,7 @@
 #ifndef KICK_BROWSER_LOGIN_H
 #define KICK_BROWSER_LOGIN_H
 
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -27,13 +28,16 @@ signals:
 
 private:
     void poll();
+    void connectToBrowser();
     void readCookies(const QString& message);
     void fail(const QString& message);
 
     std::shared_ptr<QTemporaryDir> m_profile;  // Deleted once the browser has ended
     QProcess* m_process;
+    QNetworkAccessManager m_network;
     QWebSocket m_socket;
     QTimer m_timer;
+    int m_port = 0;
     int m_polls = 0;
     bool m_isDone = false;
 };
