@@ -441,7 +441,7 @@ private slots:
         for (QMenu* menu : {captionMenu, settingsMenu}) {
             auto* detection = menu->findChild<QMenu*>("speechDetection");
             auto* languages = menu->findChild<QMenu*>("speechLanguages");
-            QVERIFY(detection && languages);
+            QVERIFY(detection && languages && menu->toolTipsVisible());
             emit menu->aboutToShow();
             QCOMPARE(detection->title(), QString("Speech detection: Automatic"));
             QCOMPARE(languages->title(), QString("Spoken: Detect automatically"));

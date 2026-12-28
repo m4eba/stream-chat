@@ -100,6 +100,8 @@ void addSpeechMenus(AppMenu* menu, PlatformType platform, const QString& channel
     auto* languages = new LanguageMenu(menu, platform, channelName);
     menu->addMenu(languages);
 
+    menu->setToolTipsVisible(true);
+
     // The titles tell what is chosen
     const auto update = [=] {
         const auto* settings = SettingsManager::instance();

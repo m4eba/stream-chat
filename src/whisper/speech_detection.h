@@ -20,7 +20,7 @@ public:
     static Mode modeOf(const QString& name);  // "auto", "on" or "off"
     // Ignored: Automatic starts without the model, because it didn't help in this channel before
     void setMode(Mode mode, bool ignored = false);
-    void restart();  // After a gap in the sound
+    void skipped();  // Sound, because recognizing couldn't keep up
 
     // For each window of SpeechSegmenter: the probability that it needs
     float add(const float* window, float detected);
@@ -30,7 +30,8 @@ public:
     bool wantsCheck() const;
     // Load: how long it took, compared to the length of the sound
     void checked(bool understood, float load);
-    // While the model is ignored: whether Whisper understood a phrase
+    // While the model is ignored: whether Whisper understood a phrase. Only matters if it wants to know
+    bool wantsResults() const { return m_ignored && m_mode == Mode::Automatic; }
     void recognized(bool understood);
 
     // Which part of the last sound is speech for the model. Empty until there was enough of it
@@ -57,6 +58,7 @@ private:
     static constexpr size_t REMEMBERED_RESULTS = 12;
     static constexpr int UNDERSTOOD = 3;
     static constexpr float HIGHEST_LOAD = 0.9f;  // With more it couldn't keep up if everything was recognized
+    static constexpr int PAUSE_IF_SLOW = 9375;  // Windows without checks after sound was skipped: 5 min
     static constexpr int RARE_CHECKS = 937;  // Windows between them after that many without any: 30 s
 
     Mode m_mode = Mode::Automatic;

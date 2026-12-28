@@ -25,11 +25,15 @@ void SpeechDetection::setIgnored(bool ignored)
     m_sinceCheck = 0;
 }
 
-void SpeechDetection::restart()
+void SpeechDetection::skipped()
 {
     m_levels.clear();
     m_heard.clear();
     m_sinceCheck = 0;
+    if (!wantsResults()) return;
+    setIgnored(false);
+    m_slow = true;
+    m_sinceCheck = -PAUSE_IF_SLOW;
 }
 
 float SpeechDetection::add(const float* window, float detected)
@@ -95,7 +99,7 @@ void SpeechDetection::checked(bool understood, float load)
 
 void SpeechDetection::recognized(bool understood)
 {
-    if (!m_ignored || m_mode != Mode::Automatic) return;
+    if (!wantsResults()) return;
     remember(understood);
     if (nothingUnderstood()) setIgnored(false);
 }

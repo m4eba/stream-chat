@@ -61,7 +61,6 @@ private:
                        Task task = Task::Transcribe);
     // Compares what it makes of the audio in each of the stream's languages
     Result recognizeInAll(WhisperStream& stream, const std::vector<float>& samples, Effort effort);
-    bool isUnderstood(const Result& result);  // Speech, not noise or music. Call it right after recognizing
     QByteArray clearLanguage();  // Of the audio that was recognized last. Empty in noise and music
     static bool isUnlikely(const Result& result);
     QHash<QByteArray, float> heardLanguages();  // How likely each one is in the audio that was recognized last

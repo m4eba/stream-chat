@@ -107,6 +107,17 @@ private slots:
         detection.recognized(false);
         QVERIFY(!detection.ignoresModel());
     }
+    void theModelIsUsedAgainWhenRecognizingIsTooSlow() {
+        SpeechDetection detection;
+        detection.setMode(SpeechDetection::Mode::Automatic, true);
+        detection.skipped();
+        QVERIFY(!detection.ignoresModel() && detection.isTooSlow());
+        QVERIFY(waitForCheck(detection, 400 * SECOND) > 290 * SECOND);
+
+        detection.setMode(SpeechDetection::Mode::Off);
+        detection.skipped();
+        QVERIFY(detection.ignoresModel());
+    }
     void aChosenModeStays() {
         SpeechDetection detection;
         detection.setMode(SpeechDetection::Mode::On, true);
