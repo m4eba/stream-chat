@@ -15,6 +15,8 @@
 #include "ui/play_button.h"
 #include "ui/channel_sidebar.h"
 #include "services/channel_store.h"
+#include "services/window_manager.h"
+#include "ui/chat_window.h"
 
 class TestDragDropPanes : public QObject {
     Q_OBJECT
@@ -135,6 +137,40 @@ private slots:
         moving->findChild<QPushButton*>("closeButton")->click();
         QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
         QTRY_VERIFY(!moving);
+    }
+    void aWindowStaysWhenItGetsItsFirstPlayer_data() {
+        QTest::addColumn<bool>("isMainWindow");
+        QTest::newRow("main window") << true;
+        QTest::newRow("chat window") << false;
+    }
+    void aWindowStaysWhenItGetsItsFirstPlayer() {
+        QFETCH(bool, isMainWindow);
+        // Other tests may already have shown a player in the main one
+        std::unique_ptr<MainWindow> fresh;
+        QWidget* window = nullptr;
+        if (isMainWindow) {
+            app->open("alpha");
+            fresh = std::make_unique<MainWindow>();
+            window = fresh.get();
+        } else {
+            auto* chat = WindowManager::instance()->createWindow();
+            chat->openPane(ViewKey::chat({PlatformType::Twitch, "alpha", 0}), "alpha");
+            window = chat;
+        }
+        window->setGeometry(20, 20, 900, 700);
+        window->show();
+        window->raise();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* source = player("source", {1000, 100});
+        QVERIFY(QTest::qWaitForWindowExposed(source));
+
+        const WId id = window->winId();
+        auto* pane = window->findChild<SplitPane*>();
+        auto* handle = label(source->cellAt(0, 0));
+        QVERIFY(DesktopTestHarness::drag(handle, handle->rect().center(), pane, {pane->width() - 30, pane->height() / 2}));
+        QTRY_VERIFY(window->findChild<PlayerCellWidget*>());
+        QVERIFY(window->findChild<PlayerCellWidget*>()->isVisible());
+        QCOMPARE(window->winId(), id);  // A new one flickers
     }
     void playersAreNotOnTopOfDialogs() {
         auto* window = player("covering", {100, 100});
