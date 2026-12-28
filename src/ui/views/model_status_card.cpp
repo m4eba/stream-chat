@@ -83,7 +83,8 @@ StatusCard::StatusCard(const QString& title, QWidget* parent)
     , m_layout(new QVBoxLayout(this))
 {
     setObjectName("modelStatusCard");
-    setStyleSheet("#modelStatusCard { background-color: #1f1f23; border: 1px solid #2f2f35; border-radius: 8px; }");
+    setStyleSheet("#modelStatusCard { background-color: #1f1f23; border: 1px solid #2f2f35; border-radius: 8px; }"
+                  "#modelStatusCard .QWidget { background: transparent; }");  // Otherwise they have the one of the window
     m_layout->setContentsMargins(16, 14, 16, 14);
     m_layout->setSpacing(10);
 

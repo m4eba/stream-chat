@@ -208,6 +208,23 @@ private slots:
             QCOMPARE(top("firstWords") == top("waiting"), width >= 860);
         }
     }
+    void nothingHasAnotherBackgroundThanItsCard() {
+        SettingsManager::instance()->setSpeechModel("base");
+        installModel(LocalModel::speech("base"));
+        openPage();
+        const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        QTRY_VERIFY(page()->findChild<QWidget*>("detectionStream"));
+        QTest::qWait(50);
+        const QImage image = page()->grab().toImage().scaled(page()->size());
+        if (qEnvironmentVariableIsSet("PAGE_SHOT")) image.save(qEnvironmentVariable("PAGE_SHOT"));
+        const QStringList names{"speechHeard", "firstWords", "ram", "detectionStream"};
+        for (const QString& name : names) {
+            auto* widget = page()->findChild<QWidget*>(name);
+            const QPoint corner = widget->mapTo(page(), widget->rect().bottomRight());
+            if (!image.rect().contains(corner)) continue;  // Further down on the page
+            QCOMPARE(image.pixelColor(corner).name(), "#1f1f23");
+        }
+    }
     void aFailureIsExplained() {
         SettingsManager::instance()->setSpeechModel("tiny");  // Not installed
         openPage();
