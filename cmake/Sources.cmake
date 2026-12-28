@@ -267,6 +267,7 @@ set(DESKTOP_SOURCES
     src/ui/vod/replay_settings_button.cpp
     src/ui/split/split_pane_header.cpp
     src/ui/split/split_pane.cpp
+    src/ui/split/drop_highlight.cpp
     src/ui/split/split_node.cpp
     src/ui/split/split_container.cpp
     src/ui/split/split_container_drop.cpp
@@ -348,6 +349,7 @@ set(DESKTOP_HEADERS
     src/ui/split/pane_view.h
     src/ui/split/chat_pane.h
     src/ui/split/register_views.h
+    src/ui/split/drop_highlight.h
     src/ui/split/view_drag.h
     src/ui/views/history_chart.h
     src/ui/views/model_status_view.h

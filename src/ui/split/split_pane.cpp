@@ -1,4 +1,5 @@
 #include "split_pane.h"
+#include "drop_highlight.h"
 #include "services/channel_store.h"
 #include "services/chat_tab_manager.h"
 #include "services/view_types.h"
@@ -13,6 +14,7 @@ SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& ch
     , m_view(view)
     , m_channelName(channelName)
     , m_header(new SplitPaneHeader(nodeId, view, channelName, this))
+    , m_dropHighlight(new DropHighlight("paneDropHighlight", this))
 {
     setAcceptDrops(true);
 
@@ -124,45 +126,23 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
     return DropZone::Center;
 }
 
-void SplitPane::setDropZone(DropZone zone)
-{
-    if (zone == m_currentDropZone) return;
-    m_currentDropZone = zone;
-
-    // A widget on top of all others, because the view covers whatever the pane itself paints
-    if (!m_dropHighlight) {
-        m_dropHighlight = new QWidget(this);
-        m_dropHighlight->setObjectName("paneDropHighlight");
-        m_dropHighlight->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_dropHighlight->setStyleSheet("background-color: rgba(100, 149, 237, 120); border: 2px solid #6495ed;");
-    }
-    QRect area = rect();
-    if (zone == DropZone::Top) area.setHeight(height() / 2);
-    if (zone == DropZone::Bottom) area.setTop(height() / 2);
-    if (zone == DropZone::Left) area.setWidth(width() / 2);
-    if (zone == DropZone::Right) area.setLeft(width() / 2);
-    m_dropHighlight->setGeometry(area);
-    m_dropHighlight->setVisible(zone != DropZone::None);
-    m_dropHighlight->raise();
-}
-
 void SplitPane::dragEnterEvent(QDragEnterEvent* event)
 {
     if (!ViewDrag::read(event->mimeData())) return;
     event->acceptProposedAction();
-    setDropZone(detectDropZone(event->position().toPoint()));
+    m_dropHighlight->setZone(detectDropZone(event->position().toPoint()));
 }
 
 void SplitPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    setDropZone(detectDropZone(event->position().toPoint()));
+    m_dropHighlight->setZone(detectDropZone(event->position().toPoint()));
     event->acceptProposedAction();
 }
 
 void SplitPane::dragLeaveEvent(QDragLeaveEvent* event)
 {
     Q_UNUSED(event);
-    setDropZone(DropZone::None);
+    m_dropHighlight->setZone(DropZone::None);
 }
 
 void SplitPane::dropEvent(QDropEvent* event)
@@ -172,7 +152,7 @@ void SplitPane::dropEvent(QDropEvent* event)
 
 void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
 {
-    setDropZone(DropZone::None);
+    m_dropHighlight->setZone(DropZone::None);
     const auto dragged = ViewDrag::read(event->mimeData());
     if (!dragged) return;
 
