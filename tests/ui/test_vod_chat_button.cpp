@@ -151,6 +151,31 @@ private slots:
         QTRY_VERIFY(!ChatReplay::find(chatView("13"))->messages().isEmpty());
         QCOMPARE(restarted.count(), 0);
     }
+    void anotherTimeOfAVodInAPaneKeepsItsTab_data()
+    {
+        QTest::addColumn<bool>("isOpenInAnotherTab");
+        QTest::newRow("closed") << false;
+        QTest::newRow("other tab") << true;
+    }
+    void anotherTimeOfAVodInAPaneKeepsItsTab()
+    {
+        QFETCH(bool, isOpenInAnotherTab);
+        auto* manager = ChatTabManager::instance();
+        if (isOpenInAnotherTab) manager->openView(chatView("17"), "alpha");
+        const int tab = manager->openView(playerView("17"), "alpha");
+        QPointer<PlayerCellWidget> cell = playInPane(app->tabs(), "17");
+        QVERIFY(cell);
+
+        // Like a click in the list of VODs
+        StreamPlayerManager::instance()->openVod(VodFixture::twitchVod("17"), 3);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(manager->activeTabId(), tab);
+        QCOMPARE(panes(app->tabs()), (QList<ViewKey>{playerView("17"), chatView("17")}));
+        QCOMPARE(chatTabs("17"), 1);
+        QVERIFY(StreamPlayerManager::instance()->windows().isEmpty());
+        QVERIFY(cell && cell->isVisible());
+        QTRY_VERIFY(cell->findChild<StreamPlayer*>()->recordingPosition() >= 3);
+    }
     void onlyTheChatLeavesATabWithMore()
     {
         auto* manager = ChatTabManager::instance();
