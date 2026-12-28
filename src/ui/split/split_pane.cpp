@@ -27,6 +27,7 @@ SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& ch
     connect(m_header, &SplitPaneHeader::closeRequested, this, [this]() { emit closeRequested(m_nodeId); });
     connect(m_header, &SplitPaneHeader::playRequested, this, [this]() { emit playRequested(m_view.channel, m_channelName); });
     connect(m_header, &SplitPaneHeader::dragCompletedWithMove, this, &SplitPane::dragCompletedWithMove);
+    connect(m_header, &SplitPaneHeader::droppedOutside, this, &SplitPane::droppedOutside);
     if (ViewTypes::followsChannel(view)) followLiveStatus();
 }
 

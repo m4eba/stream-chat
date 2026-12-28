@@ -3,6 +3,9 @@
 #include "services/chat_tab_manager.h"
 #include "services/mention_detector.h"
 #include <QLabel>
+#ifdef HAVE_MULTIMEDIA
+#include <QOpenGLWidget>
+#endif
 
 TabChatWidget::TabChatWidget(const QString& widgetId, bool showSidebarButtons, QWidget* parent)
     : QWidget(parent)
@@ -38,6 +41,12 @@ void TabChatWidget::setupUi()
     qobject_cast<QLabel*>(m_emptyState)->setAlignment(Qt::AlignCenter);
     m_emptyState->setStyleSheet("color: #888888; font-size: 14px;");
     m_splitContainer->setEmptyStateWidget(m_emptyState);
+
+#ifdef HAVE_MULTIMEDIA
+    // Qt closes and opens a window to add its first video, unless it was made for OpenGL from the start.
+    // It is if it has such a widget, even one that is never shown
+    (new QOpenGLWidget(this))->hide();
+#endif
 }
 
 void TabChatWidget::setupConnections()

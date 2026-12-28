@@ -21,6 +21,10 @@ endfunction()
 add_executable(desktop_session_probe helpers/desktop_session_probe.cpp)
 target_link_libraries(desktop_session_probe PRIVATE desktop_test_support)
 
+# Another program to drop things on
+add_executable(foreign_drop_target helpers/foreign_drop_target.cpp)
+target_link_libraries(foreign_drop_target PRIVATE Qt6::Widgets)
+
 # Not a test: plays a sound file to the captions
 if(HAVE_MULTIMEDIA)
     add_executable(caption_replay EXCLUDE_FROM_ALL tools/caption_replay.cpp)

@@ -75,6 +75,7 @@ private slots:
     void onPaneViewChanged(const QUuid& nodeId, const ViewKey& view);
     void onTabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void onPaneDragCompletedWithMove(const QUuid& nodeId);
+    void onPaneDroppedOutside(const QUuid& nodeId, const QPoint& globalPos);
     void onSplitRatioChanged(const QUuid& nodeId, double ratio);
 
 private:

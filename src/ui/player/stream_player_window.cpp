@@ -65,10 +65,11 @@ void StreamPlayerManager::openPlayer(const PlayedVideo& video, PlatformType plat
     showWindow(window);
 }
 
-void StreamPlayerManager::popOut(PlayerCellWidget* cell)
+void StreamPlayerManager::popOut(PlayerCellWidget* cell, const QPoint& globalPos)
 {
     auto* window = new StreamPlayerWindow();
     window->addPlayer(cell);
+    if (!globalPos.isNull()) window->moveOnScreen(globalPos);
     showWindow(window);
 }
 

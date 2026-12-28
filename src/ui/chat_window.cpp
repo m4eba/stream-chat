@@ -1,6 +1,7 @@
 #include "chat_window.h"
 #include "chat/find_bar.h"
 #include "core/models/message_query.h"
+#include "emotes/emote_cache.h"
 #include "services/chat_tab_manager.h"
 #include "services/account_manager.h"
 #include "services/settings_manager.h"
@@ -177,13 +178,31 @@ void ChatWindow::refreshTab(int tabId)
     const SplitTree& tree = m_splitTrees[tabId];
     const auto views = tree.views();
     for (auto& tab : m_tabs) {
-        if (tab.id == tabId) ViewTypes::updateSessions(tab.sessions, views);
+        if (tab.id != tabId) continue;
+        ViewTypes::updateSessions(tab.sessions, views);
+        updateEmotes(tab, views);
     }
     m_tabChatWidget->setTabSplitTree(tabId, tree);
     if (views.size() == 1) {
         const ViewKey& view = views.first();
         m_tabChatWidget->setTabName(tabId, ViewTypes::title(view, ChatTabManager::instance()->channelName(view.channel)));
     }
+}
+
+void ChatWindow::updateEmotes(LocalTab& tab, const QList<ViewKey>& views)
+{
+    QHash<ConnectionKey, std::shared_ptr<void>> emotes;
+    for (const ViewKey& view : views) {
+        const ConnectionKey& key = view.channel;
+        if (!view.isChat() || emotes.contains(key)) continue;
+        if (tab.emotes.contains(key)) {
+            emotes.insert(key, tab.emotes.value(key));
+            continue;
+        }
+        const QString id = ChatTabManager::instance()->emoteChannelId(key);
+        if (!id.isEmpty()) emotes.insert(key, EmoteCache::instance()->keepChannelEmotes(id, key.platform));
+    }
+    tab.emotes = emotes;
 }
 
 void ChatWindow::loadTree(int tabId)
@@ -201,6 +220,11 @@ void ChatWindow::openView(const ViewKey& view, const QString& channelName)
         addTab(view, channelName, existing.first(), manager->tab(existing.first())->splitTree);
         return;
     }
+    openPane(view, channelName);
+}
+
+void ChatWindow::openPane(const ViewKey& view, const QString& channelName)
+{
     SplitTree tree;
     tree.setRootId(tree.createLeaf(view));
     addTab(view, channelName, -1, tree);

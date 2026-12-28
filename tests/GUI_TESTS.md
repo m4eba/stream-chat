@@ -26,6 +26,8 @@ and drop events directly to production widgets.
 - Player-label drops at all four grid edges, tab-to-player and pane-to-player
   copies, original source retention, empty cells, self drops, cancellation,
   invalid payload rejection, and the window-border menu.
+- Tabs, panes and players dropped outside the app: on the empty desktop and on the
+  window of another process (`foreign_drop_target`) that moves, copies or refuses them.
 - Channel-tab drops onto chat split edges, split orientation/order, Escape
   cancellation outside a window, normal tear-out/close, and restored split layout/name after restart.
 - The blue preview of a drop, by its pixels, over every kind of pane and at the edges of a tab.

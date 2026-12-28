@@ -80,6 +80,9 @@ void StreamPlayerWindow::placeCell(PlayerCellWidget* cell, int row, int col)
         removeCell(cell->gridRow(), cell->gridCol());
     });
 
+    connect(cell, &PlayerCellWidget::droppedOutside, this,
+            [this, cell](const QPoint& globalPos) { tearOff(cell, globalPos); });
+
     m_cells[row][col] = cell;
     m_gridLayout->addWidget(cell, row, col);
 
