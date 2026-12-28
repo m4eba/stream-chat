@@ -11,8 +11,11 @@ using WhisperProtocol::SAMPLE_RATE;
 struct WhisperRecognizer::WhisperStream : Stream {
     std::unique_ptr<whisper_vad_context, VadDeleter> vad;
     std::vector<float> incomplete;  // Less than a window
+    SpeechDetection detection;
     SpeechSegmenter segmenter;
+    bool streaming = true;  // Wants the text of unfinished phrases
     std::vector<float> heard;  // The last audio until the segmenter's position
+    QList<QByteArray> allowed;  // Languages, if there are several to choose from. Then the stream's is "auto"
     QByteArray lastLanguage;  // If it is detected. Empty until it was clear once
     QSet<QByteArray> languages;  // All that were spoken
     qint64 shown = 0;   // Samples whose text was sent, as a preview or finished
@@ -43,6 +46,12 @@ int commonStart(const QString& previous, const QString& text)
         length = int(match.capturedEnd());
     }
     return now.hasNext() ? length : int(text.size());
+}
+
+// Whisper takes noise for these languages: Nynorsk and Javanese
+bool isNoise(const QByteArray& language)
+{
+    return language == "nn" || language == "jw";
 }
 
 bool isSentence(const QString& text)
@@ -102,26 +111,46 @@ std::shared_ptr<Recognizer::Stream> WhisperRecognizer::createStream() const
     return std::make_shared<WhisperStream>();
 }
 
-void WhisperRecognizer::hear(Stream& base, const std::vector<float>& audio, qint64 skipped)
+bool WhisperRecognizer::prepare(WhisperStream& stream)
 {
-    auto& stream = static_cast<WhisperStream&>(base);
     if (!stream.vad) {
         auto params = whisper_vad_default_context_params();
         params.n_threads = 1;
         params.use_gpu = false;
         const QString model = QCoreApplication::applicationDirPath() + "/silero-vad.bin";
         stream.vad.reset(whisper_vad_init_from_file_with_params(model.toUtf8().constData(), params));
-        if (!stream.vad) return fail("Can't load " + model);
+        if (!stream.vad) {
+            fail("Can't load " + model);
+            return false;
+        }
         whisper_vad_reset_state(stream.vad.get());  // It starts with what was in the memory before
-        if (!whisper_is_multilingual(m_whisper.get())) stream.language = "en";
-        else if (whisper_lang_id(stream.language.toUtf8().constData()) < 0) stream.language = "auto";
     }
+
+    stream.streaming = stream.options["streaming"].toBool(true);
+    stream.detection.setMode(SpeechDetection::modeOf(stream.options["detection"].toString()),
+                             stream.options["ignored"].toBool());
+    stream.allowed.clear();
+    const QList<QByteArray> languages = stream.language.toUtf8().split(',');
+    for (const QByteArray& language : languages)
+        if (language != "auto" && whisper_lang_id(language.constData()) >= 0) stream.allowed.append(language);
+    if (!whisper_is_multilingual(m_whisper.get())) stream.allowed = {"en"};
+    stream.language = stream.allowed.size() == 1 ? QString::fromUtf8(stream.allowed.first()) : "auto";
+    if (stream.allowed.size() < 2) stream.allowed.clear();
+    else if (!stream.allowed.contains(stream.lastLanguage)) stream.lastLanguage.clear();
+    return true;
+}
+
+void WhisperRecognizer::hear(Stream& base, const std::vector<float>& audio, qint64 skipped)
+{
+    auto& stream = static_cast<WhisperStream&>(base);
+    if (std::exchange(stream.changed, false) && !prepare(stream)) return;
     std::vector<float>& samples = stream.incomplete;
     if (skipped > 0) {
         stream.segmenter.skip(skipped + qint64(samples.size()));
         samples.clear();
         stream.heard.clear();
         stream.previewed.clear();
+        stream.detection.restart();
         whisper_vad_reset_state(stream.vad.get());
     }
 
@@ -134,13 +163,44 @@ void WhisperRecognizer::hear(Stream& base, const std::vector<float>& audio, qint
     if (stream.heard.size() >= 2 * KEPT_AUDIO) stream.heard.erase(stream.heard.begin(), stream.heard.end() - KEPT_AUDIO);
     stream.heard.insert(stream.heard.end(), samples.begin(), samples.begin() + windows * WINDOW);
 
+    const bool ignored = stream.detection.ignoresModel();
     const float* probabilities = whisper_vad_probs(stream.vad.get());
     const int count = std::min(windows, whisper_vad_n_probs(stream.vad.get()));
     for (int i = 0; i < count && !isStopping() && !stream.closed; ++i) {
-        if (auto phrase = stream.segmenter.add(samples.data() + i * WINDOW, probabilities[i]))
+        const float* window = samples.data() + i * WINDOW;
+        if (auto phrase = stream.segmenter.add(window, stream.detection.add(window, probabilities[i])))
             transcribe(stream, *phrase);
     }
     samples.erase(samples.begin(), samples.begin() + windows * WINDOW);
+    if (stream.detection.wantsCheck()) check(stream);
+    if (stream.detection.ignoresModel() != ignored) sendDetection(stream, !ignored);
+}
+
+void WhisperRecognizer::check(WhisperStream& stream)
+{
+    constexpr size_t LENGTH = SpeechDetection::CHECKED_WINDOWS * SpeechSegmenter::WINDOW_SIZE;
+    if (stream.heard.size() < LENGTH || !stream.segmenter.unfinished().empty()) return;
+    QElapsedTimer time;
+    time.start();
+    const Result result = recognize(stream, {stream.heard.end() - LENGTH, stream.heard.end()}, Effort::Once);
+    const bool understood = isUnderstood(result);
+    const float seconds = float(LENGTH) / SAMPLE_RATE;
+    if (!isStopping()) stream.detection.checked(understood, float(time.elapsed()) / 1000 / seconds);
+}
+
+bool WhisperRecognizer::isUnderstood(const Result& result)
+{
+    if (isUnlikely(result)) return false;
+    const QHash<QByteArray, float> likelihoods = heardLanguages();
+    const auto likeliest = std::max_element(likelihoods.begin(), likelihoods.end());
+    return *likeliest >= CLEAR_LANGUAGE && !isNoise(likeliest.key());
+}
+
+bool WhisperRecognizer::isUnlikely(const Result& result)
+{
+    QString text;
+    for (const Part& part : result.parts) text += part.text;
+    return result.confidence < LEAST_CONFIDENCE || isNoise(result.language) || looksMadeUp(cleaned(text));
 }
 
 QByteArray WhisperRecognizer::languageOf(const WhisperStream& stream)
@@ -154,6 +214,7 @@ QByteArray WhisperRecognizer::languageOf(const WhisperStream& stream)
 WhisperRecognizer::Result WhisperRecognizer::recognize(WhisperStream& stream, const std::vector<float>& samples,
                                                        Effort effort)
 {
+    if (!stream.allowed.isEmpty()) return recognizeInAll(stream, samples, effort);
     const QByteArray last = languageOf(stream);
     const Result result = recognizeIn(last.isEmpty() ? "en" : last, samples, effort);
     if (stream.language != "auto" || result.parts.isEmpty()) return result;
@@ -191,6 +252,35 @@ WhisperRecognizer::Result WhisperRecognizer::recognize(WhisperStream& stream, co
     return heard == result.language ? result : recognizeIn(heard, samples, effort);
 }
 
+WhisperRecognizer::Result WhisperRecognizer::recognizeInAll(WhisperStream& stream, const std::vector<float>& samples,
+                                                            Effort effort)
+{
+    // Previews only try another one if it is clear
+    const bool all = effort == Effort::Thorough || stream.lastLanguage.isEmpty();
+    QList<QByteArray> languages = stream.allowed;
+    if (!stream.lastLanguage.isEmpty()) languages.move(languages.indexOf(stream.lastLanguage), 0);
+
+    Result best;
+    double highest = 0;
+    QHash<QByteArray, float> likelihoods;
+    float sum = 0;
+    for (const QByteArray& language : std::as_const(languages)) {
+        if (!all && !likelihoods.isEmpty() && likelihoods[language] < 0.8f * sum) continue;
+        const Result result = recognizeIn(language, samples, effort);
+        if (likelihoods.isEmpty()) {
+            likelihoods = heardLanguages();
+            for (const QByteArray& other : std::as_const(languages)) sum += likelihoods[other];
+        }
+        const double likelihood = std::clamp(likelihoods[language] / std::max(sum, 1e-6f), 0.001f, 0.999f);
+        const double score = result.confidence + LANGUAGE_WEIGHT * std::log(likelihood);
+        if (!best.parts.isEmpty() && score <= highest) continue;
+        highest = score;
+        best = result;
+    }
+    if (all && !best.parts.isEmpty()) stream.lastLanguage = best.language;
+    return best;
+}
+
 QHash<QByteArray, float> WhisperRecognizer::heardLanguages()
 {
     whisper_context* context = m_whisper.get();
@@ -215,6 +305,10 @@ void WhisperRecognizer::transcribe(WhisperStream& stream, const SpeechSegmenter:
     stream.shown = end;
     stream.previewed.clear();
     const Result result = recognize(stream, phrase.samples, Effort::Thorough);
+    if (stream.detection.ignoresModel() && !isStopping()) {
+        stream.detection.recognized(isUnderstood(result));
+        if (isUnlikely(result)) return;
+    }
     sendText(stream, textOf(result.parts, result.language, phrase.start, end));
 }
 
@@ -266,8 +360,10 @@ void WhisperRecognizer::idle()
     for (const auto& base : streams()) {
         const auto stream = std::static_pointer_cast<WhisperStream>(base);
         const qint64 samples = stream->segmenter.position() - stream->shown;
+        // Too uncertain without detected speech
+        if (!stream->streaming || stream->detection.ignoresModel()) continue;
         // The beginning of a phrase is too short to detect its language
-        if (!stream->streaming || languageOf(*stream).isEmpty() || samples <= unseen) continue;
+        if (languageOf(*stream).isEmpty() || samples <= unseen) continue;
         auto unfinished = stream->segmenter.unfinished();
         if (int(unfinished.size()) < MIN_PREVIEW) continue;
         next = stream;

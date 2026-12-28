@@ -129,7 +129,17 @@ QWidget* LanguageSettingsPage::createSpeechGroup()
         m_speechLanguageCombo->addItem(SettingsManager::languageName(code), code);
     m_speechLanguageCombo->model()->sort(0);
     m_speechLanguageCombo->insertItem(0, "Detect automatically", "auto");
+    m_speechLanguageCombo->setToolTip("The menus of a player choose others for its channel, also several");
     layout->addRow("Spoken Language:", m_speechLanguageCombo);
+
+    m_detectionCombo = new QComboBox();
+    m_detectionCombo->setObjectName("speechDetection");
+    m_detectionCombo->addItem("Automatic", static_cast<int>(SpeechDetectionMode::Automatic));
+    m_detectionCombo->addItem("On, recognize only what sounds like speech", static_cast<int>(SpeechDetectionMode::On));
+    m_detectionCombo->addItem("Off, for noisy streams", static_cast<int>(SpeechDetectionMode::Off));
+    m_detectionCombo->setToolTip("Speech is hard to detect in noisy places. Automatic turns the detection off where it "
+                                 "misses speech.\nThe menus of a player choose another one for its channel.");
+    layout->addRow("Speech Detection:", m_detectionCombo);
 
     m_gpuCheck = new QCheckBox("Use the GPU if possible");
     m_gpuCheck->setObjectName("speechUsesGpu");
@@ -305,6 +315,7 @@ void LanguageSettingsPage::showSpeechModel()
     const LocalModel model = LocalModel::speech(m_speechModelCombo->currentData().toString());
     m_speechDownload->setModel(model);
     m_streamingCombo->setEnabled(!model.isStreaming());
+    m_detectionCombo->setEnabled(!model.isStreaming());
     m_streamingCombo->setToolTip(model.isStreaming() ? "This model always recognizes word by word" : "");
     showHint();
 }
@@ -374,6 +385,7 @@ void LanguageSettingsPage::load()
 
     select(m_speechModelCombo, settings->speechModel());
     select(m_speechLanguageCombo, settings->speechLanguage());
+    select(m_detectionCombo, static_cast<int>(settings->speechDetection()));
     m_gpuCheck->setChecked(settings->speechUsesGpu());
     select(m_streamingCombo, settings->speechStreaming());
     m_speakersCheck->setChecked(settings->speakerColors());
@@ -412,6 +424,7 @@ void LanguageSettingsPage::save()
 
     settings->setSpeechModel(m_speechModelCombo->currentData().toString());
     settings->setSpeechLanguage(m_speechLanguageCombo->currentData().toString());
+    settings->setSpeechDetection(static_cast<SpeechDetectionMode>(m_detectionCombo->currentData().toInt()));
     settings->setSpeechUsesGpu(m_gpuCheck->isChecked());
     settings->setSpeechStreaming(m_streamingCombo->currentData().toBool());
     settings->setSpeakerColors(m_speakersCheck->isChecked());

@@ -8,6 +8,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 #include "local_models/model_server_main.h"
@@ -31,8 +32,11 @@ protected:
         virtual ~Stream() = default;
 
         quint32 id = 0;
-        QString language;       // Code, or "auto"
-        bool streaming = true;  // Wants the text of unfinished phrases
+        QJsonObject options;  // Of the "open" command
+        QString language;  // Code, "auto", or several codes with commas between them
+        bool changed = true;  // The options, since the last audio
+
+        std::optional<QJsonObject> newOptions;  // Guarded by the recognizer's mutex
 
         std::vector<float> waiting;  // Guarded by the recognizer's mutex
         std::atomic<bool> closed{false};
@@ -79,6 +83,7 @@ protected:
     void fail(const QString& error);
     void sendText(const Stream& stream, const Text& text);
     void sendPreview(const Stream& stream, const Text& text, int certain);
+    void sendDetection(const Stream& stream, bool ignored);
     void sendTranslation(const Translation& translation, const QString& text);
 
     const Options m_options;
@@ -88,7 +93,7 @@ protected:
 private:
     void run();
     std::shared_ptr<Stream> nextStream(std::vector<float>& audio, qint64& skipped);
-    void open(quint32 id, const QString& language, bool streaming);
+    void open(quint32 id, const QJsonObject& options);
     void close(quint32 id);
     void addAudio(quint32 id, const QByteArray& samples);
     void addTranslation(const QJsonObject& message);

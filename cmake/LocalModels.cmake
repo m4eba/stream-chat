@@ -148,6 +148,8 @@ add_model_server(StreamChatWhisper
     src/whisper/streamed_phrase.h
     src/whisper/whisper_recognizer.cpp
     src/whisper/whisper_recognizer.h
+    src/whisper/speech_detection.cpp
+    src/whisper/speech_detection.h
     src/whisper/speech_segmenter.cpp
     src/whisper/speech_segmenter.h
     src/whisper/whisper_protocol.h

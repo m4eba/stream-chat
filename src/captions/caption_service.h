@@ -69,6 +69,8 @@ private:
     void addCaption(const RecognizedText& text);
     void onTranslated(const QString& id, const QString& translation, const QString& language);
     void showSlow();
+    void updateOptions();
+    WhisperClient::Options options() const;
     void loadTranslation();
     // When the player reaches the position
     void showAt(const PlayPosition& position, std::function<void()> show);
@@ -93,6 +95,7 @@ private:
     const PlatformType m_platform;
     const QString m_channelName;
     QPointer<WhisperClient> m_whisper;
+    WhisperClient::Options m_options;
     QList<Mark> m_marks;  // Where the position doesn't follow from the one before
     PlayPosition m_position;
     QList<Event> m_waiting;  // For the player to reach them

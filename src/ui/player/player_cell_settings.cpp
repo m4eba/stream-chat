@@ -2,6 +2,7 @@
 #include <QHBoxLayout>
 #include "caption_overlay.h"
 #include "player/stream_player.h"
+#include "speech_menus.h"
 #include "ui/app_menu.h"
 #include "vod/vod_session.h"
 
@@ -57,6 +58,7 @@ void PlayerCellWidget::showSettings()
     if (m_chatButton && m_chatButton->isHidden())
         menu->addAction("Show chat", this, &PlayerCellWidget::showChat)->setObjectName("playerShowChat");
     if (m_captionButton->isHidden()) menu->addMenu(m_captionButton->menu());
+    else addSpeechMenus(menu, m_platform, m_channel.name());
 
     menu->addSeparator();
     QAction* group = menu->addAction("Link: only one linked player has sound", this, &PlayerCellWidget::setInAutoMuteGroup);

@@ -9,7 +9,7 @@ namespace {
 ModelServer::Config currentConfig()
 {
     const auto* settings = SettingsManager::instance();
-    const QString options = settings->speechLanguage() + (settings->speechStreaming() ? " streaming" : "");
+    const QString options = settings->speechStreaming() ? "streaming" : "";
     ModelServer::Config config{LocalModel::speech(settings->speechModel()).path(), options, settings->speechUsesGpu()};
     const LocalModel& speakers = LocalModel::speakers();
     if (settings->speakerColors() && config.gpu && speakers.isInstalled()) config.speakerModel = speakers.path();
@@ -52,11 +52,17 @@ WhisperClient::WhisperClient(QObject* parent)
     });
 }
 
-void WhisperClient::open(quint32 stream)
+void WhisperClient::open(quint32 stream, const Options& options)
 {
-    m_streams.insert(stream, {});
+    m_streams.insert(stream, {options});
     if (m_server.isReady()) sendOpen(stream);
     m_server.setNeeded(true);
+}
+
+void WhisperClient::change(quint32 stream, const Options& options)
+{
+    m_streams[stream].options = options;
+    if (m_server.isReady()) sendOptions(stream);
 }
 
 void WhisperClient::close(quint32 stream)
@@ -97,11 +103,17 @@ void WhisperClient::dropTranslations()
 
 void WhisperClient::sendOpen(quint32 stream)
 {
-    const auto* settings = SettingsManager::instance();
-    m_streams[stream] = {};
+    m_streams[stream] = {m_streams[stream].options};
+    sendOptions(stream);
+}
+
+void WhisperClient::sendOptions(quint32 stream)
+{
+    const Options& options = m_streams[stream].options;
     Frames::sendJson(m_server.socket(), {{"command", "open"}, {"stream", qint64(stream)},
-                                         {"language", settings->speechLanguage()},
-                                         {"streaming", settings->speechStreaming()}});
+                                         {"language", options.language},
+                                         {"streaming", SettingsManager::instance()->speechStreaming()},
+                                         {"detection", options.detection}, {"ignored", options.ignored}});
 }
 
 // How long after somebody said it. The audio comes in pieces of some seconds, so
@@ -137,6 +149,9 @@ void WhisperClient::onEvent(const QJsonObject& event)
         emit translated(stream, event["id"].toString(), event["text"].toString());
     } else if (event["event"] == "speakers") {
         emit speakersHeard(stream, turnsOf(event), event["until"].toInteger());
+    } else if (event["event"] == "detection") {
+        m_streams[stream].options.ignored = event["ignored"].toBool();
+        emit detectionChanged(stream, event["ignored"].toBool());
     } else if (event["event"] == "slow") {
         ++m_server.stats().skips;
         emit audioSkipped(stream);

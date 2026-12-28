@@ -7,8 +7,12 @@
  * Messages between StreamChat and its speech recognition server.
  *
  * Json frames to the server:
- *   {"command": "open", "stream": 1, "language": "auto",   Language code, or "auto"
- *    "streaming": true}                                    Whisper: also unfinished phrases
+ *   {"command": "open", "stream": 1, "language": "auto",   Language code, "auto", or several like "en,ja" that may
+ *                                                          be spoken. The same stream again: changes these options
+ *    "streaming": true,                                    Whisper: also unfinished phrases
+ *    "detection": "auto",                                  Whisper: only recognizes what sounds like speech. "off":
+ *                                                          everything that isn't silent. "auto": decides itself
+ *    "ignored": false}                                     "auto": starts like "off"
  *   {"command": "translate", "stream": 1, "id": "7",       Whisper: says in English what was said then.
  *    "language": "ja", "start": 61000, "end": 62500}       Only possible for the last minute
  *   {"command": "close", "stream": 1}
@@ -25,6 +29,7 @@
  *   {"event": "speakers", "stream": 1, "until": 63000,     Who spoke until then, if it was started with a
  *    "turns": [{"speaker": 0, "start": 61000,              model for that. The last turns are sent again
  *               "end": 62000}, ...]}                       with another end while somebody still speaks
+ *   {"event": "detection", "stream": 1, "ignored": true}   "auto" now works like "off", or no longer
  *   {"event": "slow", "stream": 1}                         Audio was skipped to catch up
  */
 namespace WhisperProtocol {

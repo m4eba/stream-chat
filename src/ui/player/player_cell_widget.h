@@ -116,8 +116,10 @@ private:
     void placeMuteIndicator();
     void updateMuteIndicatorToolTip();
     void updatePlayPauseButton();
-    void addCaptionButton(QHBoxLayout* layout);
     void fitControls();
+
+    // player_cell_captions.cpp
+    void addCaptionButton(QHBoxLayout* layout);
     void setCaptionMode(CaptionMode mode);
 
     // player_cell_settings.cpp
