@@ -4,6 +4,8 @@
 #include <QDrag>
 #include <QKeyEvent>
 #include <QTimer>
+#include <QWidget>
+#include <algorithm>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -23,6 +25,17 @@ protected:
         return false;
     }
 };
+
+bool isOnOurWindow(const QPoint& globalPos)
+{
+    if (QApplication::topLevelAt(globalPos)) return true;
+    // On X11 the title bar and the borders belong to the window manager
+    const auto windows = QApplication::topLevelWidgets();
+    return std::any_of(windows.begin(), windows.end(), [&](const QWidget* window) {
+        return window->isVisible() && !window->isMinimized() && window->frameGeometry().contains(globalPos)
+            && !window->geometry().contains(globalPos);
+    });
+}
 }
 
 DragEnd execTearOffDrag(QDrag* drag)
@@ -40,5 +53,5 @@ DragEnd execTearOffDrag(QDrag* drag)
     if (watcher.isCancelled) return DragEnd::Kept;
     // The action alone doesn't say who took it: other programs can answer with a move too
     if (watcher.isDroppedOnUs) return action == Qt::MoveAction ? DragEnd::Moved : DragEnd::Kept;
-    return QApplication::topLevelAt(QCursor::pos()) ? DragEnd::Kept : DragEnd::Outside;
+    return isOnOurWindow(QCursor::pos()) ? DragEnd::Kept : DragEnd::Outside;
 }

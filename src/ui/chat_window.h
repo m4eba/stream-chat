@@ -100,7 +100,9 @@ private:
         bool isLive = false;
         int viewerCount = 0;
         ViewSessions sessions;
+        QHash<ConnectionKey, std::shared_ptr<void>> emotes;  // Keeps those of its chats loaded
     };
+    static void updateEmotes(LocalTab& tab, const QList<ViewKey>& views);
     QList<LocalTab> m_tabs;
     // Far above database IDs: drops and menus look tabs up in ChatTabManager by ID
     int m_nextTabId = 1000000000;

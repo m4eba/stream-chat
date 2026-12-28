@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QProcess>
 #include "helpers/desktop_test_harness.h"
+#include "emotes/emote_cache.h"
 #include "services/window_manager.h"
 #include "ui/chat_window.h"
 #include "ui/player/player_cell_widget.h"
@@ -204,6 +205,24 @@ private slots:
         QCOMPARE(chatWindows(), QList<ChatWindow*>{window});
         QCOMPARE(views(window), QList<ViewKey>{chat("alpha")});
     }
+    void theNewWindowKeepsTheEmotesOfItsChat()
+    {
+        auto* cache = EmoteCache::instance();
+        const int id = app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        QVERIFY(QMetaObject::invokeMethod(cache, "on7TVEmoteAdded", Qt::DirectConnection, Q_ARG(QString, "alpha"),
+            Q_ARG(Emote, Emote("e1", "catJAM", EmoteProvider::SevenTV, QUrl("https://emotes.test/1")))));
+        QVERIFY(dropOutside(header(container(), chat("alpha")), {20, 14}));
+        QVERIFY(!ChatTabManager::instance()->tab(id));
+        QCOMPARE(chatWindows().size(), 1);
+        QVERIFY(!cache->findEmote("catJAM", "alpha").code().isEmpty());
+
+        // Until nothing shows the chat any more
+        QPointer<ChatWindow> window(chatWindows().first());
+        window->close();
+        QTRY_VERIFY(!window);
+        QVERIFY(cache->getChannelEmotes("alpha").isEmpty());
+    }
     void aPaneStillMovesToAnotherWindow()
     {
         const int id = openSplit(chat("bravo"));
@@ -257,6 +276,40 @@ private slots:
         QCOMPARE(source->cellAt(0, 0), cell.data());
         QCOMPARE(source->size(), size);
         QVERIFY(source->geometry().contains(dropPos));
+    }
+    // The last one, because the window manager moves the windows
+    void aTitleBarIsNotOutside()
+    {
+        if (QStandardPaths::findExecutable("xfwm4").isEmpty() || QStandardPaths::findExecutable("dbus-run-session").isEmpty())
+            QSKIP("Needs a window manager: xfwm4 and dbus-run-session");
+        const int id = openSplit(chat("bravo"));
+        QTemporaryDir home;
+        QProcess manager;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        for (const char* name : {"HOME", "XDG_RUNTIME_DIR"}) environment.insert(name, home.path());
+        environment.insert("GIO_USE_VFS", "local");  // Starts no services for files
+        for (const char* name : {"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "SESSION_MANAGER"}) environment.remove(name);
+        manager.setProcessEnvironment(environment);
+        manager.start("dbus-run-session", {"xfwm4", "--compositor=off"});
+        const auto guard = qScopeGuard([&manager] {
+            manager.terminate();
+            manager.waitForFinished();
+        });
+        QWidget* window = app->window();
+        const auto hasTitleBar = [window] { return window->geometry().top() - window->frameGeometry().top() > 10; };
+        for (int i = 0; i < 10 && !hasTitleBar(); ++i) {
+            QTest::qWait(500);
+            window->hide();  // Qt looks for the frame when it is shown
+            window->show();
+            QTest::qWait(300);
+        }
+        QVERIFY(hasTitleBar());
+        QVERIFY(DesktopTestHarness::drag(header(container(), chat("bravo")), {20, 14}, window, {500, -8}));
+        QVERIFY(chatWindows().isEmpty());
+        QCOMPARE(ChatTabManager::instance()->tab(id)->splitTree.views().size(), 2);
+        // The drop position is still outside
+        QVERIFY(dropOutside(header(container(), chat("bravo")), {20, 14}));
+        QCOMPARE(chatWindows().size(), 1);
     }
 };
 QTEST_MAIN(TestDragOutside)

@@ -255,8 +255,8 @@ or player to place the stream there. Drag another player's channel label, a chan
 stays open. The center zone replaces the destination stream. Dropping on the
 window border opens a menu; cancelling it leaves both views unchanged.
 
-Drop a tab, a pane or a player outside all windows of the app to open it in a window of its
-own. Players go on there without loading again.
+Drop a tab of the main window, a pane or a player outside all windows of the app to open it in
+a window of its own. Players go on there without loading again.
 
 **Settings → Accounts → Video Player → Buffer** is how many seconds of video the
 players keep in reserve. More prevents interruptions and gives captions and
