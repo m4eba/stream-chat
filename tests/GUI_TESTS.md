@@ -28,6 +28,7 @@ and drop events directly to production widgets.
   invalid payload rejection, and the window-border menu.
 - Channel-tab drops onto chat split edges, split orientation/order, Escape
   cancellation outside a window, normal tear-out/close, and restored split layout/name after restart.
+- The blue preview of a drop, by its pixels, over every kind of pane and at the edges of a tab.
 - Real Twitch WebSocket connection/reconnection and IRC parsing, delivery to
   `ChatPaintView`, keyboard/send-button submissions, replies, and read-only input.
 - Live-status HTTP polling through the sidebar into standalone and split-tab dots.

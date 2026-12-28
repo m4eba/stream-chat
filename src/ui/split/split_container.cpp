@@ -1,4 +1,5 @@
 #include "split_container.h"
+#include "drop_highlight.h"
 #include "services/chat_tab_manager.h"
 #include <QLoggingCategory>
 #include <algorithm>
@@ -7,6 +8,7 @@ Q_LOGGING_CATEGORY(lcSplit, "ui.split")
 
 SplitContainer::SplitContainer(QWidget* parent)
     : QWidget(parent)
+    , m_edgeHighlight(new DropHighlight("edgeDropHighlight", this))
 {
     m_layout = new QVBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);

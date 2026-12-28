@@ -9,6 +9,8 @@
 #include "split_node.h"
 #include "ui/full_screen.h"
 
+class DropHighlight;
+
 /**
  * SplitContainer manages the split view system.
  *
@@ -81,7 +83,6 @@ private:
     // next to all of them, over the full width or height
     void watchDrops(QWidget* pane);
     DropZone edgeZoneAt(const QPoint& pos) const;
-    void setEdgeZone(DropZone zone);
     bool dropOnEdge(const DraggedView& dragged, DropZone zone);
     SplitNode* createNode(const QUuid& nodeId, SplitDirection direction);
 
@@ -89,8 +90,7 @@ private:
     QVBoxLayout* m_layout;
     QWidget* m_contentWidget = nullptr;
     QWidget* m_emptyState = nullptr;
-    QWidget* m_edgeHighlight = nullptr;
-    DropZone m_edgeZone = DropZone::None;
+    DropHighlight* m_edgeHighlight;
     int m_currentTabId = -1;
     bool m_isFullScreen = false;
 

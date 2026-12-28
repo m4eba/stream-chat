@@ -1,4 +1,5 @@
 #include "split_container.h"
+#include "drop_highlight.h"
 #include "services/chat_tab_manager.h"
 #include <QDropEvent>
 
@@ -26,32 +27,10 @@ DropZone SplitContainer::edgeZoneAt(const QPoint& pos) const
     return DropZone::None;
 }
 
-void SplitContainer::setEdgeZone(DropZone zone)
-{
-    if (zone == m_edgeZone) return;
-    m_edgeZone = zone;
-
-    if (!m_edgeHighlight) {
-        m_edgeHighlight = new QWidget(this);
-        m_edgeHighlight->setObjectName("edgeDropHighlight");
-        m_edgeHighlight->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_edgeHighlight->setStyleSheet("background-color: rgba(100, 149, 237, 120); border: 2px solid #6495ed;");
-    }
-    // Covers what the new pane will take
-    QRect area = rect();
-    if (zone == DropZone::Top) area.setHeight(height() / 2);
-    if (zone == DropZone::Bottom) area.setTop(height() / 2);
-    if (zone == DropZone::Left) area.setWidth(width() / 2);
-    if (zone == DropZone::Right) area.setLeft(width() / 2);
-    m_edgeHighlight->setGeometry(area);
-    m_edgeHighlight->setVisible(zone != DropZone::None);
-    m_edgeHighlight->raise();
-}
-
 bool SplitContainer::eventFilter(QObject* watched, QEvent* event)
 {
     const auto type = event->type();
-    if (type == QEvent::DragLeave) setEdgeZone(DropZone::None);
+    if (type == QEvent::DragLeave) m_edgeHighlight->setZone(DropZone::None);
     if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::Drop)
         return QWidget::eventFilter(watched, event);
 
@@ -62,20 +41,20 @@ bool SplitContainer::eventFilter(QObject* watched, QEvent* event)
     auto* widget = static_cast<QWidget*>(watched);
     const DropZone zone = edgeZoneAt(widget->mapTo(this, drop->position().toPoint()));
     if (type == QEvent::Drop) {
-        setEdgeZone(DropZone::None);
+        m_edgeHighlight->setZone(DropZone::None);
         if (zone == DropZone::None) return QWidget::eventFilter(watched, event);
         if (dropOnEdge(*dragged, zone)) drop->acceptProposedAction();
         else drop->ignore();
         return true;
     }
 
-    if (zone != DropZone::None && m_edgeZone == DropZone::None) {
+    if (zone != DropZone::None && m_edgeHighlight->zone() == DropZone::None) {
         // The pane below must not show its own zone as well. Not with sendEvent(): that makes Qt
         // forget the drop target, so the real leave and drop events would never arrive
         QDragLeaveEvent leave;
         watched->event(&leave);
     }
-    setEdgeZone(zone);
+    m_edgeHighlight->setZone(zone);
     if (zone == DropZone::None) return QWidget::eventFilter(watched, event);
     drop->acceptProposedAction();
     return true;

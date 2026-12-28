@@ -8,6 +8,8 @@
 #include "split_tree.h"
 #include "view_drag.h"
 
+class DropHighlight;
+
 // Header, drop zones and the widget of one view, which its ViewType creates
 class SplitPane : public QWidget
 {
@@ -43,14 +45,12 @@ protected:
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
 private:
     QWidget* createWidget();
     void followLiveStatus();
     DropZone detectDropZone(const QPoint& pos) const;
-    void setDropZone(DropZone zone);
     void handleDropWithZone(QDropEvent* event, DropZone zone);
 
     QUuid m_nodeId;
@@ -58,10 +58,9 @@ private:
     QString m_channelName;
 
     SplitPaneHeader* m_header;
+    DropHighlight* m_dropHighlight;
     PaneView* m_widget = nullptr;
     bool m_headerFloats = false;
-
-    DropZone m_currentDropZone = DropZone::None;
 };
 
 #endif // SPLIT_PANE_H

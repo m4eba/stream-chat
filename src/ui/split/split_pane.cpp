@@ -1,11 +1,11 @@
 #include "split_pane.h"
+#include "drop_highlight.h"
 #include "services/channel_store.h"
 #include "services/chat_tab_manager.h"
 #include "services/view_types.h"
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QLabel>
-#include <QPainter>
 #include <QVBoxLayout>
 
 SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& channelName, QWidget* parent)
@@ -14,6 +14,7 @@ SplitPane::SplitPane(const QUuid& nodeId, const ViewKey& view, const QString& ch
     , m_view(view)
     , m_channelName(channelName)
     , m_header(new SplitPaneHeader(nodeId, view, channelName, this))
+    , m_dropHighlight(new DropHighlight("paneDropHighlight", this))
 {
     setAcceptDrops(true);
 
@@ -125,30 +126,23 @@ DropZone SplitPane::detectDropZone(const QPoint& pos) const
     return DropZone::Center;
 }
 
-void SplitPane::setDropZone(DropZone zone)
-{
-    if (zone == m_currentDropZone) return;
-    m_currentDropZone = zone;
-    update();
-}
-
 void SplitPane::dragEnterEvent(QDragEnterEvent* event)
 {
     if (!ViewDrag::read(event->mimeData())) return;
     event->acceptProposedAction();
-    setDropZone(detectDropZone(event->position().toPoint()));
+    m_dropHighlight->setZone(detectDropZone(event->position().toPoint()));
 }
 
 void SplitPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    setDropZone(detectDropZone(event->position().toPoint()));
+    m_dropHighlight->setZone(detectDropZone(event->position().toPoint()));
     event->acceptProposedAction();
 }
 
 void SplitPane::dragLeaveEvent(QDragLeaveEvent* event)
 {
     Q_UNUSED(event);
-    setDropZone(DropZone::None);
+    m_dropHighlight->setZone(DropZone::None);
 }
 
 void SplitPane::dropEvent(QDropEvent* event)
@@ -158,7 +152,7 @@ void SplitPane::dropEvent(QDropEvent* event)
 
 void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
 {
-    setDropZone(DropZone::None);
+    m_dropHighlight->setZone(DropZone::None);
     const auto dragged = ViewDrag::read(event->mimeData());
     if (!dragged) return;
 
@@ -179,45 +173,4 @@ void SplitPane::handleDropWithZone(QDropEvent* event, DropZone zone)
             emit splitRequested(m_nodeId, direction, *dragged, insertFirst);
     }
     event->acceptProposedAction();
-}
-
-void SplitPane::paintEvent(QPaintEvent* event)
-{
-    QWidget::paintEvent(event);
-
-    if (m_currentDropZone == DropZone::None) {
-        return;
-    }
-
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    int w = width();
-    int h = height();
-    QRect zoneRect;
-
-    switch (m_currentDropZone) {
-        case DropZone::Left:
-            zoneRect = QRect(0, 0, w / 2, h);
-            break;
-        case DropZone::Right:
-            zoneRect = QRect(w / 2, 0, w / 2, h);
-            break;
-        case DropZone::Top:
-            zoneRect = QRect(0, 0, w, h / 2);
-            break;
-        case DropZone::Bottom:
-            zoneRect = QRect(0, h / 2, w, h / 2);
-            break;
-        case DropZone::Center:
-            zoneRect = rect();
-            break;
-        default:
-            return;
-    }
-
-    QColor highlightColor(100, 149, 237, 120);
-    painter.fillRect(zoneRect, highlightColor);
-    painter.setPen(QPen(QColor(100, 149, 237), 2));
-    painter.drawRect(zoneRect.adjusted(1, 1, -1, -1));
 }
