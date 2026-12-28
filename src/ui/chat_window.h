@@ -36,6 +36,9 @@ public:
     // Open a view in this window. One without a channel only once, like a search
     void openView(const ViewKey& view, const QString& channelName);
 
+    // Open only this view, even if a tab of the main window shows it next to others
+    void openPane(const ViewKey& view, const QString& channelName);
+
     // Open a dragged tab of the main window with all its panes, or else only the view
     void openDropped(int sourceDbId, const ViewKey& view, const QString& channelName);
 

@@ -37,6 +37,7 @@ signals:
     void replaceRequested(const QUuid& nodeId, const DraggedView& dragged);
     void tabMergeRequested(const QUuid& nodeId, int sourceTabDbId, SplitDirection direction, bool insertFirst);
     void dragCompletedWithMove(const QUuid& nodeId);  // Pane was moved to another window
+    void droppedOutside(const QUuid& nodeId, const QPoint& globalPos);  // Outside all our windows
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;

@@ -3,6 +3,7 @@
 #include "services/channel_store.h"
 #include "services/settings_manager.h"
 #include "services/view_types.h"
+#include "ui/tear_off_drag.h"
 #include "view_drag.h"
 #include <QMouseEvent>
 #include <QPainter>
@@ -204,13 +205,15 @@ void SplitPaneHeader::mouseMoveEvent(QMouseEvent* event)
             drag->setPixmap(pixmap);
             drag->setHotSpot(event->pos());
 
-            Qt::DropAction result = drag->exec(Qt::MoveAction | Qt::CopyAction);
+            const DragEnd end = execTearOffDrag(drag);
 
             // If drag was accepted (moved), notify that this pane should be removed
             // This handles cross-window drops where the target window doesn't have access
             // to our SplitContainer
-            if (result == Qt::MoveAction) {
+            if (end == DragEnd::Moved) {
                 emit dragCompletedWithMove(m_nodeId);
+            } else if (end == DragEnd::Outside) {
+                emit droppedOutside(m_nodeId, QCursor::pos());
             }
 
             m_isDragging = false;

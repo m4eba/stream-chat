@@ -26,6 +26,7 @@ public:
 
     // Moves it to a floating window
     QList<QWidget*> headerActions() override;
+    bool moveToOwnWindow(const QPoint& globalPos) override;
 
     ConnectionKey connectionKey() const { return m_key; }
     QString channelName() const { return m_channelName; }

@@ -4,6 +4,7 @@
 #include "player_drag_data.h"
 #include "services/settings_manager.h"
 #include "ui/split/view_drag.h"
+#include "ui/tear_off_drag.h"
 #include "vod/vod_session.h"
 #include "vod/vod_views.h"
 #include <QVBoxLayout>
@@ -50,13 +51,15 @@ bool PlayerCellWidget::eventFilter(QObject* obj, QEvent* event)
                     drag->setMimeData(mimeData);
 
                     m_channelLabel->setCursor(Qt::ClosedHandCursor);
-                    Qt::DropAction result = drag->exec(Qt::MoveAction | Qt::CopyAction);
+                    const DragEnd end = execTearOffDrag(drag);
                     m_channelLabel->setCursor(Qt::OpenHandCursor);
 
                     // If dropped on a valid target, emit signal to remove this cell
-                    if (result == Qt::MoveAction) {
+                    if (end == DragEnd::Moved) {
                         qCDebug(lcPlayer) << "[Player] Drag completed with MoveAction, emitting draggedOut";
                         emit draggedOut();
+                    } else if (end == DragEnd::Outside) {
+                        emit droppedOutside(QCursor::pos());
                     }
                     return true;
                 }

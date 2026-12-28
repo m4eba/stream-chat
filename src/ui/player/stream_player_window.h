@@ -29,8 +29,8 @@ public:
     // Open a new player window with the given stream
     void openPlayer(const PlayedVideo& video, PlatformType platform);
 
-    // Move a running player from a split pane to a new window
-    void popOut(PlayerCellWidget* cell);
+    // Move a running player to a new window, by default in the center of the screen
+    void popOut(PlayerCellWidget* cell, const QPoint& globalPos = {});
 
     // Play a VOD from this time, in its player if there is one already
     void openVod(const Vod& vod, double seconds);
@@ -86,6 +86,9 @@ public:
 
     // Take over a running player, as the first one of this window
     void addPlayer(PlayerCellWidget* cell);
+
+    // Move to this point, but stay on its screen
+    void moveOnScreen(const QPoint& globalPos);
 
     // Replace stream at position
     void replaceStream(int row, int col, const PlayedVideo& video, PlatformType platform);
@@ -146,6 +149,7 @@ protected:
 
 private:
     void setupUi();
+    void tearOff(PlayerCellWidget* cell, const QPoint& globalPos);
     void startGrid();
     void placeCell(PlayerCellWidget* cell, int row, int col);
     void updateLayout();

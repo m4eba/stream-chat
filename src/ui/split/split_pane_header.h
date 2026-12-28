@@ -35,6 +35,7 @@ signals:
     void closeRequested();
     void playRequested();
     void dragCompletedWithMove(const QUuid& nodeId);  // Emitted when pane was moved to another window
+    void droppedOutside(const QUuid& nodeId, const QPoint& globalPos);  // Outside all our windows
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;

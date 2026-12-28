@@ -128,3 +128,28 @@ QPair<int, int> StreamPlayerWindow::findDropPosition(const QPoint& pos) const
 
     return {row, col};
 }
+
+void StreamPlayerWindow::tearOff(PlayerCellWidget* cell, const QPoint& globalPos)
+{
+    int players = 0;
+    for (const auto& row : std::as_const(m_cells)) players += row.size() - row.count(nullptr);
+    if (players == 1) {  // Already has a window of its own
+        if (!isFullScreen()) moveOnScreen(globalPos);
+        return;
+    }
+
+    const int row = cell->gridRow();
+    const int col = cell->gridCol();
+    cell->disconnect(this);
+    m_cells[row][col] = nullptr;
+    StreamPlayerManager::instance()->popOut(cell, globalPos);
+    removeCell(row, col);  // Now empty
+}
+
+void StreamPlayerWindow::moveOnScreen(const QPoint& globalPos)
+{
+    const QScreen* target = QApplication::screenAt(globalPos);
+    const QRect area = (target ? target : screen())->availableGeometry();
+    move(qBound(area.left(), globalPos.x(), qMax(area.left(), area.right() + 1 - width())),
+         qBound(area.top(), globalPos.y(), qMax(area.top(), area.bottom() + 1 - height())));
+}

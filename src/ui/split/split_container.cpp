@@ -1,5 +1,7 @@
 #include "split_container.h"
 #include "services/chat_tab_manager.h"
+#include "services/window_manager.h"
+#include "ui/chat_window.h"
 #include <QLoggingCategory>
 #include <algorithm>
 
@@ -167,6 +169,7 @@ SplitPane* SplitContainer::createPane(const QUuid& nodeId, const ViewKey& view)
     connect(pane, &SplitPane::replaceRequested, this, &SplitContainer::onPaneReplaceRequested);
     connect(pane, &SplitPane::tabMergeRequested, this, &SplitContainer::onTabMergeRequested);
     connect(pane, &SplitPane::dragCompletedWithMove, this, &SplitContainer::onPaneDragCompletedWithMove);
+    connect(pane, &SplitPane::droppedOutside, this, &SplitContainer::onPaneDroppedOutside);
     watchDrops(pane);
 
     m_panes[nodeId] = pane;
@@ -296,6 +299,19 @@ void SplitContainer::onPaneDragCompletedWithMove(const QUuid& nodeId)
 {
     // Pane was successfully moved to another window - remove it from this container
     qCDebug(lcSplit) << "Pane drag completed with move:" << nodeId.toString();
+    removePaneByNodeId(nodeId);
+}
+
+void SplitContainer::onPaneDroppedOutside(const QUuid& nodeId, const QPoint& globalPos)
+{
+    const auto* pane = m_panes.value(nodeId);
+    if (!pane) return;
+    if (!pane->widget() || !pane->widget()->moveToOwnWindow(globalPos)) {
+        const ViewKey view = pane->view();
+        auto* window = WindowManager::instance()->createWindow(globalPos);
+        window->openPane(view, ChatTabManager::instance()->channelName(view.channel));
+        window->show();
+    }
     removePaneByNodeId(nodeId);
 }
 

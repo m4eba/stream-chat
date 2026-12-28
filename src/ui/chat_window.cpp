@@ -198,6 +198,11 @@ void ChatWindow::openView(const ViewKey& view, const QString& channelName)
         addTab(view, channelName, existing.first(), manager->tab(existing.first())->splitTree);
         return;
     }
+    openPane(view, channelName);
+}
+
+void ChatWindow::openPane(const ViewKey& view, const QString& channelName)
+{
     SplitTree tree;
     tree.setRootId(tree.createLeaf(view));
     addTab(view, channelName, -1, tree);

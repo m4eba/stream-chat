@@ -42,6 +42,13 @@ public:
     // Such a view keeps its header above it in full screen, which would cover the controls
     virtual bool hasControlsAtTop() const { return false; }
 
+    // Views that have windows of their own go on there. Others return false, and open in a new chat window
+    virtual bool moveToOwnWindow(const QPoint& globalPos)
+    {
+        Q_UNUSED(globalPos)
+        return false;
+    }
+
 signals:
     // The view now shows something else, e.g. another search. The pane stays as it is and is saved
     void keyChanged(const ViewKey& key);

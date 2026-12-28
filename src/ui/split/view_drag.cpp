@@ -27,7 +27,8 @@ void ViewDrag::write(QMimeData* mimeData, const DraggedView& dragged)
     }
     stream << dragged.nodeId << static_cast<int>(dragged.view.isVideo()) << dragged.view.type << dragged.view.argument;
     mimeData->setData(PANE_FORMAT, data);
-    mimeData->setText(dragged.channelName);
+    // Not for panes: a text field that takes it would count as a new place for the pane
+    if (dragged.nodeId.isNull()) mimeData->setText(dragged.channelName);
 }
 
 void ViewDrag::writeTab(QMimeData* mimeData, int tabId, const ViewKey& view, const Channel& channel)

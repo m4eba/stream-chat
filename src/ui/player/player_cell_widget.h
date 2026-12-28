@@ -72,6 +72,7 @@ signals:
     void closeRequested();
     void muteAllOthersRequested();
     void draggedOut();  // Emitted when cell is dragged to a split pane
+    void droppedOutside(const QPoint& globalPos);  // Outside all our windows
 
 protected:
     void enterEvent(QEnterEvent* event) override;

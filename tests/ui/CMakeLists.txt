@@ -16,6 +16,11 @@ endif()
 
 if(HAVE_MULTIMEDIA)
     add_desktop_test(test_drag_drop_panes test_drag_drop_panes.cpp)
+    add_desktop_test(test_drag_outside test_drag_outside.cpp)
+    add_dependencies(test_drag_outside foreign_drop_target)
+    target_compile_definitions(test_drag_outside PRIVATE
+        FOREIGN_DROP_TARGET="$<TARGET_FILE:foreign_drop_target>")
+    set_tests_properties(test_drag_outside PROPERTIES TIMEOUT 180)  # Many real mouse drags
     add_desktop_test(test_stream_player test_stream_player.cpp)
     target_compile_definitions(test_stream_player PRIVATE
         STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")

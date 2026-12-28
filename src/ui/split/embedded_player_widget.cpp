@@ -45,6 +45,11 @@ EmbeddedPlayerWidget::EmbeddedPlayerWidget(const ViewKey& view,
     // Forward close signal
     connect(m_player, &PlayerCellWidget::closeRequested,
             this, &EmbeddedPlayerWidget::closeRequested);
+    // By the channel name in the video, like the pane by its header
+    connect(m_player, &PlayerCellWidget::droppedOutside, this, [this](const QPoint& globalPos) {
+        moveToOwnWindow(globalPos);
+        emit closeRequested();
+    });
 }
 
 EmbeddedPlayerWidget::~EmbeddedPlayerWidget()
@@ -77,12 +82,18 @@ QList<QWidget*> EmbeddedPlayerWidget::headerActions()
         "QPushButton { border: none; padding: 2px; }"
         "QPushButton:hover { background-color: rgba(255, 255, 255, 0.1); border-radius: 3px; }");
     connect(button, &QPushButton::clicked, this, [this] {
-        m_player->disconnect(this);
-        m_player->setControlsTop(0);  // In full screen they are below the pane's header
-        StreamPlayerManager::instance()->popOut(m_player);
+        moveToOwnWindow({});
         emit closeRequested();  // Nothing is left to show
     });
     return {button};
+}
+
+bool EmbeddedPlayerWidget::moveToOwnWindow(const QPoint& globalPos)
+{
+    m_player->disconnect(this);
+    m_player->setControlsTop(0);  // In full screen they are below the pane's header
+    StreamPlayerManager::instance()->popOut(m_player, globalPos);
+    return true;
 }
 
 void EmbeddedPlayerWidget::play()
