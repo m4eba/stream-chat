@@ -90,6 +90,9 @@ add_desktop_test(test_vod_data
 )
 use_translation_server(test_vod_data)
 
+add_streamchat_test(test_vod_timeline test_vod_timeline.cpp)
+target_link_libraries(test_vod_timeline PRIVATE StreamChatDesktop)
+
 add_desktop_test(test_chat_scroll_pause
     test_chat_scroll_pause.cpp
 )
