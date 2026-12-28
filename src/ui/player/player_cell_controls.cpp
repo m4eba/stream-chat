@@ -2,13 +2,11 @@
 #include "core/logging.h"
 #include "stream_player_window.h"
 #include "caption_overlay.h"
-#include "captions/caption_service.h"
 #include "player/mpv_widget.h"
 #include "player/stream_player.h"
 #include "services/settings_manager.h"
 #include "services/channel_store.h"
 #include "core/viewer_count.h"
-#include "ui/app_menu.h"
 #include "ui/elided_label.h"
 #include "ui/full_screen.h"
 #include <QVBoxLayout>
@@ -23,7 +21,6 @@
 #include <QDataStream>
 #include <QMimeData>
 #include <QIcon>
-#include <QMenu>
 
 void PlayerCellWidget::updateStreamInfo()
 {
@@ -315,47 +312,4 @@ void PlayerCellWidget::setupUi()
 
     // Top zone
     m_dropZoneTop = createDropZone("↑");
-}
-
-void PlayerCellWidget::addCaptionButton(QHBoxLayout* layout)
-{
-    m_captionButton = new QPushButton("CC");
-    m_captionButton->setObjectName("captionButton");
-    m_captionButton->setToolTip("Captions");
-    m_captionButton->setFixedSize(32, 24);
-
-    auto* menu = new AppMenu(m_captionButton);
-    for (const auto& [mode, text] : {std::pair{CaptionMode::Off, "No captions"},
-                                     std::pair{CaptionMode::Original, "Transcribed"},
-                                     std::pair{CaptionMode::Translation, "Translated"},
-                                     std::pair{CaptionMode::Both, "Transcribed and translated"}}) {
-        QAction* action = menu->addAction(text, this, [this, mode = mode] { setCaptionMode(mode); });
-        action->setCheckable(true);
-        action->setData(static_cast<int>(mode));
-    }
-    menu->setTitle("Captions");
-    menu->setToolTipsVisible(true);
-    connect(menu, &QMenu::aboutToShow, this, [menu] {
-        for (QAction* action : menu->actions()) {
-            const auto mode = static_cast<CaptionMode>(action->data().toInt());
-            if (mode == CaptionMode::Off) continue;
-            const QString problem = CaptionService::problem(mode != CaptionMode::Original);
-            action->setEnabled(problem.isEmpty());
-            action->setToolTip(problem.isEmpty() ? QString() : "<qt>" + problem.toHtmlEscaped() + "</qt>");  // Wraps
-        }
-    });
-    m_captionButton->setMenu(menu);
-    layout->addWidget(m_captionButton);
-}
-
-void PlayerCellWidget::setCaptionMode(CaptionMode mode)
-{
-    m_captions->setMode(mode);
-    for (QAction* action : m_captionButton->menu()->actions())
-        action->setChecked(action->data().toInt() == static_cast<int>(mode));
-    m_captionButton->setStyleSheet(QString(
-        "QPushButton { background-color: %1; border: none; border-radius: 4px; color: white; font-weight: bold; }"
-        "QPushButton:hover { background-color: rgba(255, 255, 255, 0.25); }"
-        "QPushButton::menu-indicator { image: none; width: 0; }")
-        .arg(mode == CaptionMode::Off ? "transparent" : "rgba(145, 71, 255, 0.6)"));
 }

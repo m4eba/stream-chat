@@ -168,6 +168,7 @@ private slots:
             dialog.findChild<QDoubleSpinBox*>("captionLinger")->setValue(2.5);
             dialog.findChild<QSlider*>("captionOpacity")->setValue(30);
             dialog.findChild<QComboBox*>("speechLanguage")->setCurrentIndex(0);
+            dialog.findChild<QComboBox*>("speechDetection")->setCurrentIndex(2);
             DesktopTestHarness::button(&dialog, "Apply")->click();
         }
         QCOMPARE(settings->translationBackend(), TranslationBackend::ClaudeApi);
@@ -178,6 +179,8 @@ private slots:
         QCOMPARE(settings->captionLinger(), 2.5);
         QCOMPARE(settings->captionOpacity(), 30);
         QCOMPARE(settings->speechLanguage(), QString("auto"));
+        QCOMPARE(settings->speechDetection(), SpeechDetectionMode::Off);
+        QCOMPARE(settings->speechDetection(PlatformType::Twitch, "alpha"), SpeechDetectionMode::Off);
         QVERIFY(!settings->speechStreaming());
     }
     void theSettingsOfferNewModels() {

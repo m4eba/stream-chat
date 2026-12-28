@@ -11,6 +11,7 @@
 // Talks like StreamChatWhisper and StreamChatTranslator, but "hears" the same sentence after one second of
 // every stream, and "translates" by putting the language before the text.
 // It translates speech by telling which part it was.
+// Tells that speech is missed in streams whose language is "ja,en".
 // With --speakers another one says "Gracias" in the next second.
 // With FAKE_MODEL_SERVER_GPU_FAILS it only works without a GPU
 int main(int argc, char* argv[])
@@ -33,6 +34,8 @@ int main(int argc, char* argv[])
             return;
         }
         auto hear = [client, speakers, heard = QSet<qint64>()](qint64 stream) mutable {
+            Frames::sendJson(client, {{"event", "heard"}, {"stream", stream}, {"speech", 0.07}, {"tried", 12},
+                                      {"understood", 3}});
             if (heard.contains(stream)) return;
             heard.insert(stream);
             Frames::sendJson(client, {{"event", "preview"}, {"stream", stream}, {"text", "Hola"}, {"certain", 2},
@@ -69,6 +72,10 @@ int main(int argc, char* argv[])
             while (Frames::read(client, frame)) {
                 if (frame.type == Frames::Type::Audio) hear(WhisperProtocol::streamOf(frame));
                 else if (frame.json()["command"] == "translate") translate(frame.json());
+                else if (frame.json()["command"] == "open" && frame.json()["language"] == "ja,en"
+                         && frame.json()["detection"] == "auto")
+                    Frames::sendJson(client, {{"event", "detection"}, {"stream", frame.json()["stream"]},
+                                              {"ignored", !frame.json()["ignored"].toBool()}});
             }
         });
         Frames::sendJson(client, {{"event", "ready"}, {"device", "fake"}, {"gpuShare", 0.75}});

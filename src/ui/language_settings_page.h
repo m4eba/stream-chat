@@ -62,6 +62,7 @@ private:
     ModelDownloadWidget* m_speechDownload;
     QComboBox* m_streamingCombo;
     QComboBox* m_speechLanguageCombo;
+    QComboBox* m_detectionCombo;
     QCheckBox* m_gpuCheck;
     QCheckBox* m_speakersCheck;
     ModelDownloadWidget* m_speakersDownload;

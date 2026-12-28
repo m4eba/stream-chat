@@ -31,6 +31,7 @@ public:
     QList<ChannelRecord> getFavoriteChannels();
     ChannelRecord getChannelById(int id);
     ChannelRecord getChannelByChannelId(PlatformType platform, const QString& channelId);
+    QString kickChannelName(const QString& channelId);  // Of a chat that was open before, else empty
 
     int insertChannel(const ChannelRecord& channel);
     bool updateChannel(const ChannelRecord& channel);

@@ -41,6 +41,13 @@ enum class CaptionSize {
     Large
 };
 
+// Whether only what sounds like speech is recognized
+enum class SpeechDetectionMode {
+    Automatic,  // Unless there is speech that the detection misses
+    On,
+    Off  // For noisy streams
+};
+
 enum class TranslationBackend {
     OpenAiApi,
     ClaudeApi,
@@ -155,6 +162,16 @@ public:
     void setSpeechModel(const QString& name);
     QString speechLanguage() const;  // Language code, or "auto"
     void setSpeechLanguage(const QString& code);
+    SpeechDetectionMode speechDetection() const;
+    void setSpeechDetection(SpeechDetectionMode mode);
+    // Those of a channel are the same until others are chosen for it
+    QString speechLanguage(PlatformType platform, const QString& channelName) const;  // Maybe several, "en,ja"
+    void setSpeechLanguage(PlatformType platform, const QString& channelName, const QString& codes);
+    SpeechDetectionMode speechDetection(PlatformType platform, const QString& channelName) const;
+    void setSpeechDetection(PlatformType platform, const QString& channelName, SpeechDetectionMode mode);
+    // Whether Automatic last found out that the detection doesn't work there
+    bool missesSpeech(PlatformType platform, const QString& channelName) const;
+    void setMissesSpeech(PlatformType platform, const QString& channelName, bool misses);
     bool speechUsesGpu() const;
     void setSpeechUsesGpu(bool gpu);
     bool speechStreaming() const;  // Show words while somebody speaks, not only finished phrases
@@ -236,6 +253,7 @@ signals:
     void fontSizeChanged(int size);
     void chatTranslationToggled(PlatformType platform, const QString& channelName);
     void inputTranslationChanged(PlatformType platform, const QString& channelName);
+    void speechSettingsChanged(PlatformType platform, const QString& channelName);
 
 private:
     explicit SettingsManager(QObject* parent = nullptr);

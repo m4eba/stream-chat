@@ -3,6 +3,7 @@
 #include <QLocale>
 #include <parakeet_capi.h>
 #include <algorithm>
+#include <utility>
 
 using WhisperProtocol::SAMPLE_RATE;
 
@@ -87,7 +88,9 @@ void NemotronRecognizer::hear(Stream& base, const std::vector<float>& audio, qin
 {
     auto& stream = static_cast<NemotronStream&>(base);
     const bool silent = stream.phrase.current().text.isEmpty();
-    if (!stream.session || skipped > 0 || (silent && stream.position - stream.sessionStart > MAX_SESSION)) {
+    if (stream.changed && stream.language.contains(',')) stream.language = "auto";
+    if (std::exchange(stream.changed, false) || !stream.session || skipped > 0
+        || (silent && stream.position - stream.sessionStart > MAX_SESSION)) {
         stream.position += skipped;
         restart(stream);
         if (!stream.session)

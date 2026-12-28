@@ -211,7 +211,10 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_widget.cpp
         src/ui/player/player_cell_controls.cpp
         src/ui/player/player_cell_drag.cpp
+        src/ui/player/player_cell_captions.cpp
         src/ui/player/player_cell_settings.cpp
+        src/ui/player/speech_menus.cpp
+        src/ui/player/speech_menus.h
         src/ui/player/player_cell_vod.cpp
         src/ui/player/player_drag_data.cpp
         src/ui/player/played_video.cpp
@@ -219,6 +222,8 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_widget.h
         src/ui/player/empty_cell_widget.cpp
         src/ui/player/empty_cell_widget.h
+        src/ui/views/speech_detection_card.cpp
+        src/ui/views/speech_detection_card.h
         src/ui/split/embedded_player_widget.cpp
         src/ui/split/embedded_player_widget.h
     )

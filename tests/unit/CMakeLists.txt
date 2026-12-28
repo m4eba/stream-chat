@@ -102,6 +102,8 @@ add_streamchat_test(test_account_manager services/test_account_manager.cpp
 # Captions and translation
 add_streamchat_test(test_speech_segmenter captions/test_speech_segmenter.cpp
     ${CMAKE_SOURCE_DIR}/src/whisper/speech_segmenter.cpp)
+add_streamchat_test(test_speech_detection captions/test_speech_detection.cpp
+    ${CMAKE_SOURCE_DIR}/src/whisper/speech_detection.cpp)
 add_streamchat_test(test_speaker_turns captions/test_speaker_turns.cpp
     ${CMAKE_SOURCE_DIR}/src/captions/speaker_turns.cpp)
 add_streamchat_test(test_heard_time captions/test_heard_time.cpp)

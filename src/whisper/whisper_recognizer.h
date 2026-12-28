@@ -3,6 +3,7 @@
 
 #include <QElapsedTimer>
 #include "recognizer.h"
+#include "speech_detection.h"
 #include "speech_segmenter.h"
 
 struct whisper_context;
@@ -46,6 +47,8 @@ private:
     void hear(Stream& stream, const std::vector<float>& audio, qint64 skipped) override;
     void idle() override;
 
+    bool prepare(WhisperStream& stream);  // For its options. False if that isn't possible
+    void check(WhisperStream& stream);  // Whether there is speech that the voice detection misses
     void transcribe(WhisperStream& stream, const SpeechSegmenter::Phrase& phrase);
     void preview(WhisperStream& stream, const std::vector<float>& phrase);
     bool translateNext();  // False if there is nothing to translate
@@ -56,6 +59,10 @@ private:
     Result recognize(WhisperStream& stream, const std::vector<float>& samples, Effort effort);
     Result recognizeIn(const QByteArray& language, std::vector<float> samples, Effort effort,
                        Task task = Task::Transcribe);
+    // Compares what it makes of the audio in each of the stream's languages
+    Result recognizeInAll(WhisperStream& stream, const std::vector<float>& samples, Effort effort);
+    QByteArray clearLanguage();  // Of the audio that was recognized last. Empty in noise and music
+    static bool isUnlikely(const Result& result);
     QHash<QByteArray, float> heardLanguages();  // How likely each one is in the audio that was recognized last
 
     // Whisper looks at 1500 frames (30 seconds) by default, which takes twice as long.
@@ -71,6 +78,12 @@ private:
     static constexpr size_t SHORT_PHRASE = WhisperProtocol::SAMPLE_RATE * 2;
     // How much more confident Whisper must be in a language that wasn't spoken in the stream before
     static constexpr double NEW_LANGUAGE_DOUBT = 0.6;
+
+    // Speech has a clear language. In music and noise Whisper guesses
+    static constexpr float CLEAR_LANGUAGE = 0.6f;
+    static constexpr double LEAST_CONFIDENCE = -1;
+    // How much the likelihood of a language counts, compared to the confidence in its text
+    static constexpr double LANGUAGE_WEIGHT = 0.3;
 
     std::unique_ptr<whisper_context, WhisperDeleter> m_whisper;
     int m_windows = 0;  // In how many parts it looked at the audio

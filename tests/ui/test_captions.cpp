@@ -428,6 +428,79 @@ private slots:
         QVERIFY(button->menu()->actions().at(2)->isChecked());
         QVERIFY(!button->menu()->actions().at(0)->isChecked());
     }
+    void thePlayersMenusChooseTheDetectionAndLanguagesOfAChannel() {
+        auto* settings = SettingsManager::instance();
+        settings->setSpeechModel("base");
+        PlayerCellWidget cell(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
+        cell.resize(640, 360);
+        cell.show();
+        auto* captionMenu = cell.findChild<QPushButton*>("captionButton")->menu();
+        cell.findChild<QPushButton*>("playerSettings")->click();
+        auto* settingsMenu = cell.findChild<QMenu*>("playerSettingsMenu");
+        QVERIFY(settingsMenu);
+        for (QMenu* menu : {captionMenu, settingsMenu}) {
+            auto* detection = menu->findChild<QMenu*>("speechDetection");
+            auto* languages = menu->findChild<QMenu*>("speechLanguages");
+            QVERIFY(detection && languages && menu->toolTipsVisible());
+            emit menu->aboutToShow();
+            QCOMPARE(detection->title(), QString("Speech detection: Automatic"));
+            QCOMPARE(languages->title(), QString("Spoken: Detect automatically"));
+
+            detection->actions().at(2)->trigger();
+            QCOMPARE(settings->speechDetection(PlatformType::Twitch, "Alpha"), SpeechDetectionMode::Off);
+            QCOMPARE(settings->speechDetection(PlatformType::Kick, "alpha"), SpeechDetectionMode::Automatic);
+            emit menu->aboutToShow();
+            QCOMPARE(detection->title(), QString("Speech detection: Off"));
+            QVERIFY(detection->actions().at(2)->isChecked() && !detection->actions().at(0)->isChecked());
+            detection->actions().at(0)->trigger();
+
+            const auto choose = [languages](const QString& code) {
+                for (QAction* action : languages->actions())
+                    if (action->data() == code) return action->trigger();
+                QFAIL("No such language");
+            };
+            emit languages->aboutToShow();
+            choose("ja");
+            choose("en");
+            QCOMPARE(settings->speechLanguage(PlatformType::Twitch, "alpha"), QString("ja,en"));
+            QCOMPARE(settings->speechLanguage(), QString("auto"));
+            choose("ko");
+            choose("de");  // Not more than three
+            QCOMPARE(settings->speechLanguage(PlatformType::Twitch, "alpha"), QString("ja,en,ko"));
+            choose("ko");
+            emit menu->aboutToShow();
+            QCOMPARE(languages->title(), QString("Spoken: Japanese, English"));
+            choose("auto");
+            QCOMPARE(settings->speechLanguage(PlatformType::Twitch, "alpha"), QString("auto"));
+        }
+        settingsMenu->close();
+    }
+    void severalLanguagesCanBeChosenAtOnce() {
+        auto* settings = SettingsManager::instance();
+        PlayerCellWidget cell(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
+        auto* languages = cell.findChild<QPushButton*>("captionButton")->menu()->findChild<QMenu*>("speechLanguages");
+        languages->popup({0, 0});
+        QVERIFY(QTest::qWaitForWindowExposed(languages));
+        for (const int index : {2, 3})
+            QTest::mouseClick(languages, Qt::LeftButton, {}, languages->actionGeometry(languages->actions().at(index)).center());
+        QVERIFY(languages->isVisible());
+        QCOMPARE(settings->speechLanguage(PlatformType::Twitch, "alpha").split(',').size(), 2);
+        languages->close();
+        settings->setSpeechLanguage(PlatformType::Twitch, "alpha", "auto");
+    }
+    void channelsWhereSpeechIsMissedAreRemembered() {
+        installModel(LocalModel::speech("base"));
+        auto* settings = SettingsManager::instance();
+        settings->setSpeechModel("base");
+        const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        QTRY_VERIFY(CaptionService::instance()->server().isReady());
+        QVERIFY(!settings->missesSpeech(PlatformType::Twitch, "alpha"));
+        settings->setSpeechLanguage(PlatformType::Twitch, "alpha", "ja,en");  // While it plays
+        QTRY_VERIFY(settings->missesSpeech(PlatformType::Twitch, "alpha"));
+        const auto next = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        QTRY_VERIFY(!settings->missesSpeech(PlatformType::Twitch, "alpha"));  // The server was told what is remembered
+        settings->setSpeechLanguage(PlatformType::Twitch, "alpha", "auto");
+    }
     void thePlayersMenuOnlyOffersWhatIsSetUp() {
         auto* settings = SettingsManager::instance();
         PlayerCellWidget cell(Channel("alpha", "alpha", "alpha", PlatformType::Twitch), PlatformType::Twitch, nullptr);
@@ -435,7 +508,8 @@ private slots:
         const auto enabled = [menu] {
             emit menu->aboutToShow();
             QList<bool> result;
-            for (const QAction* action : menu->actions()) result.append(action->isEnabled());
+            for (const QAction* action : menu->actions())
+                if (action->data().isValid()) result.append(action->isEnabled());
             return result;
         };
         const QList<bool> all{true, true, true, true};

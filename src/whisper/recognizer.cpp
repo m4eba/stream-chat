@@ -1,6 +1,7 @@
 #include "recognizer.h"
 #include <QFile>
 #include <QJsonArray>
+#include <utility>
 #include "nemotron_recognizer.h"
 #include "whisper_recognizer.h"
 
@@ -44,19 +45,20 @@ void Recognizer::handle(const Frames::Frame& frame)
     }
     const QJsonObject message = frame.json();
     const auto id = quint32(message["stream"].toInteger());
-    if (message["command"] == "open") open(id, message["language"].toString("auto"), message["streaming"].toBool(true));
+    if (message["command"] == "open") open(id, message);
     else if (message["command"] == "translate") addTranslation(message);
     else if (message["command"] == "close") close(id);
 }
 
-void Recognizer::open(quint32 id, const QString& language, bool streaming)
+void Recognizer::open(quint32 id, const QJsonObject& options)
 {
-    const auto stream = createStream();
-    stream->id = id;
-    stream->language = language;
-    stream->streaming = streaming;
     std::lock_guard lock(m_mutex);
-    m_streams.insert(id, stream);
+    auto& stream = m_streams[id];
+    if (!stream) {
+        stream = createStream();
+        stream->id = id;
+    }
+    stream->newOptions = options;
 }
 
 void Recognizer::close(quint32 id)
@@ -154,6 +156,11 @@ std::shared_ptr<Recognizer::Stream> Recognizer::nextStream(std::vector<float>& a
         }
         if (const auto stream = next ? next : first) {
             m_lastStream = stream->id;
+            if (stream->newOptions) {
+                stream->options = *std::exchange(stream->newOptions, std::nullopt);
+                stream->language = stream->options["language"].toString("auto");
+                stream->changed = true;
+            }
             audio = std::exchange(stream->waiting, {});
             skipped = 0;
             if (audio.size() > size_t(MAX_WAITING_SECONDS * SAMPLE_RATE)) {
@@ -206,6 +213,19 @@ void Recognizer::sendPreview(const Stream& stream, const Text& text, int certain
     m_onEvent({{"event", "preview"}, {"stream", qint64(stream.id)}, {"text", text.text}, {"certain", certain},
                {"language", QString::fromUtf8(text.language)},
                {"start", text.start * 1000 / SAMPLE_RATE}, {"end", text.end * 1000 / SAMPLE_RATE}});
+}
+
+void Recognizer::sendDetection(const Stream& stream, bool ignored)
+{
+    if (!stream.closed) m_onEvent({{"event", "detection"}, {"stream", qint64(stream.id)}, {"ignored", ignored}});
+}
+
+void Recognizer::sendHeard(const Stream& stream, std::optional<float> speech, int tried, int understood,
+                           bool slow)
+{
+    if (stream.closed) return;
+    m_onEvent({{"event", "heard"}, {"stream", qint64(stream.id)}, {"speech", speech ? QJsonValue(*speech) : QJsonValue()},
+               {"tried", tried}, {"understood", understood}, {"slow", slow}});
 }
 
 void Recognizer::sendTranslation(const Translation& translation, const QString& text)

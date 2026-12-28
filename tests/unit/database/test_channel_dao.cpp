@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
+#include <QSqlQuery>
 #include "database/channel_dao.h"
+#include "database/database.h"
 #include "helpers/database_test_helper.h"
 
 class TestChannelDAO : public QObject {
@@ -30,6 +32,14 @@ private slots:
         QCOMPARE(dao.getFavoriteChannels().size(), 1);
         QVERIFY(dao.deleteChannel(id));
         QVERIFY(dao.getAllChannels().isEmpty());
+    }
+    void kickChannelsAreFoundByTheirId() {
+        QSqlQuery query(Database::instance()->db());
+        for (const QString name : {"668", "example"})  // The ID was once taken for a name
+            QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, "
+                               "broadcaster_user_id) VALUES ('" + name + "', '1', '668', '2')"));
+        QCOMPARE(ChannelDao().kickChannelName("668"), QString("example"));
+        QVERIFY(ChannelDao().kickChannelName("1").isEmpty());
     }
     void platformScopedUniqueness() {
         ChannelDao dao;

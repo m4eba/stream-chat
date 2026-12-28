@@ -65,17 +65,42 @@ CaptionStream::CaptionStream(quint32 id, PlatformType platform, const QString& c
             [this](quint32 stream, const QString& id, const QString& translation) {
         if (stream == m_id && m_translating.contains(id)) onTranslated(id, translation, WHISPER_LANGUAGE);
     });
+    connect(m_whisper, &WhisperClient::detectionChanged, this, [this](quint32 stream, bool ignored) {
+        if (stream != m_id) return;
+        CaptionTrace::write("detection", {{"ignored", ignored}});
+        SettingsManager::instance()->setMissesSpeech(m_platform, m_channelName, ignored);
+    });
+    connect(SettingsManager::instance(), &SettingsManager::speechSettingsChanged, this, &CaptionStream::updateOptions);
     connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
+        updateOptions();
         loadTranslation();
         emit statusChanged();
     });
-    m_whisper->open(m_id);
+    m_options = options();
+    m_whisper->open(m_id, m_options);
 }
 
 CaptionStream::~CaptionStream()
 {
     if (m_whisper) m_whisper->close(m_id);
     if (m_translator) m_translator->keepLoaded(this, false);
+}
+
+WhisperClient::Options CaptionStream::options() const
+{
+    const auto* settings = SettingsManager::instance();
+    const SpeechDetectionMode mode = settings->speechDetection(m_platform, m_channelName);
+    return {settings->speechLanguage(m_platform, m_channelName),
+            mode == SpeechDetectionMode::On ? "on" : mode == SpeechDetectionMode::Off ? "off" : "auto",
+            settings->missesSpeech(m_platform, m_channelName)};
+}
+
+void CaptionStream::updateOptions()
+{
+    const WhisperClient::Options options = this->options();
+    if (!m_whisper || (options.language == m_options.language && options.detection == m_options.detection)) return;
+    m_options = options;
+    m_whisper->change(m_id, options);
 }
 
 void CaptionStream::addSound(const QByteArray& samples, const PlayPosition& position, const QDateTime& time)
@@ -302,10 +327,20 @@ QString CaptionService::problem(bool translated)
 std::unique_ptr<CaptionStream> CaptionService::createStream(PlatformType platform, const QString& channelName,
                                                             bool isLogged)
 {
+    m_streams.removeAll(nullptr);
     m_loggedStreams.removeAll(nullptr);
     auto stream = std::make_unique<CaptionStream>(++m_lastId, platform, channelName, &m_whisper);
+    m_streams.append(stream.get());
     if (isLogged) m_loggedStreams.append(stream.get());
     return stream;
+}
+
+QList<CaptionStream*> CaptionService::streams() const
+{
+    QList<CaptionStream*> result;
+    for (const auto& stream : m_streams)
+        if (stream) result.append(stream);
+    return result;
 }
 
 bool CaptionService::writesLog(const CaptionStream* stream) const

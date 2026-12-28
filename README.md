@@ -320,6 +320,19 @@ minute after the last ones. Download a model in the settings first:
 - [Nemotron Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
   recognizes every word as it is spoken and doesn't change it later.
 
+Whisper only gets what sounds like speech, which saves computing power and keeps it from
+making up text in silence and music. In noisy places, most speech isn't detected that way.
+**Speech Detection** is **Automatic** by default: if no speech is detected for a while, Whisper
+tries short pieces of the sound, and once it understands some of them, everything that isn't silent is
+recognized. That takes up to a minute, but StreamChat remembers it for the channel. The text
+then comes after each phrase, not while somebody speaks, and has more mistakes. Clear singing
+is taken for speech as well. **On** and **Off** don't change by themselves.
+
+A player's gear and **CC** menus choose another speech detection for its channel, and up to
+three **spoken** languages. Whisper recognizes each phrase in all of them and keeps the best
+text, which works better than detecting any language, but takes longer. Whisper Medium tells
+Japanese and English apart better than Whisper Large Turbo.
+
 Without a usable GPU, or if it has too little memory, the CPU is used. Captions
 appear when the words are spoken, because the sound is recognized while it waits in
 the player's buffer. Until a phrase is finished its words may still be corrected,
@@ -368,11 +381,13 @@ sends your text untranslated. The language is the one the streamer has set for t
 chat. Emotes, names and links at the start and end of a message stay as they are, and so do commands.
 
 **Model Status** at the end of the same settings opens a tab that shows how speech
-recognition and translation are doing, with any of the services: how long texts take,
-speed and load, whether captions were there in time, and the memory, CPU time, process
-ID and crashes of both processes. Like a chat tab it can be split and moved to other
-windows, and it is there again after a restart. CPU time and RAM are only shown on
-Linux, and Codex doesn't tell how many tokens it wrote.
+detection, speech recognition and translation are doing. For each stream with captions it
+tells how much speech the detection hears and whether it is on, which can be changed there
+too. For the models, with any of the services, it shows how long texts take, speed and
+load, whether captions were there in time, and the memory, CPU time, process ID and
+crashes of both processes. Like a chat tab it can be split and moved to other windows, and
+it is there again after a restart. CPU time and RAM are only shown on Linux, and Codex
+doesn't tell how many tokens it wrote.
 
 **Save captions and their translations** writes `<date>-stream.txt` and, for example,
 `<date>-stream-german.txt` to `<directory>/<platform>/<channel>/` while the captions of

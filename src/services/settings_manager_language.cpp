@@ -119,6 +119,58 @@ void SettingsManager::setSpeechLanguage(const QString& code)
     emit settingsChanged();
 }
 
+SpeechDetectionMode SettingsManager::speechDetection() const
+{
+    return readEnum(m_settings, "captions/speechDetection", SpeechDetectionMode::Automatic, SpeechDetectionMode::Off);
+}
+
+void SettingsManager::setSpeechDetection(SpeechDetectionMode mode)
+{
+    m_settings.setValue("captions/speechDetection", static_cast<int>(mode));
+    emit settingsChanged();
+}
+
+QString SettingsManager::speechLanguage(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("captions/channelLanguages/" + channelEntry(platform, channelName), speechLanguage())
+        .toString();
+}
+
+void SettingsManager::setSpeechLanguage(PlatformType platform, const QString& channelName, const QString& codes)
+{
+    const QString key = "captions/channelLanguages/" + channelEntry(platform, channelName);
+    if (codes == speechLanguage()) m_settings.remove(key);
+    else m_settings.setValue(key, codes);
+    emit speechSettingsChanged(platform, channelName);
+}
+
+SpeechDetectionMode SettingsManager::speechDetection(PlatformType platform, const QString& channelName) const
+{
+    return readEnum(m_settings, "captions/channelDetection/" + channelEntry(platform, channelName), speechDetection(),
+                    SpeechDetectionMode::Off);
+}
+
+void SettingsManager::setSpeechDetection(PlatformType platform, const QString& channelName, SpeechDetectionMode mode)
+{
+    const QString key = "captions/channelDetection/" + channelEntry(platform, channelName);
+    if (mode == speechDetection()) m_settings.remove(key);
+    else m_settings.setValue(key, static_cast<int>(mode));
+    emit speechSettingsChanged(platform, channelName);
+}
+
+bool SettingsManager::missesSpeech(PlatformType platform, const QString& channelName) const
+{
+    return m_settings.value("captions/missedSpeech").toStringList().contains(channelEntry(platform, channelName));
+}
+
+void SettingsManager::setMissesSpeech(PlatformType platform, const QString& channelName, bool misses)
+{
+    QStringList channels = m_settings.value("captions/missedSpeech").toStringList();
+    channels.removeAll(channelEntry(platform, channelName));
+    if (misses) channels.append(channelEntry(platform, channelName));
+    m_settings.setValue("captions/missedSpeech", channels);
+}
+
 bool SettingsManager::speechUsesGpu() const
 {
     return m_settings.value("captions/useGpu", true).toBool();

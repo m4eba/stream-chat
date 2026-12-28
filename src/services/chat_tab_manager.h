@@ -90,7 +90,8 @@ public:
     QString channelName(const ConnectionKey& key) const;
     // Check if a channel is currently live (reads from database)
     bool isChannelLive(const ConnectionKey& key) const;
-    // Remember the name of a channel, unless it's known already (used when creating splits from drags)
+    // Remember the name of a channel, unless it's known already (used when creating splits from drags).
+    // Saved views of channels that aren't in the sidebar only have the ID instead of the name
     void cacheChannel(const ConnectionKey& key, const QString& channelName);
 
     // Message operations
