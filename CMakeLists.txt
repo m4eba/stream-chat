@@ -222,6 +222,8 @@ if(HAVE_MULTIMEDIA)
         src/ui/player/player_cell_widget.h
         src/ui/player/empty_cell_widget.cpp
         src/ui/player/empty_cell_widget.h
+        src/ui/views/speech_detection_card.cpp
+        src/ui/views/speech_detection_card.h
         src/ui/split/embedded_player_widget.cpp
         src/ui/split/embedded_player_widget.h
     )

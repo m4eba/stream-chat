@@ -18,6 +18,7 @@ struct WhisperRecognizer::WhisperStream : Stream {
     QList<QByteArray> allowed;  // Languages, if there are several to choose from. Then the stream's is "auto"
     QByteArray lastLanguage;  // If it is detected. Empty until it was clear once
     QSet<QByteArray> languages;  // All that were spoken
+    qint64 reported = 0;  // Samples until the last event about the detection
     qint64 shown = 0;   // Samples whose text was sent, as a preview or finished
     QString previewed;  // The last preview of the unfinished phrase
 };
@@ -174,6 +175,9 @@ void WhisperRecognizer::hear(Stream& base, const std::vector<float>& audio, qint
     samples.erase(samples.begin(), samples.begin() + windows * WINDOW);
     if (stream.detection.wantsCheck()) check(stream);
     if (stream.detection.ignoresModel() != ignored) sendDetection(stream, !ignored);
+    if (stream.segmenter.position() - stream.reported < SAMPLE_RATE) return;
+    stream.reported = stream.segmenter.position();
+    sendHeard(stream, stream.detection.speechShare(), stream.detection.tried(), stream.detection.understood());
 }
 
 void WhisperRecognizer::check(WhisperStream& stream)

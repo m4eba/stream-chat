@@ -23,6 +23,13 @@ public:
         bool ignored = false;
     };
 
+    // How the voice detection of a stream is doing. Only Whisper models use it
+    struct Detection {
+        ModelStats::Series speech;  // Which share of the last 30 s it heard
+        int tried = 0;       // Phrases that Whisper got to find out whether that is right
+        int understood = 0;  // Those with speech
+    };
+
     explicit WhisperClient(QObject* parent = nullptr);
 
     void open(quint32 stream, const Options& options);
@@ -30,6 +37,9 @@ public:
     void close(quint32 stream);
     // 16 kHz mono 16 bit. Returns how many samples were sent before, or -1 if the server can't take them now
     qint64 addAudio(quint32 stream, const QByteArray& samples);
+
+    Detection detection(quint32 stream) const { return m_streams.value(stream).detection; }
+    Options options(quint32 stream) const { return m_streams.value(stream).options; }
 
     // To English. Only with models that can do that
     void translate(quint32 stream, const QString& id, const RecognizedText& text);
@@ -55,6 +65,7 @@ private:
         QList<QPair<qint64, qint64>> times;
         qint64 shown = 0;  // Milliseconds of its audio whose words arrived
         QStringList translating;
+        Detection detection;
     };
 
     void onEvent(const QJsonObject& event);

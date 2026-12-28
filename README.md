@@ -381,8 +381,162 @@ sends your text untranslated. The language is the one the streamer has set for t
 chat. Emotes, names and links at the start and end of a message stay as they are, and so do commands.
 
 **Model Status** at the end of the same settings opens a tab that shows how speech
-recognition and translation are doing, with any of the services: how long texts take,
-speed and load, whether captions were there in time, and the memory, CPU time, process
+detection, speech recognition and translation are doing. For each stream with captions it
+tells how much speech the detection hears and whether it is on, which can be changed there
+too. For the models, with any of the services, it shows how long texts take, speed and
+load, whether captions were there in time, and the memory, CPU time, process ID and
+crashes of both processes. Like a chat tab it can be split and moved to other windows, and
+it is there again after a restart. CPU time and RAM are only shown on Linux, and Codex
+doesn't tell how many tokens it wrote.
+
+**Save captions and their translations** in the settings)
+and translated chat. Speech has a microphone instead of a name, so `from:` and `mentions:` leave it
+out. A translation is shown below its original, and either of them can have the words you type.
+
+### Messages around a result
+
+Point at a message in a search or filter and click the arrows on its right to show the 10
+messages before and after it, dimmed and in place, and what was said in the stream at that time. Click the arrows on one of those to load more
+from there, or on the message itself to hide them again. They come from the saved logs, so this
+needs chat logging, also in a filter.
+
+## Multiple video players
+
+Click **▶** beside a channel name to open its player, or drag **▶** onto a chat
+or player to place the stream there. Drag another player's channel label, a channel tab, or a chat-pane header onto the player's **→** or
+**↓** drop zone to add a stream beside or below it. The original channel/player
+stays open. The center zone replaces the destination stream. Dropping on the
+window border opens a menu; cancelling it leaves both views unchanged.
+
+Drop a tab of the main window, a pane or a player outside all windows of the app to open it in
+a window of its own. Players go on there without loading again.
+
+**Settings → Accounts → Video Player → Buffer** is how many seconds of video the
+players keep in reserve. More prevents interruptions and gives captions and
+translations more time, less is closer to live. Streams run about 3 to 5 seconds
+more than that behind live, depending on the length of their segments.
+
+## Full screen
+
+**F11**, the button at the bottom right of every player, or a double-click on its video
+switches to full screen. A player in its own window then fills the screen. In a tab, all
+panes of the tab stay, without the sidebar, the tabs and the headers of the panes. Move the mouse over a pane to see its header. Searches, filters and
+lists of VODs always show theirs. **Esc** goes back.
+
+To watch a VOD or a stream with its chat this way, drag the player onto the chat first.
+
+## Player settings
+
+The gear at the bottom right of a player selects the quality, and for VODs the speed, from
+0.5× to 4×. The speed stays with the VOD until its player and its chat are closed. Small
+players show the volume slider only while the mouse is at the speaker, and the smallest
+ones have the captions and the chat of a VOD in the gear's menu.
+
+The gear also links a player with others: unmuting one of the linked players with its red
+button mutes the rest. The button at the top of a pane moves its player into a window of
+its own.
+
+## VODs
+
+Right-click a channel in the sidebar and pick **Browse VODs** to see the past streams
+of a Twitch or Kick channel, in a tab like a chat. The buttons at the top switch
+between a grid and rows. Move the mouse over a picture or a timeline to look through
+the VOD, and click there to start at that time.
+
+The VOD opens in a player, and its chat in a tab that follows the player: it pauses
+and seeks with it. Closing the player keeps the chat. The gear in the chat's header
+selects where the messages come from, Twitch or Kick, or the logs that StreamChat
+wrote during the stream, and an offset if they come too early or too late.
+
+The chat button at the bottom right of the player opens the chat again if you closed it,
+and otherwise brings it to the front. If the player is in a tab, its chat comes to that
+tab, because players stop while you look at another one.
+
+Captions and translations work as for live streams, but aren't saved for VODs. Twitch
+VODs older than the newest 100 need `api_proxy` with the route `/twitch/videos`.
+
+## Captions and translation
+
+The **CC** button of a player shows what is said in the stream: transcribed,
+translated, or both. **Settings → Captions & Translation** has the size, the
+colors, the opacity of the background, what new players show, and how long captions
+stay after they were spoken.
+
+Speech is recognized on your computer, without Python, in a process of its own:
+`StreamChatWhisper`, which StreamChat starts with the first captions and stops a
+minute after the last ones. Download a model in the settings first:
+
+- [Whisper](https://github.com/ggml-org/whisper.cpp) in several sizes. Larger ones
+  are more accurate, but need a faster computer. **Recognize** decides whether it
+  already recognizes unfinished phrases, or waits for the pause after them, which
+  needs less computing power.
+- [Nemotron Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+  recognizes every word as it is spoken and doesn't change it later.
+
+Whisper only gets what sounds like speech, which saves computing power and keeps it from
+making up text in silence and music. In noisy places, most speech isn't detected that way.
+**Speech Detection** is **Automatic** by default: if no speech is detected for a while, Whisper
+tries short pieces of the sound, and once it understands some of them, everything that isn't silent is
+recognized. That takes up to a minute, but StreamChat remembers it for the channel. The text
+then comes after each phrase, not while somebody speaks, and has more mistakes. Clear singing
+is taken for speech as well. **On** and **Off** don't change by themselves.
+
+A player's gear and **CC** menus choose another speech detection for its channel, and up to
+three **spoken** languages. Whisper recognizes each phrase in all of them and keeps the best
+text, which works better than detecting any language, but takes longer. Whisper Medium tells
+Japanese and English apart better than Whisper Large Turbo.
+
+Without a usable GPU, or if it has too little memory, the CPU is used. Captions
+appear when the words are spoken, because the sound is recognized while it waits in
+the player's buffer. Until a phrase is finished its words may still be corrected,
+most of all the faint ones. Translations need a finished sentence, so long ones may
+come late. A larger buffer helps.
+
+**Give each speaker a color** tells up to eight voices apart with
+[Nemotron Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization), a 109 MB
+download that needs a GPU. Transcribed and translated text of a
+speaker have the same color; the first speaker's is the one set for transcribed text.
+It works best with few people who take turns; those who shout or talk at the same time
+get mixed up. Captions that are turned on again start again with the first speaker.
+
+The translate button in a chat's header translates that chat; translations appear
+below the messages. These services can translate:
+
+| Service | Needs |
+| --- | --- |
+| ChatGPT | OpenAI API key, in the settings or `OPENAI_API_KEY` |
+| Claude | Anthropic API key, in the settings or `ANTHROPIC_API_KEY` |
+| Codex | `codex` command line program, signed in |
+| Claude Code | `claude` command line program, signed in |
+| Hy-MT3 | 1.3 GB model, downloaded in the settings, and a GPU with 1.5 GB of free memory |
+| Whisper | Whisper Medium, Small, Base or Tiny as the speech model |
+
+While something is missing, such as the model, the key or the program, the entries of
+the CC menu and the translate button that need it are disabled, and their tooltips say why.
+
+Whisper translates the speech of streams itself, but only to English, and not chats. It
+makes more mistakes than the others, and is meant for computers that can't run Hy-MT3.
+For the others, the process `StreamChatTranslator` does this, while there is something to translate or
+players show translated captions.
+The command line programs use your subscription, but take some seconds longer.
+The settings ask ChatGPT, Claude and Codex which models they have, and offer the newest
+of each kind; others can be typed in. `opus`, `sonnet` and `haiku` of Claude Code
+always are the newest ones that the installed version knows.
+[Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) runs on your computer. With
+less GPU memory a part of it runs on the CPU. It also works without a GPU, but too
+slowly for captions. To the other services, what is translated is sent over the
+internet. Keys are stored unencrypted in StreamChat's settings file.
+
+The translate button next to the message box translates what you write in that chat, with the
+same service. **Enter** replaces your text with the translation, which you can still change, and
+**Enter** again sends it. **Esc** or **Ctrl+Z** brings your text back. **Ctrl+Enter** instead of the first **Enter**
+sends your text untranslated. The language is the one the streamer has set for the stream; click it to choose another one for the
+chat. Emotes, names and links at the start and end of a message stay as they are, and so do commands.
+
+**Model Status** at the end of the same settings opens a tab that shows how speech
+detection, speech recognition and translation are doing. For each stream with captions it
+tells how much speech the detection hears and whether it is on, which can be changed there
+too. For the models, with any of the services, it shows how long texts take, speed and load, whether captions were there in time, and the memory, CPU time, process
 ID and crashes of both processes. Like a chat tab it can be split and moved to other
 windows, and it is there again after a restart. CPU time and RAM are only shown on
 Linux, and Codex doesn't tell how many tokens it wrote.

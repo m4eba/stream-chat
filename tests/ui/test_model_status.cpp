@@ -1,6 +1,9 @@
 #include <QtTest>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include "captions/caption_service.h"
 #include "helpers/desktop_test_harness.h"
 #include "local_models/local_model.h"
@@ -28,7 +31,7 @@ class TestModelStatus : public QObject {
         return ChatTabManager::instance()->activeTabId();
     }
     ModelStatusView* page() { return app->tabs()->findChild<ModelStatusView*>(); }
-    // Of the card "speech" or "translation"
+    // Of the card "detection", "speech" or "translation"
     QString text(const QString& card, const QString& name) {
         for (auto* frame : page()->findChildren<QFrame*>("modelStatusCard"))
             if (frame->accessibleName() == card) return frame->findChild<QLabel*>(name)->text();
@@ -142,6 +145,68 @@ private slots:
         QCOMPARE(page()->findChild<QLabel*>("gpuMemory")->text(),
                  "GPU memory: 2.0 of 4.0 GB used, by all programs together");
         QVERIFY(page()->findChild<QLabel*>("punctuality")->text().contains("1 of 1 translated captions"));
+    }
+    void itShowsTheSpeechDetectionOfEachStream() {
+        auto* settings = SettingsManager::instance();
+        settings->setSpeechModel("base");
+        installModel(LocalModel::speech("base"));
+        openPage();
+        QVERIFY(text("detection", "state").contains("Not running"));
+
+        const QByteArray sound(3 * 2 * 16000, 0);
+        const auto alpha = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        auto beta = CaptionService::instance()->createStream(PlatformType::Kick, "beta");
+        const auto rows = [this] { return page()->findChildren<QWidget*>("detectionStream"); };
+        const auto textIn = [&](int row, const QString& name) { return rows().at(row)->findChild<QLabel*>(name)->text(); };
+        QTRY_COMPARE(rows().size(), 2);
+        QCOMPARE(textIn(0, "speechHeard"), QString::fromUtf8("–"));
+        QVERIFY(textIn(0, "detectionState").contains("Automatic, now on. Whisper only gets"));
+        alpha->addSound(sound, {0, 100}, QDateTime::currentDateTime());
+        QTRY_COMPARE(textIn(0, "speechHeard"), "7 %");
+        QCOMPARE(textIn(0, "understood"), "3 of 12");
+        QVERIFY(textIn(0, "detectionState").contains("hears almost nobody"));
+        QCOMPARE(textIn(1, "speechHeard"), QString::fromUtf8("–"));
+
+        // The same menu as in the player
+        rows().at(0)->findChild<QMenu*>("speechDetection")->actions().at(2)->trigger();
+        QCOMPARE(settings->speechDetection(PlatformType::Twitch, "alpha"), SpeechDetectionMode::Off);
+        QTRY_VERIFY(textIn(0, "detectionState").contains("Off."));
+        QVERIFY(textIn(1, "detectionState").contains("Automatic"));
+        settings->setSpeechLanguage(PlatformType::Kick, "beta", "ja,en");  // The fake server misses its speech
+        QTRY_VERIFY(textIn(1, "detectionState").contains("Automatic, now off"));
+
+        beta.reset();
+        QTRY_COMPARE(rows().size(), 1);
+        settings->setSpeechModel("nemotron");
+        QTRY_VERIFY(text("detection", "state").contains("Not used"));
+        QTRY_VERIFY(rows().isEmpty());
+    }
+    void itFitsIntoAnyWidth() {
+        SettingsManager::instance()->setSpeechModel("base");
+        installModel(LocalModel::speech("base"));
+        ModelStatusView view;
+        const auto stream = CaptionService::instance()->createStream(PlatformType::Twitch, "alpha");
+        view.resize(1200, 700);
+        view.show();
+        QTRY_VERIFY(view.findChild<QWidget*>("detectionStream"));
+        const auto top = [&](const QString& name) {
+            auto* label = view.findChild<QLabel*>(name);
+            return label->mapTo(&view, QPoint()).y();
+        };
+        auto* bar = view.findChild<QScrollArea*>()->horizontalScrollBar();
+        const auto cards = view.findChildren<QFrame*>("modelStatusCard");
+        QCOMPARE(cards.size(), 3);
+        for (const int width : {1200, 860, 700, 440, 320, 1200}) {
+            view.resize(width, 700);
+            QTest::qWait(50);
+            QVERIFY2(bar->maximum() == 0, qPrintable(QString("%1: %2 too wide").arg(width).arg(bar->maximum())));
+            for (int i = 1; i < cards.size(); ++i) {
+                QCOMPARE(cards[i]->x(), cards[0]->x());
+                QVERIFY(cards[i]->y() >= cards[i - 1]->geometry().bottom());
+            }
+            // All numbers of a card are in one line if there is space
+            QCOMPARE(top("firstWords") == top("waiting"), width >= 860);
+        }
     }
     void aFailureIsExplained() {
         SettingsManager::instance()->setSpeechModel("tiny");  // Not installed

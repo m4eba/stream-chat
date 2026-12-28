@@ -25,6 +25,7 @@ public:
     CaptionStream(quint32 id, PlatformType platform, const QString& channelName, WhisperClient* whisper);
     ~CaptionStream() override;
 
+    quint32 id() const { return m_id; }
     PlatformType platform() const { return m_platform; }
     QString channelName() const { return m_channelName; }
 
@@ -126,6 +127,8 @@ public:
     // Several players can show the same channel, but only one of them writes the log
     bool writesLog(const CaptionStream* stream) const;
 
+    QList<CaptionStream*> streams() const;
+    const WhisperClient& whisper() const { return m_whisper; }
     ModelServer& server() { return m_whisper.server(); }
     // How many seconds too late for the picture they arrived, 0 if in time
     ModelStats::Series captionDelays;
@@ -137,6 +140,7 @@ private:
     static CaptionService* s_instance;
 
     WhisperClient m_whisper;
+    QList<QPointer<CaptionStream>> m_streams;
     QList<QPointer<CaptionStream>> m_loggedStreams;
     quint32 m_lastId = 0;
 };

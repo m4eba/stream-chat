@@ -34,6 +34,8 @@ int main(int argc, char* argv[])
             return;
         }
         auto hear = [client, speakers, heard = QSet<qint64>()](qint64 stream) mutable {
+            Frames::sendJson(client, {{"event", "heard"}, {"stream", stream}, {"speech", 0.07}, {"tried", 12},
+                                      {"understood", 3}});
             if (heard.contains(stream)) return;
             heard.insert(stream);
             Frames::sendJson(client, {{"event", "preview"}, {"stream", stream}, {"text", "Hola"}, {"certain", 2},

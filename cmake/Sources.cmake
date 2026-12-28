@@ -276,6 +276,7 @@ set(DESKTOP_SOURCES
     src/ui/split/register_views.cpp
     src/ui/split/view_drag.cpp
     src/ui/views/history_chart.cpp
+    src/ui/views/model_status_card.cpp
     src/ui/views/model_status_view.cpp
 )
 
@@ -354,5 +355,6 @@ set(DESKTOP_HEADERS
     src/ui/split/drop_highlight.h
     src/ui/split/view_drag.h
     src/ui/views/history_chart.h
+    src/ui/views/model_status_card.h
     src/ui/views/model_status_view.h
 )

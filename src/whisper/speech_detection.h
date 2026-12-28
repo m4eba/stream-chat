@@ -3,6 +3,7 @@
 
 #include <QString>
 #include <deque>
+#include <optional>
 
 /**
  * Decides which sound is recognized. Usually that is where the voice detection
@@ -32,19 +33,23 @@ public:
     // While the model is ignored: whether Whisper understood a phrase
     void recognized(bool understood);
 
+    // Which part of the last sound is speech for the model. Empty until there was enough of it
+    std::optional<float> speechShare() const;
+    int tried() const { return int(m_results.size()); }  // The last checks, or phrases while the model is ignored
+    int understood() const;
+
     static constexpr int CHECKED_WINDOWS = 156;  // 5 s
+    static constexpr float HEARS_NOBODY = 0.1f;  // With a smaller share of speech Whisper checks the sound
 
 private:
     void setIgnored(bool ignored);
     void remember(bool understood);
-    int understood() const;
     bool nothingUnderstood() const { return m_results.size() == REMEMBERED_RESULTS && understood() == 0; }
-    float heardShare() const;  // How much of the last sound is speech for the model
+    float heardShare() const;
 
     static constexpr float SILENCE = -55;      // dB
     static constexpr size_t REMEMBERED = 937;  // Windows: 30 s
     static constexpr size_t FIRST_CHECK = 250;  // 8 s
-    static constexpr float HEARS_NOBODY = 0.1f;
     static constexpr float HEARS_SOMEBODY = 0.3f;
     // Whisper understands about half of the checks of noisy speech, but none of music without singing or of noise.
     // So the model is ignored after some of the last ones, and used again after as many phrases without any

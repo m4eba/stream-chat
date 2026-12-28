@@ -58,6 +58,11 @@ float SpeechDetection::heardShare() const
     return m_heard.empty() ? 0 : float(std::count(m_heard.begin(), m_heard.end(), true)) / float(m_heard.size());
 }
 
+std::optional<float> SpeechDetection::speechShare() const
+{
+    return m_heard.size() < FIRST_CHECK ? std::nullopt : std::optional(heardShare());
+}
+
 bool SpeechDetection::wantsCheck() const
 {
     if (m_mode != Mode::Automatic || m_ignored) return false;

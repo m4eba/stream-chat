@@ -152,6 +152,11 @@ void WhisperClient::onEvent(const QJsonObject& event)
     } else if (event["event"] == "detection") {
         m_streams[stream].options.ignored = event["ignored"].toBool();
         emit detectionChanged(stream, event["ignored"].toBool());
+    } else if (event["event"] == "heard") {
+        Detection& detection = m_streams[stream].detection;
+        if (event["speech"].isDouble()) detection.speech.add(event["speech"].toDouble());
+        detection.tried = event["tried"].toInt();
+        detection.understood = event["understood"].toInt();
     } else if (event["event"] == "slow") {
         ++m_server.stats().skips;
         emit audioSkipped(stream);

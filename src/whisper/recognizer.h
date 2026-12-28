@@ -84,6 +84,7 @@ protected:
     void sendText(const Stream& stream, const Text& text);
     void sendPreview(const Stream& stream, const Text& text, int certain);
     void sendDetection(const Stream& stream, bool ignored);
+    void sendHeard(const Stream& stream, std::optional<float> speech, int tried, int understood);
     void sendTranslation(const Translation& translation, const QString& text);
 
     const Options m_options;

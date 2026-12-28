@@ -31,6 +31,17 @@ private slots:
             QVERIFY(!detection.wantsCheck());
         }
     }
+    void itTellsWhatTheModelHears() {
+        SpeechDetection detection;
+        add(detection, 5 * SECOND, 0.1f, 0.9f);
+        QVERIFY(!detection.speechShare());  // Not enough yet
+        add(detection, 15 * SECOND, 0.1f, 0);
+        QCOMPARE(detection.speechShare().value(), 0.25f);
+        detection.checked(true, 0.1f);
+        detection.checked(false, 0.1f);
+        QCOMPARE(detection.tried(), 2);
+        QCOMPARE(detection.understood(), 1);
+    }
     void silenceNeedsNoChecks() {
         SpeechDetection detection;
         add(detection, 60 * SECOND, 0.0001f, 0);

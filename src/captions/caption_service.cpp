@@ -327,10 +327,20 @@ QString CaptionService::problem(bool translated)
 std::unique_ptr<CaptionStream> CaptionService::createStream(PlatformType platform, const QString& channelName,
                                                             bool isLogged)
 {
+    m_streams.removeAll(nullptr);
     m_loggedStreams.removeAll(nullptr);
     auto stream = std::make_unique<CaptionStream>(++m_lastId, platform, channelName, &m_whisper);
+    m_streams.append(stream.get());
     if (isLogged) m_loggedStreams.append(stream.get());
     return stream;
+}
+
+QList<CaptionStream*> CaptionService::streams() const
+{
+    QList<CaptionStream*> result;
+    for (const auto& stream : m_streams)
+        if (stream) result.append(stream);
+    return result;
 }
 
 bool CaptionService::writesLog(const CaptionStream* stream) const
