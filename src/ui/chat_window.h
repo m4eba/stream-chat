@@ -42,6 +42,11 @@ public:
     // Switch to a tab that shows this view. Returns false if there is none.
     bool activateTabWith(const ViewKey& view);
 
+    bool hasView(const ViewKey& view) const;
+
+    // Takes the view out of a tab that isn't the current one, and closes the tab if that was all
+    void removeFromOtherTab(const ViewKey& view);
+
     // State persistence
     void saveState();
     void restoreState();
@@ -76,6 +81,7 @@ private:
 
     void addTab(const ViewKey& view, const QString& channelName, int dbTabId, const SplitTree& tree);
     void onSplitTreeChanged();
+    void changeTree(int tabId, const SplitTree& tree);
     // Updates the name, the sessions and the tab bar after the split tree changed
     void refreshTab(int tabId);
     void loadTree(int tabId);

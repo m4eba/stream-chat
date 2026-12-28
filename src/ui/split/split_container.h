@@ -44,6 +44,9 @@ public:
     // Remove pane by node ID (used when specific pane is dragged to tab bar)
     void removePaneByNodeId(const QUuid& nodeId);
 
+    // Splits the pane that has this widget in it, which keeps running
+    void openBeside(const QWidget* widget, const ViewKey& view, const QString& channelName);
+
     // The headers cover their panes in full screen
     void setFullScreen(bool isFullScreen) override;
     void showControlsAt(const QPoint& globalPos) override;

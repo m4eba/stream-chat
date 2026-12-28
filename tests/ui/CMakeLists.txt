@@ -20,8 +20,10 @@ if(HAVE_MULTIMEDIA)
     target_compile_definitions(test_stream_player PRIVATE
         STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
 
-    add_desktop_test(test_vods test_vods.cpp)
-    target_compile_definitions(test_vods PRIVATE STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
+    foreach(name test_vods test_vod_chat_button)
+        add_desktop_test(${name} ${name}.cpp)
+        target_compile_definitions(${name} PRIVATE STREAM_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/stream/")
+    endforeach()
 
     add_desktop_test(test_captions test_captions.cpp)
     use_fake_model_server(test_captions)

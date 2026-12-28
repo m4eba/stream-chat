@@ -283,10 +283,11 @@ private slots:
         auto* slider = bar->findChild<QSlider*>();
         auto* mute = bar->findChild<QPushButton*>("volumeMuteButton");
         auto* captions = bar->findChild<QPushButton*>("captionButton");
+        auto* chat = bar->findChild<QPushButton*>("vodChatButton");
         const auto areaOf = [bar](QWidget* widget) { return QRect(widget->mapTo(bar, QPoint()), widget->size()); };
         const auto fits = [&] {
             QRect previous;
-            for (const char* name : {"playPauseButton", "volumeMuteButton", "", "captionButton", "playerSettings",
+            for (const char* name : {"playPauseButton", "volumeMuteButton", "", "vodChatButton", "captionButton", "playerSettings",
                                      "fullScreenButton"}) {
                 QWidget* control = *name ? bar->findChild<QWidget*>(name) : slider;
                 if (!control->isVisible()) continue;
@@ -297,7 +298,7 @@ private slots:
             // The speaker stays next to the play button
             return areaOf(mute).left() - areaOf(bar->findChild<QWidget*>("playPauseButton")).right() < 12;
         };
-        for (const int width : {640, 420, 330, 260, 172}) {
+        for (const int width : {640, 420, 330, 280, 260, 172}) {
             moveMouse(cell, {20, 20});
             window->resize(width, 180);
             QTRY_COMPARE(window->width(), width);
@@ -305,6 +306,7 @@ private slots:
             QTRY_VERIFY(fits());
             QCOMPARE(slider->isVisible(), width > 410);
             QCOMPARE(captions->isVisible(), width > 230);
+            QCOMPARE(chat->isVisible(), width > 270);
             for (const char* name : {"playerSettings", "fullScreenButton"})
                 QVERIFY(bar->findChild<QWidget*>(name)->isVisible());
 

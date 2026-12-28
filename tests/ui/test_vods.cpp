@@ -1,5 +1,4 @@
 #include <QtTest>
-#include <QBuffer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -8,6 +7,7 @@
 #include <QDoubleSpinBox>
 #include <QRadioButton>
 #include "helpers/desktop_test_harness.h"
+#include "vod_fixture.h"
 #include "player/stream_player.h"
 #include "providers/twitch/twitch_video_api.h"
 #include "services/channel_store.h"
@@ -25,65 +25,9 @@
 #include "vod/vod_session.h"
 #include "vod/vod_views.h"
 
-// The VODs are 6 seconds long, see test_stream_player.cpp
 class TestVods : public QObject {
     Q_OBJECT
     std::unique_ptr<DesktopTestHarness> app;
-
-    static QJsonObject vod(int number)
-    {
-        return {{"id", QString::number(number)}, {"title", QString("VOD %1").arg(number)},
-                {"recordedAt", "2026-05-01T10:00:00Z"}, {"lengthSeconds", 6}, {"status", "RECORDED"}, {"viewCount", 1500},
-                {"previewThumbnailURL", "http://fixture.test/thumbnail.png"},
-                {"seekPreviewsURL", "http://fixture.test/storyboard/info.json"},
-                {"game", QJsonObject{{"displayName", "Chess"}}},
-                {"owner", QJsonObject{{"id", "alpha"}, {"login", "alpha"}, {"displayName", "Alpha"}}}};
-    }
-    static QByteArray answer(const QByteArray& body)
-    {
-        const QJsonDocument request = QJsonDocument::fromJson(body);
-        if (request.isArray()) {  // Older ones
-            QJsonArray answers;
-            for (const QJsonValue& query : request.array()) {
-                QJsonObject found;
-                static const QRegularExpression id("id:\"(\\d+)\"");
-                for (const auto& match : id.globalMatch(query["query"].toString()))
-                    found.insert("v" + match.captured(1), vod(match.captured(1).toInt()));
-                answers.append(QJsonObject{{"data", found}});
-            }
-            return QJsonDocument(answers).toJson();
-        }
-        const QString query = request["query"].toString();
-        if (query.contains("comments(")) {
-            QJsonArray edges;
-            for (int i = 0; i < 6; ++i) {
-                edges.append(QJsonObject{{"node", QJsonObject{
-                    {"id", QString("comment-%1").arg(i)},
-                    {"createdAt", QString("2026-05-01T10:00:0%1.500Z").arg(i)},
-                    {"commenter", QJsonObject{{"id", "5"}, {"login", "viewer"}, {"displayName", "Viewer"}}},
-                    {"message", QJsonObject{{"userColor", "#ff0000"}, {"userBadges", QJsonArray()},
-                        {"fragments", QJsonArray{QJsonObject{{"text", QString("message %1").arg(i)}}}}}}}}});
-            }
-            return QJsonDocument(QJsonObject{{"data", QJsonObject{{"video", QJsonObject{{"comments", QJsonObject{
-                {"pageInfo", QJsonObject{{"hasNextPage", false}}}, {"edges", edges}}}}}}}}).toJson();
-        }
-        QJsonArray edges;
-        for (int i = 0; i < 50; ++i) edges.append(QJsonObject{{"node", vod(1000 - i)}});
-        return QJsonDocument(QJsonObject{{"data", QJsonObject{{"user", QJsonObject{{"id", "alpha"},
-            {"videos", QJsonObject{{"totalCount", 70}, {"pageInfo", QJsonObject{{"hasNextPage", true}}},
-                                   {"edges", edges}}}}}}}}).toJson();
-    }
-    static QByteArray png(const QSize& size, const QColor& left, const QColor& right)
-    {
-        QImage image(size, QImage::Format_RGB32);
-        image.fill(left);
-        for (int y = 0; y < size.height(); ++y)
-            for (int x = size.width() / 2; x < size.width(); ++x) image.setPixelColor(x, y, right);
-        QByteArray bytes;
-        QBuffer buffer(&bytes);
-        image.save(&buffer, "PNG");
-        return bytes;
-    }
 
     template <typename T>
     QList<T*> shown(const QString& name = {}) const
@@ -108,32 +52,10 @@ class TestVods : public QObject {
     PlayerCellWidget* play(const QString& id, double seconds)
     {
         auto* manager = StreamPlayerManager::instance();
-        emit shown<VodItem>().value(0)->playRequested(TwitchVods(id), seconds);
+        emit shown<VodItem>().value(0)->playRequested(VodFixture::twitchVod(id), seconds);
         auto* cell = manager->windows().isEmpty() ? nullptr : manager->windows().last()->cellAt(0, 0);
-        if (cell) sendPlaylist(cell, id);
+        if (cell) VodFixture::sendPlaylist(cell, id);
         return cell;
-    }
-    static Vod TwitchVods(const QString& id)
-    {
-        Vod vod;
-        vod.platform = PlatformType::Twitch;
-        vod.id = id;
-        vod.channelId = vod.channelName = vod.displayName = "alpha";
-        vod.title = "VOD " + id;
-        vod.start = QDateTime::fromString("2026-05-01T10:00:00Z", Qt::ISODate);
-        vod.duration = 6;
-        return vod;
-    }
-    static void sendPlaylist(PlayerCellWidget* cell, const QString& id)
-    {
-        auto* error = cell->findChild<QLabel*>("playerError");
-        QTRY_VERIFY(!error->isHidden());  // The real address is blocked
-        cell->setMuted(true);
-        StreamQuality quality;
-        quality.quality = "160p";
-        quality.url = "http://fixture.test/vod.m3u8";
-        emit cell->findChild<TwitchVideoApi*>()->vodPlaylistReceived(id, {quality});
-        QTRY_VERIFY(cell->findChild<StreamPlayer*>()->recordingPosition() > 0.1);
     }
     static ViewKey playerView(const QString& id) { return VodViews::player(PlatformType::Twitch, "alpha", id); }
     static ViewKey chatView(const QString& id) { return VodViews::chat(PlatformType::Twitch, "alpha", id); }
@@ -146,18 +68,7 @@ private slots:
     void initTestCase()
     {
         app = std::make_unique<DesktopTestHarness>();
-        app->twitchGql = &TestVods::answer;
-        app->files["/thumbnail.png"] = png({320, 180}, Qt::gray, Qt::gray);
-        app->files["/storyboard/sheet.png"] = png({160, 45}, Qt::green, Qt::blue);
-        app->files["/storyboard/info.json"] = R"([{"count":2,"width":80,"rows":1,"images":["sheet.png"],
-            "interval":3,"quality":"high","cols":2,"height":45}])";
-        for (const QString& name : QDir(STREAM_FIXTURES).entryList(QDir::Files)) {
-            QFile file(STREAM_FIXTURES + name);
-            if (file.open(QIODevice::ReadOnly)) app->files.insert("/" + name, file.readAll());
-        }
-        app->files["/vod.m3u8"] = "#EXTM3U\n#EXTINF:1,\ngreen0.ts\n#EXTINF:1,\ngreen1.ts\n#EXTINF:1,\ngreen2.ts\n"
-                                  "#EXTINF:1,\ngreen3.ts\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"blue.mp4\"\n"
-                                  "#EXTINF:1,\nblue0.m4s\n#EXTINF:1,\nblue1.m4s\n#EXT-X-ENDLIST\n";
+        VodFixture::serve(*app);
         QJsonArray older;
         for (int i = 50; i < 70; ++i) older.append(QJsonObject{{"id", QString::number(1000 - i)}});
         app->files["/twitch/videos"] = QJsonDocument(QJsonObject{
@@ -268,7 +179,7 @@ private slots:
 
         // Another time of the same VOD needs no second player or chat
         openBrowser();
-        emit shown<VodItem>().first()->playRequested(TwitchVods("77"), 4.8);
+        emit shown<VodItem>().first()->playRequested(VodFixture::twitchVod("77"), 4.8);
         QCOMPARE(StreamPlayerManager::instance()->windows().size(), 1);
         QCOMPARE(ChatTabManager::instance()->tabOrder().size(), 2);
         QTRY_VERIFY(chat->messages().size() >= 4);
@@ -350,7 +261,7 @@ private slots:
         QTRY_VERIFY(StreamPlayerManager::instance()->windows().isEmpty());
         QTRY_COMPARE(shown<PlayerCellWidget>().size(), 1);
         auto* moved = shown<PlayerCellWidget>().first();
-        sendPlaylist(moved, "79");
+        VodFixture::sendPlaylist(moved, "79");
         auto* player = moved->findChild<StreamPlayer*>();
         QCOMPARE(player->state(), StreamPlayer::State::Paused);
         QVERIFY(player->recordingPosition() >= 1.5);
@@ -366,7 +277,7 @@ private slots:
 
         // And in a window of its own again
         auto* docked = shown<PlayerCellWidget>().first();
-        sendPlaylist(docked, "79");
+        VodFixture::sendPlaylist(docked, "79");
         auto* stream = docked->findChild<StreamPlayer*>();
         const double dockedPosition = stream->recordingPosition();
         const auto state = stream->state();

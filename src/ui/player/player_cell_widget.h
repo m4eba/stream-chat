@@ -128,6 +128,8 @@ private:
     // player_cell_vod.cpp
     void setupVod();
     void addVodBar();
+    void addChatButton(QHBoxLayout* layout);
+    void showChat();
     void updateVodInfo();
     void updateVodTime();
     void reportVodPosition();
@@ -155,6 +157,7 @@ private:
     std::shared_ptr<VodSession> m_vod;
     VodTimeline* m_vodTimeline = nullptr;
     QLabel* m_vodTimeLabel = nullptr;
+    QPushButton* m_chatButton = nullptr;
 
     // UI Controls overlay
     QWidget* m_controlsOverlay;
@@ -207,6 +210,7 @@ private:
     // Widths of the player that are needed for these controls
     static const int VOLUME_SLIDER_FITS = 400;
     static const int OPEN_SLIDER_FITS = 300;  // Next to the buttons on the right
+    static const int CHAT_BUTTON_FITS = 260;
     static const int CAPTION_BUTTON_FITS = 220;
     static const int STALL_DELAY = 1500;
     static const int RECONNECT_DELAY = 20000;

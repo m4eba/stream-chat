@@ -182,6 +182,11 @@ QList<ViewKey> SplitTree::views() const
     return views;
 }
 
+QUuid SplitTree::leafWith(const ViewKey& view) const
+{
+    return allLeaves().value(views().indexOf(view));
+}
+
 ViewKey SplitTree::mainView() const
 {
     const auto all = views();

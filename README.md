@@ -274,7 +274,7 @@ To watch a VOD or a stream with its chat this way, drag the player onto the chat
 The gear at the bottom right of a player selects the quality, and for VODs the speed, from
 0.5× to 4×. The speed stays with the VOD until its player and its chat are closed. Small
 players show the volume slider only while the mouse is at the speaker, and the smallest
-ones have the captions in the gear's menu.
+ones have the captions and the chat of a VOD in the gear's menu.
 
 The gear also links a player with others: unmuting one of the linked players with its red
 button mutes the rest. The button at the top of a pane moves its player into a window of
@@ -291,6 +291,10 @@ The VOD opens in a player, and its chat in a tab that follows the player: it pau
 and seeks with it. Closing the player keeps the chat. The gear in the chat's header
 selects where the messages come from, Twitch or Kick, or the logs that StreamChat
 wrote during the stream, and an offset if they come too early or too late.
+
+The chat button at the bottom right of the player opens the chat again if you closed it,
+and otherwise brings it to the front. If the player is in a tab, its chat comes to that
+tab, because players stop while you look at another one.
 
 Captions and translations work as for live streams, but aren't saved for VODs. Twitch
 VODs older than the newest 100 need `api_proxy` with the route `/twitch/videos`.

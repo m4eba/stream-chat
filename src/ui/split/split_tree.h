@@ -76,6 +76,7 @@ public:
 
     // Views of all leaves, in the same order
     QList<ViewKey> views() const;
+    QUuid leafWith(const ViewKey& view) const;  // Null if there is none
     // The view that stands for the whole tree where only one fits, e.g. when a tab moves to another window
     ViewKey mainView() const;
 

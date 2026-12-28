@@ -9,6 +9,8 @@
 #include "core/models/connection_state.h"
 #include "services/chat_connection_manager.h"  // For ConnectionKey
 
+class PlayerCellWidget;
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -49,6 +51,11 @@ private:
 
     void lookupTwitchUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);
     void lookupKickUserAndOpenTab(const QString& channelName, PlatformType platform, int accountId);
+
+    // main_window_vods.cpp
+    void connectVodChats();
+    // Opens the chat of the VOD, or brings it to the front, without interrupting its player
+    void showVodChat(PlayerCellWidget* player, const ViewKey& chat);
 
     QSplitter* m_splitter;
     ChannelSidebar* m_sidebar;
