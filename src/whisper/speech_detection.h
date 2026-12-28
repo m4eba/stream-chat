@@ -37,6 +37,7 @@ public:
     std::optional<float> speechShare() const;
     int tried() const { return int(m_results.size()); }  // The last checks, or phrases while the model is ignored
     int understood() const;
+    bool isTooSlow() const { return m_slow; }  // To ignore the model, by the last check
 
     static constexpr int CHECKED_WINDOWS = 156;  // 5 s
     static constexpr float HEARS_NOBODY = 0.1f;  // With a smaller share of speech Whisper checks the sound
@@ -55,11 +56,12 @@ private:
     // So the model is ignored after some of the last ones, and used again after as many phrases without any
     static constexpr size_t REMEMBERED_RESULTS = 12;
     static constexpr int UNDERSTOOD = 3;
-    static constexpr float HIGHEST_LOAD = 0.5f;  // Slower computers can't recognize everything
+    static constexpr float HIGHEST_LOAD = 0.9f;  // With more it couldn't keep up if everything was recognized
     static constexpr int RARE_CHECKS = 937;  // Windows between them after that many without any: 30 s
 
     Mode m_mode = Mode::Automatic;
     bool m_ignored = false;
+    bool m_slow = false;
     std::deque<float> m_levels;  // dB of the last windows
     std::deque<bool> m_heard;    // By the model
     std::deque<bool> m_results;  // What Whisper understood

@@ -77,6 +77,9 @@ public:
         if (options.detection == "on") m_state->setText(colored(GREEN, "On. " + filtered));
         else if (options.detection == "off") m_state->setText(colored(GRAY, "Off. " + everything));
         else if (options.ignored) m_state->setText(colored(AMBER, "Automatic, now off: it missed speech here. " + everything));
+        else if (speech < SpeechDetection::HEARS_NOBODY && detection.slow)
+            m_state->setText(colored(AMBER, "Automatic, now on. It hears almost nobody, but Whisper is too slow to get "
+                                            "everything. A smaller speech model can help, or choosing the spoken languages."));
         else m_state->setText(colored(GREEN, "Automatic, now on. " + (speech >= SpeechDetection::HEARS_NOBODY ? filtered
                                   : "It hears almost nobody, so Whisper tries a piece of the sound now and then.")));
 

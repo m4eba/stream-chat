@@ -31,8 +31,9 @@
  *               "end": 62000}, ...]}                       with another end while somebody still speaks
  *   {"event": "detection", "stream": 1, "ignored": true}   "auto" now works like "off", or no longer
  *   {"event": "heard", "stream": 1, "speech": 0.07,        Whisper, about each second: which share of the last
- *    "tried": 12, "understood": 3}                         30 s sounds like speech, null if it isn't known yet.
- *                                                          Phrases it tried to find out whether that is right
+ *    "tried": 12, "understood": 3, "slow": false}          30 s sounds like speech, null if it isn't known yet.
+ *                                                          Phrases it tried to find out whether that is right.
+ *                                                          Slow: it couldn't recognize everything
  *   {"event": "slow", "stream": 1}                         Audio was skipped to catch up
  */
 namespace WhisperProtocol {

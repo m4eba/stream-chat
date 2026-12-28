@@ -111,12 +111,10 @@ void ChatTabManager::loadOpenTabs()
         const auto views = tab.splitTree.views();
         for (const ViewKey& view : views) {
             if (!view.hasChannel()) continue;
-            // Channels that aren't in the sidebar only have their ID
             const ConnectionKey& key = view.channel;
             const ChannelRecord channelRecord = m_channelDao->getChannelByChannelId(key.platform, key.channelId);
-            m_channelCache[key] = channelRecord.id > 0
-                ? m_channelDao->toChannel(channelRecord)
-                : Channel(key.channelId, key.channelId, key.channelId, key.platform);
+            if (channelRecord.id > 0) m_channelCache[key] = m_channelDao->toChannel(channelRecord);
+            else cacheChannel(key, key.channelId);  // Channels that aren't in the sidebar only have their ID
         }
 
         m_tabs.insert(tab.dbId, tab);
@@ -485,8 +483,14 @@ QString ChatTabManager::channelName(const ConnectionKey& key) const
 
 void ChatTabManager::cacheChannel(const ConnectionKey& key, const QString& channelName)
 {
-    if (key.channelId.isEmpty() || m_channelCache.contains(key)) return;
-    m_channelCache[key] = Channel(key.channelId, channelName, channelName, key.platform);
+    if (key.channelId.isEmpty()) return;
+    const auto isKnown = [&key](const QString& name) { return !name.isEmpty() && name != key.channelId; };
+    QString name = channelName;
+    if (!isKnown(name) && key.platform == PlatformType::Kick) name = m_channelDao->kickChannelName(key.channelId);
+    if (!isKnown(name)) name = channelName;
+    const auto cached = m_channelCache.constFind(key);
+    if (cached != m_channelCache.constEnd() && (isKnown(cached->name()) || !isKnown(name))) return;
+    m_channelCache[key] = Channel(key.channelId, name, name, key.platform);
 }
 
 void ChatTabManager::setTabCustomName(int dbId, const QString& name)

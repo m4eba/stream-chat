@@ -19,6 +19,7 @@ void SpeechDetection::setMode(Mode mode, bool ignored)
 void SpeechDetection::setIgnored(bool ignored)
 {
     m_ignored = ignored;
+    m_slow = false;
     m_heard.clear();
     m_results.clear();
     m_sinceCheck = 0;
@@ -86,10 +87,10 @@ int SpeechDetection::understood() const
 
 void SpeechDetection::checked(bool understood, float load)
 {
-    const bool affordable = load <= HIGHEST_LOAD;
-    remember(understood && affordable);
-    m_sinceCheck = affordable ? 0 : -int(10 * load * CHECKED_WINDOWS);
-    if (this->understood() >= UNDERSTOOD) setIgnored(true);
+    m_slow = load > HIGHEST_LOAD;
+    remember(understood);
+    m_sinceCheck = m_slow ? -int(10 * load * CHECKED_WINDOWS) : 0;
+    if (!m_slow && this->understood() >= UNDERSTOOD) setIgnored(true);
 }
 
 void SpeechDetection::recognized(bool understood)

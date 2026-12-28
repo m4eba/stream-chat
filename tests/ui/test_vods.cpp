@@ -6,6 +6,8 @@
 #include <QMimeData>
 #include <QDoubleSpinBox>
 #include <QRadioButton>
+#include <QSqlQuery>
+#include "database/database.h"
 #include "helpers/desktop_test_harness.h"
 #include "vod_fixture.h"
 #include "player/stream_player.h"
@@ -80,6 +82,24 @@ private slots:
         SettingsManager::instance()->setShowsVodGrid(true);
         SettingsManager::instance()->setReplaySource(ReplaySource::Platform);
         SettingsManager::instance()->setReplayOffset(PlatformType::Twitch, "alpha", 0);
+    }
+
+    void aSavedVodOfKickGetsItsNameBack()
+    {
+        auto* manager = ChatTabManager::instance();
+        const ConnectionKey unknown{PlatformType::Kick, "1", 0}, kick{PlatformType::Kick, "668", 0};
+        manager->cacheChannel(unknown, "1");
+        QCOMPARE(manager->channelName(unknown), "1");
+        manager->cacheChannel(unknown, "later");  // For example its VODs were opened
+        QCOMPARE(manager->channelName(unknown), "later");
+
+        QSqlQuery query(Database::instance()->db());
+        QVERIFY(query.exec("INSERT INTO kick_channel_cache (channel_name, chatroom_id, channel_id, broadcaster_user_id) "
+                           "VALUES ('example', '1', '668', '2')"));
+        manager->cacheChannel(kick, "668");
+        QCOMPARE(manager->getChannelForConnection(kick).name(), "example");
+        manager->cacheChannel(kick, "other");
+        QCOMPARE(manager->channelName(kick), "example");
     }
 
     void theBrowserShowsAllVodsInPages()

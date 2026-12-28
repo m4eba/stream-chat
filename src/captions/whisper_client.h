@@ -28,6 +28,7 @@ public:
         ModelStats::Series speech;  // Which share of the last 30 s it heard
         int tried = 0;       // Phrases that Whisper got to find out whether that is right
         int understood = 0;  // Those with speech
+        bool slow = false;   // Too slow to recognize everything instead
     };
 
     explicit WhisperClient(QObject* parent = nullptr);

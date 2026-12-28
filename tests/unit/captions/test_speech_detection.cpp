@@ -80,6 +80,14 @@ private slots:
         }
         QVERIFY2(checks <= 7, qPrintable(QString::number(checks)));
         QVERIFY(!detection.ignoresModel());
+        QVERIFY(detection.isTooSlow());
+        QCOMPARE(detection.understood(), detection.tried());
+
+        // The computer was only busy with something else
+        waitForCheck(detection, 600 * SECOND);
+        detection.checked(true, 0.2f);
+        QVERIFY(!detection.isTooSlow());
+        QVERIFY(detection.ignoresModel());
     }
     void theModelIsUsedAgainWhenItHearsSomebody() {
         SpeechDetection detection;

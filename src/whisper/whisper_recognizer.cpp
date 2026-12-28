@@ -177,7 +177,8 @@ void WhisperRecognizer::hear(Stream& base, const std::vector<float>& audio, qint
     if (stream.detection.ignoresModel() != ignored) sendDetection(stream, !ignored);
     if (stream.segmenter.position() - stream.reported < SAMPLE_RATE) return;
     stream.reported = stream.segmenter.position();
-    sendHeard(stream, stream.detection.speechShare(), stream.detection.tried(), stream.detection.understood());
+    sendHeard(stream, stream.detection.speechShare(), stream.detection.tried(), stream.detection.understood(),
+              stream.detection.isTooSlow());
 }
 
 void WhisperRecognizer::check(WhisperStream& stream)
@@ -186,18 +187,29 @@ void WhisperRecognizer::check(WhisperStream& stream)
     if (stream.heard.size() < LENGTH || !stream.segmenter.unfinished().empty()) return;
     QElapsedTimer time;
     time.start();
-    const Result result = recognize(stream, {stream.heard.end() - LENGTH, stream.heard.end()}, Effort::Once);
-    const bool understood = isUnderstood(result);
+    const std::vector<float> samples(stream.heard.end() - LENGTH, stream.heard.end());
+    // Unlike recognize() it doesn't compare languages, because that takes too long to do it often
+    QByteArray language = languageOf(stream);
+    if (language.isEmpty()) language = stream.allowed.value(0, "en");
+    Result result = recognizeIn(language, samples, Effort::Once);
+    const QByteArray clear = clearLanguage();
+    const bool mayBeSpoken = stream.language == "auto" && (stream.allowed.isEmpty() || stream.allowed.contains(clear));
+    if (!clear.isEmpty() && clear != language && mayBeSpoken) result = recognizeIn(clear, samples, Effort::Once);
+    const bool understood = !clear.isEmpty() && !isUnlikely(result);
     const float seconds = float(LENGTH) / SAMPLE_RATE;
     if (!isStopping()) stream.detection.checked(understood, float(time.elapsed()) / 1000 / seconds);
 }
 
 bool WhisperRecognizer::isUnderstood(const Result& result)
 {
-    if (isUnlikely(result)) return false;
+    return !isUnlikely(result) && !clearLanguage().isEmpty();
+}
+
+QByteArray WhisperRecognizer::clearLanguage()
+{
     const QHash<QByteArray, float> likelihoods = heardLanguages();
     const auto likeliest = std::max_element(likelihoods.begin(), likelihoods.end());
-    return *likeliest >= CLEAR_LANGUAGE && !isNoise(likeliest.key());
+    return *likeliest >= CLEAR_LANGUAGE && !isNoise(likeliest.key()) ? likeliest.key() : QByteArray();
 }
 
 bool WhisperRecognizer::isUnlikely(const Result& result)

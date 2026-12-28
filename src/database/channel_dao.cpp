@@ -97,6 +97,15 @@ ChannelRecord ChannelDao::getChannelById(int id)
     return ChannelRecord();
 }
 
+QString ChannelDao::kickChannelName(const QString& channelId)
+{
+    QSqlQuery query(Database::instance()->db());
+    query.prepare("SELECT channel_name FROM kick_channel_cache WHERE channel_id = ? AND channel_name != channel_id "
+                  "ORDER BY cached_at DESC");
+    query.addBindValue(channelId);
+    return query.exec() && query.next() ? query.value(0).toString() : QString();
+}
+
 ChannelRecord ChannelDao::getChannelByChannelId(PlatformType platform, const QString& channelId)
 {
     QSqlQuery query(Database::instance()->db());

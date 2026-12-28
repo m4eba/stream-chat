@@ -220,11 +220,12 @@ void Recognizer::sendDetection(const Stream& stream, bool ignored)
     if (!stream.closed) m_onEvent({{"event", "detection"}, {"stream", qint64(stream.id)}, {"ignored", ignored}});
 }
 
-void Recognizer::sendHeard(const Stream& stream, std::optional<float> speech, int tried, int understood)
+void Recognizer::sendHeard(const Stream& stream, std::optional<float> speech, int tried, int understood,
+                           bool slow)
 {
     if (stream.closed) return;
     m_onEvent({{"event", "heard"}, {"stream", qint64(stream.id)}, {"speech", speech ? QJsonValue(*speech) : QJsonValue()},
-               {"tried", tried}, {"understood", understood}});
+               {"tried", tried}, {"understood", understood}, {"slow", slow}});
 }
 
 void Recognizer::sendTranslation(const Translation& translation, const QString& text)
