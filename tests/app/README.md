@@ -15,7 +15,7 @@ sudo apt install $(cat tests/app/packages.txt)
 ## Without an account
 
 ```bash
-scripts/test-app.sh StreamChat-0.1.0-x86_64.AppImage
+scripts/test-app.sh StreamChat-0.1.1-x86_64.AppImage
 ```
 
 The release workflow runs these too. They use the proxy of the package, Twitch and Kick, so
@@ -34,7 +34,7 @@ scripts/test-app.sh --setup-login
 From then on this logs in to the app, and clicks "Authorize" by itself:
 
 ```bash
-scripts/test-app.sh --login StreamChat-0.1.0-x86_64.AppImage
+scripts/test-app.sh --login StreamChat-0.1.1-x86_64.AppImage
 ```
 
 For Twitch and for Kick, it adds the account, signs in to it again, sends "Stream Chat test"
