@@ -22,9 +22,11 @@ public:
     void translate(const TranslationRequest& request, Callback callback) override {
         requests.append(request);
         answer = [callback](const TranslationResult& result) { callback(result); };
+        answers.append(answer);
     }
     static inline QList<TranslationRequest> requests;
-    static inline Callback answer;
+    static inline Callback answer;  // Of the last request
+    static inline QList<Callback> answers;
 };
 
 TranslationResult translate(Translator& translator, const TranslationRequest& request = REQUEST) {
@@ -69,6 +71,7 @@ class TestTranslation : public QObject {
 private slots:
     void init() {
         FakeTranslator::requests.clear();
+        FakeTranslator::answers.clear();
         FakeTranslator::answer = nullptr;
     }
     void cleanup() { TranslationClient::shutdown(); }
@@ -243,6 +246,41 @@ private slots:
         QCOMPARE(FakeTranslator::requests[2].context, QStringList({"tres"}));
         QCOMPARE(FakeTranslator::requests[2].contextTranslations, QStringList({"three"}));
         QCOMPARE(translated.count(), 2);
+    }
+    void fullBatchesAreSentAtTheSameTime() {
+        TranslationQueue queue({0, 2, 10, 0, 2}, nullptr, [](QObject* parent) { return new FakeTranslator(parent); });
+        QSignalSpy translated(&queue, &TranslationQueue::translated);
+        QSignalSpy failed(&queue, &TranslationQueue::failed);
+        queue.add("1", "uno");
+        QTRY_COMPARE(FakeTranslator::requests.size(), 1);
+        queue.add("2", "dos");
+        QTest::qWait(50);
+        QCOMPARE(FakeTranslator::requests.size(), 1);  // Not for a single text
+        queue.add("3", "tres");
+        QTRY_COMPARE(FakeTranslator::requests.size(), 2);
+        QCOMPARE(FakeTranslator::requests[1].texts, QStringList({"dos", "tres"}));
+        queue.add("4", "cuatro");
+        queue.add("5", "cinco");
+        QTest::qWait(50);
+        QCOMPARE(FakeTranslator::requests.size(), 2);  // Not more than two
+
+        FakeTranslator::answers[1]({{"two", "three"}, {}});
+        QCOMPARE(translated.count(), 2);
+        QTRY_COMPARE(FakeTranslator::requests.size(), 3);
+        QCOMPARE(FakeTranslator::requests[2].texts, QStringList({"cuatro", "cinco"}));
+
+        // After an error, the next one waits even if the batch is full
+        queue.add("6", "seis");
+        queue.add("7", "siete");
+        FakeTranslator::answers[0]({{}, "Too many requests"});
+        QCOMPARE(failed.count(), 1);
+        QTest::qWait(50);
+        QCOMPARE(FakeTranslator::requests.size(), 3);
+        FakeTranslator::answers[2]({{"four", "five"}, {}});  // Was sent before the error
+        QTest::qWait(50);
+        QCOMPARE(FakeTranslator::requests.size(), 3);
+        SettingsManager::instance()->setTranslationLanguage("English");
+        QTRY_COMPARE(FakeTranslator::requests.size(), 4);
     }
     void tooManyWaitingTextsFail() {
         TranslationQueue queue({0, 10, 2, 0}, nullptr, [](QObject* parent) { return new FakeTranslator(parent); });

@@ -8,8 +8,8 @@
 #include "translation_client.h"
 
 /**
- * Collects texts and translates them together, one request at a time, so that
- * a slow backend only makes the requests larger.
+ * Collects texts and translates them together. While a request is running, others
+ * start only for full batches, so that a slow backend first makes the requests larger.
  */
 class TranslationQueue : public QObject {
     Q_OBJECT
@@ -22,6 +22,7 @@ public:
         int batch = 20;        // Texts in one request
         int waiting = 60;      // The oldest of more texts fail
         int context = 0;       // Earlier texts sent along
+        int parallel = 1;      // Requests at the same time. With more, the context can be out of order
     };
 
     explicit TranslationQueue(const Limits& limits, QObject* parent = nullptr,
@@ -41,8 +42,10 @@ private:
         QString text;
     };
 
+    void schedule();
     void sendNext();
-    void finish(const QList<Item>& batch, const QString& language, const TranslationResult& result);
+    void finish(Translator* translator, const QList<Item>& batch, const QString& language, int failures,
+                const TranslationResult& result);
 
     static constexpr int FIRST_RETRY_DELAY = 5 * 1000;
     static constexpr int MAX_RETRY_DELAY = 60 * 1000;
@@ -54,8 +57,9 @@ private:
     QStringList m_contextTranslations;
     QString m_contextLanguage;
     QTimer m_timer;
-    Translator* m_translator = nullptr;  // While a request is running
-    int m_retryDelay = 0;                // Grows while requests fail
+    QList<Translator*> m_translators;  // One for each running request
+    int m_retryDelay = 0;              // Grows while requests fail
+    int m_failures = 0;                // Tells which requests were sent before the last failure
 };
 
 #endif // TRANSLATION_QUEUE_H

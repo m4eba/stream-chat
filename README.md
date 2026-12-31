@@ -347,7 +347,9 @@ It works best with few people who take turns; those who shout or talk at the sam
 get mixed up. Captions that are turned on again start again with the first speaker.
 
 The translate button in a chat's header translates that chat; translations appear
-below the messages. These services can translate:
+below the messages. A text that many write is translated only once. In a chat that is faster
+than the service, some messages stay without a translation, and others get theirs after they
+have scrolled up. These services can translate:
 
 | Service | Needs |
 | --- | --- |
