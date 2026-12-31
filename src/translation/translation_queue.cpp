@@ -13,14 +13,15 @@ TranslationQueue::TranslationQueue(const Limits& limits, QObject* parent, Transl
     connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] {
         if (m_retryDelay == 0) return;
         m_retryDelay = 0;
-        if (!m_translator && !m_waiting.isEmpty()) m_timer.start(m_limits.delay);
+        m_timer.stop();
+        schedule();
     });
 }
 
 void TranslationQueue::add(const QString& id, const QString& text)
 {
     m_waiting.append({id, text});
-    if (!m_translator && !m_timer.isActive()) m_timer.start(m_limits.delay);
+    schedule();
 
     QStringList skipped;
     while (m_waiting.size() > m_limits.waiting) skipped.append(m_waiting.takeFirst().id);
@@ -33,13 +34,22 @@ void TranslationQueue::clear()
     m_waiting.clear();
     m_context.clear();
     m_contextTranslations.clear();
-    delete m_translator;
-    m_translator = nullptr;
+    qDeleteAll(std::exchange(m_translators, {}));
+}
+
+void TranslationQueue::schedule()
+{
+    const bool isFull = m_waiting.size() >= m_limits.batch;
+    if (m_waiting.isEmpty() || m_translators.size() >= m_limits.parallel) return;
+    if (!m_translators.isEmpty() && (!isFull || m_retryDelay > 0)) return;
+
+    if (isFull && m_retryDelay == 0) m_timer.start(0);
+    else if (!m_timer.isActive()) m_timer.start(m_limits.delay);
 }
 
 void TranslationQueue::sendNext()
 {
-    if (m_waiting.isEmpty() || m_translator) return;
+    if (m_waiting.isEmpty() || m_translators.size() >= m_limits.parallel) return;
 
     const QList<Item> batch = m_waiting.mid(0, m_limits.batch);
     m_waiting.remove(0, batch.size());
@@ -51,16 +61,19 @@ void TranslationQueue::sendNext()
     request.contextTranslations = m_contextTranslations;
     for (const Item& item : batch) request.texts.append(item.text);
 
-    m_translator = m_factory(this);
-    m_translator->translate(request, [this, batch, language = request.language](const TranslationResult& result) {
-        finish(batch, language, result);
+    Translator* translator = m_factory(this);
+    m_translators.append(translator);
+    translator->translate(request, [this, translator, batch, language = request.language](const TranslationResult& result) {
+        finish(translator, batch, language, result);
     });
+    schedule();
 }
 
-void TranslationQueue::finish(const QList<Item>& batch, const QString& language, const TranslationResult& result)
+void TranslationQueue::finish(Translator* translator, const QList<Item>& batch, const QString& language,
+                              const TranslationResult& result)
 {
-    m_translator->deleteLater();  // It is calling this
-    m_translator = nullptr;
+    translator->deleteLater();  // It is calling this
+    m_translators.removeOne(translator);
 
     for (int i = 0; i < batch.size(); ++i) {
         m_context.append(batch[i].text);
@@ -70,10 +83,16 @@ void TranslationQueue::finish(const QList<Item>& batch, const QString& language,
     m_context.remove(0, tooMany);
     m_contextTranslations.remove(0, tooMany);
 
-    m_retryDelay = result.error.isEmpty() ? 0 : qBound(FIRST_RETRY_DELAY, 2 * m_retryDelay, MAX_RETRY_DELAY);
-    if (!m_waiting.isEmpty() || m_retryDelay > 0) m_timer.start(qMax(m_limits.delay, m_retryDelay));
-
-    if (!result.error.isEmpty()) {
+    if (result.error.isEmpty()) {
+        m_retryDelay = 0;
+        m_timer.stop();
+        schedule();
+    } else {
+        // Requests that fail together count once
+        if (m_retryDelay == 0 || !m_timer.isActive()) {
+            m_retryDelay = qBound(FIRST_RETRY_DELAY, 2 * m_retryDelay, MAX_RETRY_DELAY);
+            m_timer.start(m_retryDelay);
+        }
         QStringList ids;
         for (const Item& item : batch) ids.append(item.id);
         emit failed(ids, result.error);

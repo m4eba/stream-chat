@@ -10,6 +10,7 @@
 /**
  * Translates the messages of the chats for which it is turned on, see
  * SettingsManager::translatesChat(). Translations are stored in the messages.
+ * In huge chats most messages repeat others, so each text is translated only once.
  */
 class ChatTranslator : public QObject {
     Q_OBJECT
@@ -38,12 +39,16 @@ private:
 
     void add(const QString& channelName, const ChatMessage& message);
     void addRecent(PlatformType platform, const QString& channelName);
-    void onTranslated(const QString& id, const QString& translation, const QString& language);
+    void onTranslated(const QString& text, const QString& translation, const QString& language);
+    void setTranslation(const Pending& pending, const QString& translation, const QString& language);
 
     static constexpr int RECENT_MESSAGES = 20;  // Translated when it is turned on
 
+    static constexpr int KEPT_TRANSLATIONS = 5000;
+
     TranslationQueue m_queue;
-    QHash<QString, Pending> m_pending;
+    QHash<QString, QList<Pending>> m_pending;  // By text
+    QHash<QString, QString> m_translated;      // By text, in the current language
     QString m_error;
 };
 

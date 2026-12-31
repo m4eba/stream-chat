@@ -52,6 +52,24 @@ private slots:
         app->publish("alpha", "Hola otra vez");
         QTRY_COMPARE(translated.count(), 2);
     }
+    void repeatedTextsAreTranslatedOnce() {
+        useFakeClaude(app->root(), R"(["lol"])");  // One translation, a second text would be an error
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        SettingsManager::instance()->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        app->publish("alpha", "jajaaaaa");
+        app->publish("alpha", "jajaaaaaaaaa");
+        QTRY_COMPARE(translations(), QStringList({"lol", "lol"}));
+
+        QFile program(app->root() + "/bin/claude");
+        QVERIFY(program.open(QIODevice::WriteOnly));
+        program.write("#!/bin/sh\nexit 1\n");
+        program.close();
+        QSignalSpy translated(ChatTranslator::instance(), &ChatTranslator::messageTranslated);
+        app->publish("alpha", "jajaaaa");
+        QTRY_COMPARE(translated.count(), 1);
+        QCOMPARE(translations(), QStringList({"lol", "lol", "lol"}));
+    }
     void filtersFindTranslations() {
         useFakeClaude(app->root(), R"(["Hello everyone"])");
         app->open("alpha");
