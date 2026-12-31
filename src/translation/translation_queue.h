@@ -44,7 +44,8 @@ private:
 
     void schedule();
     void sendNext();
-    void finish(Translator* translator, const QList<Item>& batch, const QString& language, const TranslationResult& result);
+    void finish(Translator* translator, const QList<Item>& batch, const QString& language, int failures,
+                const TranslationResult& result);
 
     static constexpr int FIRST_RETRY_DELAY = 5 * 1000;
     static constexpr int MAX_RETRY_DELAY = 60 * 1000;
@@ -58,6 +59,7 @@ private:
     QTimer m_timer;
     QList<Translator*> m_translators;  // One for each running request
     int m_retryDelay = 0;              // Grows while requests fail
+    int m_failures = 0;                // Tells which requests were sent before the last failure
 };
 
 #endif // TRANSLATION_QUEUE_H

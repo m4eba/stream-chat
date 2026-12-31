@@ -63,14 +63,15 @@ void TranslationQueue::sendNext()
 
     Translator* translator = m_factory(this);
     m_translators.append(translator);
-    translator->translate(request, [this, translator, batch, language = request.language](const TranslationResult& result) {
-        finish(translator, batch, language, result);
+    translator->translate(request, [this, translator, batch, language = request.language,
+                                    failures = m_failures](const TranslationResult& result) {
+        finish(translator, batch, language, failures, result);
     });
     schedule();
 }
 
 void TranslationQueue::finish(Translator* translator, const QList<Item>& batch, const QString& language,
-                              const TranslationResult& result)
+                              int failures, const TranslationResult& result)
 {
     translator->deleteLater();  // It is calling this
     m_translators.removeOne(translator);
@@ -83,16 +84,18 @@ void TranslationQueue::finish(Translator* translator, const QList<Item>& batch, 
     m_context.remove(0, tooMany);
     m_contextTranslations.remove(0, tooMany);
 
-    if (result.error.isEmpty()) {
-        m_retryDelay = 0;
+    // One that was sent before another failed neither ends the wait nor makes it longer
+    if (failures == m_failures) {
         m_timer.stop();
-        schedule();
-    } else {
-        // Requests that fail together count once
-        if (m_retryDelay == 0 || !m_timer.isActive()) {
-            m_retryDelay = qBound(FIRST_RETRY_DELAY, 2 * m_retryDelay, MAX_RETRY_DELAY);
+        m_retryDelay = result.error.isEmpty() ? 0 : qBound(FIRST_RETRY_DELAY, 2 * m_retryDelay, MAX_RETRY_DELAY);
+        if (m_retryDelay > 0) {
+            ++m_failures;
             m_timer.start(m_retryDelay);
         }
+    }
+    schedule();
+
+    if (!result.error.isEmpty()) {
         QStringList ids;
         for (const Item& item : batch) ids.append(item.id);
         emit failed(ids, result.error);

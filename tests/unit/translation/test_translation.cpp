@@ -276,7 +276,10 @@ private slots:
         QCOMPARE(failed.count(), 1);
         QTest::qWait(50);
         QCOMPARE(FakeTranslator::requests.size(), 3);
-        FakeTranslator::answers[2]({{"four", "five"}, {}});
+        FakeTranslator::answers[2]({{"four", "five"}, {}});  // Was sent before the error
+        QTest::qWait(50);
+        QCOMPARE(FakeTranslator::requests.size(), 3);
+        SettingsManager::instance()->setTranslationLanguage("English");
         QTRY_COMPARE(FakeTranslator::requests.size(), 4);
     }
     void tooManyWaitingTextsFail() {

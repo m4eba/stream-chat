@@ -56,8 +56,8 @@ ChatTranslator::ChatTranslator(QObject* parent)
     connect(SettingsManager::instance(), &SettingsManager::chatTranslationToggled, this, &ChatTranslator::addRecent);
     connect(SettingsManager::instance(), &SettingsManager::settingsChanged, this, [this] { m_translated.clear(); });
     connect(&m_queue, &TranslationQueue::translated, this, &ChatTranslator::onTranslated);
-    connect(&m_queue, &TranslationQueue::failed, this, [this](const QStringList& texts, const QString& error) {
-        for (const QString& text : texts) m_pending.remove(text);
+    connect(&m_queue, &TranslationQueue::failed, this, [this](const QStringList& ids, const QString& error) {
+        for (const QString& id : ids) m_pending.remove(id);
         setError(error);
     });
     connect(qApp, &QCoreApplication::aboutToQuit, &m_queue, &TranslationQueue::clear);
@@ -69,25 +69,27 @@ void ChatTranslator::add(const QString& channelName, const ChatMessage& message)
     // Own messages have an id from this app until the chat sends them back
     if (text.isEmpty() || message.id().isEmpty() || message.id().startsWith("sent_")) return;
 
+    const QString language = SettingsManager::instance()->translationLanguage();
     const auto known = m_translated.constFind(text);
     if (known != m_translated.cend()) {
         if (known->isEmpty()) return;
         // Later, because others don't have the message yet
-        QTimer::singleShot(0, this, [this, pending = Pending{channelName, message}, translation = *known,
-                                     language = SettingsManager::instance()->translationLanguage()] {
+        QTimer::singleShot(0, this, [this, pending = Pending{channelName, message}, translation = *known, language] {
             setTranslation(pending, translation, language);
         });
         return;
     }
 
-    const bool isRequested = m_pending.contains(text);
-    QList<Pending>& pending = m_pending[text];
+    // With the language, because a running request may still be for another one
+    const QString id = language + '\n' + text;
+    const bool isRequested = m_pending.contains(id);
+    QList<Pending>& pending = m_pending[id];
     // Every account in the chat receives the message
     const bool isPending = std::any_of(pending.cbegin(), pending.cend(), [&](const Pending& other) {
         return other.message.id() == message.id() && other.message.platform() == message.platform();
     });
     if (!isPending) pending.append({channelName, message});
-    if (!isRequested) m_queue.add(text, text);
+    if (!isRequested) m_queue.add(id, text);
 }
 
 void ChatTranslator::addRecent(PlatformType platform, const QString& channelName)
@@ -104,14 +106,14 @@ void ChatTranslator::addRecent(PlatformType platform, const QString& channelName
     }
 }
 
-void ChatTranslator::onTranslated(const QString& text, const QString& translation, const QString& language)
+void ChatTranslator::onTranslated(const QString& id, const QString& translation, const QString& language)
 {
     setError({});
     if (language == SettingsManager::instance()->translationLanguage()) {
         if (m_translated.size() >= KEPT_TRANSLATIONS) m_translated.clear();
-        m_translated.insert(text, translation);
+        m_translated.insert(id.section('\n', 1), translation);
     }
-    const QList<Pending> messages = m_pending.take(text);
+    const QList<Pending> messages = m_pending.take(id);
     if (translation.isEmpty()) return;
     for (const Pending& pending : messages) setTranslation(pending, translation, language);
 }

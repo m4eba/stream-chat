@@ -35,7 +35,7 @@ ChatReplay::ChatReplay(const ViewKey& view, SourceFactory factory)
     , m_factory(std::move(factory))
     , m_session(VodSession::get(view.channel.platform, view.argument))
     , m_sourceKind(SettingsManager::instance()->replaySource())
-    , m_translations({1500, 40, 120})
+    , m_translations({1500, 20, 120, 0, 2})  // As large as those of live chats, the local model prefers small ones
 {
     m_retryTimer.setSingleShot(true);
     m_retryTimer.setInterval(RETRY_DELAY);

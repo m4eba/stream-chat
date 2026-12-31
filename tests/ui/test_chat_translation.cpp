@@ -70,6 +70,30 @@ private slots:
         QTRY_COMPARE(translated.count(), 1);
         QCOMPARE(translations(), QStringList({"lol", "lol", "lol"}));
     }
+    void repeatedTextsUseTheLanguageOfTheirTime() {
+        useFakeClaude(app->root(), "[]");
+        QFile program(app->root() + "/bin/claude");
+        QVERIFY(program.open(QIODevice::WriteOnly));
+        const QString started = app->root() + "/started", released = app->root() + "/released";
+        program.write(QString("#!/bin/sh\ncat > /dev/null\ntext=Hallo\n"
+                              "case \"$*\" in *'into English'*) text=Hello; touch '%1'\n"
+                              "while [ ! -e '%2' ]; do sleep 0.05; done;; esac\n"
+                              "echo '{\"is_error\": false, \"structured_output\": {\"translations\": [\"'$text'\"]}}'\n")
+                          .arg(started, released).toUtf8());
+        program.close();
+        app->open("alpha");
+        QTRY_VERIFY(app->connected("alpha"));
+        SettingsManager::instance()->setTranslatesChat(PlatformType::Twitch, "alpha", true);
+        app->publish("alpha", "Hola");
+        QTRY_VERIFY(QFile::exists(started));
+        SettingsManager::instance()->setTranslationLanguage("German");
+        app->publish("alpha", "Hola");
+        QTRY_COMPARE(messageCount(), 2);
+        QTest::qWait(50);
+        QFile release(released);
+        QVERIFY(release.open(QIODevice::WriteOnly));
+        QTRY_COMPARE(translations(), QStringList({"Hello", "Hallo"}));
+    }
     void filtersFindTranslations() {
         useFakeClaude(app->root(), R"(["Hello everyone"])");
         app->open("alpha");
